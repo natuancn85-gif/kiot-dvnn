@@ -1,8 +1,8 @@
 // So sánh OpenAPI của nhánh hiện tại với nhánh main: báo đường dẫn / phương thức bị xóa (thay đổi phá vỡ → cần CR).
 // Dùng: node scripts/openapi-diff.mjs <file-main> <file-moi>
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, statSync } from 'node:fs'
 const [oldF, newF] = process.argv.slice(2)
-if (!existsSync(oldF)) {
+if (!existsSync(oldF) || statSync(oldF).size === 0) {
   console.log('Nhánh main chưa có openapi.json — bỏ qua so sánh.')
   process.exit(0)
 }
