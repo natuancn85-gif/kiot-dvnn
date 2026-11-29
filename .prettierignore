@@ -3,3 +3,4 @@ pnpm-lock.yaml
 **/generated/**
 docs/thiet-ke/**
 dist
+apps/api/openapi.json
