@@ -1,6 +1,0 @@
-node_modules
-dist
-*.tsbuildinfo
-.env
-coverage
-apps/api/openapi.json.tmp
