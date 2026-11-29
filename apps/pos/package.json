@@ -1,0 +1,22 @@
+{
+  "name": "@kiot/pos",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {},
+  "scripts": {
+    "dev": "vite --port 5174",
+    "build": "vite build",
+    "preview": "vite preview --port 5174"
+  },
+  "dependencies": {
+    "@kiot/contracts": "workspace:*",
+    "@kiot/domain-core": "workspace:*",
+    "@kiot/ui": "workspace:*",
+    "@kiot/api-client": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
