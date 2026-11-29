@@ -62,7 +62,11 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
     const all = [...PERMISSIONS] as string[]
     const ownerOnly = ['platform.txn_time.change', 'platform.period_lock.manage']
     const managerPerms = all.filter(
-      (p) => !ownerOnly.includes(p) && !p.startsWith('platform.role') && p !== 'platform.settings.update',
+      (p) =>
+        !ownerOnly.includes(p) &&
+        !p.startsWith('platform.role') &&
+        p !== 'platform.settings.update' &&
+        p !== 'platform.doc_cancel.any_age', // quản lý: hủy trong 7 ngày (QĐ-11)
     )
     const cashierPerms = [
       'sales.invoice.view',

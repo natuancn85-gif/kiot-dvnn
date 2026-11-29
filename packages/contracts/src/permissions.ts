@@ -12,6 +12,9 @@ export const PERMISSIONS = [
   'platform.print_template.manage',
   'platform.period_lock.manage',
   'platform.txn_time.change',
+  /** Tuổi chứng từ được hủy (QĐ-11, 01 A1): không có 2 quyền này = chỉ chứng từ của mình trong ca/ngày. */
+  'platform.doc_cancel.within_7_days',
+  'platform.doc_cancel.any_age',
   ...expand('catalog.category', ['view', 'create', 'update', 'delete']),
   ...expand('catalog.product', ['view', 'create', 'update', 'delete', 'import', 'export', 'print_label']),
   ...expand('catalog.price_book', ['view', 'create', 'update', 'delete', 'import', 'export']),
@@ -57,3 +60,6 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   'platform.txn_time.change',
   'platform.period_lock.manage',
 ]
+
+export const isPermissionKey = (k: string): k is PermissionKey =>
+  (PERMISSIONS as readonly string[]).includes(k)

@@ -54,6 +54,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Trong `apps/api`, module A chỉ import module B qua `modules/B/index.ts`.
 - `domain-core` không import Node / CSDL / mạng (chạy trên trình duyệt).
 - Không tự đổi quyết định đã chốt — thấy cần đổi thì hỏi chủ dự án.
+- API (từ S05): mọi route cần đăng nhập trừ `@Public()`; route theo chi nhánh dùng `@RequirePermission(...)` / `@BranchScope()`
+  (import từ `modules/platform`). Lỗi nghiệp vụ = `throw new DomainError(code, 'câu tiếng Việt')`. Chứng từ ghi sổ qua
+  `@Inject(POSTING_ENGINE)` (1 bộ ghi sổ dùng chung đã cài provider của platform); danh mục dùng `withTx(pool, …)` + `AuditService`.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).

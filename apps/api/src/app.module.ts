@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common'
+import { DbModule } from './db.module'
 import { HealthController } from './health/health.controller'
-import { DbLifecycle, dbPoolProvider } from './db.provider'
+import { PlatformModule } from './modules/platform'
 
-/** Các module nghiệp vụ (apps/api/src/modules/<tên>) thêm vào đây từ S05. */
-@Module({ controllers: [HealthController], providers: [dbPoolProvider, DbLifecycle] })
+@Module({
+  imports: [DbModule, PlatformModule],
+  controllers: [HealthController],
+})
 export class AppModule {}

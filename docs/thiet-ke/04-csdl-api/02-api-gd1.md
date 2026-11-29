@@ -67,7 +67,7 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | Method | Đường dẫn | Quyền |
 |---|---|---|
 | GET/POST | `/api/v1/platform/branches` (tạo chi nhánh → tự tạo kho mặc định + quỹ tiền mặt) | `platform.branch.view` / `.create` |
-| PUT | `/branches/:id`, `POST /branches/:id/deactivate` | `.update` |
+| PUT | `/branches/:id`, `POST /branches/:id/deactivate`, `POST /branches/:id/activate` | `.update` |
 | PUT | `/branches/:id/lock-date` `{ lockDate }` | (owner) `platform.period_lock.manage` |
 | GET/POST/PUT | `/api/v1/platform/warehouses`, `/warehouses/:id` (xóa chỉ khi tồn = 0) | `platform.warehouse.*` |
 | GET/POST | `/api/v1/platform/devices` (đăng ký máy bán → cấp mã `M…`) | `platform.device.manage` |
@@ -80,7 +80,7 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | PUT | `/api/v1/platform/settings` `[{ scope, branchId?, key, value }]` | `platform.settings.update` |
 | GET | `/api/v1/platform/audit-logs?entityType&entityId&userId&from&to` | `platform.audit.view` |
 | GET/POST/PUT | `/api/v1/platform/print-templates`, `/:id`, `POST /:id/reset` | `platform.print_template.manage` |
-| GET | `/api/v1/platform/notifications`, `POST /:id/read` | — |
+| GET | `/api/v1/platform/notifications?unread`, `POST /:id/read`, `POST /read-all` | — |
 
 ---
 
@@ -311,7 +311,7 @@ OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 
 
 ## 11. Danh sách khóa quyền GĐ1 (khai ở `contracts/permissions.ts`)
 
-`platform.user.{view,create,update,delete,permission}` · `platform.role.{view,create,update,delete}` · `platform.branch.{view,create,update}` · `platform.warehouse.{view,create,update,delete}` · `platform.device.manage` · `platform.settings.update` · `platform.audit.view` · `platform.print_template.manage` · `platform.period_lock.manage` (owner) · `platform.txn_time.change` (owner — QĐ-02)
+`platform.user.{view,create,update,delete,permission}` · `platform.role.{view,create,update,delete}` · `platform.branch.{view,create,update}` · `platform.warehouse.{view,create,update,delete}` · `platform.device.manage` · `platform.settings.update` · `platform.audit.view` · `platform.print_template.manage` · `platform.period_lock.manage` (owner) · `platform.txn_time.change` (owner — QĐ-02) · `platform.doc_cancel.{within_7_days,any_age}` (CR-002)
 `catalog.category.{view,create,update,delete}` · `catalog.product.{view,create,update,delete,import,export,print_label}` · `catalog.price_book.{view,create,update,delete,import,export}` · `cost.view` · `purchasing.price.view`
 `partners.supplier.{view,create,update,delete,import,export}` · `partners.supplier.debt.{view,pay,adjust}` · `partners.customer.{view,create,update,delete,import,export}` · `partners.customer.debt.{view,pay,adjust}` · `partners.customer_group.{view,create,update,delete}` · `partners.other_branch.view`
 `cashbook.fund.{view,manage}` · `cashbook.receipt.create` · `cashbook.payment.create` · `cashbook.voucher.{update,cancel,export}`
@@ -320,7 +320,7 @@ OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 
 `sales.invoice.{view,create,update,cancel,reprint,export}` · `sales.return.{view,create,update,cancel}` · `sales.price.edit` · `sales.discount.limit` (giá trị %) · `sales.price_book.change` · `sales.seller.change` · `sales.other_staff.view` · `sales.shift.view_others` · `sales.settings.manage`
 `sync.offline_issue.manage` · `report.{dashboard,end_of_day,cancelled,sales,inventory,debt,profit}.view`
 
-- Quyền hủy theo tuổi chứng từ không phải khóa riêng: `*.cancel` + `CancelPolicyProvider` (thu ngân: ca đang mở; quản lý: 7 ngày; quản trị: không giới hạn).
+- Quyền hủy theo tuổi chứng từ: `*.cancel` (được hủy loại chứng từ đó) + `CancelPolicyProvider` xét tuổi theo 2 khóa (CR-002): `platform.doc_cancel.any_age` (quản trị: không giới hạn) · `platform.doc_cancel.within_7_days` (quản lý: 7 ngày) · không có khóa nào = chỉ chứng từ của mình trong ca đang mở (thu ngân).
 - Không có khóa "bán âm kho", "ghi nợ khách lẻ" (quy tắc cố định).
 
 ---

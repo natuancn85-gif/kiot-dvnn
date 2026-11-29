@@ -74,6 +74,15 @@ export const StockQuery = {
     }))
   },
 
+  /** Số mặt hàng có tồn ≠ 0 trong kho (CR-002 — platform kiểm trước khi xóa kho). */
+  async nonZeroCount(db: Queryable, warehouseId: string): Promise<number> {
+    const r = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM stock_balances WHERE warehouse_id = $1 AND on_hand <> 0`,
+      [warehouseId],
+    )
+    return r.rows[0]?.n ?? 0
+  },
+
   /** Thẻ kho: theo (txn_time, seq); cursor = giá trị nextCursor của trang trước. */
   async stockCard(
     db: Queryable,

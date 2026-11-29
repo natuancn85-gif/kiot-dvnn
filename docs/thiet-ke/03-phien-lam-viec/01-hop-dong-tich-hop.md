@@ -166,6 +166,7 @@ StockQuery.branchCost(db, { branchId, productIds }) → { productId; avgCost; on
 PartnerQuery.balance(db, { type, partnerId }) → { debt; unallocatedCredit; points? }
 PartnerQuery.openDocuments(db, { type, partnerId }) → { docType; docId; code; txnTime; side; original; remaining }[]
 CashQuery.fundBalance(db, { fundId, branchId?, at }) → Money
+StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số hàng tồn ≠ 0 trong kho
 ```
 `db` = pool hoặc giao dịch đang mở. `reports` là ngoại lệ duy nhất được đọc thẳng bảng sổ.
 
@@ -173,8 +174,8 @@ CashQuery.fundBalance(db, { fundId, branchId?, at }) → Money
 | Giao diện | Bản có sẵn trong posting-engine | Module cài bản thật |
 |---|---|---|
 | `PeriodLockProvider.assertOpen(tx, branchId, txnTime)` | `dbPeriodLock` (đọc `branches.lock_date`, ngày ≤ ngày khóa → `PERIOD_LOCKED`) | platform (có thể giữ bản này) |
-| `CancelPolicyProvider.check(tx, actorId, doc, at)` | `allowAllCancelPolicy`, `FakeCancelPolicy` | platform |
-| `CodeProvider.next(tx, docType, branchId)` | `dbCodes` (SEQUENCE), `testCodes` | platform |
+| `CancelPolicyProvider.check(tx, actorId, doc, at)` | `allowAllCancelPolicy`, `FakeCancelPolicy` | platform: `PlatformCancelPolicy` (chủ cửa hàng / `platform.doc_cancel.any_age` → mọi tuổi; `within_7_days` → ≤ 7 ngày; còn lại → chứng từ của mình trong ca, tạm "trong ngày" tới S16 — `setOwnDocRule`) |
+| `CodeProvider.next(tx, docType, branchId)` | `dbCodes` (SEQUENCE), `testCodes` | platform: `PlatformCodes` (SEQUENCE + `code_rule`: `HD000123` / `HD261129000123` / `HD7K3QX9…`; mã danh mục SP, KH, NCC luôn tuần tự; máy bán `M001`) |
 | `AuditSink.write(tx, entry)` | `dbAudit` (audit_logs, cùng giao dịch), `MemoryAudit` | platform |
 | `FundResolver.cashFund(tx, branchId)`, `.fundFor(tx, method, accountId, branchId)` | `FakeFundResolver` | cashbook (handler gọi khi dựng `cash`) |
 
@@ -235,6 +236,11 @@ CashQuery.fundBalance(db, { fundId, branchId?, at }) → Money
 | `TIME_CHANGE_NEGATIVE_STOCK`, `RECALC_CHAIN_LOCKED` | Đổi thời gian làm âm tồn; chuỗi lan truyền chạm kỳ khóa (12 §5) |
 | `OFFLINE_DOC_NOT_SYNCED` | Thao tác trên hóa đơn offline chưa đồng bộ |
 | `CASH_OVERDRAFT` | Chi vượt tồn quỹ tiền mặt (khi bật thiết lập) |
+| `ACCESS_TIME_DENIED`, `TWO_FACTOR_REQUIRED` | Ngoài khung giờ truy cập; cần mã 2FA (CR-002) |
+| `BRANCH_INACTIVE` | Ghi dữ liệu ở chi nhánh Ngừng hoạt động (CR-002) |
+| `WAREHOUSE_HAS_STOCK` | Xóa kho còn tồn ≠ 0 (CR-002) |
+| `DUPLICATE_VALUE`, `ENTITY_IN_USE` | Trùng mã/tên/SĐT (vi phạm UNIQUE); xóa thứ đang được dùng (CR-002) |
+| `INTERNAL_ERROR` | Lỗi hệ thống không lường trước (500) |
 
 Module được thêm mã mới (thay đổi "thêm vào", ghi CR).
 
@@ -296,6 +302,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 5 | 29/11/2026 | S05: mục 4.3 thêm `StockQuery.nonZeroCount`; mục 4.4 ghi bản thật của platform (`PlatformCancelPolicy`, `PlatformCodes`); mục 6 thêm mã lỗi (CR-002) |
 | 1 | 22/11/2026 | Bản đầu |
 | 4 | 29/11/2026 | S04: mục 4 ghi giao diện thực tế của bộ ghi sổ (thêm `productStats`, `voucherType`, `presetCode/presetId/onCancelled`, `register()`, bảng `posted_documents`, `posted_doc_metrics` — CR-001); mục 2 thêm 2 bảng |
 | 3 | 29/11/2026 | S03: mục 3.2 ghi tên hàm thực tế của domain-core (thêm `computeDocument`, `GENERAL_PRICE_BOOK`, `replaySteps`…; quy tắc phần chênh âm của `allocate`) |

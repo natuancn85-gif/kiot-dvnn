@@ -1,8 +1,10 @@
 import { Controller, Get, Inject } from '@nestjs/common'
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { DB_POOL, type DbPool } from '../db.provider'
+import { Public } from '../modules/platform'
 
 @ApiTags('Hệ thống')
+@Public()
 @Controller()
 export class HealthController {
   constructor(@Inject(DB_POOL) private readonly pool: DbPool) {}
