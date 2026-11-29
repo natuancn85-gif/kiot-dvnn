@@ -1,6 +1,6 @@
 # Hợp đồng tích hợp giữa các phần mềm (module, gói)
 
-- Ngày lập: 22/11/2026 · Trạng thái: **bản 2** (29/11/2026 — S01 chốt tên bảng ở mục 2). S02–S04 hiện thực hóa các giao diện ở đây. Sau S04, sửa hợp đồng chỉ qua **Yêu cầu thay đổi** (hướng dẫn chung mục 4.4).
+- Ngày lập: 22/11/2026 · Trạng thái: **bản 3** (29/11/2026 — S01 chốt tên bảng ở mục 2). S02–S04 hiện thực hóa các giao diện ở đây. Sau S04, sửa hợp đồng chỉ qua **Yêu cầu thay đổi** (hướng dẫn chung mục 4.4).
 - Ưu tiên: thua file quyết định và tài liệu 12; thắng đặc tả module.
 - Mục đích: mọi phiên viết code theo cùng một "khuôn", để module viết ở phiên này cắm được vào module viết ở phiên khác.
 
@@ -92,6 +92,15 @@ pickPriceBook(ctx: { lastUsedId?: string; manualId?: string; branchId; userId; c
 businessDate(ts: Date): string   // 'YYYY-MM-DD' theo Asia/Ho_Chi_Minh
 ```
 - Máy bán và máy chủ dùng **cùng** các hàm này → cùng giỏ hàng ra cùng số tiền đến từng đồng.
+
+**Đã hiện thực ở S03 (`packages/domain-core`)** — chữ ký trên giữ nguyên; thêm:
+- Kiểu & hàm tạo: `money`, `qty`, `unitPrice`, `unitCost`, `value4`, `ratio` (làm tròn đúng số lẻ), `toD`, `str` (ghi chuỗi), `sum`, `min`, `max`, `D` (Decimal riêng: nửa lên, 40 chữ số). `number` chỉ nhận số nguyên an toàn (số thực → lỗi).
+- `lineAmountOf(qty, price)`; `computeLine(line, taxMode)` (đã biết `allocatedDocDiscount`); **`computeDocument(lines, { docDiscount | docDiscountRatio, taxMode })`** — tính cả chứng từ (thành tiền → giảm giá dòng → phân bổ giảm giá chứng từ → tách thuế từng dòng). `vatRate` tính theo % (8 = 8%).
+- `computeRefund(orig, already, qtyReturn, isFinal)` trả thêm `points` (trừ điểm cùng quy tắc dồn số dư); không bao giờ hoàn quá phần còn lại.
+- `allocate`: phần chênh âm (nhiều dòng cùng làm tròn lên) không đẩy dòng cuối xuống dưới 0 — lùi dần sang dòng có trọng số > 0 phía trước; không có trọng số > 0 → chia đều.
+- `emptyStockState()`, `replaySteps(start, steps)` (bộ tính lại, bất biến 9).
+- `isPriceBookApplicable(book, ctx)`; hằng **`GENERAL_PRICE_BOOK = 'GENERAL'`** là kết quả `pickPriceBook` khi dùng Bảng giá chung.
+- `allocateLots` nhận `{ lotId, expiryDate?, onHand }[]`; lô không có HSD xếp cuối.
 
 ---
 
@@ -286,4 +295,5 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 | Bản | Ngày | Thay đổi |
 |---|---|---|
 | 1 | 22/11/2026 | Bản đầu |
+| 3 | 29/11/2026 | S03: mục 3.2 ghi tên hàm thực tế của domain-core (thêm `computeDocument`, `GENERAL_PRICE_BOOK`, `replaySteps`…; quy tắc phần chênh âm của `allocate`) |
 | 2 | 29/11/2026 | S01: chốt tên bảng mục 2 (`disposals` thay `damage_issues`; thêm `cash_docs`, `cash_doc_allocations`, `payment_discounts`, `debt_adjustments`, `purchase_receipt_versions`, `open_debt_items`, `daily_product_stats`, `daily_branch_metrics`…; bỏ bảng `payment_methods` → enum); mục 1 thêm lối vào `db-schema/ledger`; mục 3.2 ghi chú `SAME_BRANCH_MOVE`; mục 6 thêm `IDEMPOTENCY_KEY_REUSED`, `CASH_OVERDRAFT`; mục 8 thêm trạng thái `PROCESSING` |

@@ -5,7 +5,7 @@
 | S00 | Gộp cập nhật đặc tả | 0 | ✅ Xong 22/11 | Project |
 | S01 | Thiết kế CSDL & API GĐ1 | 0 | 🟡 Bản nháp — chờ "đóng băng" | `docs/thiet-ke/04-csdl-api/` |
 | S02 | Khởi tạo repo & môi trường dev | 0 | 🔵 PR chờ duyệt | `docs/ban-giao/S02.md` |
-| S03 | Gói tính toán `domain-core` | 0 | ⬜ | |
+| S03 | Gói tính toán `domain-core` | 0 | 🔵 PR chờ duyệt | `docs/ban-giao/S03.md` |
 | S04 | Bộ ghi sổ `posting-engine` | 0 | ⬜ | |
 | S05 | Nền tảng | 1 | ⬜ | |
 | S06 | Khung giao diện web + POS + UI chung | 1 | ⬜ | |
