@@ -1,0 +1,663 @@
+/** Sổ quỹ (S08): tồn đầu / thu / chi / tồn cuối, danh sách phiếu, lập phiếu thu / chi, chuyển quỹ, hủy / sửa phiếu. */
+import { useEffect, useMemo, useState } from 'react'
+import type {
+  CashDocDetailDto,
+  CashSummaryDto,
+  CashVoucherDto,
+  FundDto,
+  Page,
+  PostResultDto,
+  VoucherTypeDto,
+} from '@kiot/api-client'
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  ConfirmDialog,
+  DataTable,
+  DateRangePicker,
+  type DateRange,
+  ErrorBanner,
+  Field,
+  Modal,
+  MoneyInput,
+  PageHeader,
+  SelectField,
+  StatusBadge,
+  TextField,
+  formatDateTime,
+  formatMoney,
+  useToast,
+} from '@kiot/ui'
+import { businessDate } from '@kiot/domain-core'
+import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
+import { usePage } from '../../lib/use-page'
+import { FundsDialog } from './FundsDialog'
+
+const PARTNER_TYPES = [
+  { value: 'OTHER', label: 'Khác' },
+  { value: 'SUPPLIER', label: 'Nhà cung cấp' },
+  { value: 'CUSTOMER', label: 'Khách hàng' },
+  { value: 'USER', label: 'Nhân viên' },
+  { value: 'DELIVERY', label: 'Đối tác giao hàng' },
+]
+
+interface CashForm {
+  docType: 'PT' | 'PC'
+  fundId: string
+  voucherTypeId: string
+  amount: string
+  partnerType: string
+  partnerId: string
+  payerPayeeName: string
+  businessResult: boolean
+  note: string
+}
+
+/** Lập / sửa phiếu thu chi tay. Thanh toán công nợ làm ở màn hình NCC / khách hàng (có phân bổ). */
+function CashDocForm({
+  open,
+  docType,
+  edit,
+  funds,
+  types,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  docType: 'PT' | 'PC'
+  edit: CashDocDetailDto | null
+  funds: FundDto[]
+  types: VoucherTypeDto[]
+  onClose: () => void
+  onSaved: (r: PostResultDto) => void
+}) {
+  const [f, setF] = useState<CashForm | null>(null)
+  const [suppliers, setSuppliers] = useState<{ id: string; code: string; name: string }[]>([])
+  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const key = useMemo(() => crypto.randomUUID(), [open])
+  const dir = docType === 'PT' ? 'IN' : 'OUT'
+  const myTypes = types.filter(
+    (t) =>
+      t.direction === dir &&
+      t.status === 'ACTIVE' &&
+      t.systemCode !== 'FUND_TRANSFER' &&
+      t.systemCode !== 'FUND_TRANSFER_IN',
+  )
+  useEffect(() => {
+    if (!open) return
+    setErr(null)
+    const t0 = myTypes.find((t) => !t.systemCode) ?? myTypes[0]
+    setF(
+      edit
+        ? {
+            docType: edit.docType,
+            fundId: edit.fundId,
+            voucherTypeId: edit.voucherTypeId,
+            amount: edit.amount,
+            partnerType: edit.partnerType ?? 'OTHER',
+            partnerId: edit.partnerId ?? '',
+            payerPayeeName: edit.payerPayeeName ?? '',
+            businessResult: edit.businessResult,
+            note: edit.note ?? '',
+          }
+        : {
+            docType,
+            fundId: funds.find((x) => x.type === 'CASH')?.id ?? funds[0]?.id ?? '',
+            voucherTypeId: t0?.id ?? '',
+            amount: '',
+            partnerType: 'OTHER',
+            partnerId: '',
+            payerPayeeName: '',
+            businessResult: t0?.defaultBusinessResult ?? false,
+            note: '',
+          },
+    )
+  }, [open])
+  useEffect(() => {
+    if (open && f?.partnerType === 'SUPPLIER' && !suppliers.length)
+      void api
+        .get<Page<{ id: string; code: string; name: string }>>('/api/v1/partners/suppliers', { limit: '200' })
+        .then((r) => setSuppliers(r.items))
+  }, [open, f?.partnerType])
+  if (!open || !f) return null
+  const set = <K extends keyof CashForm>(k: K, v: CashForm[K]) => setF((x) => (x ? { ...x, [k]: v } : x))
+  const save = async () => {
+    setBusy(true)
+    setErr(null)
+    const body = {
+      docType: f.docType,
+      fundId: f.fundId,
+      voucherTypeId: f.voucherTypeId,
+      amount: f.amount,
+      partnerType: f.partnerType,
+      partnerId: f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER' ? f.partnerId || null : null,
+      payerPayeeName: f.payerPayeeName.trim() || null,
+      businessResult: f.businessResult,
+      note: f.note.trim() || null,
+      allocationMode: 'NONE',
+    }
+    try {
+      onSaved(
+        edit
+          ? await api.command<PostResultDto>(`/api/v1/cashbook/cash-docs/${edit.id}/replace`, body, key)
+          : await api.command<PostResultDto>('/api/v1/cashbook/cash-docs', body, key),
+      )
+    } catch (e) {
+      setErr(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const title = `${edit ? `Sửa ${edit.code}` : docType === 'PT' ? 'Lập phiếu thu' : 'Lập phiếu chi'}`
+  return (
+    <Modal
+      open
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bỏ qua</Button>
+          <Button
+            variant="primary"
+            disabled={busy || !f.amount || !f.fundId || !f.voucherTypeId}
+            onClick={save}
+          >
+            Lưu
+          </Button>
+        </>
+      }
+    >
+      <ErrorBanner error={err} />
+      <SelectField
+        label="Quỹ"
+        value={f.fundId}
+        onChange={(v) => set('fundId', v)}
+        options={funds.map((x) => ({ value: x.id, label: x.name }))}
+      />
+      <SelectField
+        label={docType === 'PT' ? 'Loại thu' : 'Loại chi'}
+        value={f.voucherTypeId}
+        onChange={(v) => {
+          set('voucherTypeId', v)
+          set('businessResult', myTypes.find((t) => t.id === v)?.defaultBusinessResult ?? false)
+        }}
+        options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
+      />
+      <Field label="Số tiền">
+        <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
+      </Field>
+      <SelectField
+        label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
+        value={f.partnerType}
+        onChange={(v) => set('partnerType', v)}
+        options={PARTNER_TYPES}
+      />
+      {f.partnerType === 'SUPPLIER' && (
+        <SelectField
+          label="Nhà cung cấp"
+          value={f.partnerId}
+          onChange={(v) => {
+            set('partnerId', v)
+            set('payerPayeeName', suppliers.find((x) => x.id === v)?.name ?? '')
+          }}
+          placeholder="— chọn —"
+          options={suppliers.map((x) => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
+        />
+      )}
+      <TextField
+        label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
+        value={f.payerPayeeName}
+        onChange={(v) => set('payerPayeeName', v)}
+      />
+      <Checkbox
+        label="Hạch toán vào kết quả kinh doanh"
+        checked={f.businessResult}
+        onChange={(v) => set('businessResult', v)}
+      />
+      <TextField label="Ghi chú" value={f.note} onChange={(v) => set('note', v)} />
+      {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
+        <p className="k-muted">
+          Phiếu này không trừ công nợ. Muốn trả / thu nợ, mở đối tác và bấm "Thanh toán".
+        </p>
+      )}
+    </Modal>
+  )
+}
+
+function TransferDialog({
+  open,
+  funds,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  funds: FundDto[]
+  onClose: () => void
+  onSaved: (r: PostResultDto) => void
+}) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [amount, setAmount] = useState('')
+  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const key = useMemo(() => crypto.randomUUID(), [open])
+  useEffect(() => {
+    if (!open) return
+    setErr(null)
+    setAmount('')
+    setFrom(funds.find((f) => f.type === 'CASH')?.id ?? '')
+    setTo(funds.find((f) => f.type !== 'CASH')?.id ?? '')
+  }, [open])
+  if (!open) return null
+  return (
+    <Modal
+      open
+      title="Chuyển quỹ"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bỏ qua</Button>
+          <Button
+            variant="primary"
+            disabled={busy || !amount || !from || !to || from === to}
+            onClick={async () => {
+              setBusy(true)
+              setErr(null)
+              try {
+                onSaved(
+                  await api.command<PostResultDto>(
+                    '/api/v1/cashbook/cash-docs/fund-transfer',
+                    { fromFundId: from, toFundId: to, amount },
+                    key,
+                  ),
+                )
+              } catch (e) {
+                setErr(e)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Chuyển
+          </Button>
+        </>
+      }
+    >
+      <ErrorBanner error={err} />
+      <SelectField
+        label="Từ quỹ"
+        value={from}
+        onChange={setFrom}
+        options={funds.map((f) => ({ value: f.id, label: f.name }))}
+      />
+      <SelectField
+        label="Sang quỹ"
+        value={to}
+        onChange={setTo}
+        options={funds.map((f) => ({ value: f.id, label: f.name }))}
+      />
+      <Field label="Số tiền">
+        <MoneyInput aria-label="Số tiền chuyển" value={amount} onChange={setAmount} />
+      </Field>
+      <p className="k-muted">Tạo 1 phiếu chi ở quỹ đi và 1 phiếu thu ở quỹ đến; hủy phiếu thì hủy cả hai.</p>
+    </Modal>
+  )
+}
+
+function VoucherDetail({
+  voucher,
+  funds,
+  types,
+  onClose,
+  onChanged,
+}: {
+  voucher: CashVoucherDto | null
+  funds: FundDto[]
+  types: VoucherTypeDto[]
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const s = useSession()
+  const toast = useToast()
+  const [doc, setDoc] = useState<CashDocDetailDto | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  const [cancel, setCancel] = useState(false)
+  const [edit, setEdit] = useState(false)
+  const manual = voucher && (voucher.sourceDoc.type === 'PT' || voucher.sourceDoc.type === 'PC')
+  const cancelKey = useMemo(() => crypto.randomUUID(), [cancel])
+  useEffect(() => {
+    setErr(null)
+    setDoc(null)
+    if (voucher && manual)
+      void api
+        .get<CashDocDetailDto>(`/api/v1/cashbook/cash-docs/${voucher.sourceDoc.id}`)
+        .then(setDoc)
+        .catch(setErr)
+  }, [voucher])
+  if (!voucher) return null
+  const v = voucher
+  return (
+    <Modal
+      open
+      wide
+      title={`${v.code} — ${v.direction === 'IN' ? 'Phiếu thu' : 'Phiếu chi'}`}
+      onClose={onClose}
+    >
+      <ErrorBanner error={err} />
+      <table className="k-table">
+        <tbody>
+          <tr>
+            <th>Thời gian</th>
+            <td>{formatDateTime(v.txnTime)}</td>
+            <th>Trạng thái</th>
+            <td>
+              <StatusBadge status={doc?.status ?? v.status} />{' '}
+              {v.isReversal && <Badge tone="danger">Phiếu đảo</Badge>}
+            </td>
+          </tr>
+          <tr>
+            <th>Loại</th>
+            <td>{v.voucherTypeName}</td>
+            <th>Số tiền</th>
+            <td>{formatMoney(v.isReversal ? `-${v.amount}` : v.amount)}</td>
+          </tr>
+          <tr>
+            <th>Người nộp / nhận</th>
+            <td>{v.payerPayeeName}</td>
+            <th>Chứng từ gốc</th>
+            <td>{v.sourceDoc.code}</td>
+          </tr>
+          <tr>
+            <th>Hạch toán KQKD</th>
+            <td>{v.businessResult ? 'Có' : 'Không'}</td>
+            <th>Ghi chú</th>
+            <td>{doc?.note ?? v.note}</td>
+          </tr>
+          {doc?.cancelReason && (
+            <tr>
+              <th>Lý do hủy</th>
+              <td colSpan={3}>{doc.cancelReason}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {doc && doc.allocations.length > 0 && (
+        <>
+          <h4>Phân bổ công nợ</h4>
+          <ul>
+            {doc.allocations.map((a) => (
+              <li key={a.docId}>
+                {a.docType}: {formatMoney(a.amount)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!manual && !v.isReversal && (
+        <p className="k-muted">Phiếu tự động từ {v.sourceDoc.code} — hủy chứng từ gốc để hủy phiếu này.</p>
+      )}
+      {doc && doc.status !== 'CANCELLED' && (
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+          {s.can('cashbook.voucher.cancel') && (
+            <Button variant="danger" onClick={() => setCancel(true)}>
+              Hủy phiếu
+            </Button>
+          )}
+          {s.can('cashbook.voucher.update') &&
+            doc.relatedDocType !== 'FUND_TRANSFER' &&
+            doc.allocationMode === 'NONE' && (
+              <Button variant="primary" onClick={() => setEdit(true)}>
+                Sửa
+              </Button>
+            )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={cancel}
+        danger
+        requireReason
+        title={`Hủy ${v.code}`}
+        message="Ghi phiếu đảo tại thời điểm hủy; ngày của phiếu gốc giữ nguyên."
+        confirmText="Hủy phiếu"
+        onClose={() => setCancel(false)}
+        onConfirm={async (reason) => {
+          setCancel(false)
+          try {
+            await api.command(`/api/v1/cashbook/cash-docs/${doc!.id}/cancel`, { reason }, cancelKey)
+            toast.success('Đã hủy phiếu')
+            onChanged()
+            onClose()
+          } catch (e) {
+            setErr(e)
+          }
+        }}
+      />
+      <CashDocForm
+        open={edit}
+        docType={doc?.docType ?? 'PC'}
+        edit={doc}
+        funds={funds}
+        types={types}
+        onClose={() => setEdit(false)}
+        onSaved={(r) => {
+          setEdit(false)
+          toast.success(`Đã lưu ${r.code}`)
+          onChanged()
+          onClose()
+        }}
+      />
+    </Modal>
+  )
+}
+
+export function CashbookPage() {
+  const s = useSession()
+  const toast = useToast()
+  const today = businessDate(new Date())
+  const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
+  const [fundId, setFundId] = useState('')
+  const [direction, setDirection] = useState('')
+  const [q, setQ] = useState('')
+  const [funds, setFunds] = useState<FundDto[]>([])
+  const [types, setTypes] = useState<VoucherTypeDto[]>([])
+  const [summary, setSummary] = useState<CashSummaryDto | null>(null)
+  const [form, setForm] = useState<'PT' | 'PC' | null>(null)
+  const [transfer, setTransfer] = useState(false)
+  const [manage, setManage] = useState(false)
+  const [open, setOpen] = useState<CashVoucherDto | null>(null)
+  const loadMeta = async () => {
+    setFunds((await api.get<{ items: FundDto[] }>('/api/v1/cashbook/funds')).items)
+    setTypes((await api.get<{ items: VoucherTypeDto[] }>('/api/v1/cashbook/voucher-types')).items)
+  }
+  useEffect(() => {
+    setFundId('')
+    void loadMeta().catch((e) => toast.error(e))
+  }, [s.branchId])
+  const filter = { fundIds: fundId, from: range.from, to: range.to }
+  const page = usePage<CashVoucherDto>(
+    (cursor) =>
+      api.get<Page<CashVoucherDto>>('/api/v1/cashbook/vouchers', { ...filter, direction, q, cursor }),
+    [fundId, range.from, range.to, direction, q, s.branchId],
+  )
+  useEffect(() => {
+    void api
+      .get<CashSummaryDto>('/api/v1/cashbook/summary', filter)
+      .then(setSummary)
+      .catch(() => setSummary(null))
+  }, [fundId, range.from, range.to, s.branchId, page.rows.length])
+  const active = funds.filter((f) => f.status === 'ACTIVE')
+  const reload = () => void page.reload()
+  const fundName = (id: string) => funds.find((f) => f.id === id)?.name ?? ''
+  return (
+    <div className="k-page">
+      <PageHeader
+        title="Sổ quỹ"
+        actions={
+          <>
+            {s.can('cashbook.fund.manage') && (
+              <Button onClick={() => setManage(true)}>Quỹ & loại thu chi</Button>
+            )}
+            {s.can('cashbook.payment.create') && active.length > 1 && (
+              <Button onClick={() => setTransfer(true)}>Chuyển quỹ</Button>
+            )}
+            {s.can('cashbook.receipt.create') && (
+              <Button variant="primary" onClick={() => setForm('PT')}>
+                + Phiếu thu
+              </Button>
+            )}
+            {s.can('cashbook.payment.create') && (
+              <Button variant="primary" onClick={() => setForm('PC')}>
+                + Phiếu chi
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
+        <DateRangePicker value={range} onChange={setRange} />
+        <SelectField
+          label="Quỹ"
+          value={fundId}
+          onChange={setFundId}
+          placeholder="Tổng quỹ"
+          options={funds.map((f) => ({ value: f.id, label: f.name }))}
+        />
+      </div>
+      {summary && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 12 }}>
+          <Card title="Quỹ đầu kỳ">
+            <b data-testid="cash-opening">{formatMoney(summary.opening)}</b>
+          </Card>
+          <Card title="Tổng thu">
+            <b data-testid="cash-in" style={{ color: 'var(--k-success)' }}>
+              {formatMoney(summary.totalIn)}
+            </b>
+          </Card>
+          <Card title="Tổng chi">
+            <b data-testid="cash-out" style={{ color: 'var(--k-danger)' }}>
+              {formatMoney(summary.totalOut)}
+            </b>
+          </Card>
+          <Card title="Tồn quỹ">
+            <b data-testid="cash-closing">{formatMoney(summary.closing)}</b>
+          </Card>
+        </div>
+      )}
+      <ErrorBanner error={page.error} />
+      <DataTable
+        id="cash-vouchers"
+        rows={page.rows}
+        rowKey={(v) => v.id}
+        loading={page.loading}
+        hasMore={page.hasMore}
+        onLoadMore={page.loadMore}
+        onRowClick={setOpen}
+        exportName="so-quy"
+        toolbar={
+          <>
+            <input
+              className="k-input"
+              style={{ width: 260 }}
+              placeholder="Tìm mã phiếu, người nộp/nhận"
+              aria-label="Tìm phiếu"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              className="k-select"
+              aria-label="Loại chứng từ"
+              value={direction}
+              onChange={(e) => setDirection(e.target.value)}
+            >
+              <option value="">Thu và chi</option>
+              <option value="IN">Phiếu thu</option>
+              <option value="OUT">Phiếu chi</option>
+            </select>
+          </>
+        }
+        columns={[
+          { key: 'code', title: 'Mã phiếu', width: 150 },
+          {
+            key: 'txnTime',
+            title: 'Thời gian',
+            width: 150,
+            render: (v) => formatDateTime(v.txnTime),
+            exportValue: (v) => v.txnTime,
+          },
+          { key: 'voucherTypeName', title: 'Loại thu chi' },
+          { key: 'payerPayeeName', title: 'Người nộp / nhận' },
+          {
+            key: 'fund',
+            title: 'Quỹ',
+            width: 160,
+            render: (v) => fundName(v.fundId),
+            exportValue: (v) => fundName(v.fundId),
+          },
+          {
+            key: 'amount',
+            title: 'Giá trị',
+            align: 'right',
+            width: 140,
+            render: (v) => {
+              const neg = v.direction === 'OUT' ? !v.isReversal : v.isReversal
+              return (
+                <span style={{ color: neg ? 'var(--k-danger)' : undefined }}>
+                  {formatMoney(neg ? `-${v.amount}` : v.amount)}
+                </span>
+              )
+            },
+            exportValue: (v) => ((v.direction === 'OUT') !== v.isReversal ? `-${v.amount}` : v.amount),
+          },
+          {
+            key: 'status',
+            title: 'Trạng thái',
+            width: 120,
+            render: (v) =>
+              v.isReversal ? <Badge tone="danger">Phiếu đảo</Badge> : <StatusBadge status={v.status} />,
+          },
+        ]}
+      />
+      <CashDocForm
+        open={form !== null}
+        docType={form ?? 'PT'}
+        edit={null}
+        funds={active}
+        types={types}
+        onClose={() => setForm(null)}
+        onSaved={(r) => {
+          setForm(null)
+          toast.success(`Đã lập ${r.code}`)
+          reload()
+        }}
+      />
+      <TransferDialog
+        open={transfer}
+        funds={active}
+        onClose={() => setTransfer(false)}
+        onSaved={(r) => {
+          setTransfer(false)
+          toast.success(`Đã chuyển quỹ (${r.code})`)
+          reload()
+        }}
+      />
+      <VoucherDetail
+        voucher={open}
+        funds={active}
+        types={types}
+        onClose={() => setOpen(null)}
+        onChanged={reload}
+      />
+      <FundsDialog
+        open={manage}
+        funds={funds}
+        types={types}
+        onClose={() => setManage(false)}
+        onChanged={() => void loadMeta()}
+      />
+    </div>
+  )
+}

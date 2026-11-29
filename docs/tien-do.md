@@ -10,7 +10,7 @@
 | S05 | Nền tảng | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S05.md`, CR-002 |
 | S06 | Khung giao diện web + POS + UI chung | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S06.md`, CR-003 |
 | S07 | Hàng hóa & bảng giá | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S07.md`, CR-004 |
-| S08 | NCC, công nợ NCC, sổ quỹ | 1 | ⬜ | |
+| S08 | NCC, công nợ NCC, sổ quỹ | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S08.md`, CR-005 |
 | S09 | Nhập hàng | 1 | ⬜ | |
 | KT1 | Kiểm tích hợp lát 1 | 1 | ⬜ | |
 | S10–S17 | Lát 2: khách hàng, bán hàng, trả hàng, kho, chuyển hàng, kết ca, báo cáo | 2 | ⬜ | |

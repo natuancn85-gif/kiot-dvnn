@@ -41,7 +41,8 @@ export interface OriginalEntries {
     fund_id: string
     method: PaymentMethod
     amount: string
-    system_code: string
+    system_code: string | null
+    voucher_type_id: string
     partner_type: string | null
     partner_id: string | null
     payer_payee_name: string | null
@@ -85,7 +86,7 @@ export async function loadOriginal(tx: Tx, docType: string, docId: string): Prom
     [docType, docId],
   )
   const vouchers = await tx.query<OriginalEntries['vouchers'][number]>(
-    `SELECT v.id, v.code, v.direction, v.fund_id, v.method, v.amount::text, t.system_code, v.partner_type, v.partner_id,
+    `SELECT v.id, v.code, v.direction, v.fund_id, v.method, v.amount::text, t.system_code, v.voucher_type_id, v.partner_type, v.partner_id,
             v.payer_payee_name, v.business_result, v.txn_time
      FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id
      WHERE v.source_doc_type = $1 AND v.source_doc_id = $2 AND v.status = 'COMPLETED' AND v.reverses_voucher_id IS NULL
@@ -197,7 +198,9 @@ export function buildReversalPlan(
         direction: v.direction,
         amount: money(v.amount),
         method: v.method,
-        voucherType: v.system_code,
+        voucherTypeId: v.voucher_type_id,
+        ...(v.payer_payee_name ? { payerPayeeName: v.payer_payee_name } : {}),
+        ...(v.system_code ? { voucherType: v.system_code } : {}),
         affectsPnl: v.business_result,
         reversesVoucherId: v.id,
         note: `Hủy ${saved.code}`,

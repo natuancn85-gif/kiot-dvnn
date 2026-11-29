@@ -130,9 +130,9 @@ PriceBookDto { id; name; startAt?; endAt?; status; baseSource?; basePriceBookId?
 | Method | Đường dẫn | Mô tả | Quyền | Lát |
 |---|---|---|---|---|
 | GET/POST | `/api/v1/partners/suppliers` | chỉ NCC chi nhánh đang làm (trừ khi có quyền xem chi nhánh khác + `?branchId`) | `partners.supplier.view` / `.create` | 1 |
-| GET/PUT/DELETE | `/suppliers/:id`; `POST /:id/deactivate` | | `.view` / `.update` / `.delete` | 1 |
+| GET/PUT/DELETE | `/suppliers/:id`; `POST /:id/deactivate`, `POST /:id/activate` | xóa = ẩn (tên thêm `{DEL}`, SĐT được dùng lại) | `.view` / `.update` / `.delete` | 1 |
 | GET | `/suppliers/:id/history`, `/suppliers/:id/debt` (sổ + chứng từ còn nợ) | | `partners.supplier.debt.view` | 1 |
-| POST | `/suppliers/import`, `GET /suppliers/export` | | `.import` / `.export` | 1 |
+| POST | `/suppliers/import`, `GET /suppliers/export` | import chạy ngay, 1 giao dịch: có lỗi → `VALIDATION_FAILED` + `details.errors[{row,message}]`, không ghi dòng nào → `{ created, updated }` | `.import` / `.export` | 1 |
 | GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | | `partners.supplier.update` | 1 |
 | GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh | `partners.customer.view` / `.create` | 2 |
 | GET/PUT/DELETE | `/customers/:id`; `/:id/deactivate` | | | 2 |
@@ -147,7 +147,9 @@ SupplierDto { id; code; branchId; name; phone?; email?; address?; taxCode?; grou
               debt: Money; unallocatedCredit: Money }
 CustomerDto { id; code; branchId; name; phone?; type; birthDate?; gender?; taxCode?; ownerUserId?; groupIds: Id[];
               debtLimit?: Money; debtDaysLimit?: number; debt: Money; unallocatedCredit: Money; points: string; status }
-OpenDocDto  { docType; docId; code; txnTime; original: Money; remaining: Money; ageDays: number }
+OpenDocDto  { docType; docId; code; txnTime; side: 'DEBIT'|'CREDIT'; original: Money; remaining: Money; ageDays: number }
+// S08: GET /suppliers/:id/debt → { debt; unallocatedCredit; openDocuments: OpenDocDto[] }
+//      GET /suppliers/:id/history → Page<{ id; txnTime; docType; docId; docCode; amountChange; balanceAfter; isReversal }>
 ```
 
 ---
@@ -157,10 +159,10 @@ OpenDocDto  { docType; docId; code; txnTime; original: Money; remaining: Money; 
 | Method | Đường dẫn | Mô tả | Quyền |
 |---|---|---|---|
 | GET/POST/PUT | `/api/v1/cashbook/funds`, `/:id` | quỹ tiền mặt / ngân hàng / ví; chi nhánh dùng | `cashbook.fund.manage` |
-| GET | `/api/v1/cashbook/funds/:id/summary?branchId&from&to` | đầu kỳ, tổng thu, tổng chi, tồn quỹ (từ `fund_daily`) | `cashbook.fund.view` |
-| GET | `/api/v1/cashbook/vouchers?fundId&from&to&direction&typeId&status&q` | sổ quỹ (cả phiếu tự động và tay, gồm phiếu đảo) | `cashbook.fund.view` (theo quỹ) |
+| GET | `/api/v1/cashbook/funds/:id/summary?branchId&from&to` · `/api/v1/cashbook/summary?fundIds&branchId&from&to` (nhiều quỹ, trống = mọi quỹ của chi nhánh) | đầu kỳ, tổng thu, tổng chi, tồn quỹ (từ `fund_daily`); `from`/`to` = ngày `YYYY-MM-DD`, mặc định đầu tháng → hôm nay | `cashbook.fund.view` |
+| GET | `/api/v1/cashbook/vouchers?fundId\|fundIds&from&to&direction&typeId&q&branchId&cursor&limit` | sổ quỹ (cả phiếu tự động và tay, gồm phiếu đảo — `isReversal`, cùng chiều phiếu gốc, tính âm); `branchId` khác chi nhánh đang làm cần quyền ở chi nhánh đó | `cashbook.fund.view` (theo quỹ) |
 | — | `/api/v1/cashbook/cash-docs` | **mẫu lệnh chứng từ** (mục 0) cho phiếu thu/chi tay PT/PC; `replace` = hủy + lập lại | `cashbook.receipt.create` / `cashbook.payment.create` / `cashbook.voucher.cancel` |
-| POST | `/api/v1/cashbook/cash-docs/fund-transfer` `{ fromFundId, toFundId, toBranchId?, amount, note }` | chuyển/rút, chuyển quỹ nội bộ → cặp PC + PT | `cashbook.payment.create` |
+| POST | `/api/v1/cashbook/cash-docs/fund-transfer` `{ fromFundId, toFundId, amount, note }` | chuyển quỹ trong chi nhánh → 1 chứng từ PC có 2 dòng sổ quỹ (chi quỹ đi, thu quỹ đến), hủy cùng nhau; không sửa (hủy rồi lập lại). `toBranchId` → GĐ2 | `cashbook.payment.create` |
 | POST | `/api/v1/cashbook/debt-payments/preview` `{ partnerType, partnerId, amount }` | xem trước phân bổ cũ nhất trước | `partners.*.debt.pay` |
 | — | `/api/v1/cashbook/payment-discounts` | mẫu lệnh chứng từ (CKTT) | `partners.*.debt.adjust` |
 | — | `/api/v1/cashbook/debt-adjustments` | mẫu lệnh chứng từ (DCN) | `partners.*.debt.adjust` |
@@ -168,12 +170,19 @@ OpenDocDto  { docType; docId; code; txnTime; original: Money; remaining: Money; 
 
 DTO:
 ```ts
-CashDocInput { docType: 'PT'|'PC'; fundId; voucherTypeId; method; amount: Money; txnTime?;
+// S08: method tùy chọn (mặc định theo loại quỹ); txnTime chưa nhận (giờ = lúc ghi sổ; lùi giờ theo QĐ-02 mở ở lát 3);
+//      id chứng từ = Idempotency-Key. Thanh toán công nợ: allocationMode ≠ NONE + đối tượng KH/NCC (+ quyền partners.*.debt.pay).
+CashDocInput { docType: 'PT'|'PC'; fundId; voucherTypeId; method?; amount: Money;
                partnerType?: 'CUSTOMER'|'SUPPLIER'|'USER'|'DELIVERY'|'OTHER'; partnerId?; payerPayeeName?;
                businessResult: boolean; note?;
                allocationMode: 'NONE'|'AUTO_OLDEST'|'MANUAL'; allocations?: { docType; docId; amount: Money }[] }
-CashVoucherView { id; code; direction; fundId; branchId; method; amount: Money; txnTime; partner?; businessResult;
-                  status; sourceDoc: { type; id; code }; reversesVoucherId?; shiftId? }
+CashVoucherView { id; code; direction; fundId; branchId; voucherTypeId; voucherTypeName; method; amount: Money; txnTime;
+                  partnerType?; partnerId?; payerPayeeName?; businessResult; status; sourceDoc: { type; id; code };
+                  reversesVoucherId?; isReversal; createdBy; note? }
+CashSummaryDto  { from; to; opening; totalIn; totalOut; closing }        // Money dạng chuỗi
+// CKTT: { partnerType, partnerId, amount, allocationMode?=AUTO_OLDEST, allocations?, note? }
+// DCN:  { partnerType, partnerId, newDebt (âm được), note? } → delta = newDebt − (nợ − khoản có chưa phân bổ); delta 0 → VALIDATION_FAILED
+// Hủy: POST /cash-docs/:id/cancel · /payment-discounts/:id/cancel · /debt-adjustments/:id/cancel { reason }
 ```
 
 ---

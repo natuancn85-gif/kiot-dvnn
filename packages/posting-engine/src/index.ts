@@ -14,6 +14,8 @@ export {
   type Queryable,
   type OnHandRow,
   type StockMovementView,
+  type PartnerLedgerView,
+  type CashVoucherView,
 } from './queries'
 export {
   OutboxDispatcher,

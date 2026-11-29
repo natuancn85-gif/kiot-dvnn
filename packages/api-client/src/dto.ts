@@ -285,3 +285,148 @@ export interface ImportResultDto {
   updated: number
   rows: number
 }
+
+// ───────────── S08: nhà cung cấp, sổ quỹ, công nợ ─────────────
+export interface SupplierDto {
+  id: string
+  code: string
+  branchId: string
+  name: string
+  phone: string | null
+  email: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  organization: string | null
+  taxCode: string | null
+  contactName: string | null
+  groupId: string | null
+  groupName: string | null
+  paymentTermsDays: number | null
+  note: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  /** Số còn nợ NCC (chuỗi, VNĐ). */
+  debt: string
+  /** Tiền đã trả chưa phân bổ vào phiếu nhập nào. */
+  unallocatedCredit: string
+}
+export interface SupplierGroupDto {
+  id: string
+  name: string
+}
+export interface OpenDebtDocDto {
+  docType: string
+  docId: string
+  code: string
+  txnTime: string
+  side: 'DEBIT' | 'CREDIT'
+  original: string
+  remaining: string
+  ageDays: number
+}
+export interface PartnerDebtDto {
+  debt: string
+  unallocatedCredit: string
+  openDocuments: OpenDebtDocDto[]
+}
+export interface PartnerHistoryRowDto {
+  id: string
+  txnTime: string
+  docType: string
+  docId: string
+  docCode: string
+  amountChange: string
+  balanceAfter: string
+  isReversal: boolean
+}
+export interface FundDto {
+  id: string
+  type: 'CASH' | 'BANK' | 'WALLET'
+  branchId: string | null
+  name: string
+  bankName: string | null
+  accountNumber: string | null
+  accountName: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  branchIds: string[]
+}
+export interface VoucherTypeDto {
+  id: string
+  name: string
+  direction: 'IN' | 'OUT'
+  systemCode: string | null
+  defaultBusinessResult: boolean
+  status: 'ACTIVE' | 'INACTIVE'
+}
+export interface CashVoucherDto {
+  id: string
+  code: string
+  direction: 'IN' | 'OUT'
+  fundId: string
+  branchId: string
+  voucherTypeId: string
+  voucherTypeName: string
+  method: string
+  amount: string
+  txnTime: string
+  partnerType: string | null
+  partnerId: string | null
+  payerPayeeName: string | null
+  businessResult: boolean
+  status: string
+  sourceDoc: { type: string; id: string; code: string }
+  /** Phiếu đảo khi hủy chứng từ: tính số âm trong chiều của phiếu gốc. */
+  isReversal: boolean
+  reversesVoucherId: string | null
+  createdBy: string
+  note: string | null
+}
+export interface CashSummaryDto {
+  from: string
+  to: string
+  opening: string
+  totalIn: string
+  totalOut: string
+  closing: string
+}
+export interface CashDocDetailDto {
+  id: string
+  code: string
+  docType: 'PT' | 'PC'
+  branchId: string
+  status: string
+  txnTime: string
+  fundId: string
+  fundName: string
+  voucherTypeId: string
+  voucherTypeName: string
+  method: string
+  amount: string
+  partnerType: string | null
+  partnerId: string | null
+  payerPayeeName: string | null
+  businessResult: boolean
+  allocationMode: string
+  allocations: { docType: string; docId: string; amount: string }[]
+  note: string | null
+  relatedDocType: string | null
+  version: number
+  replacesDocId: string | null
+  replacedByDocId: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+  createdBy: string
+}
+export interface PostResultDto {
+  docId: string
+  code: string
+  status: string
+  version: number
+  txnTime: string
+  warnings: { code: string; message: string }[]
+}
+export interface AllocationPreviewDto {
+  allocations: { docType: string; docId: string; code: string; remainingBefore: string; amount: string }[]
+  unallocated: string
+}

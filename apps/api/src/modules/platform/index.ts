@@ -6,8 +6,10 @@ export { PlatformModule } from './platform.module'
 export type { AuthContext } from './auth/context'
 export {
   AllowInactiveBranch,
+  ApiIdempotency,
   BranchScope,
   CurrentAuth,
+  IdempotencyKey,
   Public,
   RequirePermission,
   requireBranch,

@@ -3,10 +3,18 @@
  * Dùng chung registry của posting-engine; module sau đăng ký thêm bất biến của mình.
  */
 import { type InvariantRegistry, type Queryable, defaultInvariants } from '@kiot/posting-engine'
+import { docInvariants } from './doc-invariants'
+
+/** Bất biến của bộ ghi sổ + bất biến "chứng từ ↔ sổ" của các module. */
+export const allInvariants = (): InvariantRegistry => {
+  const r = defaultInvariants()
+  for (const c of docInvariants) r.register(c)
+  return r
+}
 
 export async function assertInvariants(
   db: Queryable,
-  registry: InvariantRegistry = defaultInvariants(),
+  registry: InvariantRegistry = allInvariants(),
 ): Promise<void> {
   const problems = await registry.runAll(db)
   if (problems.length)

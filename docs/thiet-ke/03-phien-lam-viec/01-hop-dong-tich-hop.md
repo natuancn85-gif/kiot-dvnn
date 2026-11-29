@@ -127,7 +127,9 @@ type LedgerPlan = {
   stock: PlanStockLine[]        // { warehouseId, productId, qtyChange, kind, value?, unitCost, valueChange, costAdjustment, lotId?, serialIds?, docLineId, partner? }
   partner: { type: 'CUSTOMER' | 'SUPPLIER'; partnerId; amountChange: Money; docLineId? }[]   // + = tăng nợ
   allocations: { partner; creditDocType; creditDocId; debitDocType; debitDocId; amount }[]  // phân bổ chỉ định; phần còn lại tự phân bổ cũ trước
-  cash: { fundId; direction; amount; method; voucherType /* system_code */; partner?; affectsPnl; note? }[]
+  cash: { fundId; direction; amount; method; voucherType? /* system_code */; voucherTypeId? /* loại do người dùng chọn */;
+          partner?; payerPayeeName? /* đối tượng không phải KH/NCC */; useDocCode? /* mã phiếu = mã chứng từ (PT/PC tay) */;
+          affectsPnl; note? }[]                                                  // CR-005: voucherType HOẶC voucherTypeId
   points: { customerId; pointsChange; reason; docLineId? }[]
   metrics: { metric: DailyMetric; amount; method? }[]                       // → daily_branch_metrics
   productStats: { productId; column: HandlerProductColumn; amount }[]       // → daily_product_stats (qty_sold, revenue_pre_tax, cogs…)
@@ -166,6 +168,10 @@ StockQuery.branchCost(db, { branchId, productIds }) → { productId; avgCost; on
 PartnerQuery.balance(db, { type, partnerId }) → { debt; unallocatedCredit; points? }
 PartnerQuery.openDocuments(db, { type, partnerId }) → { docType; docId; code; txnTime; side; original; remaining }[]
 CashQuery.fundBalance(db, { fundId, branchId?, at }) → Money
+CashQuery.fundSummary(db, { fundIds, branchIds?, from, to }) → { opening; totalIn; totalOut; closing }   // CR-005, từ fund_daily
+CashQuery.vouchers(db, { fundIds, branchIds?, from, to, direction?, voucherTypeId?, q?, cursor?, limit? })
+    → { items: CashVoucherView[]; nextCursor }                                // CR-005; phiếu đảo cùng chiều phiếu gốc, tính số âm
+PartnerQuery.ledger(db, { type, partnerId, cursor?, limit? }) → { items: PartnerLedgerView[]; nextCursor }   // CR-005, mới nhất trước
 StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số hàng tồn ≠ 0 trong kho
 ```
 `db` = pool hoặc giao dịch đang mở. `reports` là ngoại lệ duy nhất được đọc thẳng bảng sổ.
@@ -302,6 +308,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 6 | 30/11/2026 | S08: mục 4.2 dòng `cash` thêm `voucherTypeId`, `payerPayeeName`, `useDocCode` (`voucherType` thành tùy chọn); mục 4.3 thêm `CashQuery.fundSummary`, `CashQuery.vouchers`, `PartnerQuery.ledger` (CR-005) |
 | 5 | 29/11/2026 | S05: mục 4.3 thêm `StockQuery.nonZeroCount`; mục 4.4 ghi bản thật của platform (`PlatformCancelPolicy`, `PlatformCodes`); mục 6 thêm mã lỗi (CR-002) |
 | 1 | 22/11/2026 | Bản đầu |
 | 4 | 29/11/2026 | S04: mục 4 ghi giao diện thực tế của bộ ghi sổ (thêm `productStats`, `voucherType`, `presetCode/presetId/onCancelled`, `register()`, bảng `posted_documents`, `posted_doc_metrics` — CR-001); mục 2 thêm 2 bảng |

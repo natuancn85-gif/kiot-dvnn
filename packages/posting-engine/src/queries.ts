@@ -202,6 +202,8 @@ export const PartnerQuery = {
       : { debt: money(0), unallocatedCredit: money(0) }
   },
 
+  ledger: (db: Queryable, q: Parameters<typeof partnerLedger>[1]) => partnerLedger(db, q),
+
   /** Chứng từ còn nợ / khoản có chưa phân bổ — tuổi nợ tính theo từng chứng từ. */
   async openDocuments(
     db: Queryable,
@@ -242,6 +244,58 @@ export const PartnerQuery = {
   },
 }
 
+export interface PartnerLedgerView {
+  id: string
+  seq: string
+  txnTime: Date
+  docType: string
+  docId: string
+  docCode: string
+  amountChange: Money
+  balanceAfter: Money
+  isReversal: boolean
+}
+
+/** Lịch sử công nợ đối tác (CR-005): dòng sổ công nợ mới nhất trước; cursor = nextCursor trang trước. */
+export async function partnerLedger(
+  db: Queryable,
+  q: { type: 'CUSTOMER' | 'SUPPLIER'; partnerId: string; cursor?: string; limit?: number },
+): Promise<{ items: PartnerLedgerView[]; nextCursor: string | null }> {
+  const limit = Math.min(q.limit ?? 50, 500)
+  const r = await db.query<{
+    id: string
+    seq: string
+    txn_time: Date
+    doc_type: string
+    doc_id: string
+    doc_code: string
+    amount_change: string
+    balance_after: string
+    rev: boolean
+  }>(
+    `SELECT id, seq::text, txn_time, doc_type, doc_id, doc_code, amount_change::text, balance_after::text,
+       reverses_entry_id IS NOT NULL AS rev
+     FROM partner_ledger WHERE partner_type = $1 AND partner_id = $2 AND ($3::bigint IS NULL OR seq < $3)
+     ORDER BY seq DESC LIMIT $4`,
+    [q.type, q.partnerId, q.cursor ?? null, limit + 1],
+  )
+  const rows = r.rows.slice(0, limit)
+  return {
+    items: rows.map((x) => ({
+      id: x.id,
+      seq: x.seq,
+      txnTime: x.txn_time,
+      docType: x.doc_type,
+      docId: x.doc_id,
+      docCode: x.doc_code,
+      amountChange: money(x.amount_change),
+      balanceAfter: money(x.balance_after),
+      isReversal: x.rev,
+    })),
+    nextCursor: r.rows.length > limit ? rows[rows.length - 1]!.seq : null,
+  }
+}
+
 export const CashQuery = {
   /** Số dư quỹ đến hết ngày của `at` = Σ fund_daily (số dư đầu kỳ nhập bằng phiếu thu "Số dư đầu kỳ"). */
   async fundBalance(db: Queryable, q: { fundId: string; branchId?: string; at: Date }): Promise<Money> {
@@ -252,4 +306,117 @@ export const CashQuery = {
     )
     return money(r.rows[0]!.bal)
   },
+
+  /** Tồn đầu / thu / chi / tồn cuối trong khoảng ngày [from, to] (CR-005). Phiếu đảo đã trừ sẵn trong fund_daily. */
+  async fundSummary(
+    db: Queryable,
+    q: { fundIds: string[]; branchIds?: string[]; from: string; to: string },
+  ): Promise<{ opening: Money; totalIn: Money; totalOut: Money; closing: Money }> {
+    const r = await db.query<{ opening: string; tin: string; tout: string }>(
+      `SELECT COALESCE(SUM(CASE WHEN business_date < $3::date THEN total_in - total_out END), 0)::text AS opening,
+              COALESCE(SUM(CASE WHEN business_date BETWEEN $3::date AND $4::date THEN total_in END), 0)::text AS tin,
+              COALESCE(SUM(CASE WHEN business_date BETWEEN $3::date AND $4::date THEN total_out END), 0)::text AS tout
+       FROM fund_daily WHERE fund_id = ANY($1::uuid[]) AND ($2::uuid[] IS NULL OR branch_id = ANY($2)) AND business_date <= $4::date`,
+      [q.fundIds, q.branchIds?.length ? q.branchIds : null, q.from, q.to],
+    )
+    const x = r.rows[0]!
+    const opening = money(x.opening)
+    const totalIn = money(x.tin)
+    const totalOut = money(x.tout)
+    return { opening, totalIn, totalOut, closing: money(opening.plus(totalIn).minus(totalOut)) }
+  },
+
+  /** Sổ quỹ: phiếu thu/chi (tự động + tay + phiếu đảo), mới nhất trước (CR-005). */
+  async vouchers(
+    db: Queryable,
+    q: {
+      fundIds: string[]
+      branchIds?: string[]
+      from: string
+      to: string
+      direction?: 'IN' | 'OUT'
+      voucherTypeId?: string
+      q?: string
+      cursor?: string
+      limit?: number
+    },
+  ): Promise<{ items: CashVoucherView[]; nextCursor: string | null }> {
+    const limit = Math.min(q.limit ?? 50, 500)
+    const r = await db.query<Record<string, unknown>>(
+      `SELECT v.id, v.seq::text, v.code, v.direction, v.fund_id, v.branch_id, v.voucher_type_id, t.name AS type_name,
+         v.method, v.amount::text, v.txn_time, v.partner_type, v.partner_id, v.payer_payee_name, v.business_result,
+         v.status, v.source_doc_type, v.source_doc_id, v.source_doc_code, v.reverses_voucher_id, v.created_by, v.note
+       FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id
+       WHERE v.fund_id = ANY($1::uuid[]) AND ($2::uuid[] IS NULL OR v.branch_id = ANY($2))
+         AND v.business_date BETWEEN $3::date AND $4::date
+         AND ($5::text IS NULL OR v.direction = $5) AND ($6::uuid IS NULL OR v.voucher_type_id = $6)
+         AND ($7::text IS NULL OR v.code ILIKE '%' || $7 || '%' OR v.source_doc_code ILIKE '%' || $7 || '%'
+              OR v.payer_payee_name ILIKE '%' || $7 || '%' OR v.note ILIKE '%' || $7 || '%')
+         AND ($8::bigint IS NULL OR v.seq < $8)
+       ORDER BY v.seq DESC LIMIT $9`,
+      [
+        q.fundIds,
+        q.branchIds?.length ? q.branchIds : null,
+        q.from,
+        q.to,
+        q.direction ?? null,
+        q.voucherTypeId ?? null,
+        q.q || null,
+        q.cursor ?? null,
+        limit + 1,
+      ],
+    )
+    const rows = r.rows.slice(0, limit)
+    return {
+      items: rows.map((x) => ({
+        id: x.id as string,
+        code: x.code as string,
+        direction: x.direction as 'IN' | 'OUT',
+        fundId: x.fund_id as string,
+        branchId: x.branch_id as string,
+        voucherTypeId: x.voucher_type_id as string,
+        voucherTypeName: x.type_name as string,
+        method: x.method as string,
+        amount: money(x.amount as string),
+        txnTime: x.txn_time as Date,
+        partnerType: (x.partner_type as string) ?? null,
+        partnerId: (x.partner_id as string) ?? null,
+        payerPayeeName: (x.payer_payee_name as string) ?? null,
+        businessResult: x.business_result as boolean,
+        status: x.status as string,
+        sourceDoc: {
+          type: x.source_doc_type as string,
+          id: x.source_doc_id as string,
+          code: x.source_doc_code as string,
+        },
+        reversesVoucherId: (x.reverses_voucher_id as string) ?? null,
+        createdBy: x.created_by as string,
+        note: (x.note as string) ?? null,
+      })),
+      nextCursor: r.rows.length > limit ? (rows[rows.length - 1]!.seq as string) : null,
+    }
+  },
+}
+
+export interface CashVoucherView {
+  id: string
+  code: string
+  direction: 'IN' | 'OUT'
+  fundId: string
+  branchId: string
+  voucherTypeId: string
+  voucherTypeName: string
+  method: string
+  amount: Money
+  txnTime: Date
+  partnerType: string | null
+  partnerId: string | null
+  payerPayeeName: string | null
+  businessResult: boolean
+  status: string
+  sourceDoc: { type: string; id: string; code: string }
+  /** Có = phiếu đảo (hủy chứng từ) — tính là số âm trong sổ quỹ. */
+  reversesVoucherId: string | null
+  createdBy: string
+  note: string | null
 }

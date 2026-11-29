@@ -54,3 +54,16 @@ export function requireBranch(a: AuthContext): string {
 }
 
 export const ApiAuth = () => ApiBearerAuth()
+
+/** Header Idempotency-Key (= client_uuid) — bắt buộc với lệnh tạo / hủy / sửa chứng từ (hợp đồng mục 5). */
+export const IdempotencyKey = createParamDecorator((_d: unknown, ctx: ExecutionContext): string => {
+  const req = ctx.switchToHttp().getRequest<ApiRequest>()
+  const raw = req.headers['idempotency-key']
+  const v = Array.isArray(raw) ? raw[0] : raw
+  if (!v || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v))
+    throw new DomainError('VALIDATION_FAILED', 'Thiếu hoặc sai header Idempotency-Key (UUID)')
+  return v.toLowerCase()
+})
+
+/** Khai header Idempotency-Key trong OpenAPI. */
+export const ApiIdempotency = () => ApiHeader({ name: 'Idempotency-Key', required: true, description: 'client_uuid — gửi lại cùng key → kết quả cũ' })

@@ -66,7 +66,8 @@ async function voucherTypeId(tx: Tx, systemCode: string): Promise<string> {
   const r = await tx.query<{ id: string }>(`SELECT id FROM cash_voucher_types WHERE system_code = $1`, [
     systemCode,
   ])
-  if (!r.rows[0]) throw new Error(`Chưa có loại thu/chi system_code = ${systemCode}`)
+  if (!r.rows[0])
+    throw new Error(`Chưa có loại thu/chi system_code = ${systemCode || '(trống — thiếu voucherTypeId)'}`)
   m.set(systemCode, r.rows[0].id)
   return r.rows[0].id
 }
@@ -281,7 +282,9 @@ export async function executePlan(
   // ── Sổ quỹ ──
   for (const c of plan.cash) {
     if (c.amount.lte(0)) throw new Error('Phiếu thu/chi phải có số tiền > 0')
-    const code = await providers.codes.next(tx, c.direction === 'IN' ? 'PT' : 'PC', doc.branchId)
+    const code = c.useDocCode
+      ? doc.code
+      : await providers.codes.next(tx, c.direction === 'IN' ? 'PT' : 'PC', doc.branchId)
     const id = randomUUID()
     await tx.query(
       `INSERT INTO cash_vouchers(id, code, direction, fund_id, branch_id, voucher_type_id, method, amount, txn_time,
@@ -294,14 +297,14 @@ export async function executePlan(
         c.direction,
         c.fundId,
         doc.branchId,
-        await voucherTypeId(tx, c.voucherType),
+        c.voucherTypeId ?? (await voucherTypeId(tx, c.voucherType ?? '')),
         c.method,
         c.amount.toString(),
         doc.txnTime,
         date,
         c.partner?.type ?? null,
         c.partner?.id ?? null,
-        c.partner?.name ?? null,
+        c.partner?.name ?? c.payerPayeeName ?? null,
         c.affectsPnl,
         doc.docType,
         doc.docId,

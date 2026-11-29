@@ -144,8 +144,14 @@ export interface PlanCashLine {
   direction: 'IN' | 'OUT'
   amount: Money
   method: PaymentMethod
-  /** system_code của cash_voucher_types (SALE, SUPPLIER_PAYMENT, REFUND…). */
-  voucherType: string
+  /** system_code của cash_voucher_types (SALE, SUPPLIER_PAYMENT, REFUND…). Phải có voucherType hoặc voucherTypeId. */
+  voucherType?: string
+  /** Loại thu/chi theo id (loại do người dùng tạo, không có system_code) — CR-005. */
+  voucherTypeId?: string
+  /** Tên người nộp / nhận khi không có đối tác trong hệ thống (CR-005). */
+  payerPayeeName?: string
+  /** Phiếu dùng luôn mã chứng từ (phiếu thu/chi tay PT/PC) thay vì sinh mã mới — CR-005. Tối đa 1 dòng mỗi chứng từ. */
+  useDocCode?: boolean
   partner?: PartnerRef
   affectsPnl: boolean
   note?: string

@@ -36,8 +36,10 @@ export function IsDecimalString(
   vo?: ValidationOptions,
 ) {
   const scale = opts.maxScale ?? 4
-  const re = new RegExp(`^${opts.allowNegative ? '-?' : ''}\\d{1,15}(\\.\\d{1,${scale}})?$`)
-  return Matches(re, { message: `$property phải là chuỗi số thập phân (tối đa ${scale} số lẻ)`, ...vo })
+  const frac = scale > 0 ? `(\\.\\d{1,${scale}})?` : ''
+  const re = new RegExp(`^${opts.allowNegative ? '-?' : ''}\\d{1,15}${frac}$`)
+  const msg = scale > 0 ? `chuỗi số thập phân (tối đa ${scale} số lẻ)` : 'số nguyên (dạng chuỗi)'
+  return Matches(re, { message: `$property phải là ${msg}`, ...vo })
 }
 
 export function IsUuidStr(vo?: ValidationOptions) {

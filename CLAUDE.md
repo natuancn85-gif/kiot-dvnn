@@ -44,6 +44,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Test tích hợp của chứng từ gọi `assertInvariants(pool)` (`@kiot/test-kit`) sau mỗi kịch bản.
 - Thứ tự khóa (12 §3.1): tạo dòng số dư thiếu trước → khóa hết `stock_balances` → rồi hết `branch_costs` (không xen kẽ) → lô → serial (UPDATE có điều kiện) → số dư đối tác (khách lẻ bỏ qua) → tổng hợp ngày. Bộ tính lại chỉ khóa `branch_costs`.
 - Mọi lệnh tạo / hủy / sửa chứng từ mang `client_uuid` (`Idempotency-Key`); gửi lại → trả kết quả cũ.
+  Controller đọc khóa bằng `@IdempotencyKey()` (+ `@ApiIdempotency()`); **id chứng từ = khóa đó** (bộ ghi sổ so cả id trong nội dung lệnh — CR-005).
 - Không gọi dịch vụ ngoài (ngân hàng, HĐĐT…) trong giao dịch ghi sổ — dùng `outbox_events`.
 - Hủy/sửa ghi đảo **tại thời điểm hủy** (QĐ-11 = B), không chạy lại sổ quá khứ.
 - Hóa đơn offline: máy chủ **không tính lại tiền**, chỉ kiểm tra và gắn cờ.
