@@ -8,6 +8,7 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, toD } from '@kiot/domain-core'
 import { StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
+import { PriceSources } from './price-sources'
 import { type BaseSource, type FormulaType, type Rounding, applyFormula, dependentsOf } from './pricing'
 
 interface BookRow {
@@ -138,8 +139,18 @@ export class PriceBookUpdater implements OnApplicationBootstrap {
       base = prods.rows
         .filter((x) => m.has(x.base_id))
         .map((x) => ({ id: x.id, price: m.get(x.base_id)!.times(x.conv) }))
-    } else
-      throw new DomainError('VALIDATION_FAILED', 'Nguồn "giá nhập cuối" có khi có module Nhập hàng (S09)')
+    } else {
+      const src = PriceSources.lastPurchase()
+      if (!src) throw new DomainError('VALIDATION_FAILED', 'Chưa có nguồn "giá nhập cuối" (module Nhập hàng)')
+      if (!o.costBranchId) throw new DomainError('VALIDATION_FAILED', 'Chọn chi nhánh lấy giá nhập cuối')
+      const prods = await tx.query<{ id: string; base_id: string; conv: string }>(
+        `SELECT id, COALESCE(master_unit_id, id) AS base_id, conversion_value::text AS conv FROM products WHERE deleted_at IS NULL AND type = 'GOODS'`,
+      )
+      const m = await src(tx, o.costBranchId, [...new Set(prods.rows.map((x) => x.base_id))])
+      base = prods.rows
+        .filter((x) => m.has(x.base_id))
+        .map((x) => ({ id: x.id, price: m.get(x.base_id)!.times(x.conv) }))
+    }
 
     const cur = await tx.query<{ product_id: string; price: string }>(
       `SELECT product_id, price::text AS price FROM price_book_items WHERE price_book_id = $1`,

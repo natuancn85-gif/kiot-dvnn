@@ -430,3 +430,140 @@ export interface AllocationPreviewDto {
   allocations: { docType: string; docId: string; code: string; remainingBefore: string; amount: string }[]
   unallocated: string
 }
+
+// ───────────── S09: nhập hàng ─────────────
+export interface ReceiptTotalsDto {
+  totalGoods: string
+  discount: string
+  supplierCosts: string
+  otherCosts: string
+  /** Cần trả NCC. */
+  totalPayable: string
+  paid: string
+  /** Tính vào công nợ. */
+  debt: string
+}
+export interface PurchaseReceiptListItemDto {
+  id: string
+  code: string
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED'
+  txnTime: string
+  versionNo: number
+  warehouseId: string
+  warehouseName: string
+  supplier: { id: string; code: string; name: string } | null
+  totalGoods: string
+  discount: string
+  totalPayable: string
+  paid: string
+  debt: string
+  createdByName: string | null
+  note: string | null
+}
+export interface PurchaseReceiptLineDto {
+  id: string
+  lineNo: number
+  productId: string
+  productCode: string
+  productName: string
+  unitName: string
+  conversionValue: string
+  qty: string
+  baseQty: string
+  unitPrice: string
+  lineAmount: string
+  lineDiscount: string
+  lineDiscountRatio: string | null
+  allocatedDiscount: string
+  allocatedCost: string
+  note: string | null
+  /** Chỉ khi có quyền xem giá vốn. */
+  stockValue?: string
+  unitCostIn?: string
+}
+export interface PurchaseReceiptDto {
+  id: string
+  code: string
+  versionNo: number
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED'
+  txnTime: string
+  branchId: string
+  warehouseId: string
+  warehouseName: string | null
+  supplier: { id: string; code: string; name: string } | null
+  note: string | null
+  receivedBy: string | null
+  receivedByName: string | null
+  createdBy: string
+  createdByName: string | null
+  cancelledAt: string | null
+  cancelledByName: string | null
+  cancelReason: string | null
+  discountRatio: string | null
+  paidFundId: string | null
+  paidMethod: string | null
+  totals: ReceiptTotalsDto
+  lines: PurchaseReceiptLineDto[]
+  costs: {
+    costTypeId: string
+    code: string
+    name: string
+    value: string
+    valueRatio: string | null
+    isSupplierExpense: boolean
+    refundable: boolean
+  }[]
+  payments: {
+    id: string
+    code: string
+    direction: 'IN' | 'OUT'
+    fundId: string
+    method: string
+    amount: string
+    txnTime: string
+    status: string
+    isReversal: boolean
+  }[]
+}
+export interface ReceiptPreviewDto {
+  totals: ReceiptTotalsDto
+  lines: {
+    productId: string
+    qty: string
+    baseQty: string
+    unitPrice: string
+    lineAmount: string
+    lineDiscount: string
+    allocatedDiscount: string
+    allocatedCost: string
+    stockValue: string
+    unitCostIn: string
+    currentCost?: string
+    expectedCost?: string
+  }[]
+  costs: { costTypeId: string; value: string; isSupplierExpense: boolean }[]
+}
+export interface PurchaseCostTypeDto {
+  id: string
+  code: string
+  name: string
+  kind: 'SUPPLIER' | 'OTHER'
+  value: string | null
+  valueRatio: string | null
+  autoApply: boolean
+  refundable: boolean
+  status: 'ACTIVE' | 'INACTIVE'
+  sortOrder: number
+  branchIds: string[]
+}
+export interface ReceiptVersionsDto {
+  current: number
+  items: {
+    versionNo: number
+    txnTime: string
+    replacedAt: string
+    replacedByName: string | null
+    totalPayable: string
+    lineCount: number
+  }[]
+}

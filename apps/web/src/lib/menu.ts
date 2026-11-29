@@ -18,6 +18,8 @@ export const MAIN_MENU: MenuGroup[] = [
     items: [
       { label: 'Danh sách hàng hóa', to: '/products', perm: 'catalog.product.view' },
       { label: 'Thiết lập giá', to: '/price-books', perm: 'catalog.price_book.view' },
+      { label: 'Tồn kho', to: '/inventory/stock', perm: 'catalog.product.view' },
+      { label: 'Thẻ kho', to: '/inventory/stock-card', perm: 'catalog.product.view' },
       { label: 'Kiểm kho', to: '/stocktakes', perm: 'inventory.stocktake.view' },
       { label: 'Xuất hủy', to: '/disposals', perm: 'inventory.disposal.view' },
       { label: 'Xuất dùng nội bộ', to: '/internal-issues', perm: 'inventory.internal_issue.view' },

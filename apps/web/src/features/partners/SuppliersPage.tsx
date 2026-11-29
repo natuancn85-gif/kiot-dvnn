@@ -4,6 +4,7 @@ import type {
   Page,
   PartnerDebtDto,
   PartnerHistoryRowDto,
+  PurchaseReceiptListItemDto,
   SupplierDto,
   SupplierGroupDto,
 } from '@kiot/api-client'
@@ -190,7 +191,8 @@ function SupplierDetail({
   const s = useSession()
   const toast = useToast()
   const [sup, setSup] = useState<SupplierDto | null>(null)
-  const [tab, setTab] = useState<'info' | 'debt' | 'history'>('info')
+  const [tab, setTab] = useState<'info' | 'receipts' | 'debt' | 'history'>('info')
+  const [receipts, setReceipts] = useState<PurchaseReceiptListItemDto[]>([])
   const [debt, setDebt] = useState<PartnerDebtDto | null>(null)
   const [hist, setHist] = useState<PartnerHistoryRowDto[]>([])
   const [edit, setEdit] = useState(false)
@@ -200,6 +202,16 @@ function SupplierDetail({
   const load = async () => {
     if (!id) return
     setSup(await api.get<SupplierDto>(`/api/v1/partners/suppliers/${id}`))
+    if (s.can('purchasing.receipt.view'))
+      setReceipts(
+        (
+          await api.get<Page<PurchaseReceiptListItemDto>>('/api/v1/purchasing/purchase-receipts', {
+            supplierId: id,
+            status: 'COMPLETED,CANCELLED',
+            limit: '100',
+          })
+        ).items,
+      )
     if (s.can('partners.supplier.debt.view')) {
       setDebt(await api.get<PartnerDebtDto>(`/api/v1/partners/suppliers/${id}/debt`))
       setHist((await api.get<Page<PartnerHistoryRowDto>>(`/api/v1/partners/suppliers/${id}/history`)).items)
@@ -240,6 +252,9 @@ function SupplierDetail({
             onChange={setTab}
             tabs={[
               { key: 'info', label: 'Thông tin' },
+              ...(s.can('purchasing.receipt.view')
+                ? [{ key: 'receipts' as const, label: 'Lịch sử nhập hàng' }]
+                : []),
               ...(s.can('partners.supplier.debt.view')
                 ? [
                     { key: 'debt' as const, label: 'Nợ cần trả' },
@@ -313,6 +328,43 @@ function SupplierDetail({
                 )}
               </div>
             </>
+          )}
+          {tab === 'receipts' && (
+            <table className="k-table">
+              <thead>
+                <tr>
+                  <th>Mã phiếu</th>
+                  <th>Thời gian</th>
+                  <th className="k-num">Cần trả NCC</th>
+                  <th className="k-num">Đã trả</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {receipts.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.code}</td>
+                    <td>{formatDateTime(r.txnTime)}</td>
+                    <td className="k-num">{formatMoney(r.totalPayable)}</td>
+                    <td className="k-num">{formatMoney(r.paid)}</td>
+                    <td>
+                      {r.status === 'CANCELLED' ? (
+                        <Badge tone="danger">Đã hủy</Badge>
+                      ) : (
+                        <Badge tone="success">Đã nhập</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!receipts.length && (
+                  <tr>
+                    <td colSpan={5} className="k-muted">
+                      Chưa có phiếu nhập
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           )}
           {tab === 'debt' && debt && (
             <>

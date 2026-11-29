@@ -196,12 +196,17 @@ CashSummaryDto  { from; to; opening; totalIn; totalOut; closing }        // Mone
 | GET | `/purchase-receipts/:id/versions` | lịch sử phiên bản | `purchasing.receipt.view` | 1 |
 | POST | `/purchase-receipts/:id/update-sale-prices` `[{ productId, priceBookId?, price }]` | cập nhật giá bán từ phiếu nhập | `catalog.price_book.update` | 1 |
 | POST | `/purchase-receipts/import-lines` (multipart) | đọc Excel thành dòng | `purchasing.receipt.create` | 1 |
-| GET/POST/PUT | `/api/v1/purchasing/cost-types`, `/:id` | chi phí nhập | `purchasing.cost_type.*` | 1 |
+| GET/POST/PUT/DELETE | `/api/v1/purchasing/cost-types`, `/:id` | chi phí nhập; GET mặc định = loại đang dùng áp được ở chi nhánh, `?all=true` (quyền quản lý) = tất cả; DELETE chỉ khi chưa dùng (`ENTITY_IN_USE`) | `purchasing.receipt.view` / `purchasing.cost_type.manage` | 1 |
 | — | `/api/v1/purchasing/purchase-returns` | mẫu lệnh chứng từ (THN); `GET /purchase-receipts/:id/returnable` | `purchasing.return.*` | 2 |
 
 DTO:
 ```ts
-PurchaseReceiptInput { action: 'draft'|'complete'; warehouseId; supplierId?; txnTime?; note?;
+// S09 (CR-006): danh sách `?from&to` (ngày YYYY-MM-DD) `&status=DRAFT,COMPLETED` `&q` (mã phiếu, NCC, mã/tên hàng) `&supplierId&cursor&limit`;
+//   id phiếu = Idempotency-Key của lệnh tạo; phiếu tạm có mã ngay; "hoàn thành" giữ id + mã; PUT phiếu tạm chưa dùng If-Match;
+//   hủy `{ reason, cancelLinkedVouchers = true }` (false: tiền đã trả thành khoản NCC còn nợ lại mình); `txnTime` chưa nhận (QĐ-02 — lát 3);
+//   chi phí "bên khác" vào giá vốn nhưng không vào nợ NCC, chưa tự lập phiếu chi (trả bằng phiếu chi tay ở Sổ quỹ);
+//   in = mẫu tạm ở giao diện (mẫu chuẩn S16); xuất Excel danh sách = nút "Xuất" của bảng (chưa có `/export` chi tiết).
+PurchaseReceiptInput { action: 'draft'|'complete'; warehouseId; supplierId?; note?; receivedBy?;
                        lines: (LineInput & { unitPrice: UnitPrice })[];
                        discount?: Money; discountRatio?: Ratio;
                        costs?: { costTypeId; value?: Money; valueRatio?: Ratio }[];

@@ -66,4 +66,9 @@ export const IdempotencyKey = createParamDecorator((_d: unknown, ctx: ExecutionC
 })
 
 /** Khai header Idempotency-Key trong OpenAPI. */
-export const ApiIdempotency = () => ApiHeader({ name: 'Idempotency-Key', required: true, description: 'client_uuid — gửi lại cùng key → kết quả cũ' })
+export const ApiIdempotency = () =>
+  ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'client_uuid — gửi lại cùng key → kết quả cũ',
+  })

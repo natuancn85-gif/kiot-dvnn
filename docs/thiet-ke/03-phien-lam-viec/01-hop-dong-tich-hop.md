@@ -172,6 +172,7 @@ CashQuery.fundSummary(db, { fundIds, branchIds?, from, to }) → { opening; tota
 CashQuery.vouchers(db, { fundIds, branchIds?, from, to, direction?, voucherTypeId?, q?, cursor?, limit? })
     → { items: CashVoucherView[]; nextCursor }                                // CR-005; phiếu đảo cùng chiều phiếu gốc, tính số âm
 PartnerQuery.ledger(db, { type, partnerId, cursor?, limit? }) → { items: PartnerLedgerView[]; nextCursor }   // CR-005, mới nhất trước
+CashQuery.docVouchers(db, { docType, docId }) → CashVoucherView[]     // CR-006: phiếu thu/chi của 1 chứng từ (kể cả phiếu đảo)
 StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số hàng tồn ≠ 0 trong kho
 ```
 `db` = pool hoặc giao dịch đang mở. `reports` là ngoại lệ duy nhất được đọc thẳng bảng sổ.
@@ -308,6 +309,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 7 | 30/11/2026 | S09: mục 4.3 thêm `CashQuery.docVouchers` (CR-006) |
 | 6 | 30/11/2026 | S08: mục 4.2 dòng `cash` thêm `voucherTypeId`, `payerPayeeName`, `useDocCode` (`voucherType` thành tùy chọn); mục 4.3 thêm `CashQuery.fundSummary`, `CashQuery.vouchers`, `PartnerQuery.ledger` (CR-005) |
 | 5 | 29/11/2026 | S05: mục 4.3 thêm `StockQuery.nonZeroCount`; mục 4.4 ghi bản thật của platform (`PlatformCancelPolicy`, `PlatformCodes`); mục 6 thêm mã lỗi (CR-002) |
 | 1 | 22/11/2026 | Bản đầu |

@@ -6,11 +6,20 @@ import type { ReactNode } from 'react'
 import { CashbookPage } from './cashbook/CashbookPage'
 import { PriceBooksPage } from './catalog/PriceBooksPage'
 import { ProductsPage } from './catalog/ProductsPage'
+import { StockCardPage } from './inventory/StockCardPage'
+import { StockPage } from './inventory/StockPage'
 import { SuppliersPage } from './partners/SuppliersPage'
+import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
+import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
   '/price-books': <PriceBooksPage />,
   '/suppliers': <SuppliersPage />,
   '/cashbook': <CashbookPage />,
+  '/purchase-receipts': <PurchaseReceiptsPage />,
+  '/purchase-receipts/new': <ReceiptEditorPage />,
+  '/purchase-receipts/:id/edit': <ReceiptEditorPage />,
+  '/inventory/stock': <StockPage />,
+  '/inventory/stock-card': <StockCardPage />,
 }

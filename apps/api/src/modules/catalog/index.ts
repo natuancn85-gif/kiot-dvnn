@@ -4,6 +4,7 @@ export { CatalogQuery, PriceQuery, type ProductForDocument } from './catalog.que
 export { ProductsService, type ProductDto, type ProductInput, type UnitDto } from './products.service'
 export { PriceBooksService, type PriceBookDto } from './price-books.service'
 export { PriceBookUpdater } from './price-updater'
+export { PriceSources, type LastPurchaseSource } from './price-sources'
 export {
   applyFormula,
   roundPrice,

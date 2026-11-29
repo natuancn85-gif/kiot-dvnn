@@ -1,0 +1,365 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseArrayPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common'
+import { FileInterceptor } from '@nestjs/platform-express'
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger'
+import { Type } from 'class-transformer'
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator'
+import { DomainError } from '@kiot/contracts'
+import {
+  ApiIdempotency,
+  type AuthContext,
+  CurrentAuth,
+  IdempotencyKey,
+  IsDecimalString,
+  IsUuidStr,
+  RequirePermission,
+  UuidPipe,
+  validationExceptionFactory,
+} from '../platform'
+import { CostTypesService } from './cost-types.service'
+import { PurchaseReceiptsService } from './receipts.service'
+
+const MONEY = { maxScale: 0 }
+const QTY = { maxScale: 4 }
+const RATIO = { maxScale: 4 }
+
+class LineDto {
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiProperty({ example: '10' }) @IsDecimalString(QTY) qty!: string
+  @ApiProperty({ example: '25000' }) @IsDecimalString({ maxScale: 4 }) unitPrice!: string
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Giảm giá dòng VNĐ' })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  lineDiscount?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Giảm giá dòng % (10 = 10%)' })
+  @IsOptional()
+  @IsDecimalString(RATIO)
+  lineDiscountRatio?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class CostDto {
+  @ApiProperty() @IsUuidStr() costTypeId!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) value?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: '% trên tổng tiền hàng sau giảm giá' })
+  @IsOptional()
+  @IsDecimalString(RATIO)
+  valueRatio?: string | null
+}
+class PaymentDto {
+  @ApiProperty({ example: '500000' }) @IsDecimalString(MONEY) amount!: string
+  @ApiProperty() @IsUuidStr() fundId!: string
+  @ApiPropertyOptional({ enum: ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] })
+  @IsOptional()
+  @IsIn(['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'])
+  method?: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'QR'
+}
+class ReceiptBody {
+  @ApiProperty() @IsUuidStr() warehouseId!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() supplierId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Người nhập' })
+  @IsOptional()
+  @IsUuidStr()
+  receivedBy?: string | null
+  @ApiProperty({ type: [LineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => LineDto)
+  lines!: LineDto[]
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Giảm giá phiếu VNĐ' })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  discount?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Giảm giá phiếu %' })
+  @IsOptional()
+  @IsDecimalString(RATIO)
+  discountRatio?: string | null
+  @ApiPropertyOptional({ type: [CostDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CostDto)
+  costs?: CostDto[]
+  @ApiPropertyOptional({ type: PaymentDto, nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PaymentDto)
+  payment?: PaymentDto | null
+}
+class CreateBody extends ReceiptBody {
+  @ApiProperty({ enum: ['draft', 'complete'], description: 'draft = lưu tạm; complete = nhập hàng (ghi sổ)' })
+  @IsIn(['draft', 'complete'])
+  action!: 'draft' | 'complete'
+}
+class CancelBody {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string
+  @ApiPropertyOptional({
+    description: 'true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình',
+  })
+  @IsOptional()
+  @IsBoolean()
+  cancelLinkedVouchers?: boolean
+}
+class InfoBody {
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() receivedBy?: string | null
+}
+class SalePriceItem {
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = bảng giá chung' })
+  @IsOptional()
+  @IsUuidStr()
+  priceBookId?: string | null
+  @ApiProperty() @IsDecimalString({ maxScale: 4 }) price!: string
+}
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+class ListQuery {
+  @ApiPropertyOptional({ example: '2026-11-01' }) @IsOptional() @Matches(DATE) from?: string
+  @ApiPropertyOptional({ example: '2026-11-30' }) @IsOptional() @Matches(DATE) to?: string
+  @ApiPropertyOptional({ description: 'DRAFT,COMPLETED,CANCELLED (cách nhau dấu phẩy)' })
+  @IsOptional()
+  @Matches(/^(DRAFT|COMPLETED|CANCELLED)(,(DRAFT|COMPLETED|CANCELLED))*$/)
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class CostTypeBody {
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9._-]{1,20}$/)
+  code?: string | null
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty({
+    enum: ['SUPPLIER', 'OTHER'],
+    description: 'SUPPLIER = trả NCC (vào công nợ NCC); OTHER = trả bên khác',
+  })
+  @IsIn(['SUPPLIER', 'OTHER'])
+  kind!: 'SUPPLIER' | 'OTHER'
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) value?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(RATIO) valueRatio?:
+    string | null
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() autoApply?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() refundable?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) sortOrder?: number
+  @ApiPropertyOptional({ type: [String], description: 'Trống = mọi chi nhánh' })
+  @IsOptional()
+  @IsArray()
+  @IsUuidStr({ each: true })
+  branchIds?: string[]
+  @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
+    'ACTIVE' | 'INACTIVE'
+}
+
+@ApiTags('purchasing')
+@ApiBearerAuth()
+@Controller('api/v1/purchasing')
+export class PurchasingController {
+  constructor(
+    private readonly receipts: PurchaseReceiptsService,
+    private readonly costTypes: CostTypesService,
+  ) {}
+
+  // ───────────── Phiếu nhập ─────────────
+  @Get('purchase-receipts')
+  @RequirePermission('purchasing.receipt.view')
+  list(@CurrentAuth() a: AuthContext, @Query() q: ListQuery) {
+    return this.receipts.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  }
+
+  /** Tạo phiếu tạm hoặc tạo + nhập hàng. */
+  @Post('purchase-receipts')
+  @RequirePermission('purchasing.receipt.create')
+  @ApiIdempotency()
+  create(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: CreateBody) {
+    const { action, ...input } = b
+    return this.receipts.create(a, key, action, input)
+  }
+
+  /** Tính thử (không ghi): tổng tiền, phân bổ giảm giá / chi phí, giá nhập, giá vốn dự kiến. */
+  @Post('purchase-receipts/preview')
+  @RequirePermission('purchasing.receipt.create')
+  @HttpCode(200)
+  preview(@CurrentAuth() a: AuthContext, @Body() b: ReceiptBody) {
+    return this.receipts.preview(a, b)
+  }
+
+  @Post('purchase-receipts/import-lines')
+  @RequirePermission('purchasing.receipt.create')
+  @HttpCode(200)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  importLines(@CurrentAuth() a: AuthContext, @UploadedFile() file: { buffer: Buffer } | undefined) {
+    if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn file')
+    return this.receipts.importLines(a, file.buffer)
+  }
+
+  @Get('purchase-receipts/:id')
+  @RequirePermission('purchasing.receipt.view')
+  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.receipts.get(a, id)
+  }
+
+  /** Sửa phiếu tạm. */
+  @Put('purchase-receipts/:id')
+  @RequirePermission('purchasing.receipt.create')
+  updateDraft(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: ReceiptBody) {
+    return this.receipts.updateDraft(a, id, b)
+  }
+
+  @Post('purchase-receipts/:id/complete')
+  @RequirePermission('purchasing.receipt.create')
+  @HttpCode(200)
+  @ApiIdempotency()
+  complete(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Param('id', UuidPipe) id: string) {
+    return this.receipts.complete(a, key, id)
+  }
+
+  @Post('purchase-receipts/:id/cancel')
+  @RequirePermission('purchasing.receipt.cancel')
+  @HttpCode(200)
+  @ApiIdempotency()
+  cancel(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CancelBody,
+  ) {
+    return this.receipts.cancel(a, key, id, b.reason, b.cancelLinkedVouchers ?? true)
+  }
+
+  /** Mở phiếu sửa: giữ mã, tăng phiên bản; sổ ghi đảo + ghi mới tại lúc sửa. */
+  @Post('purchase-receipts/:id/replace')
+  @RequirePermission('purchasing.receipt.update')
+  @HttpCode(200)
+  @ApiIdempotency()
+  replace(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: ReceiptBody,
+  ) {
+    return this.receipts.replace(a, key, id, b)
+  }
+
+  @Post('purchase-receipts/:id/copy')
+  @RequirePermission('purchasing.receipt.create')
+  @ApiIdempotency()
+  copy(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Param('id', UuidPipe) id: string) {
+    return this.receipts.copy(a, key, id)
+  }
+
+  @Patch('purchase-receipts/:id/info')
+  @RequirePermission('purchasing.receipt.update')
+  async info(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: InfoBody) {
+    await this.receipts.updateInfo(a, id, b)
+    return this.receipts.get(a, id)
+  }
+
+  @Get('purchase-receipts/:id/versions')
+  @RequirePermission('purchasing.receipt.view')
+  versions(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.receipts.versions(a, id)
+  }
+
+  @Post('purchase-receipts/:id/update-sale-prices')
+  @RequirePermission('catalog.price_book.update')
+  @HttpCode(200)
+  @ApiBody({ type: [SalePriceItem] })
+  updateSalePrices(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body(
+      new ParseArrayPipe({
+        items: SalePriceItem,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        exceptionFactory: validationExceptionFactory as never,
+      }),
+    )
+    items: SalePriceItem[],
+  ) {
+    return this.receipts.updateSalePrices(a, id, items)
+  }
+
+  // ───────────── Chi phí nhập ─────────────
+  @Get('cost-types')
+  @RequirePermission('purchasing.receipt.view')
+  async listCostTypes(@CurrentAuth() a: AuthContext, @Query('all') all?: string) {
+    return {
+      items: await this.costTypes.list(
+        all === 'true' && a.permissions.has('purchasing.cost_type.manage')
+          ? {}
+          : { branchId: a.branchId!, activeOnly: true },
+      ),
+      nextCursor: null,
+    }
+  }
+
+  @Post('cost-types')
+  @RequirePermission('purchasing.cost_type.manage')
+  async createCostType(@CurrentAuth() a: AuthContext, @Body() b: CostTypeBody) {
+    return this.costTypes.get(await this.costTypes.create(a, b))
+  }
+
+  @Put('cost-types/:id')
+  @RequirePermission('purchasing.cost_type.manage')
+  async updateCostType(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CostTypeBody,
+  ) {
+    await this.costTypes.update(a, id, b)
+    return this.costTypes.get(id)
+  }
+
+  @Delete('cost-types/:id')
+  @RequirePermission('purchasing.cost_type.manage')
+  @HttpCode(204)
+  async removeCostType(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await this.costTypes.remove(a, id)
+  }
+}

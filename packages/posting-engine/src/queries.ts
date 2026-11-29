@@ -296,6 +296,36 @@ export async function partnerLedger(
   }
 }
 
+const VOUCHER_SELECT = `SELECT v.id, v.seq::text, v.code, v.direction, v.fund_id, v.branch_id, v.voucher_type_id, t.name AS type_name,
+         v.method, v.amount::text, v.txn_time, v.partner_type, v.partner_id, v.payer_payee_name, v.business_result,
+         v.status, v.source_doc_type, v.source_doc_id, v.source_doc_code, v.reverses_voucher_id, v.created_by, v.note
+       FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id`
+const toVoucherView = (x: Record<string, unknown>): CashVoucherView => ({
+  id: x.id as string,
+  code: x.code as string,
+  direction: x.direction as 'IN' | 'OUT',
+  fundId: x.fund_id as string,
+  branchId: x.branch_id as string,
+  voucherTypeId: x.voucher_type_id as string,
+  voucherTypeName: x.type_name as string,
+  method: x.method as string,
+  amount: money(x.amount as string),
+  txnTime: x.txn_time as Date,
+  partnerType: (x.partner_type as string) ?? null,
+  partnerId: (x.partner_id as string) ?? null,
+  payerPayeeName: (x.payer_payee_name as string) ?? null,
+  businessResult: x.business_result as boolean,
+  status: x.status as string,
+  sourceDoc: {
+    type: x.source_doc_type as string,
+    id: x.source_doc_id as string,
+    code: x.source_doc_code as string,
+  },
+  reversesVoucherId: (x.reverses_voucher_id as string) ?? null,
+  createdBy: x.created_by as string,
+  note: (x.note as string) ?? null,
+})
+
 export const CashQuery = {
   /** Số dư quỹ đến hết ngày của `at` = Σ fund_daily (số dư đầu kỳ nhập bằng phiếu thu "Số dư đầu kỳ"). */
   async fundBalance(db: Queryable, q: { fundId: string; branchId?: string; at: Date }): Promise<Money> {
@@ -327,6 +357,15 @@ export const CashQuery = {
   },
 
   /** Sổ quỹ: phiếu thu/chi (tự động + tay + phiếu đảo), mới nhất trước (CR-005). */
+  /** Phiếu thu/chi của 1 chứng từ (thanh toán khi nhập / bán, kể cả phiếu đảo khi hủy) — cũ trước. CR-006. */
+  async docVouchers(db: Queryable, q: { docType: string; docId: string }): Promise<CashVoucherView[]> {
+    const r = await db.query<Record<string, unknown>>(
+      `${VOUCHER_SELECT} WHERE v.source_doc_type = $1 AND v.source_doc_id = $2 ORDER BY v.seq`,
+      [q.docType, q.docId],
+    )
+    return r.rows.map(toVoucherView)
+  },
+
   async vouchers(
     db: Queryable,
     q: {
@@ -343,10 +382,7 @@ export const CashQuery = {
   ): Promise<{ items: CashVoucherView[]; nextCursor: string | null }> {
     const limit = Math.min(q.limit ?? 50, 500)
     const r = await db.query<Record<string, unknown>>(
-      `SELECT v.id, v.seq::text, v.code, v.direction, v.fund_id, v.branch_id, v.voucher_type_id, t.name AS type_name,
-         v.method, v.amount::text, v.txn_time, v.partner_type, v.partner_id, v.payer_payee_name, v.business_result,
-         v.status, v.source_doc_type, v.source_doc_id, v.source_doc_code, v.reverses_voucher_id, v.created_by, v.note
-       FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id
+      `${VOUCHER_SELECT}
        WHERE v.fund_id = ANY($1::uuid[]) AND ($2::uuid[] IS NULL OR v.branch_id = ANY($2))
          AND v.business_date BETWEEN $3::date AND $4::date
          AND ($5::text IS NULL OR v.direction = $5) AND ($6::uuid IS NULL OR v.voucher_type_id = $6)
@@ -368,31 +404,7 @@ export const CashQuery = {
     )
     const rows = r.rows.slice(0, limit)
     return {
-      items: rows.map((x) => ({
-        id: x.id as string,
-        code: x.code as string,
-        direction: x.direction as 'IN' | 'OUT',
-        fundId: x.fund_id as string,
-        branchId: x.branch_id as string,
-        voucherTypeId: x.voucher_type_id as string,
-        voucherTypeName: x.type_name as string,
-        method: x.method as string,
-        amount: money(x.amount as string),
-        txnTime: x.txn_time as Date,
-        partnerType: (x.partner_type as string) ?? null,
-        partnerId: (x.partner_id as string) ?? null,
-        payerPayeeName: (x.payer_payee_name as string) ?? null,
-        businessResult: x.business_result as boolean,
-        status: x.status as string,
-        sourceDoc: {
-          type: x.source_doc_type as string,
-          id: x.source_doc_id as string,
-          code: x.source_doc_code as string,
-        },
-        reversesVoucherId: (x.reverses_voucher_id as string) ?? null,
-        createdBy: x.created_by as string,
-        note: (x.note as string) ?? null,
-      })),
+      items: rows.map(toVoucherView),
       nextCursor: r.rows.length > limit ? (rows[rows.length - 1]!.seq as string) : null,
     }
   },

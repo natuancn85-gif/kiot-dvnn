@@ -41,6 +41,8 @@ export async function createTestDb(opts: { migrate?: boolean } = {}): Promise<Te
   const url = withDatabase(admin, name)
   if (opts.migrate !== false) await migrate(url)
   const pool = new pg.Pool({ connectionString: url, max: 30 })
+  // pool.end() xong trước khi các kết nối đóng hẳn → DROP … WITH (FORCE) cắt chúng; nuốt lỗi này để không thành "Uncaught Exception".
+  pool.on('error', () => {})
   return {
     url,
     pool,

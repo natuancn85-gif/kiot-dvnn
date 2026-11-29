@@ -348,6 +348,7 @@ export function PriceBooksPage() {
                     { value: 'GENERAL', label: 'Bảng giá chung' },
                     { value: 'PRICEBOOK', label: 'Bảng giá khác' },
                     { value: 'COST', label: 'Giá vốn (áp 1 lần)' },
+                    { value: 'LAST_PURCHASE', label: 'Giá nhập cuối (áp 1 lần)' },
                   ]}
                 />
                 {f.baseSource === 'PRICEBOOK' && (
@@ -468,7 +469,10 @@ export function PriceBooksPage() {
                           `/api/v1/catalog/price-books/${cur}/apply-formula`,
                           {
                             addMissing: true,
-                            costBranchId: book.baseSource === 'COST' ? (s.branchId ?? undefined) : undefined,
+                            costBranchId:
+                              book.baseSource === 'COST' || book.baseSource === 'LAST_PURCHASE'
+                                ? (s.branchId ?? undefined)
+                                : undefined,
                           },
                         )
                         toast.success(`Đã cập nhật ${r.changed} giá`)
