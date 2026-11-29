@@ -8,14 +8,20 @@ import { PriceBooksPage } from './catalog/PriceBooksPage'
 import { ProductsPage } from './catalog/ProductsPage'
 import { StockCardPage } from './inventory/StockCardPage'
 import { StockPage } from './inventory/StockPage'
+import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
+import { CustomersPage } from './partners/CustomersPage'
 import { SuppliersPage } from './partners/SuppliersPage'
 import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
 import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
+import { DebtAgingPage } from './reports/DebtAgingPage'
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
   '/price-books': <PriceBooksPage />,
   '/suppliers': <SuppliersPage />,
+  '/customers': <CustomersPage />,
+  '/customer-groups': <CustomerGroupsPage />,
+  '/reports/debt': <DebtAgingPage />,
   '/cashbook': <CashbookPage />,
   '/purchase-receipts': <PurchaseReceiptsPage />,
   '/purchase-receipts/new': <ReceiptEditorPage />,

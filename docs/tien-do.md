@@ -12,8 +12,9 @@
 | S07 | Hàng hóa & bảng giá | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S07.md`, CR-004 |
 | S08 | NCC, công nợ NCC, sổ quỹ | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S08.md`, CR-005 |
 | S09 | Nhập hàng | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S09.md`, CR-006, `docs/huong-dan/demo-lat-1.md` |
-| KT1 | Kiểm tích hợp lát 1 | 1 | ⬜ | |
-| S10–S17 | Lát 2: khách hàng, bán hàng, trả hàng, kho, chuyển hàng, kết ca, báo cáo | 2 | ⬜ | |
+| KT1 | Kiểm tích hợp lát 1 | 1 | ⏭ để sau (chủ dự án cho làm tiếp lát 2) | |
+| S10 | Khách hàng & công nợ phải thu | 2 | 🔵 PR chờ duyệt | `docs/ban-giao/S10.md`, CR-007 |
+| S11–S17 | Lát 2: bán hàng, POS, trả hàng, kho, chuyển hàng, kết ca, báo cáo | 2 | ⬜ | |
 | KT2 | Kiểm tích hợp lát 2 | 2 | ⬜ | |
 | S18–S19 | Lát 3: tính lại giá vốn, bán offline | 3 | ⬜ | |
 | KT3, S20–S23 | Kiểm tích hợp, thử tải, hạ tầng, chuyển dữ liệu, chạy thử | 3 | ⬜ | |

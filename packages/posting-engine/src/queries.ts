@@ -177,6 +177,39 @@ export const StockQuery = {
   },
 }
 
+export interface AgingRow {
+  partnerId: string
+  d0_30: Money
+  d31_60: Money
+  d61_90: Money
+  d90p: Money
+  unallocatedCredit: Money
+}
+export interface CustomerStatsView {
+  /** Nợ hiện tại (âm = cửa hàng đang giữ tiền của khách). */
+  debt: Money
+  unallocatedCredit: Money
+  points: Decimal
+  totalPoints: Decimal
+  totalInvoiced: Money
+  totalNet: Money
+  invoiceCount: number
+  lastPurchaseAt: Date | null
+  /** Ngày chứng từ còn nợ cũ nhất (hạn mức số ngày nợ). */
+  oldestOpenDebtAt: Date | null
+}
+const emptyCustomerStats = (): CustomerStatsView => ({
+  debt: money(0),
+  unallocatedCredit: money(0),
+  points: toD(0),
+  totalPoints: toD(0),
+  totalInvoiced: money(0),
+  totalNet: money(0),
+  invoiceCount: 0,
+  lastPurchaseAt: null,
+  oldestOpenDebtAt: null,
+})
+
 export const PartnerQuery = {
   async balance(
     db: Queryable,
@@ -203,6 +236,66 @@ export const PartnerQuery = {
   },
 
   ledger: (db: Queryable, q: Parameters<typeof partnerLedger>[1]) => partnerLedger(db, q),
+
+  /**
+   * Tuổi nợ theo TỪNG chứng từ còn nợ (06): 0–30, 31–60, 61–90, > 90 ngày tính đến `asOf`; khoản có chưa phân bổ riêng — CR-007.
+   */
+  async aging(
+    db: Queryable,
+    q: { type: 'CUSTOMER' | 'SUPPLIER'; branchIds: string[]; asOf: Date; partnerId?: string },
+  ): Promise<AgingRow[]> {
+    const r = await db.query<Record<string, string>>(
+      `SELECT partner_id,
+         COALESCE(SUM(remaining) FILTER (WHERE side = 'DEBIT' AND $3::timestamptz - doc_time <= interval '30 days'), 0)::text AS d0,
+         COALESCE(SUM(remaining) FILTER (WHERE side = 'DEBIT' AND $3::timestamptz - doc_time > interval '30 days'
+                                          AND $3::timestamptz - doc_time <= interval '60 days'), 0)::text AS d31,
+         COALESCE(SUM(remaining) FILTER (WHERE side = 'DEBIT' AND $3::timestamptz - doc_time > interval '60 days'
+                                          AND $3::timestamptz - doc_time <= interval '90 days'), 0)::text AS d61,
+         COALESCE(SUM(remaining) FILTER (WHERE side = 'DEBIT' AND $3::timestamptz - doc_time > interval '90 days'), 0)::text AS d90,
+         COALESCE(SUM(remaining) FILTER (WHERE side = 'CREDIT'), 0)::text AS credit
+       FROM open_debt_items WHERE partner_type = $1 AND branch_id = ANY($2::uuid[]) AND remaining > 0
+         AND ($4::uuid IS NULL OR partner_id = $4)
+       GROUP BY partner_id ORDER BY partner_id`,
+      [q.type, q.branchIds, q.asOf, q.partnerId ?? null],
+    )
+    return r.rows.map((x) => ({
+      partnerId: x.partner_id!,
+      d0_30: money(x.d0!),
+      d31_60: money(x.d31!),
+      d61_90: money(x.d61!),
+      d90p: money(x.d90!),
+      unallocatedCredit: money(x.credit!),
+    }))
+  },
+
+  /** Chỉ số của nhiều khách 1 lần (danh sách, nhóm khách, màn hình bán) — CR-007. Khách chưa có dòng → số 0. */
+  async customerStats(
+    db: Queryable,
+    customerIds: readonly string[],
+  ): Promise<Map<string, CustomerStatsView>> {
+    const out = new Map<string, CustomerStatsView>()
+    if (!customerIds.length) return out
+    const r = await db.query<Record<string, string | number | Date | null>>(
+      `SELECT customer_id, debt::text, unallocated_credit::text, points::text, total_points::text, total_invoiced::text,
+         total_net::text, invoice_count, last_purchase_at, oldest_open_debt_at
+       FROM customer_stats WHERE customer_id = ANY($1::uuid[])`,
+      [customerIds],
+    )
+    for (const x of r.rows)
+      out.set(x.customer_id as string, {
+        debt: money(x.debt as string),
+        unallocatedCredit: money(x.unallocated_credit as string),
+        points: toD(x.points as string),
+        totalPoints: toD(x.total_points as string),
+        totalInvoiced: money(x.total_invoiced as string),
+        totalNet: money(x.total_net as string),
+        invoiceCount: x.invoice_count as number,
+        lastPurchaseAt: (x.last_purchase_at as Date) ?? null,
+        oldestOpenDebtAt: (x.oldest_open_debt_at as Date) ?? null,
+      })
+    for (const id of customerIds) if (!out.has(id)) out.set(id, emptyCustomerStats())
+    return out
+  },
 
   /** Chứng từ còn nợ / khoản có chưa phân bổ — tuổi nợ tính theo từng chứng từ. */
   async openDocuments(

@@ -15,6 +15,8 @@ export {
   type OnHandRow,
   type StockMovementView,
   type PartnerLedgerView,
+  type CustomerStatsView,
+  type AgingRow,
   type CashVoucherView,
 } from './queries'
 export {

@@ -567,3 +567,110 @@ export interface ReceiptVersionsDto {
     lineCount: number
   }[]
 }
+
+// ───────────── S10: khách hàng ─────────────
+export interface CustomerDto {
+  id: string
+  code: string
+  branchId: string
+  branchName: string
+  name: string
+  phone: string | null
+  subPhone: string | null
+  email: string | null
+  birthDate: string | null
+  gender: 'MALE' | 'FEMALE' | 'OTHER' | null
+  type: 'PERSON' | 'ORGANIZATION'
+  organization: string | null
+  taxCode: string | null
+  idNumber: string | null
+  passport: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  einvoiceInfo: Record<string, string> | null
+  ownerUserId: string | null
+  ownerName: string | null
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  groupIds: string[]
+  groupNames: string[]
+  note: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  createdAt: string
+  debt: string
+  unallocatedCredit: string
+  points: string
+  totalPoints: string
+  totalInvoiced: string
+  totalNet: string
+  invoiceCount: number
+  lastPurchaseAt: string | null
+  oldestOpenDebtAt: string | null
+}
+export interface CustomerForSaleDto {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  branchId: string
+  status: 'ACTIVE' | 'INACTIVE'
+  debt: string
+  unallocatedCredit: string
+  points: string
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  debtDays: number | null
+  overDebtLimit: boolean
+  overDebtDays: boolean
+  groups: { id: string; name: string; discount: string | null; discountRatio: string | null }[]
+}
+export interface GroupConditionDto {
+  field:
+    | 'invoiceCount'
+    | 'totalNet'
+    | 'totalInvoiced'
+    | 'debt'
+    | 'points'
+    | 'totalPoints'
+    | 'age'
+    | 'birthMonth'
+    | 'gender'
+    | 'area'
+    | 'type'
+  op: '>=' | '<=' | '>' | '<' | '=' | '!='
+  value: string
+}
+export interface CustomerGroupDto {
+  id: string
+  name: string
+  discount: string | null
+  discountRatio: string | null
+  ownerUserId: string | null
+  autoUpdate: boolean
+  conditions: GroupConditionDto[]
+  branchScope: string[] | null
+  note: string | null
+  memberCount: number
+}
+export interface GroupMemberDto {
+  customerId: string
+  code: string
+  name: string
+  phone: string | null
+  branchId: string
+  source: 'AUTO' | 'MANUAL'
+  removed: boolean
+}
+export interface DebtAgingRowDto {
+  partnerId: string
+  code: string
+  name: string
+  d0_30: string
+  d31_60: string
+  d61_90: string
+  d90p: string
+  unallocatedCredit: string
+  total: string
+}

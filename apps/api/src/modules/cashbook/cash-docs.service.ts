@@ -5,9 +5,15 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { DomainError, type PermissionKey } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
-import { type PostResult, type PostingEngine, PartnerQuery, allocateOldestFirst } from '@kiot/posting-engine'
+import {
+  type PostResult,
+  type PostingEngine,
+  PartnerQuery,
+  type Warning,
+  allocateOldestFirst,
+} from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
-import { PartnerDirectory } from '../partners'
+import { CustomerQuery, PartnerDirectory } from '../partners'
 import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { FundsService } from './funds.service'
 import {
@@ -19,6 +25,7 @@ import {
   type DebtAdjustmentDoc,
   type PaymentDiscountDoc,
   cashDocHandler,
+  debtSign,
   debtAdjustmentHandler,
   paymentDiscountHandler,
 } from './handlers'
@@ -128,9 +135,23 @@ export class CashDocsService implements OnModuleInit {
     }
   }
 
+  /** Phiếu làm khách nợ thêm (phiếu chi trả tiền cho khách, có tính công nợ) → kiểm hạn mức nợ (06): chặn / cảnh báo theo thiết lập. */
+  private async debtLimit(doc: CashDoc): Promise<Warning[]> {
+    if (doc.partnerType !== 'CUSTOMER' || !doc.partnerId || debtSign(doc) !== 1) return []
+    const c = await CustomerQuery.checkDebtLimit(this.pool, doc.partnerId, doc.amount)
+    if (!c.exceeded) return []
+    if ((await this.settings.get<string>('debt_limit_mode')) === 'BLOCK')
+      throw new DomainError('DEBT_LIMIT_EXCEEDED', c.reason ?? 'Vượt hạn mức nợ', {
+        debtAfter: c.debtAfter.toString(),
+      })
+    return [{ code: 'DEBT_LIMIT_EXCEEDED', message: c.reason ?? 'Vượt hạn mức nợ' }]
+  }
+
   async postCash(a: AuthContext, clientUuid: string, b: CashDocInput): Promise<PostResult> {
     const doc = await this.buildCashDoc(a, clientUuid, b)
-    return this.engine.post(HANDLERS[doc.docType], doc, this.meta(a, clientUuid))
+    const warn = await this.debtLimit(doc)
+    const r = await this.engine.post(HANDLERS[doc.docType], doc, this.meta(a, clientUuid))
+    return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
 
   /** Sửa phiếu thu/chi đã ghi = hủy + lập lại (mã .01). */

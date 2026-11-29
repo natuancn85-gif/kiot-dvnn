@@ -134,11 +134,11 @@ PriceBookDto { id; name; startAt?; endAt?; status; baseSource?; basePriceBookId?
 | GET | `/suppliers/:id/history`, `/suppliers/:id/debt` (sổ + chứng từ còn nợ) | | `partners.supplier.debt.view` | 1 |
 | POST | `/suppliers/import`, `GET /suppliers/export` | import chạy ngay, 1 giao dịch: có lỗi → `VALIDATION_FAILED` + `details.errors[{row,message}]`, không ghi dòng nào → `{ created, updated }` | `.import` / `.export` | 1 |
 | GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | | `partners.supplier.update` | 1 |
-| GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh | `partners.customer.view` / `.create` | 2 |
+| GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh; `?branchId=<id>|ALL` cần quyền xem chi nhánh khác; `?withDebt=true`; import / export như NCC | `partners.customer.view` / `.create` | 2 |
 | GET/PUT/DELETE | `/customers/:id`; `/:id/deactivate` | | | 2 |
 | GET | `/customers/:id/history`, `/:id/debt`, `/:id/analysis` | | `partners.customer.debt.view` | 2 |
 | GET | `/api/v1/partners/customers/search-for-sale?q` | tìm cho màn hình bán (tên, mã, SĐT; chỉ chi nhánh đang làm) → nợ, hạn mức, cờ quá hạn, nhóm | `sales.invoice.create` | 2 |
-| GET/POST/PUT/DELETE | `/api/v1/partners/customer-groups`, `/:id/members` | | `partners.customer_group.*` | 2 |
+| GET/POST/PUT/DELETE | `/api/v1/partners/customer-groups`, `/:id`; `GET/POST /:id/members` (`{ add, remove }`, `?removed=true` = đã gỡ tay); `POST /preview` (đếm khách khớp điều kiện); `POST /:id/recompute` | điều kiện: `{ field, op, value }[]`, field ∈ invoiceCount, totalNet, totalInvoiced, debt, points, totalPoints, age, birthMonth, gender, area, type | `partners.customer_group.*` | 2 |
 | GET | `/api/v1/partners/debt-aging?partnerType&branchId&asOf` | tuổi nợ theo từng chứng từ | `report.debt.view` | 2 |
 
 DTO:

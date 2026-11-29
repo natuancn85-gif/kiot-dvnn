@@ -39,6 +39,7 @@ export const MAIN_MENU: MenuGroup[] = [
     label: 'Đối tác',
     items: [
       { label: 'Khách hàng', to: '/customers', perm: 'partners.customer.view' },
+      { label: 'Nhóm khách hàng', to: '/customer-groups', perm: 'partners.customer.view' },
       { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
     ],
   },
