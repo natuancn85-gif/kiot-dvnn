@@ -1,0 +1,676 @@
+/**
+ * Hàng hóa (02 B1): hàng thường / dịch vụ; đơn vị quy đổi = mỗi đơn vị 1 dòng products (master_unit_id + hệ số);
+ * thuộc tính; nhiều mã vạch; ngừng kinh doanh chung / theo chi nhánh; xóa = ẩn + "{DEL}" (chặn khi tồn ≠ 0).
+ * Tồn, giá vốn, sổ kho chỉ ở đơn vị cơ bản.
+ */
+import { Inject, Injectable } from '@nestjs/common'
+import { DomainError } from '@kiot/contracts'
+import { type Decimal, toD } from '@kiot/domain-core'
+import { StockQuery } from '@kiot/posting-engine'
+import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import {
+  AuditService,
+  type AuthContext,
+  PlatformCodes,
+  SettingsService,
+  decodeCursor,
+  encodeCursor,
+  newId,
+  pageLimit,
+  type Page,
+} from '../platform'
+import { PriceBookUpdater } from './price-updater'
+
+export interface UnitInput {
+  id?: string
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  barcode?: string | null
+  code?: string
+}
+export interface ProductInput {
+  code?: string
+  barcode?: string | null
+  name: string
+  type?: 'GOODS' | 'SERVICE' | 'COMBO'
+  categoryId: string
+  brandId?: string | null
+  masterProductId?: string | null
+  unitName?: string
+  basePrice: string
+  weight?: string | null
+  allowsSale?: boolean
+  isRewardPoint?: boolean
+  isLotTracked?: boolean
+  lotRequired?: boolean
+  isSerialTracked?: boolean
+  serialRequired?: boolean
+  vatRateSale?: string | null
+  vatRatePurchase?: string | null
+  vatCategorySale?: 'RATE' | 'KCT' | 'KKKNT' | null
+  applyTaxReduction?: boolean
+  minQty?: string | null
+  maxQty?: string | null
+  description?: string | null
+  attributes?: { name: string; value: string }[]
+  barcodes?: string[]
+  units?: UnitInput[]
+  shelfIds?: string[]
+}
+
+export interface UnitDto {
+  id: string
+  code: string
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  barcode: string | null
+  status: string
+}
+export interface ProductDto {
+  id: string
+  code: string
+  barcode: string | null
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  categoryId: string
+  categoryName: string
+  brandId: string | null
+  brandName: string | null
+  masterProductId: string | null
+  masterUnitId: string | null
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  weight: string | null
+  allowsSale: boolean
+  isRewardPoint: boolean
+  isLotTracked: boolean
+  lotRequired: boolean
+  isSerialTracked: boolean
+  serialRequired: boolean
+  vatRateSale: string | null
+  vatRatePurchase: string | null
+  vatCategorySale: string | null
+  applyTaxReduction: boolean
+  minQty: string | null
+  maxQty: string | null
+  description: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  units: UnitDto[]
+  attributes: { name: string; value: string }[]
+  barcodes: string[]
+  inactiveBranchIds: string[]
+  shelfIds: string[]
+  /** Tồn (đơn vị cơ bản) ở kho / chi nhánh lọc — khi có warehouseId hoặc stock=… */
+  onHand?: string
+  /** Giá vốn bình quân ở chi nhánh đang làm việc — chỉ khi có quyền cost.view. */
+  cost?: string
+}
+
+const COLS = `p.*, p.conversion_value::text AS conv, p.base_price::text AS price, p.weight::text AS w,
+  p.vat_rate_sale::text AS vs, p.vat_rate_purchase::text AS vp, p.min_qty::text AS mn, p.max_qty::text AS mx,
+  c.name AS category_name, b.name AS brand_name,
+  COALESCE((SELECT json_agg(json_build_object('id', u.id, 'code', u.code, 'unitName', u.unit_name, 'conversionValue', u.conversion_value::text,
+      'basePrice', u.base_price::text, 'barcode', u.barcode, 'status', u.status) ORDER BY u.conversion_value)
+    FROM products u WHERE u.master_unit_id = p.id AND u.deleted_at IS NULL), '[]'::json) AS units,
+  COALESCE((SELECT json_agg(json_build_object('name', a.name, 'value', a.value) ORDER BY a.name) FROM product_attributes a WHERE a.product_id = p.id), '[]'::json) AS attributes,
+  COALESCE((SELECT json_agg(x.barcode ORDER BY x.barcode) FROM product_barcodes x WHERE x.product_id = p.id), '[]'::json) AS barcodes,
+  COALESCE((SELECT json_agg(s.branch_id) FROM product_branch_status s WHERE s.product_id = p.id AND NOT s.allows_sale), '[]'::json) AS inactive_branches,
+  COALESCE((SELECT json_agg(DISTINCT sh.shelf_id) FROM product_shelves sh WHERE sh.product_id = p.id), '[]'::json) AS shelf_ids`
+
+const FROM = `FROM products p JOIN categories c ON c.id = p.category_id LEFT JOIN brands b ON b.id = p.brand_id`
+
+const s = (v: unknown) => (v === null || v === undefined ? null : String(v))
+const toDto = (x: Record<string, unknown>): ProductDto => ({
+  id: x.id as string,
+  code: x.code as string,
+  barcode: s(x.barcode),
+  name: x.name as string,
+  fullName: x.full_name as string,
+  type: x.type as ProductDto['type'],
+  categoryId: x.category_id as string,
+  categoryName: x.category_name as string,
+  brandId: s(x.brand_id),
+  brandName: s(x.brand_name),
+  masterProductId: s(x.master_product_id),
+  masterUnitId: s(x.master_unit_id),
+  unitName: x.unit_name as string,
+  conversionValue: x.conv as string,
+  basePrice: x.price as string,
+  weight: s(x.w),
+  allowsSale: x.allows_sale as boolean,
+  isRewardPoint: x.is_reward_point as boolean,
+  isLotTracked: x.is_lot_tracked as boolean,
+  lotRequired: x.lot_required as boolean,
+  isSerialTracked: x.is_serial_tracked as boolean,
+  serialRequired: x.serial_required as boolean,
+  vatRateSale: s(x.vs),
+  vatRatePurchase: s(x.vp),
+  vatCategorySale: s(x.vat_category_sale),
+  applyTaxReduction: x.apply_tax_reduction as boolean,
+  minQty: s(x.mn),
+  maxQty: s(x.mx),
+  description: s(x.description),
+  status: x.status as ProductDto['status'],
+  deleted: x.deleted_at !== null,
+  units: x.units as UnitDto[],
+  attributes: x.attributes as ProductDto['attributes'],
+  barcodes: x.barcodes as string[],
+  inactiveBranchIds: x.inactive_branches as string[],
+  shelfIds: x.shelf_ids as string[],
+})
+
+const fullNameOf = (name: string, attrs: { value: string }[] = []) =>
+  attrs.length ? `${name.trim()} - ${attrs.map((a) => a.value.trim()).join(' - ')}` : name.trim()
+
+const isInt = (d: Decimal) => d.isInteger()
+
+@Injectable()
+export class ProductsService {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    private readonly audit: AuditService,
+    private readonly codes: PlatformCodes,
+    private readonly settings: SettingsService,
+    private readonly updater: PriceBookUpdater,
+  ) {}
+
+  // ───────────── Đọc ─────────────
+  async get(id: string, a?: AuthContext, db: DbPool | DbClient = this.pool): Promise<ProductDto> {
+    const r = await db.query(`SELECT ${COLS} ${FROM} WHERE p.id = $1`, [id])
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy hàng hóa')
+    const dto = toDto(r.rows[0])
+    if (a) await this.decorate([dto], a, {})
+    return dto
+  }
+
+  /** Gắn tồn + giá vốn (theo quyền) cho danh sách. */
+  private async decorate(list: ProductDto[], a: AuthContext, o: { warehouseId?: string }) {
+    if (!list.length) return
+    const baseIds = list.map((p) => p.masterUnitId ?? p.id)
+    if (a.branchId) {
+      const rows = await StockQuery.onHand(this.pool, {
+        productIds: baseIds,
+        warehouseId: o.warehouseId,
+        branchId: o.warehouseId ? undefined : a.branchId,
+      })
+      const sum = new Map<string, Decimal>()
+      for (const r of rows) sum.set(r.productId, (sum.get(r.productId) ?? toD(0)).plus(r.onHand))
+      for (const p of list) {
+        const base = sum.get(p.masterUnitId ?? p.id) ?? toD(0)
+        p.onHand = p.masterUnitId
+          ? base.div(p.conversionValue).toDecimalPlaces(4).toString()
+          : base.toString()
+      }
+      if (a.permissions.has('cost.view')) {
+        const costs = await StockQuery.branchCost(this.pool, { branchId: a.branchId, productIds: baseIds })
+        const m = new Map(costs.map((c) => [c.productId, c.avgCost]))
+        for (const p of list) {
+          const c = m.get(p.masterUnitId ?? p.id)
+          if (c) p.cost = (p.masterUnitId ? c.times(p.conversionValue) : c).toDecimalPlaces(6).toString()
+        }
+      }
+    }
+  }
+
+  async list(
+    a: AuthContext,
+    q: {
+      q?: string
+      categoryId?: string
+      brandId?: string
+      type?: string
+      status?: string
+      warehouseId?: string
+      stock?: 'in' | 'out' | 'below_min' | 'above_max'
+      includeUnits?: boolean
+      cursor?: string
+      limit?: string
+    },
+  ): Promise<Page<ProductDto>> {
+    const limit = pageLimit(q.limit)
+    const cur = decodeCursor<{ code: string }>(q.cursor)
+    const term = q.q?.trim().toLowerCase() || null
+    // Lọc tồn: tính trên tồn của chi nhánh / kho (đơn vị cơ bản), qua StockQuery cho từng trang → lấy dư rồi lọc.
+    const stockFilter = q.stock && a.branchId ? q.stock : undefined
+    const out: ProductDto[] = []
+    let after = cur?.code ?? null
+    let more = true
+    while (out.length <= limit && more) {
+      const r = await this.pool.query(
+        `SELECT ${COLS} ${FROM}
+         WHERE p.deleted_at IS NULL AND ($1::bool OR p.master_unit_id IS NULL)
+           AND ($2::text IS NULL OR lower(p.code) LIKE '%' || $2 || '%' OR lower(p.full_name) LIKE '%' || $2 || '%' OR p.barcode = $2
+                OR EXISTS (SELECT 1 FROM product_barcodes x WHERE x.product_id = p.id AND x.barcode = $2))
+           AND ($3::uuid IS NULL OR p.category_id IN (
+                 WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = $3 UNION ALL SELECT c2.id FROM categories c2 JOIN t ON c2.parent_id = t.id)
+                 SELECT id FROM t))
+           AND ($4::uuid IS NULL OR p.brand_id = $4) AND ($5::text IS NULL OR p.type = $5)
+           AND ($6::text IS NULL OR $6 = 'ALL' OR p.status = $6)
+           AND ($7::text IS NULL OR p.code > $7)
+         ORDER BY p.code LIMIT $8`,
+        [
+          q.includeUnits ?? false,
+          term,
+          q.categoryId ?? null,
+          q.brandId ?? null,
+          q.type ?? null,
+          q.status ?? 'ACTIVE',
+          after,
+          limit + 1,
+        ],
+      )
+      const page = r.rows.map(toDto)
+      more = r.rows.length > limit
+      if (!page.length) break
+      after = page[page.length - 1]!.code
+      await this.decorate(page, a, { warehouseId: q.warehouseId })
+      for (const p of page) {
+        if (stockFilter) {
+          const oh = toD(p.onHand ?? '0')
+          if (stockFilter === 'in' && !oh.gt(0)) continue
+          if (stockFilter === 'out' && oh.gt(0)) continue
+          if (stockFilter === 'below_min' && !(p.minQty !== null && oh.lt(p.minQty))) continue
+          if (stockFilter === 'above_max' && !(p.maxQty !== null && oh.gt(p.maxQty))) continue
+        }
+        out.push(p)
+      }
+      if (!stockFilter) break
+    }
+    const items = out.slice(0, limit)
+    const hasMore = out.length > limit || more
+    return {
+      items,
+      nextCursor: hasMore && items.length ? encodeCursor({ code: items[items.length - 1]!.code }) : null,
+    }
+  }
+
+  // ───────────── Kiểm dữ liệu ─────────────
+  private async validate(tx: DbClient, b: ProductInput, existingIds: string[]) {
+    if (b.type === 'COMBO') throw new DomainError('VALIDATION_FAILED', 'Hàng combo làm ở giai đoạn 2')
+    if (toD(b.basePrice).isNegative()) throw new DomainError('VALIDATION_FAILED', 'Giá bán không được âm')
+    const cat = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [
+      b.categoryId,
+    ])
+    if (!cat.rowCount) throw new DomainError('VALIDATION_FAILED', 'Nhóm hàng không tồn tại')
+    if (b.isLotTracked && !(await this.settings.get<boolean>('lot_tracking_enabled', null, tx)))
+      throw new DomainError('VALIDATION_FAILED', 'Chưa bật quản lý Lô – Hạn sử dụng trong Thiết lập')
+    const units = b.units ?? []
+    const seen = new Set<string>()
+    for (const u of units) {
+      const c = toD(u.conversionValue)
+      if (!c.gt(1))
+        throw new DomainError('VALIDATION_FAILED', `Đơn vị "${u.unitName}": hệ số quy đổi phải lớn hơn 1`)
+      if (b.isSerialTracked && !isInt(c))
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `Hàng theo dõi Serial/IMEI: hệ số quy đổi của "${u.unitName}" phải là số nguyên`,
+        )
+      const key = u.unitName.trim().toLowerCase()
+      if (!key || key === (b.unitName ?? '').trim().toLowerCase() || seen.has(key))
+        throw new DomainError('VALIDATION_FAILED', `Tên đơn vị "${u.unitName}" bị trùng`)
+      seen.add(key)
+      if (toD(u.basePrice).isNegative()) throw new DomainError('VALIDATION_FAILED', 'Giá bán không được âm')
+    }
+    if (b.isSerialTracked && !(await this.settings.get<boolean>('serial_tracking_enabled', null, tx)))
+      throw new DomainError('VALIDATION_FAILED', 'Chưa bật quản lý Serial/IMEI trong Thiết lập')
+    if ((b.type ?? 'GOODS') === 'SERVICE' && (b.isLotTracked || b.isSerialTracked || units.length))
+      throw new DomainError('VALIDATION_FAILED', 'Dịch vụ không có tồn kho, lô, serial, đơn vị quy đổi')
+    const all = [b.barcode, ...(b.barcodes ?? []), ...units.map((u) => u.barcode)].filter(
+      (x): x is string => !!x && !!x.trim(),
+    )
+    if (new Set(all).size !== all.length)
+      throw new DomainError('VALIDATION_FAILED', 'Mã vạch bị trùng trong cùng hàng')
+    if (all.length) {
+      const r = await tx.query<{ barcode: string; code: string }>(
+        `SELECT barcode, code FROM products WHERE barcode = ANY($1::text[]) AND deleted_at IS NULL AND NOT (id = ANY($2::uuid[]))
+         UNION ALL SELECT x.barcode, p.code FROM product_barcodes x JOIN products p ON p.id = x.product_id
+           WHERE x.barcode = ANY($1::text[]) AND NOT (p.id = ANY($2::uuid[]))`,
+        [all, existingIds],
+      )
+      if (r.rows.length)
+        throw new DomainError(
+          'DUPLICATE_VALUE',
+          `Mã vạch ${r.rows[0]!.barcode} đã dùng cho hàng ${r.rows[0]!.code}`,
+          { barcode: r.rows[0]!.barcode },
+        )
+    }
+  }
+
+  private async writeChildren(tx: DbClient, id: string, b: ProductInput) {
+    if (b.attributes) {
+      await tx.query(
+        `DELETE FROM product_attributes WHERE product_id = $1 AND NOT (name = ANY($2::text[]))`,
+        [id, b.attributes.map((x) => x.name.trim())],
+      )
+      for (const at of b.attributes)
+        await tx.query(
+          `INSERT INTO product_attributes(id, product_id, name, value) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (product_id, name) DO UPDATE SET value = EXCLUDED.value WHERE product_attributes.value <> EXCLUDED.value`,
+          [newId(), id, at.name.trim(), at.value.trim()],
+        )
+    }
+    if (b.barcodes) {
+      const list = b.barcodes.map((x) => x.trim()).filter(Boolean)
+      await tx.query(
+        `DELETE FROM product_barcodes WHERE product_id = $1 AND NOT (barcode = ANY($2::text[]))`,
+        [id, list],
+      )
+      for (const bc of list)
+        await tx.query(
+          `INSERT INTO product_barcodes(id, product_id, barcode) VALUES ($1,$2,$3) ON CONFLICT (barcode) DO NOTHING`,
+          [newId(), id, bc],
+        )
+    }
+  }
+
+  private async recordPrice(
+    tx: DbClient,
+    productId: string,
+    oldPrice: string | null,
+    newPrice: string,
+    by: string,
+  ) {
+    if (oldPrice !== null && toD(oldPrice).eq(newPrice)) return false
+    await tx.query(
+      `INSERT INTO price_history(price_book_id, product_id, old_price, new_price, changed_by) VALUES (NULL,$1,$2,$3,$4)`,
+      [productId, oldPrice, newPrice, by],
+    )
+    return true
+  }
+
+  // ───────────── Ghi ─────────────
+  async create(tx: DbClient, a: AuthContext, b: ProductInput, o: { bulk?: boolean } = {}): Promise<string> {
+    await this.validate(tx, b, [])
+    const id = newId()
+    const code = b.code?.trim() || (await this.codes.next(tx, 'SP'))
+    const fullName = fullNameOf(b.name, b.attributes)
+    await tx.query(
+      `INSERT INTO products(id, code, barcode, name, full_name, type, category_id, brand_id, master_product_id, unit_name, base_price, weight,
+         allows_sale, is_reward_point, is_lot_tracked, lot_required, is_serial_tracked, serial_required, vat_rate_sale, vat_rate_purchase,
+         vat_category_sale, apply_tax_reduction, min_qty, max_qty, description, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$26)`,
+      [
+        id,
+        code,
+        b.barcode?.trim() || null,
+        b.name.trim(),
+        fullName,
+        b.type ?? 'GOODS',
+        b.categoryId,
+        b.brandId ?? null,
+        b.masterProductId ?? null,
+        b.unitName?.trim() ?? '',
+        b.basePrice,
+        b.weight ?? null,
+        b.allowsSale ?? true,
+        b.isRewardPoint ?? true,
+        b.isLotTracked ?? false,
+        b.lotRequired ?? false,
+        b.isSerialTracked ?? false,
+        b.serialRequired ?? false,
+        b.vatRateSale ?? null,
+        b.vatRatePurchase ?? null,
+        b.vatCategorySale ?? null,
+        b.applyTaxReduction ?? false,
+        b.minQty ?? null,
+        b.maxQty ?? null,
+        b.description ?? null,
+        a.userId,
+      ],
+    )
+    await this.writeChildren(tx, id, b)
+    await this.recordPrice(tx, id, null, b.basePrice, a.userId)
+    for (const u of b.units ?? []) await this.insertUnit(tx, a, id, b, u)
+    await this.setShelves(tx, id, a.branchId, b.shelfIds)
+    if (!o.bulk) {
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'CREATE',
+        entityType: 'product',
+        entityId: id,
+        entityCode: code,
+        after: { ...b, code },
+      })
+      await this.updater.markDependents(tx, 'GENERAL')
+    }
+    return id
+  }
+
+  private async insertUnit(tx: DbClient, a: AuthContext, baseId: string, b: ProductInput, u: UnitInput) {
+    const uid = newId()
+    const code = u.code?.trim() || (await this.codes.next(tx, 'SP'))
+    await tx.query(
+      `INSERT INTO products(id, code, barcode, name, full_name, type, category_id, brand_id, master_product_id, master_unit_id, unit_name,
+         conversion_value, base_price, allows_sale, is_reward_point, is_lot_tracked, lot_required, is_serial_tracked, serial_required,
+         vat_rate_sale, vat_rate_purchase, vat_category_sale, apply_tax_reduction, description, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$25)`,
+      [
+        uid,
+        code,
+        u.barcode?.trim() || null,
+        b.name.trim(),
+        fullNameOf(b.name, b.attributes),
+        b.type ?? 'GOODS',
+        b.categoryId,
+        b.brandId ?? null,
+        b.masterProductId ?? null,
+        baseId,
+        u.unitName.trim(),
+        u.conversionValue,
+        u.basePrice,
+        b.allowsSale ?? true,
+        b.isRewardPoint ?? true,
+        b.isLotTracked ?? false,
+        b.lotRequired ?? false,
+        b.isSerialTracked ?? false,
+        b.serialRequired ?? false,
+        b.vatRateSale ?? null,
+        b.vatRatePurchase ?? null,
+        b.vatCategorySale ?? null,
+        b.applyTaxReduction ?? false,
+        b.description ?? null,
+        a.userId,
+      ],
+    )
+    await this.recordPrice(tx, uid, null, u.basePrice, a.userId)
+    return uid
+  }
+
+  private async setShelves(tx: DbClient, id: string, branchId: string | undefined, shelfIds?: string[]) {
+    if (!shelfIds || !branchId) return
+    await tx.query(`DELETE FROM product_shelves WHERE product_id = $1 AND branch_id = $2`, [id, branchId])
+    for (const sh of shelfIds)
+      await tx.query(
+        `INSERT INTO product_shelves(product_id, branch_id, shelf_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [id, branchId, sh],
+      )
+  }
+
+  /**
+   * Sửa hàng (đơn vị cơ bản): thông tin chung áp cho mọi đơn vị; units = danh sách mới (có id = sửa, không id = thêm,
+   * thiếu = ẩn đơn vị đó). Đổi hệ số không làm sai chứng từ cũ (chứng từ lưu hệ số lúc lập).
+   */
+  async update(
+    tx: DbClient,
+    a: AuthContext,
+    id: string,
+    b: ProductInput,
+    o: { bulk?: boolean } = {},
+  ): Promise<void> {
+    const before = await this.get(id, undefined, tx)
+    if (before.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
+    if (before.masterUnitId)
+      throw new DomainError('VALIDATION_FAILED', 'Sửa đơn vị quy đổi từ hàng đơn vị cơ bản')
+    if (b.type && b.type !== before.type)
+      throw new DomainError('VALIDATION_FAILED', 'Không đổi loại hàng sau khi tạo')
+    const unitIds = before.units.map((u) => u.id)
+    await this.validate(tx, { ...b, type: before.type }, [id, ...unitIds])
+    await tx.query(`SELECT 1 FROM products WHERE id = $1 FOR UPDATE`, [id])
+    const fullName = fullNameOf(b.name, b.attributes ?? before.attributes)
+    const code = b.code?.trim() || before.code
+    await tx.query(
+      `UPDATE products SET code = $2, barcode = $3, name = $4, full_name = $5, category_id = $6, brand_id = $7, master_product_id = $8,
+         unit_name = $9, base_price = $10, weight = $11, allows_sale = $12, is_reward_point = $13, is_lot_tracked = $14, lot_required = $15,
+         is_serial_tracked = $16, serial_required = $17, vat_rate_sale = $18, vat_rate_purchase = $19, vat_category_sale = $20,
+         apply_tax_reduction = $21, min_qty = $22, max_qty = $23, description = $24, updated_by = $25, updated_at = now() WHERE id = $1`,
+      [
+        id,
+        code,
+        b.barcode === undefined ? before.barcode : b.barcode?.trim() || null,
+        b.name.trim(),
+        fullName,
+        b.categoryId,
+        b.brandId === undefined ? before.brandId : b.brandId,
+        b.masterProductId === undefined ? before.masterProductId : b.masterProductId,
+        b.unitName?.trim() ?? before.unitName,
+        b.basePrice,
+        b.weight === undefined ? before.weight : b.weight,
+        b.allowsSale ?? before.allowsSale,
+        b.isRewardPoint ?? before.isRewardPoint,
+        b.isLotTracked ?? before.isLotTracked,
+        b.lotRequired ?? before.lotRequired,
+        b.isSerialTracked ?? before.isSerialTracked,
+        b.serialRequired ?? before.serialRequired,
+        b.vatRateSale === undefined ? before.vatRateSale : b.vatRateSale,
+        b.vatRatePurchase === undefined ? before.vatRatePurchase : b.vatRatePurchase,
+        b.vatCategorySale === undefined ? before.vatCategorySale : b.vatCategorySale,
+        b.applyTaxReduction ?? before.applyTaxReduction,
+        b.minQty === undefined ? before.minQty : b.minQty,
+        b.maxQty === undefined ? before.maxQty : b.maxQty,
+        b.description === undefined ? before.description : b.description,
+        a.userId,
+      ],
+    )
+    await this.writeChildren(tx, id, b)
+    let priceChanged = await this.recordPrice(tx, id, before.basePrice, b.basePrice, a.userId)
+    // Thông tin chung chép xuống các đơn vị.
+    await tx.query(
+      `UPDATE products u SET name = p.name, full_name = p.full_name, category_id = p.category_id, brand_id = p.brand_id,
+         master_product_id = p.master_product_id, allows_sale = p.allows_sale, is_reward_point = p.is_reward_point,
+         is_lot_tracked = p.is_lot_tracked, lot_required = p.lot_required, is_serial_tracked = p.is_serial_tracked,
+         serial_required = p.serial_required, vat_rate_sale = p.vat_rate_sale, vat_rate_purchase = p.vat_rate_purchase,
+         vat_category_sale = p.vat_category_sale, apply_tax_reduction = p.apply_tax_reduction, updated_by = $2, updated_at = now()
+       FROM products p WHERE p.id = $1 AND u.master_unit_id = p.id AND u.deleted_at IS NULL`,
+      [id, a.userId],
+    )
+    if (b.units) {
+      const keep = new Set(b.units.filter((u) => u.id).map((u) => u.id!))
+      for (const old of before.units)
+        if (!keep.has(old.id))
+          await tx.query(
+            `UPDATE products SET deleted_at = now(), status = 'INACTIVE', barcode = NULL, updated_by = $2, updated_at = now() WHERE id = $1`,
+            [old.id, a.userId],
+          )
+      for (const u of b.units) {
+        if (!u.id) {
+          await this.insertUnit(tx, a, id, b, u)
+          priceChanged = true
+          continue
+        }
+        const old = before.units.find((x) => x.id === u.id)
+        if (!old) throw new DomainError('VALIDATION_FAILED', 'Đơn vị không thuộc hàng này')
+        await tx.query(
+          `UPDATE products SET unit_name = $2, conversion_value = $3, base_price = $4, barcode = $5, code = $6, updated_by = $7, updated_at = now() WHERE id = $1`,
+          [
+            u.id,
+            u.unitName.trim(),
+            u.conversionValue,
+            u.basePrice,
+            u.barcode?.trim() || null,
+            u.code?.trim() || old.code,
+            a.userId,
+          ],
+        )
+        if (await this.recordPrice(tx, u.id, old.basePrice, u.basePrice, a.userId)) priceChanged = true
+      }
+    }
+    await this.setShelves(tx, id, a.branchId, b.shelfIds)
+    if (o.bulk) return
+    await this.audit.write(tx, a, {
+      module: 'catalog',
+      action: 'UPDATE',
+      entityType: 'product',
+      entityId: id,
+      entityCode: code,
+      before,
+      after: b,
+    })
+    if (priceChanged) await this.updater.markDependents(tx, 'GENERAL')
+  }
+
+  /** Ngừng / cho kinh doanh: không có branchIds = toàn hệ thống; có = theo chi nhánh. Áp cho cả các đơn vị quy đổi. */
+  async setActive(
+    tx: DbClient,
+    a: AuthContext,
+    id: string,
+    active: boolean,
+    branchIds?: string[],
+    o: { bulk?: boolean } = {},
+  ): Promise<void> {
+    const p = await this.get(id, undefined, tx)
+    if (p.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
+    const ids = [p.masterUnitId ?? p.id, ...(p.masterUnitId ? [] : p.units.map((u) => u.id))]
+    if (!branchIds?.length) {
+      await tx.query(
+        `UPDATE products SET status = $2, updated_by = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+        [ids, active ? 'ACTIVE' : 'INACTIVE', a.userId],
+      )
+      if (active)
+        await tx.query(
+          `DELETE FROM product_branch_status WHERE product_id = ANY($1::uuid[]) AND NOT allows_sale`,
+          [ids],
+        )
+    } else
+      for (const pid of ids)
+        for (const b of branchIds)
+          await tx.query(
+            `INSERT INTO product_branch_status(product_id, branch_id, allows_sale) VALUES ($1,$2,$3)
+             ON CONFLICT (product_id, branch_id) DO UPDATE SET allows_sale = EXCLUDED.allows_sale`,
+            [pid, b, active],
+          )
+    if (o.bulk) return
+    await this.audit.write(tx, a, {
+      module: 'catalog',
+      action: active ? 'ACTIVATE' : 'DEACTIVATE',
+      entityType: 'product',
+      entityId: id,
+      entityCode: p.code,
+      after: { branchIds: branchIds ?? 'ALL' },
+    })
+  }
+
+  /** Xóa = ẩn; chặn khi tồn ≠ 0 ở bất kỳ kho nào. Tên đổi thành "… {DEL}" để chứng từ cũ hiện rõ; mã + mã vạch được giải phóng. */
+  async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
+    const p = await this.get(id, undefined, tx)
+    if (p.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
+    const baseId = p.masterUnitId ?? p.id
+    const stock = (await StockQuery.onHand(tx, { productIds: [baseId] })).filter((r) => !r.onHand.isZero())
+    if (stock.length)
+      throw new DomainError('VALIDATION_FAILED', 'Hàng còn tồn kho — kiểm kho đưa tồn về 0 trước khi xóa', {
+        warehouses: stock.map((x) => ({ warehouseId: x.warehouseId, onHand: x.onHand.toString() })),
+      })
+    const ids = p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)]
+    await tx.query(
+      `UPDATE products SET deleted_at = now(), status = 'INACTIVE', barcode = NULL,
+         name = name || ' {DEL}', full_name = full_name || ' {DEL}', code = code || '{DEL}' || substr(id::text, 1, 8),
+         updated_by = $2, updated_at = now()
+       WHERE id = ANY($1::uuid[])`,
+      [ids, a.userId],
+    )
+    await tx.query(`DELETE FROM product_barcodes WHERE product_id = ANY($1::uuid[])`, [ids])
+    await tx.query(`DELETE FROM price_book_items WHERE product_id = ANY($1::uuid[])`, [ids])
+    await this.audit.write(tx, a, {
+      module: 'catalog',
+      action: 'DELETE',
+      entityType: 'product',
+      entityId: id,
+      entityCode: p.code,
+      before: p,
+    })
+  }
+}

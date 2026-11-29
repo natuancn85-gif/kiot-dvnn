@@ -92,19 +92,20 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | GET/POST/PUT/DELETE | `/api/v1/catalog/categories`, `/:id` | cây 3 cấp; chỉ xóa nhóm rỗng | `catalog.category.*` |
 | GET/POST/PUT/DELETE | `/api/v1/catalog/brands`, `/shelves` | | `catalog.product.update` |
 | GET | `/api/v1/catalog/products?q&categoryId&brandId&type&status&warehouseId&stock=` | danh sách (kèm tồn theo kho nếu `warehouseId`) | `catalog.product.view` |
-| POST | `/api/v1/catalog/products` | tạo hàng + đơn vị quy đổi + thuộc tính + mã vạch + tồn đầu (sinh phiếu kiểm đầu kỳ) | `catalog.product.create` |
+| POST | `/api/v1/catalog/products` | tạo hàng + đơn vị quy đổi + thuộc tính + mã vạch (tồn đầu: phiếu kiểm kho đầu kỳ — S14, CR-004) | `catalog.product.create` |
 | GET/PUT | `/products/:id` | | `.view` / `.update` |
 | POST | `/products/:id/deactivate` `{ branchIds? }`, `/activate` | ngừng kinh doanh toàn hệ thống / theo chi nhánh | `catalog.product.update` |
 | DELETE | `/products/:id` | chặn khi tồn ≠ 0 | `catalog.product.delete` |
-| POST | `/products/import` (multipart) → job; `GET /imports/:jobId` | trùng mã: `STOP` / `REPLACE_NAME` | `catalog.product.import` |
+| POST | `/products/import?duplicate=STOP\|REPLACE_NAME` (multipart, trường `file`) → `{ created, updated, rows }` — chạy ngay trong 1 giao dịch, lỗi → `VALIDATION_FAILED` + `details.errors[{row, message}]`, không ghi dòng nào (CR-004); `GET /products/import-template` | `catalog.product.import` |
 | GET | `/products/export` | | `catalog.product.export` |
 | GET | `/products/:id/stock` | tồn theo chi nhánh/kho (chỉ chi nhánh được phân quyền) | `catalog.product.view` |
 | GET | `/products/:id/stock-card?warehouseId&from&to&cursor` | thẻ kho (qua `StockQuery.stockCard`) | `catalog.product.view` |
-| POST | `/products/labels` `{ items: [{ productId, copies }], options }` | in tem | `catalog.product.print_label` |
-| GET | `/api/v1/catalog/lookup?code|barcode` | tìm nhanh khi quét (màn hình bán, phiếu) | — |
+| POST | `/products/labels` `{ items: [{ productId, copies }], options }` | in tem (chưa làm — cùng mẫu in S16) | `catalog.product.print_label` |
+| GET | `/api/v1/catalog/lookup?code|barcode|q` | tìm nhanh khi quét / gõ (màn hình bán, phiếu) | `catalog.product.view` |
 | GET/POST/PUT/DELETE | `/api/v1/catalog/price-books`, `/:id` | công thức, phạm vi, làm tròn, chống vòng lặp, ≤ 2 cấp | `catalog.price_book.*` |
-| GET/PUT | `/price-books/:id/items?q&categoryId&belowCost` / `[{ productId, price }]` | | `.view` / `.update` |
-| POST | `/price-books/:id/items/import`, `GET /price-books/export?ids` | | `.import` / `.export` |
+| GET/PUT | `/price-books/:id/items?q&categoryId&belowCost&onlyInBook` / `[{ productId, price \| null }]` (`:id` = `GENERAL` → bảng giá chung; `null` = bỏ hàng khỏi bảng) | | `.view` / `.update` |
+| POST | `/price-books/:id/items/add` `{ productIds? , categoryId?, all? }` (giá theo công thức / giá chung) · `/price-books/:id/apply-formula` `{ addMissing?, costBranchId? }` | | `.update` |
+| POST | `/price-books/:id/items/import`, `GET /price-books/export?ids` | (chưa làm — S17 cùng xuất Excel báo cáo) | `.import` / `.export` |
 | GET | `/api/v1/catalog/price-books/compare?ids=a,b,…(≤5)` | xem song song | `.view` |
 | PUT | `/api/v1/catalog/user-device-prefs` `{ deviceId, lastPriceBookId }` | lưu bảng giá vừa dùng | — |
 

@@ -9,7 +9,7 @@
 | S04 | Bộ ghi sổ `posting-engine` | 0 | 🔵 PR chờ duyệt | `docs/ban-giao/S04.md`, CR-001 |
 | S05 | Nền tảng | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S05.md`, CR-002 |
 | S06 | Khung giao diện web + POS + UI chung | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S06.md`, CR-003 |
-| S07 | Hàng hóa & bảng giá | 1 | ⬜ | |
+| S07 | Hàng hóa & bảng giá | 1 | 🔵 PR chờ duyệt | `docs/ban-giao/S07.md`, CR-004 |
 | S08 | NCC, công nợ NCC, sổ quỹ | 1 | ⬜ | |
 | S09 | Nhập hàng | 1 | ⬜ | |
 | KT1 | Kiểm tích hợp lát 1 | 1 | ⬜ | |

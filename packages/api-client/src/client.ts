@@ -206,6 +206,55 @@ export class ApiClient {
     return this.request<T>(method, url, { body, idempotencyKey: key })
   }
 
+  /** Tải file (xlsx, pdf…) có xác thực → Blob. */
+  async download(url: string, query?: RequestOptions['query']): Promise<Blob> {
+    const h: Record<string, string> = {}
+    const access = this.store.get('access')
+    if (access) h.authorization = `Bearer ${access}`
+    const branch = this.store.get('branch')
+    if (branch) h['x-branch-id'] = branch
+    let full = this.baseUrl + url
+    if (query) {
+      const qs = new URLSearchParams()
+      for (const [k, v] of Object.entries(query))
+        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+      if (qs.toString()) full += '?' + qs.toString()
+    }
+    const r = await this.f(full, { headers: h })
+    if (!r.ok) {
+      const b = (await r.json().catch(() => ({}))) as { code?: ClientErrorCode; message?: string }
+      throw new ApiError(r.status, b.code ?? 'INTERNAL_ERROR', b.message ?? `Lỗi ${r.status}`)
+    }
+    return r.blob()
+  }
+
+  /** Gửi file (multipart, trường "file"). */
+  async upload<T>(url: string, file: Blob, filename: string, query?: RequestOptions['query']): Promise<T> {
+    const fd = new FormData()
+    fd.append('file', file, filename)
+    const h: Record<string, string> = {}
+    const access = this.store.get('access')
+    if (access) h.authorization = `Bearer ${access}`
+    const branch = this.store.get('branch')
+    if (branch) h['x-branch-id'] = branch
+    let full = this.baseUrl + url
+    if (query) {
+      const qs = new URLSearchParams()
+      for (const [k, v] of Object.entries(query))
+        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v))
+      if (qs.toString()) full += '?' + qs.toString()
+    }
+    const r = await this.f(full, { method: 'POST', headers: h, body: fd })
+    const b = (await r.json().catch(() => ({}))) as T & {
+      code?: ClientErrorCode
+      message?: string
+      details?: Record<string, unknown>
+    }
+    if (!r.ok)
+      throw new ApiError(r.status, b.code ?? 'INTERNAL_ERROR', b.message ?? `Lỗi ${r.status}`, b.details)
+    return b
+  }
+
   // ───────────── Đăng nhập ─────────────
   async login(b: {
     username: string

@@ -149,3 +149,139 @@ export interface PrintTemplateDto {
   isDefault: boolean
   branchId: string | null
 }
+
+// ───────────── catalog (S07) ─────────────
+export interface CategoryNode {
+  id: string
+  name: string
+  parentId: string | null
+  level: number
+  sortOrder: number
+  productCount: number
+  children: CategoryNode[]
+}
+export interface NamedDto {
+  id: string
+  name: string
+}
+export interface UnitDto {
+  id: string
+  code: string
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  barcode: string | null
+  status: string
+}
+export interface ProductDto {
+  id: string
+  code: string
+  barcode: string | null
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  categoryId: string
+  categoryName: string
+  brandId: string | null
+  brandName: string | null
+  masterProductId: string | null
+  masterUnitId: string | null
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  weight: string | null
+  allowsSale: boolean
+  isRewardPoint: boolean
+  isLotTracked: boolean
+  lotRequired: boolean
+  isSerialTracked: boolean
+  serialRequired: boolean
+  vatRateSale: string | null
+  vatRatePurchase: string | null
+  vatCategorySale: string | null
+  applyTaxReduction: boolean
+  minQty: string | null
+  maxQty: string | null
+  description: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  units: UnitDto[]
+  attributes: { name: string; value: string }[]
+  barcodes: string[]
+  inactiveBranchIds: string[]
+  shelfIds: string[]
+  onHand?: string
+  cost?: string
+}
+export interface ProductLookupDto {
+  id: string
+  code: string
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  unitName: string
+  conversionValue: string
+  baseProductId: string
+  basePrice: string
+  vatRateSale: string | null
+  vatRatePurchase: string | null
+  activeInBranch: boolean
+  allowsSale: boolean
+}
+export interface StockRowDto {
+  branchId: string
+  branchName: string
+  warehouseId: string
+  warehouseName: string
+  onHand: string
+  reserved: string
+}
+export interface StockCardRowDto {
+  id: string
+  txnTime: string
+  docType: string
+  docId: string
+  docCode: string
+  warehouseId: string
+  qtyChange: string
+  onHandAfter: string
+  isReversal: boolean
+  partnerType: string | null
+  partnerId: string | null
+  unitCost?: string
+  valueChange?: string
+}
+export interface PriceBookDto {
+  id: string
+  name: string
+  startAt: string | null
+  endAt: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  effective: boolean
+  baseSource: 'GENERAL' | 'PRICEBOOK' | 'COST' | 'LAST_PURCHASE' | null
+  basePriceBookId: string | null
+  formulaLevel: number
+  formulaType: 'PERCENT' | 'AMOUNT' | null
+  formulaValue: string | null
+  rounding: 'NONE' | 'UNIT' | 'TEN' | 'HUNDRED' | 'THOUSAND' | 'TEN_THOUSAND'
+  autoUpdate: boolean
+  autoAddProducts: boolean
+  outsideRule: 'ALLOW_WARN' | 'DENY'
+  isUpdating: boolean
+  scopes: { type: 'BRANCH' | 'CUSTOMER_GROUP' | 'USER'; id: string }[]
+  itemCount: number
+}
+export interface PriceItemDto {
+  productId: string
+  code: string
+  name: string
+  unitName: string
+  generalPrice: string
+  price: string | null
+  cost?: string
+}
+export interface ImportResultDto {
+  created: number
+  updated: number
+  rows: number
+}
