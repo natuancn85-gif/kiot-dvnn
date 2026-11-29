@@ -10,7 +10,9 @@
             "description": "Trạng thái máy chủ và CSDL"
           }
         },
-        "tags": ["Hệ thống"]
+        "tags": [
+          "Hệ thống"
+        ]
       }
     },
     "/api/v1/time": {
@@ -22,7 +24,9 @@
             "description": "Giờ máy chủ (máy bán đo lệch đồng hồ — 12 §6.3)"
           }
         },
-        "tags": ["Hệ thống"]
+        "tags": [
+          "Hệ thống"
+        ]
       }
     }
   },

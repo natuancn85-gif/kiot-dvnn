@@ -63,11 +63,12 @@ BEGIN
 END $$;
 
 -- 13.5 Role ứng dụng: không sửa/xóa nhật ký, không xóa dòng sổ
+-- Role là đối tượng chung cả cụm PostgreSQL: nhiều CSDL (test chạy song song) có thể cùng tạo → bỏ qua nếu đã có.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_rw') THEN
-    CREATE ROLE app_rw NOLOGIN;
-  END IF;
+  CREATE ROLE app_rw NOLOGIN;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+  NULL;
 END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;
