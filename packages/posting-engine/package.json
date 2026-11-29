@@ -12,6 +12,11 @@
   "dependencies": {
     "@kiot/contracts": "workspace:*",
     "@kiot/domain-core": "workspace:*",
-    "@kiot/db-schema": "workspace:*"
+    "@kiot/db-schema": "workspace:*",
+    "pg": "^8.13.0",
+    "bullmq": "^5.34.0"
+  },
+  "devDependencies": {
+    "@kiot/test-kit": "workspace:*"
   }
 }

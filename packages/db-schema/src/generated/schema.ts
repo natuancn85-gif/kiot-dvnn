@@ -3074,6 +3074,43 @@ export const pointLedger = pgTable("point_ledger", {
 	unique("point_ledger_reverses_entry_id_key").on(table.reversesEntryId),
 ]);
 
+export const postedDocMetrics = pgTable("posted_doc_metrics", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "posted_doc_metrics_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	docType: text("doc_type").notNull(),
+	docId: uuid("doc_id").notNull(),
+	branchId: uuid("branch_id").notNull(),
+	businessDate: date("business_date").notNull(),
+	target: text().notNull(),
+	metric: text().notNull(),
+	method: text().default('').notNull(),
+	productId: uuid("product_id"),
+	amount: numeric({ precision: 20, scale:  4 }).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	reversesId: bigint("reverses_id", { mode: "number" }),
+}, (table) => [
+	index("posted_doc_metrics_day_idx").using("btree", table.businessDate.asc().nullsLast().op("date_ops"), table.branchId.asc().nullsLast().op("date_ops")),
+	index("posted_doc_metrics_doc_idx").using("btree", table.docType.asc().nullsLast().op("text_ops"), table.docId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "posted_doc_metrics_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "posted_doc_metrics_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.reversesId],
+			foreignColumns: [table.id],
+			name: "posted_doc_metrics_reverses_id_fkey"
+		}),
+	unique("posted_doc_metrics_reverses_id_key").on(table.reversesId),
+	check("posted_doc_metrics_check", sql`(target = 'PRODUCT'::text) = (product_id IS NOT NULL)`),
+	check("posted_doc_metrics_target_check", sql`target = ANY (ARRAY['BRANCH'::text, 'PRODUCT'::text])`),
+]);
+
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	userId: uuid("user_id").notNull(),
 	categoryId: uuid("category_id").notNull(),
@@ -3457,6 +3494,48 @@ export const openDebtItems = pgTable("open_debt_items", {
 	check("open_debt_items_side_check", sql`side = ANY (ARRAY['DEBIT'::text, 'CREDIT'::text])`),
 ]);
 
+
+export const postedDocuments = pgTable("posted_documents", {
+	docType: text("doc_type").notNull(),
+	docId: uuid("doc_id").notNull(),
+	code: text().notNull(),
+	version: integer().default(1).notNull(),
+	branchId: uuid("branch_id").notNull(),
+	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
+	status: text().notNull(),
+	source: text().notNull(),
+	clientUuid: uuid("client_uuid").notNull(),
+	createdBy: uuid("created_by").notNull(),
+	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelledBy: uuid("cancelled_by"),
+	cancelReason: text("cancel_reason"),
+	replacesDocId: uuid("replaces_doc_id"),
+	replacedByDocId: uuid("replaced_by_doc_id"),
+}, (table) => [
+	index("posted_documents_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.asc().nullsLast().op("uuid_ops")),
+	uniqueIndex("posted_documents_code_uq").using("btree", table.docType.asc().nullsLast().op("text_ops"), table.code.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "posted_documents_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.cancelledBy],
+			foreignColumns: [users.id],
+			name: "posted_documents_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "posted_documents_created_by_fkey"
+		}),
+	primaryKey({ columns: [table.docType, table.docId], name: "posted_documents_pkey"}),
+	check("posted_documents_check", sql`(status = 'CANCELLED'::text) = (cancelled_at IS NOT NULL)`),
+	check("posted_documents_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
+	check("posted_documents_status_check", sql`status = ANY (ARRAY['POSTED'::text, 'CANCELLED'::text])`),
+	check("posted_documents_version_check", sql`version >= 1`),
+]);
 
 export const dailyProductStats = pgTable("daily_product_stats", {
 	businessDate: date("business_date").notNull(),

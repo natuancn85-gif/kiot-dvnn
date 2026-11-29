@@ -693,6 +693,12 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 
 ---
 
+### 9.18 `posted_documents` — sổ đăng ký chứng từ đã ghi sổ (CR-001, S04)
+`doc_type` text, `doc_id` uuid (PK cùng doc_type), `code` text (UNIQUE cùng doc_type), `version` int ≥ 1, `branch_id` FK, `txn_time`, `status` (`POSTED`/`CANCELLED`), `source`, `client_uuid`, `created_by` FK users, `posted_at`, `cancelled_at`/`cancelled_by`/`cancel_reason` (có ⇔ `CANCELLED`), `replaces_doc_id`, `replaced_by_doc_id`. Dòng này là "dòng đầu chứng từ" bộ ghi sổ khóa đầu tiên khi hủy/sửa (12 §3.1 bước 0). Bảng chứng từ của module vẫn giữ trạng thái riêng (handler cập nhật qua `onCancelled`).
+
+### 9.19 `posted_doc_metrics` — chỉ số tổng hợp ngày theo từng chứng từ — chỉ chèn (CR-001, S04)
+`id` bigint, `doc_type`, `doc_id`, `branch_id`, `business_date`, `target` (`BRANCH` → `daily_branch_metrics`; `PRODUCT` → cột handler khai của `daily_product_stats`, khi đó `product_id` NN), `metric`, `method` (''), `product_id`, `amount` numeric(20,4) (hỗn hợp: số đếm / tiền / giá trị — như `daily_branch_metrics.amount`), `reverses_id` UNIQUE (dòng đảo khi hủy). Dùng để hủy chứng từ đảo đúng số đã cộng và để kiểm bất biến 7.
+
 ## 10. Bảng để GĐ2 / GĐ3 (chưa thiết kế đầy đủ)
 
 | Nhóm | Bảng dự kiến | Cột GĐ1 đã chừa sẵn |

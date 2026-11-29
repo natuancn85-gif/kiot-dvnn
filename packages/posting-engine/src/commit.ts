@@ -1,0 +1,535 @@
+/**
+ * Ghi kế hoạch bút toán vào CSDL (bước commit của 12 §2.1):
+ * sổ kho → số dư kho/giá vốn → công nợ (+ phân bổ) → quỹ → điểm → chỉ số → tổng hợp ngày → outbox.
+ * Chỉ file này (và cancel.ts) ghi các bảng sổ.
+ */
+import { randomUUID } from 'node:crypto'
+import { DomainError, type DocSource, type OutboxEvent } from '@kiot/contracts'
+import { D, type Decimal, applyStockStep, money, qty, toD, value4 } from '@kiot/domain-core'
+import { allocateOldestFirst } from './debt'
+import type { EngineProviders } from './providers'
+import type { LockedSnapshot } from './snapshot'
+import {
+  ENGINE_PRODUCT_COLUMNS,
+  HANDLER_PRODUCT_COLUMNS,
+  type LedgerPlan,
+  type PartnerKey,
+  type Tx,
+  type Warning,
+} from './types'
+
+export interface DocInfo {
+  docType: string
+  docId: string
+  code: string
+  version: number
+  branchId: string
+  txnTime: Date
+  actorId: string
+  deviceId?: string
+  source: DocSource
+}
+
+/** Tích lũy cộng dồn cho các bảng tổng hợp ngày — ghi 1 lần ở cuối theo khóa tăng dần. */
+export class DailyAccumulator {
+  branch = new Map<string, Decimal>() // date|branch|metric|method
+  product = new Map<string, Map<string, Decimal>>() // date|branch|product → cột → số
+  fund = new Map<string, { in: Decimal; out: Decimal }>() // fund|branch|date
+  partnersTouched = new Map<string, PartnerKey>()
+
+  addBranch(date: string, branchId: string, metric: string, method: string, amount: Decimal) {
+    const k = `${date}|${branchId}|${metric}|${method}`
+    this.branch.set(k, (this.branch.get(k) ?? new D(0)).plus(amount))
+  }
+  addProduct(date: string, branchId: string, productId: string, column: string, amount: Decimal) {
+    if (amount.isZero()) return
+    const k = `${date}|${branchId}|${productId}`
+    const m = this.product.get(k) ?? new Map<string, Decimal>()
+    m.set(column, (m.get(column) ?? new D(0)).plus(amount))
+    this.product.set(k, m)
+  }
+  addFund(fundId: string, branchId: string, date: string, dir: 'IN' | 'OUT', amount: Decimal) {
+    const k = `${fundId}|${branchId}|${date}`
+    const cur = this.fund.get(k) ?? { in: new D(0), out: new D(0) }
+    if (dir === 'IN') cur.in = cur.in.plus(amount)
+    else cur.out = cur.out.plus(amount)
+    this.fund.set(k, cur)
+  }
+}
+
+const voucherTypeCache = new WeakMap<Tx, Map<string, string>>()
+async function voucherTypeId(tx: Tx, systemCode: string): Promise<string> {
+  let m = voucherTypeCache.get(tx)
+  if (!m) voucherTypeCache.set(tx, (m = new Map()))
+  const hit = m.get(systemCode)
+  if (hit) return hit
+  const r = await tx.query<{ id: string }>(`SELECT id FROM cash_voucher_types WHERE system_code = $1`, [
+    systemCode,
+  ])
+  if (!r.rows[0]) throw new Error(`Chưa có loại thu/chi system_code = ${systemCode}`)
+  m.set(systemCode, r.rows[0].id)
+  return r.rows[0].id
+}
+
+const same = (a: Decimal, b: Decimal) => a.eq(b)
+
+/**
+ * Ghi kế hoạch. Bộ ghi sổ TÍNH LẠI mọi dòng kho bằng applyStockStep trên trạng thái đã khóa và
+ * đối chiếu với số handler đưa — lệch nghĩa là handler không dùng buildStockLines → lỗi lập trình.
+ * Snapshot được cập nhật theo (để kế hoạch kế tiếp trong cùng giao dịch — vd. sửa = hủy + tạo — đọc đúng).
+ */
+export async function executePlan(
+  tx: Tx,
+  snap: LockedSnapshot,
+  plan: LedgerPlan,
+  doc: DocInfo,
+  providers: EngineProviders,
+  acc: DailyAccumulator,
+): Promise<Warning[]> {
+  const warnings: Warning[] = []
+  const date = snap.businessDate
+  const outbox: OutboxEvent[] = [...plan.outbox]
+
+  // ── Sổ kho ──
+  const touchedStock = new Set<string>()
+  const touchedCost = new Set<string>()
+  for (const l of plan.stock) {
+    const bal = snap.stock(l.warehouseId, l.productId)
+    const costKey = `${bal.branchId}|${l.productId}`
+    const state = snap.cost(bal.branchId, l.productId)
+    const q = l.qtyChange.abs()
+    const isOut = l.kind === 'OUT' || l.kind === 'SUPPLIER_RETURN'
+    if (q.isZero() || isOut !== l.qtyChange.lt(0))
+      throw new Error(`Dòng sổ kho sai dấu: kind=${l.kind}, qtyChange=${l.qtyChange.toString()}`)
+    const r = applyStockStep(state, { kind: l.kind, qty: q, value: l.value })
+    if (
+      !same(r.unitCost, l.unitCost) ||
+      !same(r.valueChange, l.valueChange) ||
+      !same(r.costAdjustment, l.costAdjustment)
+    )
+      throw new Error(
+        `Kế hoạch lệch applyStockStep (hàng ${l.productId}): dùng buildStockLines() trên snapshot đã khóa`,
+      )
+    const before = bal.onHand
+    bal.onHand = qty(bal.onHand.plus(l.qtyChange))
+    snap.costs.set(costKey, r.next)
+    touchedStock.add(`${l.warehouseId}|${l.productId}`)
+    touchedCost.add(costKey)
+
+    await tx.query(
+      `INSERT INTO stock_movements(id, branch_id, warehouse_id, product_id, lot_id, serial_id, doc_type, doc_id, doc_line_id,
+         doc_code, doc_version, txn_time, step_kind, qty_change, step_value, unit_cost, value_change, cost_adjustment,
+         onhand_after, branch_qty_after, branch_value_after, cost_after, reverses_movement_id, partner_type, partner_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+      [
+        randomUUID(),
+        bal.branchId,
+        l.warehouseId,
+        l.productId,
+        l.lotId ?? null,
+        l.serialIds?.length === 1 ? l.serialIds[0] : null,
+        doc.docType,
+        doc.docId,
+        l.docLineId,
+        doc.code,
+        doc.version,
+        doc.txnTime,
+        l.kind,
+        l.qtyChange.toString(),
+        l.value?.toString() ?? null,
+        r.unitCost.toString(),
+        r.valueChange.toString(),
+        r.costAdjustment.toString(),
+        bal.onHand.toString(),
+        r.next.qty.toString(),
+        r.next.value.toString(),
+        r.next.lastCost.toString(),
+        l.reversesMovementId ?? null,
+        l.partner?.type ?? null,
+        l.partner?.id ?? null,
+      ],
+    )
+    if (l.lotId !== undefined) {
+      await tx.query(
+        `INSERT INTO lot_balances(product_id, warehouse_id, lot_id, on_hand) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (product_id, warehouse_id, lot_id) DO UPDATE SET on_hand = lot_balances.on_hand + EXCLUDED.on_hand, updated_at = now()`,
+        [l.productId, l.warehouseId, l.lotId, l.qtyChange.toString()],
+      )
+    }
+    // Tổng hợp ngày theo hàng: dòng đảo trừ vào đúng nhóm của dòng gốc (ngày hủy ghi số âm).
+    const bucketOut = l.reversesMovementId ? l.qtyChange.gt(0) : l.qtyChange.lt(0)
+    if (bucketOut) {
+      acc.addProduct(date, bal.branchId, l.productId, 'qty_out', l.qtyChange.neg())
+      acc.addProduct(date, bal.branchId, l.productId, 'value_out', r.valueChange.neg())
+    } else {
+      acc.addProduct(date, bal.branchId, l.productId, 'qty_in', l.qtyChange)
+      acc.addProduct(date, bal.branchId, l.productId, 'value_in', r.valueChange)
+    }
+    acc.addProduct(date, bal.branchId, l.productId, 'cost_adjustment', r.costAdjustment)
+
+    // Âm kho (chỉ xảy ra với hóa đơn offline — QĐ-03) / bù tồn.
+    if (bal.onHand.lt(0) && l.qtyChange.lt(0)) {
+      warnings.push({
+        code: 'NEGATIVE_STOCK',
+        message: 'Bán âm kho khi đồng bộ',
+        details: { warehouseId: l.warehouseId, productId: l.productId, onHandAfter: bal.onHand.toString() },
+      })
+      if (doc.source === 'offline')
+        outbox.push({
+          type: 'stock.negative_after_sync',
+          payload: {
+            invoiceId: doc.docId,
+            lineId: l.docLineId,
+            warehouseId: l.warehouseId,
+            productId: l.productId,
+            onhandBefore: before.toString(),
+            onhandAfter: bal.onHand.toString(),
+          },
+        })
+    }
+    if (before.lt(0) && bal.onHand.gte(0))
+      outbox.push({
+        type: 'stock.recovered',
+        payload: { warehouseId: l.warehouseId, productId: l.productId },
+      })
+  }
+  for (const k of touchedStock) {
+    const [w, p] = k.split('|') as [string, string]
+    const b = snap.stock(w, p)
+    await tx.query(
+      `UPDATE stock_balances SET on_hand = $3, updated_at = now() WHERE product_id = $1 AND warehouse_id = $2`,
+      [p, w, b.onHand.toString()],
+    )
+  }
+  for (const k of touchedCost) {
+    const [b, p] = k.split('|') as [string, string]
+    const s = snap.cost(b, p)
+    await tx.query(
+      `UPDATE branch_costs SET on_hand_total = $3, stock_value = $4, avg_cost = $5, updated_at = now()
+       WHERE branch_id = $1 AND product_id = $2`,
+      [b, p, s.qty.toString(), s.value.toString(), s.lastCost.toString()],
+    )
+  }
+
+  // ── Sổ công nợ ──
+  const open = new Map<
+    string,
+    { partner: PartnerKey; docType: string; docId: string; code: string; time: Date; amt: Decimal }
+  >()
+  for (const l of plan.partner) {
+    if (l.amountChange.isZero()) continue
+    const p = snap.partner(l.type, l.partnerId)
+    if (p.branchId !== doc.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Đối tác thuộc chi nhánh khác (QĐ-09)', {
+        partnerId: l.partnerId,
+      })
+    p.debt = money(p.debt.plus(l.amountChange))
+    const d = l.asDoc ?? { docType: doc.docType, docId: doc.docId, code: doc.code, time: doc.txnTime }
+    await tx.query(
+      `INSERT INTO partner_ledger(id, partner_type, partner_id, branch_id, doc_type, doc_id, doc_code, txn_time,
+         amount_change, balance_after, reverses_entry_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        randomUUID(),
+        l.type,
+        l.partnerId,
+        p.branchId,
+        d.docType,
+        d.docId,
+        d.code,
+        doc.txnTime,
+        l.amountChange.toString(),
+        p.debt.toString(),
+        l.reversesEntryId ?? null,
+      ],
+    )
+    acc.partnersTouched.set(`${l.type}|${l.partnerId}`, { type: l.type, id: l.partnerId })
+    if (!l.reversesEntryId) {
+      const k = `${l.type}|${l.partnerId}|${d.docType}|${d.docId}`
+      const cur = open.get(k) ?? { partner: { type: l.type, id: l.partnerId }, ...d, amt: new D(0) }
+      cur.amt = cur.amt.plus(l.amountChange)
+      open.set(k, cur)
+    }
+  }
+  for (const o of open.values()) {
+    if (o.amt.isZero()) continue
+    const side = o.amt.gt(0) ? 'DEBIT' : 'CREDIT'
+    const r = await tx.query<{ partner_id: string }>(
+      `INSERT INTO open_debt_items(partner_type, partner_id, branch_id, doc_type, doc_id, doc_code, doc_time, side,
+         original_amount, remaining)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)
+       ON CONFLICT (doc_type, doc_id, side) DO UPDATE SET original_amount = EXCLUDED.original_amount,
+         remaining = EXCLUDED.remaining, doc_time = EXCLUDED.doc_time, doc_code = EXCLUDED.doc_code, updated_at = now()
+       RETURNING partner_id`,
+      [
+        o.partner.type,
+        o.partner.id,
+        doc.branchId,
+        o.docType,
+        o.docId,
+        o.code,
+        o.time,
+        side,
+        o.amt.abs().toString(),
+      ],
+    )
+    if (r.rows[0]!.partner_id !== o.partner.id)
+      throw new Error('Một chứng từ chỉ có 1 đối tác mỗi phía nợ/có')
+  }
+  for (const a of plan.allocations) await applyAllocation(tx, doc, a.partner, a)
+
+  // ── Sổ quỹ ──
+  for (const c of plan.cash) {
+    if (c.amount.lte(0)) throw new Error('Phiếu thu/chi phải có số tiền > 0')
+    const code = await providers.codes.next(tx, c.direction === 'IN' ? 'PT' : 'PC', doc.branchId)
+    const id = randomUUID()
+    await tx.query(
+      `INSERT INTO cash_vouchers(id, code, direction, fund_id, branch_id, voucher_type_id, method, amount, txn_time,
+         business_date, partner_type, partner_id, payer_payee_name, business_result, status, source_doc_type,
+         source_doc_id, source_doc_code, reverses_voucher_id, created_by, note)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'COMPLETED',$15,$16,$17,$18,$19,$20)`,
+      [
+        id,
+        code,
+        c.direction,
+        c.fundId,
+        doc.branchId,
+        await voucherTypeId(tx, c.voucherType),
+        c.method,
+        c.amount.toString(),
+        doc.txnTime,
+        date,
+        c.partner?.type ?? null,
+        c.partner?.id ?? null,
+        c.partner?.name ?? null,
+        c.affectsPnl,
+        doc.docType,
+        doc.docId,
+        doc.code,
+        c.reversesVoucherId ?? null,
+        doc.actorId,
+        c.note ?? null,
+      ],
+    )
+    // Phiếu đảo: cùng chiều với phiếu gốc, trừ vào cột của chiều đó ở NGÀY HỦY.
+    const signed = c.reversesVoucherId ? c.amount.neg() : c.amount
+    acc.addFund(c.fundId, doc.branchId, date, c.direction, signed)
+    const fk = `${c.fundId}|${doc.branchId}`
+    const fb = snap.funds.get(fk)
+    if (fb) snap.funds.set(fk, money(fb.plus(c.direction === 'IN' ? signed : signed.neg())))
+  }
+
+  // ── Sổ điểm ──
+  for (const pt of plan.points) {
+    if (pt.pointsChange.isZero()) continue
+    const p = snap.partner('CUSTOMER', pt.customerId)
+    p.points = p.points.plus(pt.pointsChange)
+    await tx.query(
+      `INSERT INTO point_ledger(id, customer_id, branch_id, doc_type, doc_id, doc_line_id, txn_time, points_change,
+         balance_after, reason, reverses_entry_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        randomUUID(),
+        pt.customerId,
+        p.branchId,
+        doc.docType,
+        doc.docId,
+        pt.docLineId ?? null,
+        doc.txnTime,
+        pt.pointsChange.toString(),
+        p.points.toString(),
+        pt.reason,
+        pt.reversesEntryId ?? null,
+      ],
+    )
+    const earned = pt.reversesEntryId ? pt.pointsChange.neg() : pt.pointsChange
+    await tx.query(`UPDATE customer_stats SET total_points = total_points + $2 WHERE customer_id = $1`, [
+      pt.customerId,
+      earned.gt(0) ? pt.pointsChange.toString() : '0',
+    ])
+    acc.partnersTouched.set(`CUSTOMER|${pt.customerId}`, { type: 'CUSTOMER', id: pt.customerId })
+  }
+
+  // ── Chỉ số tổng hợp ngày do handler khai ──
+  for (const m of plan.metrics) {
+    await tx.query(
+      `INSERT INTO posted_doc_metrics(doc_type, doc_id, branch_id, business_date, target, metric, method, amount, reverses_id)
+       VALUES ($1,$2,$3,$4,'BRANCH',$5,$6,$7,$8)`,
+      [
+        doc.docType,
+        doc.docId,
+        doc.branchId,
+        date,
+        m.metric,
+        m.method ?? '',
+        m.amount.toString(),
+        m.reversesId ?? null,
+      ],
+    )
+    acc.addBranch(date, doc.branchId, m.metric, m.method ?? '', toD(m.amount))
+  }
+  for (const s of plan.productStats) {
+    if (!(HANDLER_PRODUCT_COLUMNS as readonly string[]).includes(s.column))
+      throw new Error(`Cột ${s.column} không cho handler khai`)
+    await tx.query(
+      `INSERT INTO posted_doc_metrics(doc_type, doc_id, branch_id, business_date, target, metric, product_id, amount, reverses_id)
+       VALUES ($1,$2,$3,$4,'PRODUCT',$5,$6,$7,$8)`,
+      [
+        doc.docType,
+        doc.docId,
+        doc.branchId,
+        date,
+        s.column,
+        s.productId,
+        s.amount.toString(),
+        s.reversesId ?? null,
+      ],
+    )
+    acc.addProduct(date, doc.branchId, s.productId, s.column, toD(s.amount))
+  }
+
+  // ── Outbox (gửi sau commit) ──
+  for (const e of outbox)
+    await tx.query(
+      `INSERT INTO outbox_events(event_type, payload, dedupe_key) VALUES ($1,$2,$3) ON CONFLICT (dedupe_key) DO NOTHING`,
+      [e.type, JSON.stringify(e.payload), e.dedupeKey ?? null],
+    )
+  return warnings
+}
+
+/** Trừ 1 khoản có vào 1 khoản nợ (cả hai phải còn đủ). */
+export async function applyAllocation(
+  tx: Tx,
+  doc: { branchId: string },
+  partner: PartnerKey,
+  a: {
+    creditDocType: string
+    creditDocId: string
+    debitDocType: string
+    debitDocId: string
+    amount: Decimal
+  },
+): Promise<void> {
+  if (a.amount.lte(0)) return
+  for (const [t, id, side] of [
+    [a.creditDocType, a.creditDocId, 'CREDIT'],
+    [a.debitDocType, a.debitDocId, 'DEBIT'],
+  ] as const) {
+    const r = await tx.query(
+      `UPDATE open_debt_items SET remaining = remaining - $4, updated_at = now()
+       WHERE doc_type = $1 AND doc_id = $2 AND side = $3 AND remaining >= $4 AND partner_type = $5 AND partner_id = $6`,
+      [t, id, side, a.amount.toString(), partner.type, partner.id],
+    )
+    if (r.rowCount !== 1)
+      throw new DomainError('VALIDATION_FAILED', `Phân bổ công nợ vượt số còn lại của ${t} ${id}`, { side })
+  }
+  await tx.query(
+    `INSERT INTO debt_allocations(id, partner_type, partner_id, branch_id, credit_doc_type, credit_doc_id,
+       debit_doc_type, debit_doc_id, amount) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [
+      randomUUID(),
+      partner.type,
+      partner.id,
+      doc.branchId,
+      a.creditDocType,
+      a.creditDocId,
+      a.debitDocType,
+      a.debitDocId,
+      a.amount.toString(),
+    ],
+  )
+}
+
+/**
+ * Sau mọi kế hoạch trong giao dịch: tự phân bổ khoản có → khoản nợ cũ trước cho các đối tác bị động tới,
+ * cập nhật customer_stats / supplier_stats, rồi upsert tổng hợp ngày theo khóa tăng dần (làm sau cùng).
+ */
+export async function finalizeTransaction(
+  tx: Tx,
+  snap: LockedSnapshot,
+  acc: DailyAccumulator,
+): Promise<void> {
+  const partners = [...acc.partnersTouched.values()].sort((a, b) =>
+    `${a.type}|${a.id}` < `${b.type}|${b.id}` ? -1 : 1,
+  )
+  for (const pk of partners) {
+    const p = snap.partner(pk.type, pk.id)
+    const items = await tx.query<{
+      doc_type: string
+      doc_id: string
+      doc_code: string
+      doc_time: Date
+      side: string
+      remaining: string
+    }>(
+      `SELECT doc_type, doc_id, doc_code, doc_time, side, remaining::text FROM open_debt_items
+       WHERE partner_type = $1 AND partner_id = $2 AND remaining > 0`,
+      [pk.type, pk.id],
+    )
+    const toItem = (r: (typeof items.rows)[number]) => ({
+      docType: r.doc_type,
+      docId: r.doc_id,
+      code: r.doc_code,
+      time: r.doc_time,
+      remaining: r.remaining,
+    })
+    const allocs = allocateOldestFirst(
+      items.rows.filter((r) => r.side === 'DEBIT').map(toItem),
+      items.rows.filter((r) => r.side === 'CREDIT').map(toItem),
+    )
+    for (const a of allocs) await applyAllocation(tx, { branchId: p.branchId }, pk, a)
+    const agg = await tx.query<{ credit: string; oldest: Date | null }>(
+      `SELECT COALESCE(SUM(remaining) FILTER (WHERE side = 'CREDIT'), 0)::text AS credit,
+              MIN(doc_time) FILTER (WHERE side = 'DEBIT' AND remaining > 0) AS oldest
+       FROM open_debt_items WHERE partner_type = $1 AND partner_id = $2 AND remaining > 0`,
+      [pk.type, pk.id],
+    )
+    p.unallocatedCredit = money(agg.rows[0]!.credit)
+    if (pk.type === 'CUSTOMER')
+      await tx.query(
+        `UPDATE customer_stats SET debt = $2, unallocated_credit = $3, points = $4, oldest_open_debt_at = $5, updated_at = now()
+         WHERE customer_id = $1`,
+        [pk.id, p.debt.toString(), p.unallocatedCredit.toString(), p.points.toString(), agg.rows[0]!.oldest],
+      )
+    else
+      await tx.query(
+        `UPDATE supplier_stats SET debt = $2, unallocated_credit = $3, updated_at = now() WHERE supplier_id = $1`,
+        [pk.id, p.debt.toString(), p.unallocatedCredit.toString()],
+      )
+  }
+
+  // Tổng hợp ngày: theo thứ tự bảng cố định, trong bảng theo khóa tăng dần.
+  for (const k of [...acc.branch.keys()].sort()) {
+    const [date, branchId, metric, method] = k.split('|') as [string, string, string, string]
+    await tx.query(
+      `INSERT INTO daily_branch_metrics(business_date, branch_id, metric, method, amount) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (business_date, branch_id, metric, method) DO UPDATE SET amount = daily_branch_metrics.amount + EXCLUDED.amount`,
+      [date, branchId, metric, method, acc.branch.get(k)!.toString()],
+    )
+  }
+  const allowed = new Set<string>([...HANDLER_PRODUCT_COLUMNS, ...ENGINE_PRODUCT_COLUMNS])
+  for (const k of [...acc.product.keys()].sort()) {
+    const [date, branchId, productId] = k.split('|') as [string, string, string]
+    const cols = [...acc.product.get(k)!.entries()].filter(([c]) => allowed.has(c))
+    if (!cols.length) continue
+    const names = cols.map(([c]) => c)
+    await tx.query(
+      `INSERT INTO daily_product_stats(business_date, branch_id, product_id, ${names.join(', ')})
+       VALUES ($1,$2,$3,${names.map((_, i) => `$${i + 4}`).join(',')})
+       ON CONFLICT (business_date, branch_id, product_id) DO UPDATE SET
+       ${names.map((c) => `${c} = daily_product_stats.${c} + EXCLUDED.${c}`).join(', ')}`,
+      [date, branchId, productId, ...cols.map(([, v]) => v.toString())],
+    )
+  }
+  for (const k of [...acc.fund.keys()].sort()) {
+    const [fundId, branchId, date] = k.split('|') as [string, string, string]
+    const v = acc.fund.get(k)!
+    await tx.query(
+      `INSERT INTO fund_daily(fund_id, branch_id, business_date, total_in, total_out) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (fund_id, branch_id, business_date) DO UPDATE SET total_in = fund_daily.total_in + EXCLUDED.total_in,
+         total_out = fund_daily.total_out + EXCLUDED.total_out`,
+      [fundId, branchId, date, v.in.toString(), v.out.toString()],
+    )
+  }
+}
+
+export const zeroValue = () => value4(0)

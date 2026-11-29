@@ -1,6 +1,6 @@
 # Hợp đồng tích hợp giữa các phần mềm (module, gói)
 
-- Ngày lập: 22/11/2026 · Trạng thái: **bản 3** (29/11/2026 — S01 chốt tên bảng ở mục 2). S02–S04 hiện thực hóa các giao diện ở đây. Sau S04, sửa hợp đồng chỉ qua **Yêu cầu thay đổi** (hướng dẫn chung mục 4.4).
+- Ngày lập: 22/11/2026 · Trạng thái: **bản 4** (29/11/2026 — S04 ghi giao diện thực tế của bộ ghi sổ ở mục 4). S02–S04 hiện thực hóa các giao diện ở đây. Sau S04, sửa hợp đồng chỉ qua **Yêu cầu thay đổi** (hướng dẫn chung mục 4.4).
 - Ưu tiên: thua file quyết định và tài liệu 12; thắng đặc tả module.
 - Mục đích: mọi phiên viết code theo cùng một "khuôn", để module viết ở phiên này cắm được vào module viết ở phiên khác.
 
@@ -49,7 +49,7 @@ Tên module trong code (thư mục `apps/api/src/modules/<tên>`). Tên bảng *
 | `inventory` | 03 | stocktakes, stocktake_lines, **disposals**, disposal_lines, disposal_reasons, internal_issues, internal_issue_lines, internal_issue_types, transfers, transfer_lines, transfer_discrepancies, negative_stock_alerts |
 | `sync` | 12 §6 | sync_sessions, device_sync_cursors, offline_invoice_issues (danh sách "lỗi" và "cần xem") |
 | `reports` | 10 | chỉ đọc; được tạo view / materialized view riêng (schema `reports`) |
-| **`posting-engine`** (gói) | 12 | stock_movements, stock_balances, branch_costs, lot_balances, trạng thái product_serials, partner_ledger, debt_allocations, **open_debt_items**, customer_stats, supplier_stats, cash_vouchers (cả tự động lẫn tay), fund_daily, point_ledger, **daily_product_stats**, **daily_branch_metrics**, outbox_events, processed_client_events, cost_recalc_queue, sync_tombstones (qua trigger) |
+| **`posting-engine`** (gói) | 12 | stock_movements, stock_balances, branch_costs, lot_balances, trạng thái product_serials, partner_ledger, debt_allocations, **open_debt_items**, customer_stats, supplier_stats, cash_vouchers (cả tự động lẫn tay), fund_daily, point_ledger, **daily_product_stats**, **daily_branch_metrics**, outbox_events, processed_client_events, cost_recalc_queue, sync_tombstones (qua trigger), **posted_documents**, **posted_doc_metrics** (CR-001) |
 
 - Đọc chéo: module B cần dữ liệu của A → gọi **hàm truy vấn công khai** của A (ví dụ `CatalogQuery.getProductsForDocument`). Báo cáo (`reports`) được đọc thẳng mọi bảng nhưng không ghi.
 - **Cột dẫn xuất** (đánh dấu ⚙ trong `01-csdl-gd1.md`) trên bảng của module khác — ví dụ `invoice_lines.unit_cost`, `*_lines.qty_returned`, `invoice_lines.refunded_*`, `transfer_lines.transfer_price`, `invoice_payments.cash_voucher_id`, `debt_adjustments.delta` — chỉ bộ ghi sổ và bộ tính lại cập nhật, module sở hữu bảng không tự sửa.
@@ -104,82 +104,84 @@ businessDate(ts: Date): string   // 'YYYY-MM-DD' theo Asia/Ho_Chi_Minh
 
 ---
 
-## 4. Bộ ghi sổ `posting-engine` (S04 làm)
+## 4. Bộ ghi sổ `posting-engine` (S04 đã làm — mã nguồn `packages/posting-engine/src/types.ts` là bản chuẩn)
 
 ### 4.1 Handler của từng loại chứng từ
-Mỗi module nghiệp vụ viết 1 handler cho mỗi loại chứng từ nó sở hữu, theo giao diện:
 ```ts
+type Tx = pg.PoolClient                       // giao dịch đang mở; module có thể bọc drizzle(tx)
 interface DocumentHandler<TDoc> {
-  readonly docType: DocType                                       // từ contracts (mục 8)
-  validateStatic(doc: TDoc, ctx: HandlerCtx): void                // quyền, dữ liệu bắt buộc, trạng thái; lỗi → ném DomainError
-  lockKeys(doc: TDoc): LockKeys                                   // tài nguyên cần khóa; bộ ghi sổ tự sắp thứ tự (12 §3.1)
-  buildLedgerPlan(doc: TDoc, snap: Snapshot): LedgerPlan          // HÀM THUẦN, gọi applyStockStep trên snapshot đã khóa
-  checkConstraints(doc: TDoc, plan: LedgerPlan, snap: Snapshot): Violation[]   // HÀM THUẦN
-  saveDocument(tx: Tx, doc: TDoc, assigned: { id: string; code: string }): Promise<void>  // ghi bảng chứng từ của module, trong cùng giao dịch
-  checkCancel?(saved: SavedDocRef, snap: Snapshot, ctx: HandlerCtx): Violation[]          // điều kiện hủy riêng (HĐĐT, tuổi chứng từ…)
+  readonly docType: DocType                   // test dùng 'TEST_…'
+  readonly replaceCodePolicy?: 'SUFFIX' | 'KEEP_WITH_VERSION'   // mặc định SUFFIX (.01/.02)
+  validateStatic(doc, ctx: HandlerCtx): void                  // lỗi → ném DomainError
+  lockKeys(doc): LockKeys                                     // bộ ghi sổ tự sắp thứ tự (12 §3.1)
+  buildLedgerPlan(doc, snap: Snapshot, ctx): LedgerPlan       // HÀM THUẦN; dòng kho PHẢI dựng bằng buildStockLines(snap, …)
+  checkConstraints(doc, plan, snap, ctx): Violation[]         // HÀM THUẦN; có sẵn checkStockAvailable, partnerDebtAfter
+  saveDocument(tx, doc, assigned: { id; code; version; txnTime; replacesDocId? }): Promise<void>
+  presetCode?(doc): string | undefined        // hóa đơn offline HDO-<máy>-<số>
+  presetId?(doc): string | undefined
+  checkCancel?(saved: SavedDocRef, snap, ctx): Violation[]    // HĐĐT, tuổi chứng từ…
+  onCancelled?(tx, saved, { at; reason; replacedByDocId? }): Promise<void>   // cập nhật trạng thái bảng chứng từ của module
 }
-
-type LockKeys = {
-  stock: { branchId: string; warehouseId: string; productId: string }[]
-  lots?: { warehouseId: string; productId: string }[]
-  serials?: { warehouseId: string; serialIds: string[]; expectStatus: string; setStatus: string }[]
-  partners?: { type: 'CUSTOMER' | 'SUPPLIER'; id: string }[]     // khách lẻ: không có
-  cashLimitFunds?: { fundId: string; branchId: string }[]        // chỉ khi bật chặn chi vượt tồn quỹ tiền mặt
-}
-
+type LockKeys = { stock: {branchId; warehouseId; productId}[]; lots?; serials?; partners?: {type:'CUSTOMER'|'SUPPLIER'; id}[]; cashLimitFunds? }
 type LedgerPlan = {
-  stock: { warehouseId; productId; qtyChange: Qty; kind: StockStepKind; value?: Value4; unitCost: UnitCost;
-           valueChange: Value4; costAdjustment: Value4; lotId?: string | null; serialIds?: string[];
-           docLineId: string; reversesMovementId?: string }[]
-  partner: { type: 'CUSTOMER' | 'SUPPLIER' | 'DELIVERY'; partnerId: string; amountChange: Money; docLineId?: string }[]
-  allocations: { creditDocType; creditDocId; debitDocType; debitDocId; amount: Money }[]
-  cash: { fundId; direction: 'IN' | 'OUT'; amount: Money; method: PaymentMethod; partner?: PartnerRef; affectsPnl: boolean; note?: string }[]
-  points: { customerId: string; pointsChange: Decimal; reason: string }[]
-  metrics: { metric: DailyMetric; amount: Decimal; productId?: string }[]   // doanh thu, giảm giá, trả hàng… cho tổng hợp ngày
-  outbox: OutboxEvent[]                                                     // mục 7
+  stock: PlanStockLine[]        // { warehouseId, productId, qtyChange, kind, value?, unitCost, valueChange, costAdjustment, lotId?, serialIds?, docLineId, partner? }
+  partner: { type: 'CUSTOMER' | 'SUPPLIER'; partnerId; amountChange: Money; docLineId? }[]   // + = tăng nợ
+  allocations: { partner; creditDocType; creditDocId; debitDocType; debitDocId; amount }[]  // phân bổ chỉ định; phần còn lại tự phân bổ cũ trước
+  cash: { fundId; direction; amount; method; voucherType /* system_code */; partner?; affectsPnl; note? }[]
+  points: { customerId; pointsChange; reason; docLineId? }[]
+  metrics: { metric: DailyMetric; amount; method? }[]                       // → daily_branch_metrics
+  productStats: { productId; column: HandlerProductColumn; amount }[]       // → daily_product_stats (qty_sold, revenue_pre_tax, cogs…)
+  outbox: OutboxEvent[]
 }
 ```
-- Bộ ghi sổ **tự tính** phần tổng hợp ngày về kho và quỹ từ `stock` và `cash`; handler chỉ khai `metrics` riêng của nghiệp vụ (doanh thu, giảm giá…).
-- `Snapshot` = số dư đã khóa: tồn theo kho, trạng thái giá vốn theo chi nhánh, số dư lô, số dư đối tác (nợ, điểm, hạn mức), thiết lập liên quan, `now`.
+- Bộ ghi sổ **tự tính lại** mọi dòng kho bằng `applyStockStep` lúc ghi và đối chiếu với kế hoạch (lệch → lỗi lập trình).
+- Bộ ghi sổ tự ghi: cột kho của `daily_product_stats` (qty_in/value_in/qty_out/value_out/cost_adjustment — dòng đảo trừ vào đúng nhóm của dòng gốc), `fund_daily`, phân bổ công nợ tự động (khoản có → khoản nợ cũ trước), `customer_stats`/`supplier_stats` (debt, unallocated_credit, points, oldest_open_debt_at), sự kiện `document.posted/cancelled`, `stock.negative_after_sync`, `stock.recovered`.
+- `Snapshot`: `txnTime` (lấy **sau khi khóa** → đơn điệu theo từng hàng × chi nhánh; hóa đơn offline: giờ bán ước tính), `businessDate`, `stock()`, `cost()`, `lot()`, `partner()`, `fundBalance()`. Đọc khóa chưa khai → lỗi lập trình.
+- Đối tác phải cùng chi nhánh với chứng từ (QĐ-09) → `BRANCH_SCOPE_DENIED`. Đối tác `DELIVERY`: chưa hỗ trợ (GĐ3).
 
 ### 4.2 Các lệnh
 ```ts
-post<T>(handler: DocumentHandler<T>, doc: T, meta: PostMeta): Promise<PostResult>
-cancel(docType: DocType, docId: string, meta: CancelMeta): Promise<PostResult>       // QĐ-11 = B: bút toán đảo mang thời điểm hủy
-replace<T>(handler: DocumentHandler<T>, oldDocId: string, newDoc: T, meta: PostMeta): Promise<PostResult>
-     // sửa = hủy bản cũ + tạo bản mới trong CÙNG giao dịch, cả hai tại thời điểm sửa.
-     // Mã: hóa đơn → mã cũ + .01, .02… (QĐ-08); phiếu nhập ("Mở phiếu") → giữ nguyên mã, lưu số phiên bản (12 §4.2).
-     // Handler khai cách đặt mã qua thuộc tính replaceCodePolicy: 'SUFFIX' | 'KEEP_WITH_VERSION'.
-
-type PostMeta = { clientUuid: string; actorId: string; branchId: string; deviceId?: string; deviceSeq?: number;
-                  source: 'web' | 'pos' | 'offline' | 'api' | 'import'; txnTime?: Date /* chỉ hóa đơn offline */ }
-type CancelMeta = { clientUuid: string; actorId: string; reason: string; cancelLinkedVouchers: boolean }
-type PostResult = { docId: string; code: string; status: string; warnings: Warning[] }
+const engine = new PostingEngine({ pool, providers?: Partial<EngineProviders>, lockTimeoutMs = 3000, maxRetries = 3 })
+engine.register(handler)                                   // để hủy theo docType
+engine.post(handler, doc, meta: PostMeta): Promise<PostResult>
+engine.cancel(docType, docId, meta: CancelMeta): Promise<PostResult>
+engine.replace(handler, oldDocId, newDoc, meta: PostMeta): Promise<PostResult>
+type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */ }
+type CancelMeta = { clientUuid; actorId; reason /* bắt buộc */; cancelLinkedVouchers: boolean; deviceId? }
+type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTime /* ISO */; warnings }
 ```
-- Cùng `clientUuid` gửi lại → trả `PostResult` cũ (`processed_client_events`), không tạo mới.
-- Hủy: bộ ghi sổ tự dựng bút toán đảo **từ các dòng sổ đã lưu** của chứng từ (`reversalStep` cho từng dòng kho), không cần handler dựng lại. Handler chỉ góp `checkCancel`.
-- Bộ ghi sổ tự kiểm: kỳ khóa sổ (qua `PeriodLockProvider` do `platform` cung cấp), quyền hủy theo tuổi chứng từ (qua `CancelPolicyProvider`), trạng thái HĐĐT (cột `e_invoice_status` trên chứng từ bán, mặc định `NONE` ở GĐ1).
-- Thứ tự trong giao dịch: kiểm tĩnh → tạo dòng số dư thiếu → khóa theo 12 §3.1 → đọc snapshot → `buildLedgerPlan` → `checkConstraints` → `saveDocument` → ghi sổ, số dư, tổng hợp ngày, nhật ký, outbox → commit.
+- Chống trùng: `processed_client_events` chèn **trong cùng giao dịch**; lệnh trùng song song chờ rồi nhận kết quả cũ; cùng khóa khác nội dung → `IDEMPOTENCY_KEY_REUSED`.
+- Thử lại tối đa 3 lần khi deadlock / lỗi tuần tự hóa / hết `lock_timeout`; hết lượt mà vẫn chờ khóa → `IDEMPOTENCY_IN_PROGRESS`.
+- Mọi chứng từ đã ghi sổ có 1 dòng ở `posted_documents` (CR-001) — dòng này là "dòng đầu chứng từ" khóa đầu tiên khi hủy/sửa.
+- Hủy: đảo **các dòng sổ đã lưu** (kho qua `reversalStep`, công nợ, điểm, chỉ số) tại thời điểm hủy; gỡ phân bổ công nợ rồi tự phân bổ lại. `cancelLinkedVouchers = true` → phiếu đảo (cùng chiều, `reverses_voucher_id`, trừ vào `fund_daily` ngày hủy); `false` → tiền giữ lại thành khoản có/khoản nợ của đối tác (khách lẻ → `WALKIN_DEBT_NOT_ALLOWED`). Hủy chứng từ đưa hàng vào kho khi tồn hiện tại không đủ → `STOCK_INSUFFICIENT`. Tự cộng `CANCELLED_COUNT`.
+- Sửa: 1 giao dịch, khóa gộp (bản cũ + bản mới) một lượt; bản mới dựng trên số dư **sau** khi đảo bản cũ; `SUFFIX` → id mới, mã `.01/.02`, bản cũ `CANCELLED` + `replaced_by_doc_id`; `KEEP_WITH_VERSION` → giữ id + mã, `version + 1` (`stock_movements.doc_version`). Phiếu thu/chi của bản cũ luôn đảo; bản mới tự lập phiếu mới.
+- Bộ ghi sổ tự kiểm: kỳ khóa sổ (ngày chứng từ gốc và ngày hủy/sửa), quyền hủy theo tuổi (`CancelPolicyProvider`), chi vượt tồn quỹ khi handler khai `cashLimitFunds` (`CASH_OVERDRAFT`). HĐĐT: handler bán hàng kiểm trong `checkCancel`.
+- Hóa đơn offline ghi vào quá khứ → `enqueueCostRecalc` (worker ở S18).
 
-### 4.3 Hàm đọc công khai của bộ ghi sổ (module khác dùng, không đọc thẳng bảng sổ)
+### 4.3 Hàm đọc công khai (module khác dùng, không đọc thẳng bảng sổ)
 ```ts
-StockQuery.onHand({ warehouseId?, branchId?, productIds }): { productId; warehouseId; onHand: Qty; available: Qty }[]
-StockQuery.stockCard({ productId, warehouseId?, branchId?, from, to, cursor }): StockMovementView[]   // thẻ kho
-StockQuery.branchCost({ branchId, productIds }): { productId; avgCost: UnitCost; isRecalculating: boolean }[]
-PartnerQuery.balance({ type, partnerId }): { debt: Money; unallocatedCredit: Money; points?: Decimal }
-PartnerQuery.openDocuments({ type, partnerId }): { docType; docId; code; txnTime; remaining: Money }[]      // tuổi nợ, phân bổ (đọc open_debt_items)
-CashQuery.fundBalance({ fundId, branchId?, at }): Money
+StockQuery.onHand(db, { warehouseId?, branchId?, productIds, excludeReserved? }) → { productId; warehouseId; branchId; onHand; reserved; available }[]
+StockQuery.stockCard(db, { productId, warehouseId?, branchId?, from, to, cursor?, limit? }) → { items: StockMovementView[]; nextCursor }
+StockQuery.branchCost(db, { branchId, productIds }) → { productId; avgCost; onHand; value; isRecalculating }[]
+PartnerQuery.balance(db, { type, partnerId }) → { debt; unallocatedCredit; points? }
+PartnerQuery.openDocuments(db, { type, partnerId }) → { docType; docId; code; txnTime; side; original; remaining }[]
+CashQuery.fundBalance(db, { fundId, branchId?, at }) → Money
 ```
-`reports` là ngoại lệ duy nhất được đọc thẳng bảng sổ (để làm báo cáo nhanh).
+`db` = pool hoặc giao dịch đang mở. `reports` là ngoại lệ duy nhất được đọc thẳng bảng sổ.
 
-### 4.4 Nhà cung cấp dịch vụ do module khác cài (bộ ghi sổ chỉ biết giao diện)
-| Giao diện | Cài ở | Dùng cho |
+### 4.4 Nhà cung cấp dịch vụ (bộ ghi sổ chỉ biết giao diện)
+| Giao diện | Bản có sẵn trong posting-engine | Module cài bản thật |
 |---|---|---|
-| `PeriodLockProvider.assertOpen(branchId, txnTime)` | platform | khóa sổ |
-| `CancelPolicyProvider.check(actor, docType, doc)` | platform | quyền hủy theo tuổi chứng từ |
-| `CodeProvider.next(docType, branchId)` | platform | sinh mã từ SEQUENCE (12 §3.2) |
-| `AuditSink.write(entry)` | platform | nhật ký thao tác |
-| `FundResolver.cashFund(branchId)`, `.fundFor(method, accountId)` | cashbook | chọn quỹ cho phiếu thu/chi tự động |
+| `PeriodLockProvider.assertOpen(tx, branchId, txnTime)` | `dbPeriodLock` (đọc `branches.lock_date`, ngày ≤ ngày khóa → `PERIOD_LOCKED`) | platform (có thể giữ bản này) |
+| `CancelPolicyProvider.check(tx, actorId, doc, at)` | `allowAllCancelPolicy`, `FakeCancelPolicy` | platform |
+| `CodeProvider.next(tx, docType, branchId)` | `dbCodes` (SEQUENCE), `testCodes` | platform |
+| `AuditSink.write(tx, entry)` | `dbAudit` (audit_logs, cùng giao dịch), `MemoryAudit` | platform |
+| `FundResolver.cashFund(tx, branchId)`, `.fundFor(tx, method, accountId, branchId)` | `FakeFundResolver` | cashbook (handler gọi khi dựng `cash`) |
+
+### 4.5 Outbox, bất biến, hàng đợi tính lại
+- `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
+- `defaultInvariants()` = bất biến 1, 3, 4, 5, 7 (phần tổng hợp ngày), 9; module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 
 ---
 
@@ -295,5 +297,6 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 | Bản | Ngày | Thay đổi |
 |---|---|---|
 | 1 | 22/11/2026 | Bản đầu |
+| 4 | 29/11/2026 | S04: mục 4 ghi giao diện thực tế của bộ ghi sổ (thêm `productStats`, `voucherType`, `presetCode/presetId/onCancelled`, `register()`, bảng `posted_documents`, `posted_doc_metrics` — CR-001); mục 2 thêm 2 bảng |
 | 3 | 29/11/2026 | S03: mục 3.2 ghi tên hàm thực tế của domain-core (thêm `computeDocument`, `GENERAL_PRICE_BOOK`, `replaySteps`…; quy tắc phần chênh âm của `allocate`) |
 | 2 | 29/11/2026 | S01: chốt tên bảng mục 2 (`disposals` thay `damage_issues`; thêm `cash_docs`, `cash_doc_allocations`, `payment_discounts`, `debt_adjustments`, `purchase_receipt_versions`, `open_debt_items`, `daily_product_stats`, `daily_branch_metrics`…; bỏ bảng `payment_methods` → enum); mục 1 thêm lối vào `db-schema/ledger`; mục 3.2 ghi chú `SAME_BRANCH_MOVE`; mục 6 thêm `IDEMPOTENCY_KEY_REUSED`, `CASH_OVERDRAFT`; mục 8 thêm trạng thái `PROCESSING` |

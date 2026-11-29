@@ -40,6 +40,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Phân bổ từ tổng xuống dòng: dồn phần dư vào **dòng cuối có giá trị > 0**; Σ phân bổ = tổng.
 - **Chỉ `packages/posting-engine` ghi sổ** (bảng trong `@kiot/db-schema/ledger`) và cột ⚙ trong `01-csdl-gd1.md`. Module nghiệp vụ không import `db-schema/ledger` (dependency-cruiser chặn).
 - Giá vốn / giá trị kho **chỉ qua `applyStockStep`**; hàm này **không bao giờ ném lỗi**; chặn nghiệp vụ nằm ở `checkConstraints`.
+- Handler dựng dòng kho bằng `buildStockLines(snap, …)` (posting-engine); bộ ghi sổ tính lại và đối chiếu — lệch là lỗi. Giờ ghi sổ = `snap.txnTime` (lấy sau khi khóa), handler không tự lấy giờ.
+- Test tích hợp của chứng từ gọi `assertInvariants(pool)` (`@kiot/test-kit`) sau mỗi kịch bản.
 - Thứ tự khóa (12 §3.1): tạo dòng số dư thiếu trước → khóa hết `stock_balances` → rồi hết `branch_costs` (không xen kẽ) → lô → serial (UPDATE có điều kiện) → số dư đối tác (khách lẻ bỏ qua) → tổng hợp ngày. Bộ tính lại chỉ khóa `branch_costs`.
 - Mọi lệnh tạo / hủy / sửa chứng từ mang `client_uuid` (`Idempotency-Key`); gửi lại → trả kết quả cũ.
 - Không gọi dịch vụ ngoài (ngân hàng, HĐĐT…) trong giao dịch ghi sổ — dùng `outbox_events`.
@@ -85,7 +87,7 @@ packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất bi
 | `pnpm db:migrate` · `pnpm db:seed` | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`) |
 | `pnpm dev` | chạy API :3000, web :5173, POS :5174 |
 | `pnpm typecheck` · `pnpm lint` | kiểm kiểu · ESLint + dependency-cruiser |
-| `pnpm test` · `pnpm test:int` | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` hoặc Docker) |
+| `pnpm test` · `pnpm test:int` | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker) |
 | `pnpm openapi` | sinh lại `apps/api/openapi.json` (CI bắt phải commit) |
 | `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate) |
 

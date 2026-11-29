@@ -46,6 +46,7 @@ function expectedNumeric(table: string, col: string): string | undefined {
     stocktake_loss_value: '20,4',
   }
   if (table === 'daily_branch_metrics' && col === 'amount') return '20,4'
+  if (table === 'posted_doc_metrics' && col === 'amount') return '20,4' // CR-001: chỉ số hỗn hợp như daily_branch_metrics
   if (table === 'disposal_lines' && col === 'value') return '20,4'
   if (table === 'internal_issue_lines' && col === 'value') return '20,4'
   if (table === 'transfer_lines' && col === 'value') return '20,4'

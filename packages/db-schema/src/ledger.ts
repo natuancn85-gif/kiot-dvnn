@@ -21,5 +21,7 @@ export {
   processedClientEvents,
   costRecalcQueue,
   syncTombstones,
+  postedDocuments,
+  postedDocMetrics,
 } from './generated/schema'
 export { LEDGER_TABLES } from './ledger-tables'

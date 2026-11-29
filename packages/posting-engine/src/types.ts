@@ -1,0 +1,307 @@
+/**
+ * Kiểu công khai của bộ ghi sổ (hợp đồng tích hợp mục 4.1–4.2).
+ * Tiền / SL / giá luôn là Decimal có nhãn (Money, Qty…) — không dùng number.
+ */
+import type pg from 'pg'
+import type {
+  DailyMetric,
+  DocSource,
+  DocType,
+  ErrorCode,
+  OutboxEvent,
+  PartnerType,
+  PaymentMethod,
+  StockStepKind,
+} from '@kiot/contracts'
+import type { Decimal, Money, Qty, StockState, UnitCost, Value4 } from '@kiot/domain-core'
+
+/** Kết nối đang mở giao dịch. Module dùng để ghi bảng chứng từ của mình (có thể bọc bằng drizzle). */
+export type Tx = pg.PoolClient
+
+/** Loại chứng từ: mã thật (contracts) hoặc loại `TEST_…` chỉ dùng trong test. */
+export type EngineDocType = DocType | `TEST_${string}`
+
+export interface HandlerCtx {
+  actorId: string
+  branchId: string
+  source: DocSource
+  deviceId?: string
+  /** Giờ máy chủ lúc bắt đầu (trước khi khóa). Giờ ghi sổ thật nằm ở Snapshot.txnTime. */
+  now: Date
+}
+
+// ───────────── Khóa ─────────────
+export interface StockKey {
+  branchId: string
+  warehouseId: string
+  productId: string
+}
+export interface LotKey {
+  warehouseId: string
+  productId: string
+}
+export interface SerialKey {
+  warehouseId: string
+  serialIds: string[]
+  expectStatus: string
+  setStatus: string
+}
+export interface PartnerKey {
+  type: 'CUSTOMER' | 'SUPPLIER'
+  id: string
+}
+export interface FundKey {
+  fundId: string
+  branchId: string
+}
+export interface LockKeys {
+  stock: StockKey[]
+  lots?: LotKey[]
+  serials?: SerialKey[]
+  /** Khách lẻ (customer_id NULL): không có ở đây (QĐ-13). */
+  partners?: PartnerKey[]
+  /** Chỉ khi bật chặn chi vượt tồn quỹ tiền mặt. */
+  cashLimitFunds?: FundKey[]
+}
+
+// ───────────── Ảnh chụp số dư đã khóa ─────────────
+export interface StockBalanceSnap {
+  branchId: string
+  warehouseId: string
+  productId: string
+  onHand: Qty
+  reserved: Qty
+}
+export interface PartnerSnap {
+  type: 'CUSTOMER' | 'SUPPLIER'
+  id: string
+  branchId: string
+  /** Khách: nợ cần thu (> 0 khách nợ). NCC: nợ cần trả (> 0 cửa hàng nợ NCC). */
+  debt: Money
+  unallocatedCredit: Money
+  points: Decimal
+  debtLimit: Money | null
+}
+
+export interface Snapshot {
+  /** Giờ ghi sổ: lấy SAU khi khóa (đơn điệu theo từng hàng × chi nhánh); hóa đơn offline: giờ bán ước tính. */
+  readonly txnTime: Date
+  /** Ngày nghiệp vụ của txnTime (Asia/Ho_Chi_Minh). */
+  readonly businessDate: string
+  stock(warehouseId: string, productId: string): StockBalanceSnap
+  cost(branchId: string, productId: string): StockState
+  lot(warehouseId: string, productId: string, lotId: string | null): Qty
+  partner(type: 'CUSTOMER' | 'SUPPLIER', id: string): PartnerSnap
+  /** Chỉ có cho quỹ đã khai trong LockKeys.cashLimitFunds. */
+  fundBalance(fundId: string, branchId: string): Money
+}
+
+// ───────────── Kế hoạch bút toán ─────────────
+export interface PlanStockLine {
+  warehouseId: string
+  productId: string
+  /** + nhập, − xuất (đơn vị cơ bản). */
+  qtyChange: Qty
+  kind: StockStepKind
+  /** v của IN_PRICED / SUPPLIER_RETURN. */
+  value?: Value4
+  unitCost: UnitCost
+  valueChange: Value4
+  costAdjustment: Value4
+  lotId?: string | null
+  serialIds?: string[]
+  docLineId: string | null
+  reversesMovementId?: string
+  partner?: { type: PartnerType; id: string }
+}
+export interface PlanPartnerLine {
+  type: 'CUSTOMER' | 'SUPPLIER'
+  partnerId: string
+  /** Dương = tăng nợ (khách nợ thêm / cửa hàng nợ NCC thêm). */
+  amountChange: Money
+  docLineId?: string
+  /** Chỉ bộ ghi sổ dùng (hủy): dòng sổ công nợ gốc bị đảo. Dòng đảo không tạo khoản nợ/khoản có mới. */
+  reversesEntryId?: string
+  /** Chỉ bộ ghi sổ dùng (hủy giữ phiếu): dòng này thuộc chứng từ khác (phiếu thu/chi được giữ lại). */
+  asDoc?: { docType: string; docId: string; code: string; time: Date }
+}
+/** Phân bổ chỉ định (vd. phiếu thu chọn trả cho hóa đơn nào). Phần còn lại bộ ghi sổ tự phân bổ: cũ trước. */
+export interface PlanAllocation {
+  partner: PartnerKey
+  creditDocType: string
+  creditDocId: string
+  debitDocType: string
+  debitDocId: string
+  amount: Money
+}
+export interface PartnerRef {
+  type: PartnerType
+  id: string
+  name?: string
+}
+export interface PlanCashLine {
+  fundId: string
+  direction: 'IN' | 'OUT'
+  amount: Money
+  method: PaymentMethod
+  /** system_code của cash_voucher_types (SALE, SUPPLIER_PAYMENT, REFUND…). */
+  voucherType: string
+  partner?: PartnerRef
+  affectsPnl: boolean
+  note?: string
+  /** Chỉ bộ ghi sổ dùng (hủy): phiếu gốc bị đảo. */
+  reversesVoucherId?: string
+}
+export interface PlanPointLine {
+  customerId: string
+  pointsChange: Decimal
+  reason: string
+  docLineId?: string
+  /** Chỉ bộ ghi sổ dùng (hủy). */
+  reversesEntryId?: string
+}
+export interface PlanMetric {
+  metric: DailyMetric
+  amount: Decimal
+  method?: string
+  /** Chỉ bộ ghi sổ dùng (hủy). */
+  reversesId?: string
+}
+/** Cột của daily_product_stats do handler khai (cột kho do bộ ghi sổ tự tính từ dòng sổ kho). */
+export const HANDLER_PRODUCT_COLUMNS = [
+  'qty_sold',
+  'goods_amount',
+  'discount_amount',
+  'revenue_pre_tax',
+  'vat_amount',
+  'gross_amount',
+  'cogs',
+  'qty_returned',
+  'return_pre_tax',
+  'return_vat',
+  'return_cogs',
+  'disposal_value',
+  'internal_issue_value',
+  'stocktake_gain_value',
+  'stocktake_loss_value',
+] as const
+export type HandlerProductColumn = (typeof HANDLER_PRODUCT_COLUMNS)[number]
+/** Cột của daily_product_stats bộ ghi sổ tự tính từ sổ kho. */
+export const ENGINE_PRODUCT_COLUMNS = [
+  'qty_in',
+  'value_in',
+  'qty_out',
+  'value_out',
+  'cost_adjustment',
+] as const
+
+export interface PlanProductStat {
+  productId: string
+  column: HandlerProductColumn
+  amount: Decimal
+  /** Chỉ bộ ghi sổ dùng (hủy). */
+  reversesId?: string
+}
+
+export interface LedgerPlan {
+  stock: PlanStockLine[]
+  partner: PlanPartnerLine[]
+  allocations: PlanAllocation[]
+  cash: PlanCashLine[]
+  points: PlanPointLine[]
+  metrics: PlanMetric[]
+  productStats: PlanProductStat[]
+  outbox: OutboxEvent[]
+}
+
+export const emptyPlan = (): LedgerPlan => ({
+  stock: [],
+  partner: [],
+  allocations: [],
+  cash: [],
+  points: [],
+  metrics: [],
+  productStats: [],
+  outbox: [],
+})
+
+export interface Violation {
+  code: ErrorCode
+  message: string
+  details?: Record<string, unknown>
+}
+export interface Warning {
+  code: string
+  message: string
+  details?: Record<string, unknown>
+}
+
+/** Thông tin chứng từ đã ghi sổ (bảng posted_documents). */
+export interface SavedDocRef {
+  docType: string
+  docId: string
+  code: string
+  version: number
+  branchId: string
+  txnTime: Date
+  status: 'POSTED' | 'CANCELLED'
+  source: DocSource
+  createdBy: string
+}
+
+export interface DocumentHandler<TDoc> {
+  readonly docType: EngineDocType
+  /** Cách đặt mã khi sửa: hóa đơn `.01/.02` (QĐ-08); phiếu nhập giữ mã + tăng phiên bản. */
+  readonly replaceCodePolicy?: 'SUFFIX' | 'KEEP_WITH_VERSION'
+  validateStatic(doc: TDoc, ctx: HandlerCtx): void
+  lockKeys(doc: TDoc): LockKeys
+  /** HÀM THUẦN — gọi applyStockStep (qua buildStockLines) trên snapshot đã khóa. */
+  buildLedgerPlan(doc: TDoc, snap: Snapshot, ctx: HandlerCtx): LedgerPlan
+  /** HÀM THUẦN. */
+  checkConstraints(doc: TDoc, plan: LedgerPlan, snap: Snapshot, ctx: HandlerCtx): Violation[]
+  /** Ghi bảng chứng từ của module, trong cùng giao dịch. */
+  saveDocument(
+    tx: Tx,
+    doc: TDoc,
+    assigned: { id: string; code: string; version: number; txnTime: Date; replacesDocId?: string },
+  ): Promise<void>
+  /** Mã có sẵn (hóa đơn offline HDO-<máy>-<số>); không có → lấy từ CodeProvider. */
+  presetCode?(doc: TDoc): string | undefined
+  /** Id có sẵn (chứng từ module tự sinh id trước); không có → bộ ghi sổ sinh UUID. */
+  presetId?(doc: TDoc): string | undefined
+  /** Điều kiện hủy riêng (HĐĐT, tuổi chứng từ…) — kiểm SAU khi khóa. */
+  checkCancel?(saved: SavedDocRef, snap: Snapshot, ctx: HandlerCtx): Violation[]
+  /** Cập nhật trạng thái chứng từ của module khi bị hủy / bị thay. */
+  onCancelled?(
+    tx: Tx,
+    saved: SavedDocRef,
+    info: { at: Date; reason: string; replacedByDocId?: string },
+  ): Promise<void>
+}
+
+export interface PostMeta {
+  clientUuid: string
+  actorId: string
+  branchId: string
+  deviceId?: string
+  deviceSeq?: number
+  source: DocSource
+  /** Chỉ hóa đơn offline: giờ bán ước tính (12 §6.3). */
+  txnTime?: Date
+}
+export interface CancelMeta {
+  clientUuid: string
+  actorId: string
+  reason: string
+  /** true: hủy kèm phiếu thu/chi tự động (phiếu đảo mang ngày hủy). false: tiền giữ lại thành khoản có / khoản nợ của đối tác. */
+  cancelLinkedVouchers: boolean
+  deviceId?: string
+}
+export interface PostResult {
+  docId: string
+  code: string
+  status: string
+  version: number
+  txnTime: string
+  warnings: Warning[]
+}

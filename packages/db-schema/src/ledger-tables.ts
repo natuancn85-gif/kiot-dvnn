@@ -18,4 +18,6 @@ export const LEDGER_TABLES = [
   'processed_client_events',
   'cost_recalc_queue',
   'sync_tombstones',
+  'posted_documents',
+  'posted_doc_metrics',
 ] as const
