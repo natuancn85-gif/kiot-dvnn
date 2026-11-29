@@ -1,0 +1,51 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "HealthController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Trạng thái máy chủ và CSDL"
+          }
+        },
+        "tags": [
+          "Hệ thống"
+        ]
+      }
+    },
+    "/api/v1/time": {
+      "get": {
+        "operationId": "HealthController_time",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Giờ máy chủ (máy bán đo lệch đồng hồ — 12 §6.3)"
+          }
+        },
+        "tags": [
+          "Hệ thống"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "kiot-dvnn API",
+    "description": "API nội bộ app bán hàng + quản lý kho (02-api-gd1)",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {}
+  }
+}

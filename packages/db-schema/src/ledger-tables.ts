@@ -1,0 +1,21 @@
+/** Tên bảng thuộc posting-engine (hợp đồng tích hợp mục 2). Dùng cho test và luật phụ thuộc. */
+export const LEDGER_TABLES = [
+  'stock_movements',
+  'stock_balances',
+  'branch_costs',
+  'lot_balances',
+  'partner_ledger',
+  'debt_allocations',
+  'open_debt_items',
+  'customer_stats',
+  'supplier_stats',
+  'cash_vouchers',
+  'fund_daily',
+  'point_ledger',
+  'daily_product_stats',
+  'daily_branch_metrics',
+  'outbox_events',
+  'processed_client_events',
+  'cost_recalc_queue',
+  'sync_tombstones',
+] as const

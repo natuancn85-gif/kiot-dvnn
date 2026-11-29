@@ -1,0 +1,94 @@
+# CLAUDE.md — kiot-dvnn
+
+App bán hàng + quản lý kho chạy web cho chuỗi 50 chi nhánh (ngành tạp hóa / siêu thị mini), học theo **nghiệp vụ**
+KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Trả lời chủ dự án bằng **tiếng Việt, ngắn gọn, ít thuật ngữ**.
+Đội phát triển: chủ dự án + Claude (QĐ-18). Chủ dự án duyệt kế hoạch từng phiên và bấm gộp PR khi CI xanh.
+
+## 1. Bản đồ tài liệu (mâu thuẫn → lớp trên thắng)
+1. `thiet-ke/00-quyet-dinh-da-chot.md` (Project — chưa chép vào repo) — quyết định đã chốt (QĐ-xx).
+2. Tài liệu 12 — Quy chuẩn kỹ thuật lõi (số học, khóa, hủy/sửa, tính lại giá vốn, offline, bất biến).
+3. `docs/thiet-ke/03-phien-lam-viec/01-hop-dong-tich-hop.md` — gói, bảng thuộc ai, chữ ký hàm, API, mã lỗi, sự kiện.
+4. `docs/thiet-ke/04-csdl-api/01-csdl-gd1.md` + `02-api-gd1.md` — schema + API GĐ1 (khớp `packages/db-schema/migrations`).
+5. Đặc tả module 00 → 11.
+- Tài liệu nào chưa có trong `docs/thiet-ke/` thì đọc bản ở Project Claude "viêt lai ap dùng cho bán hàng công ty" (xem `docs/thiet-ke/README.md`).
+- Hướng dẫn phiên + khối prompt từng phiên: `thiet-ke/03-phien-lam-viec/00 → 05` trong Project.
+
+## 2. Quyết định đã chốt (1 dòng / QĐ)
+- QĐ-01 Giá vốn bình quân di động theo hàng × chi nhánh; tồn theo kho.
+- QĐ-02 Không đổi thời gian giao dịch về quá khứ, trừ Chủ cửa hàng; đổi thì tính lại giá vốn (mở ở lát 3).
+- QĐ-03 Online cấm bán âm kho; hóa đơn offline luôn được nhận + Cảnh báo bán âm kho.
+- QĐ-04 Chuyển hàng nhận đúng số trên phiếu; lệch → "Báo lệch", xử lý bằng chứng từ.
+- QĐ-05 Kiểm kho: hàng không có trong phiếu giữ nguyên tồn; lệch = thực tế − tồn lúc đếm.
+- QĐ-06 Tiền cọc đặt hàng tự trừ vào hóa đơn đầu tiên tạo từ đơn (GĐ2).
+- QĐ-07 Màn hình bán ưu tiên bảng giá vừa sử dụng (theo người dùng + máy).
+- QĐ-08 Mã hóa đơn offline `HDO-<mã máy>-<số>`; `.01`, `.02` chỉ cho hóa đơn bị sửa.
+- QĐ-09 Khách hàng và NCC riêng từng chi nhánh; SĐT không trùng trong cùng chi nhánh.
+- QĐ-10 Lô–HSD / serial bật theo hàng, điền hoặc bỏ trống đều được (GĐ2).
+- QĐ-11 Hủy = ghi đảo **tại ngày hủy** (ngày gốc giữ nguyên); sửa = hủy + tạo mới, cả hai mang ngày sửa; đã phát hành HĐĐT → luôn chặn hủy/sửa.
+- QĐ-12 Bước 4 (1 schema GĐ1) → 3 lát cắt dọc → chạy thử; Bước 3 song song.
+- QĐ-13 Khách lẻ không bao giờ ghi nợ, không điểm, không giữ số dư.
+- QĐ-14 TypeScript, NestJS, PostgreSQL + Drizzle, Redis + BullMQ, React + Vite, POS PWA, monorepo pnpm.
+- QĐ-15 *(chờ chủ dự án nói "đóng băng" schema GĐ1)*.
+- QĐ-16 Ngành tạp hóa: GĐ1 không bật lô/serial (cột có sẵn).
+- QĐ-17 VAT là thiết lập bật/tắt, mặc định tắt; hóa đơn lưu `tax_mode` lúc lập.
+- QĐ-18 Chưa dùng HĐĐT (GĐ2); đội = chủ dự án + Claude.
+
+## 3. Luật cứng — không được vi phạm
+- **Không dùng `number`** cho tiền, giá, số lượng lẻ. Dùng `Money`, `Qty`, `UnitPrice`, `UnitCost`, `Value4` (decimal.js, `domain-core`).
+  NUMERIC đọc từ CSDL / JSON giữ dạng **chuỗi**. ESLint chặn `parseFloat`, `Number()`, `toFixed`, `Math.round` ở domain-core, posting-engine, modules.
+- Làm tròn **thành tiền dòng trước** (`line_amount = round(unit_price × qty)`) rồi mới trừ giảm giá. VNĐ nguyên đồng, ≥ 0,5 làm tròn lên.
+- Phân bổ từ tổng xuống dòng: dồn phần dư vào **dòng cuối có giá trị > 0**; Σ phân bổ = tổng.
+- **Chỉ `packages/posting-engine` ghi sổ** (bảng trong `@kiot/db-schema/ledger`) và cột ⚙ trong `01-csdl-gd1.md`. Module nghiệp vụ không import `db-schema/ledger` (dependency-cruiser chặn).
+- Giá vốn / giá trị kho **chỉ qua `applyStockStep`**; hàm này **không bao giờ ném lỗi**; chặn nghiệp vụ nằm ở `checkConstraints`.
+- Thứ tự khóa (12 §3.1): tạo dòng số dư thiếu trước → khóa hết `stock_balances` → rồi hết `branch_costs` (không xen kẽ) → lô → serial (UPDATE có điều kiện) → số dư đối tác (khách lẻ bỏ qua) → tổng hợp ngày. Bộ tính lại chỉ khóa `branch_costs`.
+- Mọi lệnh tạo / hủy / sửa chứng từ mang `client_uuid` (`Idempotency-Key`); gửi lại → trả kết quả cũ.
+- Không gọi dịch vụ ngoài (ngân hàng, HĐĐT…) trong giao dịch ghi sổ — dùng `outbox_events`.
+- Hủy/sửa ghi đảo **tại thời điểm hủy** (QĐ-11 = B), không chạy lại sổ quá khứ.
+- Hóa đơn offline: máy chủ **không tính lại tiền**, chỉ kiểm tra và gắn cờ.
+- Khách lẻ (`customer_id` NULL): không khóa `customer_stats`, không ghi nợ (CHECK trong CSDL), không điểm.
+- Chứng từ đã phát hành HĐĐT: không hủy, không sửa.
+- Bảng danh mục đồng bộ xuống máy bán phải có cột `txid xid8` + trigger `bump_sync_txid` (danh sách `packages/db-schema/src/sync-tables.ts`; test kiểm).
+- Không đặt CHECK `on_hand ≥ 0` (hóa đơn offline được làm âm kho).
+- Trong `apps/api`, module A chỉ import module B qua `modules/B/index.ts`.
+- `domain-core` không import Node / CSDL / mạng (chạy trên trình duyệt).
+- Không tự đổi quyết định đã chốt — thấy cần đổi thì hỏi chủ dự án.
+
+## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
+1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).
+2. Gửi kế hoạch ngắn (file tạo/sửa, giao diện công khai, danh sách test, câu hỏi) → **chờ chủ dự án đồng ý**.
+3. Làm trên nhánh `sXX-ten-ngan`. Phần ghi sổ: viết test `buildLedgerPlan` + `checkConstraints` trước, code sau.
+4. Chỉ sửa trong "Phạm vi được sửa" của phiên. Đổi schema / hợp đồng / module khác → `docs/yeu-cau-thay-doi/CR-xxx.md`
+   (thêm vào: tự làm + ghi CR "Đã làm"; phá vỡ: dừng, hỏi chủ dự án).
+5. Thấy đặc tả sai/thiếu → sửa đặc tả trước (trong `docs/thiet-ke/`), rồi mới sửa code.
+6. Kết thúc khi mọi test xanh: viết `docs/ban-giao/SXX.md`, cập nhật `docs/tien-do.md` và file này nếu có quy tắc mới, mở PR.
+
+## 5. Cấu trúc repo
+```
+apps/api        NestJS — module nghiệp vụ ở src/modules/<tên>/ (index.ts = giao diện công khai)
+apps/web        React + Vite — màn hình quản lý
+apps/pos        React + Vite + PWA — màn hình bán hàng
+packages/contracts       enum, mã lỗi, khóa quyền, sự kiện, DocType
+packages/domain-core     hàm thuần: tiền, làm tròn, phân bổ, thuế, applyStockStep, allocateLots, pickPriceBook
+packages/db-schema       migrations/*.sql (nguồn gốc) → src/generated/schema.ts (TỰ SINH, không sửa tay)
+                         lối vào: '@kiot/db-schema' (bảng module) · '@kiot/db-schema/ledger' (bảng sổ — chỉ posting-engine)
+packages/posting-engine  bộ ghi sổ + bộ tính lại giá vốn
+packages/api-client      client sinh từ apps/api/openapi.json
+packages/ui              component React dùng chung
+packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất biến (chỉ dùng trong test)
+```
+
+## 6. Lệnh thường dùng
+| Lệnh | Việc |
+|---|---|
+| `pnpm install` | cài đặt |
+| `pnpm db:up` | bật PostgreSQL + Redis bằng Docker |
+| `pnpm db:migrate` · `pnpm db:seed` | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`) |
+| `pnpm dev` | chạy API :3000, web :5173, POS :5174 |
+| `pnpm typecheck` · `pnpm lint` | kiểm kiểu · ESLint + dependency-cruiser |
+| `pnpm test` · `pnpm test:int` | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` hoặc Docker) |
+| `pnpm openapi` | sinh lại `apps/api/openapi.json` (CI bắt phải commit) |
+| `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate) |
+
+## 7. Thêm thay đổi CSDL
+- Thêm file `packages/db-schema/migrations/NNNN_mo-ta.sql` (không sửa file đã gộp vào main) → `pnpm db:migrate` → `pnpm --filter @kiot/db-schema gen`
+  → cập nhật `src/index.ts` hoặc `src/ledger.ts` (test `schema-exports` kiểm) → cập nhật `docs/thiet-ke/04-csdl-api/01-csdl-gd1.md` + CR.

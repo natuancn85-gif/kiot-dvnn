@@ -1,0 +1,332 @@
+# Danh sách API — Giai đoạn 1
+
+- Phiên: S01 · Ngày: 29/11/2026 · Trạng thái: **BẢN NHÁP — chờ duyệt** (đóng băng cùng `01-csdl-gd1.md`)
+- Quy ước chung: hợp đồng tích hợp mục 5 (đường dẫn, header, phân trang, lỗi), mục 6 (mã lỗi), mục 8 (khóa quyền). Không nhắc lại ở đây.
+- Kiểu trong DTO: `Money`, `Qty`, `UnitPrice`, `UnitCost`, `Value4`, `Ratio` = **chuỗi số** (`"125000"`, `"0.335"`); `Id` = UUID chuỗi; `Time` = ISO-8601 có múi giờ; `Date` = `YYYY-MM-DD`.
+- Mọi API theo chi nhánh cần header `X-Branch-Id`; lệnh tạo / hoàn thành / hủy / sửa chứng từ cần `Idempotency-Key`.
+- Cột **Quyền**: khóa `<module>.<tài-nguyên>.<hành-động>` khai trong `contracts/permissions.ts`. `—` = chỉ cần đăng nhập. `(owner)` = chỉ Chủ cửa hàng.
+- **Lát** = lát cắt dọc làm endpoint (QĐ-12).
+
+---
+
+## 0. Mẫu lệnh chứng từ (áp cho mọi `<docs>` dưới đây)
+
+| Lệnh | Đường dẫn | Ghi chú |
+|---|---|---|
+| Danh sách | `GET /<docs>?from&to&status&q&cursor&limit` | lọc thêm theo từng loại |
+| Chi tiết | `GET /<docs>/:id` | kèm dòng, thanh toán, lịch sử |
+| Tạo phiếu tạm | `POST /<docs>` `{ action: "draft", … }` | |
+| Tạo và hoàn thành | `POST /<docs>` `{ action: "complete", … }` | ghi sổ |
+| Sửa phiếu tạm | `PUT /<docs>/:id` + `If-Match` | |
+| Hoàn thành phiếu tạm | `POST /<docs>/:id/complete` | |
+| Hủy | `POST /<docs>/:id/cancel` `{ reason, cancelLinkedVouchers }` | QĐ-11 = B |
+| Sửa chứng từ đã hoàn thành | `POST /<docs>/:id/replace` `{ … }` | hóa đơn → `.01`; phiếu nhập → giữ mã |
+| Sao chép | `POST /<docs>/:id/copy` | → phiếu tạm mới |
+| Sửa thông tin chung | `PATCH /<docs>/:id/info` `{ note, handledBy }` | không ghi sổ |
+| In | `GET /<docs>/:id/print?templateId` | HTML |
+| Xuất file | `GET /<docs>/export?…&detail=true` | xlsx |
+
+Kết quả lệnh ghi sổ: `PostResult = { docId: Id, code: string, status: string, warnings: Warning[] }`.
+Mã lỗi hay gặp: `VALIDATION_FAILED`, `DOC_STATUS_INVALID`, `VERSION_CONFLICT`, `PERIOD_LOCKED`, `CANCEL_NOT_ALLOWED_AGE`, `STOCK_INSUFFICIENT`, `EINVOICE_ISSUED`.
+
+DTO dòng hàng dùng chung:
+```ts
+LineInput      { productId: Id; qty: Qty; unitPrice?: UnitPrice; lineDiscount?: Money; lineDiscountRatio?: Ratio; note?: string; lotId?: Id }
+LineView       extends LineInput { id: Id; lineNo: number; productCode; productName; unitName; conversionValue: Qty; baseQty: Qty;
+                 lineAmount: Money; unitCost?: UnitCost /* chỉ khi có quyền cost.view */ }
+```
+
+---
+
+## 1. `platform` — Lát 1 (S05)
+
+### 1.1 Đăng nhập, phiên
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| POST | `/api/v1/auth/login` | `{ username, password, deviceCode? }` → `{ accessToken, refreshToken, user, branches[] }` | — (không cần token) |
+| POST | `/api/v1/auth/refresh` | đổi token | — |
+| POST | `/api/v1/auth/logout` | | — |
+| GET | `/api/v1/auth/me` | user + chi nhánh làm việc + quyền theo chi nhánh đang chọn | — |
+| POST | `/api/v1/auth/2fa/setup`, `/verify` | 2FA | — |
+| GET | `/api/v1/time` | giờ máy chủ (máy bán đo lệch đồng hồ) | — |
+
+### 1.2 Người dùng, vai trò
+| Method | Đường dẫn | Quyền |
+|---|---|---|
+| GET/POST | `/api/v1/platform/users` | `platform.user.view` / `.create` |
+| GET/PUT | `/api/v1/platform/users/:id` | `.view` / `.update` |
+| POST | `/users/:id/copy`, `/users/:id/deactivate`, `/users/:id/activate`, `DELETE /users/:id` | `.create` / `.update` / `.delete` |
+| PUT | `/users/:id/branch-roles` `[{ branchId, roleId, overrides: [{ key, granted }] }]` → đăng xuất user đó | `platform.user.permission` |
+| PUT | `/users/:id/access-windows`, `/users/:id/product-groups` | `platform.user.permission` |
+| GET/POST/PUT/DELETE | `/api/v1/platform/roles`, `/roles/:id` | `platform.role.*` |
+| GET | `/api/v1/platform/permissions` | cây quyền từ contracts | `platform.role.view` |
+
+DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, branchRoles: { branchId, roleId, roleName }[] }`.
+
+### 1.3 Chi nhánh, kho, máy bán
+| Method | Đường dẫn | Quyền |
+|---|---|---|
+| GET/POST | `/api/v1/platform/branches` (tạo chi nhánh → tự tạo kho mặc định + quỹ tiền mặt) | `platform.branch.view` / `.create` |
+| PUT | `/branches/:id`, `POST /branches/:id/deactivate` | `.update` |
+| PUT | `/branches/:id/lock-date` `{ lockDate }` | (owner) `platform.period_lock.manage` |
+| GET/POST/PUT | `/api/v1/platform/warehouses`, `/warehouses/:id` (xóa chỉ khi tồn = 0) | `platform.warehouse.*` |
+| GET/POST | `/api/v1/platform/devices` (đăng ký máy bán → cấp mã `M…`) | `platform.device.manage` |
+| POST | `/devices/:id/revoke` | `platform.device.manage` |
+
+### 1.4 Thiết lập, nhật ký, mẫu in, thông báo
+| Method | Đường dẫn | Quyền |
+|---|---|---|
+| GET | `/api/v1/platform/settings?scope&branchId` | — (chỉ đọc khóa cần cho giao diện) |
+| PUT | `/api/v1/platform/settings` `[{ scope, branchId?, key, value }]` | `platform.settings.update` |
+| GET | `/api/v1/platform/audit-logs?entityType&entityId&userId&from&to` | `platform.audit.view` |
+| GET/POST/PUT | `/api/v1/platform/print-templates`, `/:id`, `POST /:id/reset` | `platform.print_template.manage` |
+| GET | `/api/v1/platform/notifications`, `POST /:id/read` | — |
+
+---
+
+## 2. `catalog` — Lát 1 (S07)
+
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| GET/POST/PUT/DELETE | `/api/v1/catalog/categories`, `/:id` | cây 3 cấp; chỉ xóa nhóm rỗng | `catalog.category.*` |
+| GET/POST/PUT/DELETE | `/api/v1/catalog/brands`, `/shelves` | | `catalog.product.update` |
+| GET | `/api/v1/catalog/products?q&categoryId&brandId&type&status&warehouseId&stock=` | danh sách (kèm tồn theo kho nếu `warehouseId`) | `catalog.product.view` |
+| POST | `/api/v1/catalog/products` | tạo hàng + đơn vị quy đổi + thuộc tính + mã vạch + tồn đầu (sinh phiếu kiểm đầu kỳ) | `catalog.product.create` |
+| GET/PUT | `/products/:id` | | `.view` / `.update` |
+| POST | `/products/:id/deactivate` `{ branchIds? }`, `/activate` | ngừng kinh doanh toàn hệ thống / theo chi nhánh | `catalog.product.update` |
+| DELETE | `/products/:id` | chặn khi tồn ≠ 0 | `catalog.product.delete` |
+| POST | `/products/import` (multipart) → job; `GET /imports/:jobId` | trùng mã: `STOP` / `REPLACE_NAME` | `catalog.product.import` |
+| GET | `/products/export` | | `catalog.product.export` |
+| GET | `/products/:id/stock` | tồn theo chi nhánh/kho (chỉ chi nhánh được phân quyền) | `catalog.product.view` |
+| GET | `/products/:id/stock-card?warehouseId&from&to&cursor` | thẻ kho (qua `StockQuery.stockCard`) | `catalog.product.view` |
+| POST | `/products/labels` `{ items: [{ productId, copies }], options }` | in tem | `catalog.product.print_label` |
+| GET | `/api/v1/catalog/lookup?code|barcode` | tìm nhanh khi quét (màn hình bán, phiếu) | — |
+| GET/POST/PUT/DELETE | `/api/v1/catalog/price-books`, `/:id` | công thức, phạm vi, làm tròn, chống vòng lặp, ≤ 2 cấp | `catalog.price_book.*` |
+| GET/PUT | `/price-books/:id/items?q&categoryId&belowCost` / `[{ productId, price }]` | | `.view` / `.update` |
+| POST | `/price-books/:id/items/import`, `GET /price-books/export?ids` | | `.import` / `.export` |
+| GET | `/api/v1/catalog/price-books/compare?ids=a,b,…(≤5)` | xem song song | `.view` |
+| PUT | `/api/v1/catalog/user-device-prefs` `{ deviceId, lastPriceBookId }` | lưu bảng giá vừa dùng | — |
+
+DTO chính:
+```ts
+ProductDto   { id; code; barcode?; name; fullName; type: 'GOODS'|'SERVICE'|'COMBO'; categoryId; brandId?;
+               masterUnitId?; unitName; conversionValue: Qty; basePrice: UnitPrice; allowsSale; status;
+               vatRateSale?: Ratio; isLotTracked; isSerialTracked; minQty?: Qty; maxQty?: Qty;
+               units: { id; unitName; conversionValue: Qty; basePrice: UnitPrice; barcode? }[];
+               attributes: { name; value }[]; barcodes: string[];
+               cost?: UnitCost /* cost.view */; lastPurchasePrice?: UnitPrice /* purchasing.price.view */ }
+CreateProductInput { …ProductDto trừ id/units; units?: { unitName; conversionValue; basePrice; barcode?; code? }[];
+                     openingStock?: { warehouseId; qty: Qty; unitCost: UnitCost }[] }
+PriceBookDto { id; name; startAt?; endAt?; status; baseSource?; basePriceBookId?; formulaLevel; formulaType?; formulaValue?;
+               rounding; autoUpdate; autoAddProducts; outsideRule; isUpdating; scopes: { type; id }[] }
+```
+
+---
+
+## 3. `partners` — Lát 1 (NCC, S08) · Lát 2 (khách, S10)
+
+| Method | Đường dẫn | Mô tả | Quyền | Lát |
+|---|---|---|---|---|
+| GET/POST | `/api/v1/partners/suppliers` | chỉ NCC chi nhánh đang làm (trừ khi có quyền xem chi nhánh khác + `?branchId`) | `partners.supplier.view` / `.create` | 1 |
+| GET/PUT/DELETE | `/suppliers/:id`; `POST /:id/deactivate` | | `.view` / `.update` / `.delete` | 1 |
+| GET | `/suppliers/:id/history`, `/suppliers/:id/debt` (sổ + chứng từ còn nợ) | | `partners.supplier.debt.view` | 1 |
+| POST | `/suppliers/import`, `GET /suppliers/export` | | `.import` / `.export` | 1 |
+| GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | | `partners.supplier.update` | 1 |
+| GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh | `partners.customer.view` / `.create` | 2 |
+| GET/PUT/DELETE | `/customers/:id`; `/:id/deactivate` | | | 2 |
+| GET | `/customers/:id/history`, `/:id/debt`, `/:id/analysis` | | `partners.customer.debt.view` | 2 |
+| GET | `/api/v1/partners/customers/search-for-sale?q` | tìm cho màn hình bán (tên, mã, SĐT; chỉ chi nhánh đang làm) → nợ, hạn mức, cờ quá hạn, nhóm | `sales.invoice.create` | 2 |
+| GET/POST/PUT/DELETE | `/api/v1/partners/customer-groups`, `/:id/members` | | `partners.customer_group.*` | 2 |
+| GET | `/api/v1/partners/debt-aging?partnerType&branchId&asOf` | tuổi nợ theo từng chứng từ | `report.debt.view` | 2 |
+
+DTO:
+```ts
+SupplierDto { id; code; branchId; name; phone?; email?; address?; taxCode?; groupId?; paymentTermsDays?; status;
+              debt: Money; unallocatedCredit: Money }
+CustomerDto { id; code; branchId; name; phone?; type; birthDate?; gender?; taxCode?; ownerUserId?; groupIds: Id[];
+              debtLimit?: Money; debtDaysLimit?: number; debt: Money; unallocatedCredit: Money; points: string; status }
+OpenDocDto  { docType; docId; code; txnTime; original: Money; remaining: Money; ageDays: number }
+```
+
+---
+
+## 4. `cashbook` — Lát 1 (S08)
+
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| GET/POST/PUT | `/api/v1/cashbook/funds`, `/:id` | quỹ tiền mặt / ngân hàng / ví; chi nhánh dùng | `cashbook.fund.manage` |
+| GET | `/api/v1/cashbook/funds/:id/summary?branchId&from&to` | đầu kỳ, tổng thu, tổng chi, tồn quỹ (từ `fund_daily`) | `cashbook.fund.view` |
+| GET | `/api/v1/cashbook/vouchers?fundId&from&to&direction&typeId&status&q` | sổ quỹ (cả phiếu tự động và tay, gồm phiếu đảo) | `cashbook.fund.view` (theo quỹ) |
+| — | `/api/v1/cashbook/cash-docs` | **mẫu lệnh chứng từ** (mục 0) cho phiếu thu/chi tay PT/PC; `replace` = hủy + lập lại | `cashbook.receipt.create` / `cashbook.payment.create` / `cashbook.voucher.cancel` |
+| POST | `/api/v1/cashbook/cash-docs/fund-transfer` `{ fromFundId, toFundId, toBranchId?, amount, note }` | chuyển/rút, chuyển quỹ nội bộ → cặp PC + PT | `cashbook.payment.create` |
+| POST | `/api/v1/cashbook/debt-payments/preview` `{ partnerType, partnerId, amount }` | xem trước phân bổ cũ nhất trước | `partners.*.debt.pay` |
+| — | `/api/v1/cashbook/payment-discounts` | mẫu lệnh chứng từ (CKTT) | `partners.*.debt.adjust` |
+| — | `/api/v1/cashbook/debt-adjustments` | mẫu lệnh chứng từ (DCN) | `partners.*.debt.adjust` |
+| GET/POST/PUT | `/api/v1/cashbook/voucher-types` | loại thu/chi | `cashbook.fund.manage` |
+
+DTO:
+```ts
+CashDocInput { docType: 'PT'|'PC'; fundId; voucherTypeId; method; amount: Money; txnTime?;
+               partnerType?: 'CUSTOMER'|'SUPPLIER'|'USER'|'DELIVERY'|'OTHER'; partnerId?; payerPayeeName?;
+               businessResult: boolean; note?;
+               allocationMode: 'NONE'|'AUTO_OLDEST'|'MANUAL'; allocations?: { docType; docId; amount: Money }[] }
+CashVoucherView { id; code; direction; fundId; branchId; method; amount: Money; txnTime; partner?; businessResult;
+                  status; sourceDoc: { type; id; code }; reversesVoucherId?; shiftId? }
+```
+
+---
+
+## 5. `purchasing` — Lát 1 (S09) · trả hàng nhập Lát 2 (S13)
+
+| Method | Đường dẫn | Mô tả | Quyền | Lát |
+|---|---|---|---|---|
+| — | `/api/v1/purchasing/purchase-receipts` | **mẫu lệnh chứng từ**; `replace` = Mở phiếu (giữ mã, tăng phiên bản) | `purchasing.receipt.view/create/update/cancel` | 1 |
+| POST | `/purchase-receipts/preview` | tính tổng, phân bổ giảm giá/chi phí, giá vốn dự kiến (không ghi) | `purchasing.receipt.create` | 1 |
+| GET | `/purchase-receipts/:id/versions` | lịch sử phiên bản | `purchasing.receipt.view` | 1 |
+| POST | `/purchase-receipts/:id/update-sale-prices` `[{ productId, priceBookId?, price }]` | cập nhật giá bán từ phiếu nhập | `catalog.price_book.update` | 1 |
+| POST | `/purchase-receipts/import-lines` (multipart) | đọc Excel thành dòng | `purchasing.receipt.create` | 1 |
+| GET/POST/PUT | `/api/v1/purchasing/cost-types`, `/:id` | chi phí nhập | `purchasing.cost_type.*` | 1 |
+| — | `/api/v1/purchasing/purchase-returns` | mẫu lệnh chứng từ (THN); `GET /purchase-receipts/:id/returnable` | `purchasing.return.*` | 2 |
+
+DTO:
+```ts
+PurchaseReceiptInput { action: 'draft'|'complete'; warehouseId; supplierId?; txnTime?; note?;
+                       lines: (LineInput & { unitPrice: UnitPrice })[];
+                       discount?: Money; discountRatio?: Ratio;
+                       costs?: { costTypeId; value?: Money; valueRatio?: Ratio }[];
+                       payment?: { amount: Money; fundId; method } }
+PurchaseReceiptView  { id; code; versionNo; status; txnTime; warehouseId; supplier?: { id; code; name };
+                       totals: { totalGoods; discount; supplierCosts; otherCosts; totalPayable; paid; debt: Money };
+                       lines: (LineView & { allocatedDiscount; allocatedCost: Money; stockValue: Value4; unitCostIn: UnitCost })[];
+                       payments: CashVoucherView[] }
+PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
+                       lines: { productId; qty: Qty; returnPrice: UnitPrice; purchaseReceiptLineId? }[];
+                       refundableCosts?: Money; supplierPaid?: { amount: Money; fundId; method } }
+```
+
+---
+
+## 6. `inventory` — Lát 2 (S14, S15); cảnh báo âm kho Lát 3
+
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| GET | `/api/v1/inventory/stock?warehouseId&branchId&productIds&q` | tồn, khả dụng, giá vốn (nếu quyền) — `StockQuery.onHand` | `catalog.product.view` |
+| — | `/api/v1/inventory/stocktakes` | mẫu lệnh chứng từ (KK) | `inventory.stocktake.*` |
+| PUT | `/stocktakes/:id/lines` `[{ productId, actualQty, mode: 'OVERWRITE'|'ADD' }]` | ghi số đếm (lưu tồn lúc đếm) | `inventory.stocktake.update` |
+| POST | `/stocktakes/merge` `{ ids }` | gộp phiếu tạm | `inventory.stocktake.merge` |
+| GET | `/stocktakes/:id/interleaved` | dòng có chứng từ xen ngang | `inventory.stocktake.view` |
+| POST | `/stocktakes/:id/complete` `{ countAll, blankLines: 'ZERO'|'DROP', recountLineIds? }` | cân bằng | `inventory.stocktake.complete` |
+| — | `/api/v1/inventory/disposals` | mẫu lệnh chứng từ (XH) | `inventory.disposal.*` |
+| — | `/api/v1/inventory/internal-issues` | mẫu lệnh chứng từ (XD) | `inventory.internal_issue.*` |
+| GET/POST | `/api/v1/inventory/disposal-reasons`, `/internal-issue-types` | danh mục | `inventory.disposal.update` |
+| — | `/api/v1/inventory/transfers` | mẫu lệnh chứng từ (CH); `complete` = Gửi (Đang chuyển) | `inventory.transfer.*` |
+| POST | `/transfers/:id/receive` | nhận đúng SL (QĐ-04); chặn nếu có báo lệch mở | `inventory.transfer.receive` |
+| POST | `/transfers/:id/discrepancies` `{ note, images[] }` | Báo lệch | `inventory.transfer.receive` |
+| POST | `/transfers/:id/discrepancies/:did/resolve` `{ resolutionNote, relatedDocType?, relatedDocId? }` | gỡ / đóng báo lệch | `inventory.transfer_discrepancy.resolve` |
+| GET | `/api/v1/inventory/transfers/pending?toBranchId` | chờ nhận, có báo lệch, quá hạn | `inventory.transfer.view` |
+| GET | `/api/v1/inventory/negative-alerts?status` | Cảnh báo bán âm kho (lát 3) | `inventory.negative_alert.view` |
+| POST | `/negative-alerts/:id/resolve` `{ note, relatedDocType?, relatedDocId? }` | | `inventory.negative_alert.resolve` |
+
+---
+
+## 7. `sales` — Lát 2 (S11–S13, S16)
+
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| POST | `/api/v1/sales/invoices/quote` | tính giỏ hàng bằng domain-core (giá, bảng giá, giảm giá, thuế, làm tròn) — POS gọi trước khi thanh toán | `sales.invoice.create` |
+| — | `/api/v1/sales/invoices` | mẫu lệnh chứng từ (HD); `POST` chỉ `action: "complete"`; `replace` → `HD….01`; lỗi `PRICE_CHANGED` kèm `details.quote` | `sales.invoice.view/create/update/cancel` |
+| GET | `/invoices?soldBy&customerId&shiftId&method&source` | thu ngân chỉ thấy của mình nếu thiếu `sales.other_staff.view` | `sales.invoice.view` |
+| GET | `/invoices/:id/returnable` | SL còn trả được từng dòng | `sales.return.create` |
+| — | `/api/v1/sales/returns` | mẫu lệnh chứng từ (TH, đổi hàng: kèm `exchangeInvoice`) | `sales.return.*` |
+| POST | `/api/v1/sales/returns/quote` | tính tiền hoàn (computeRefund) | `sales.return.create` |
+| GET/POST | `/api/v1/sales/shifts/current`, `POST /shifts/open` `{ openingCash, note }` | | `sales.invoice.create` |
+| GET | `/shifts/:id/summary` | tổng theo phương thức, tiền mặt dự kiến | `sales.invoice.create` |
+| POST | `/shifts/:id/close` `{ actualCash, cashCounts[], note, differenceReason? }` | đóng ca → phiếu KC bất biến | `sales.invoice.create` |
+| GET | `/api/v1/sales/shifts?userId&from&to` | phiếu bàn giao ca | `sales.shift.view_others` cho người khác |
+| GET/POST/PUT | `/api/v1/sales/surcharge-types`, `/sale-channels` | | `sales.settings.manage` |
+
+DTO:
+```ts
+SaleLineInput  extends LineInput { basePrice?: UnitPrice /* POS gửi để so */ }
+InvoiceInput   { action: 'complete'; warehouseId; customerId?: Id | null; priceBookId?: Id | null; soldBy?: Id;
+                 lines: SaleLineInput[]; discount?: Money; discountRatio?: Ratio;
+                 surcharges?: { surchargeTypeId; amount: Money }[];
+                 payments: { method; amount: Money; fundId? }[]; customerGiven?: Money;
+                 overpayHandling?: 'CHANGE'|'CREDIT'; collectOldDebt?: Money; useCredit?: Money;
+                 expectedTotal: Money /* số POS hiển thị — lệch → PRICE_CHANGED */; note? }
+QuoteResult    { lines: { lineAmount; lineDiscount; allocatedDocDiscount; netAmount; preTaxAmount; vatAmount; grossAmount: Money;
+                          netUnitPrice: UnitCost; basePrice: UnitPrice }[];
+                 totalGoods; discount; preTaxTotal; vatTotal; grossTotal; surchargeTotal; total: Money; taxMode }
+InvoiceView    { id; code; status; txnTime; customer?: { id; code; name } | null; warehouseId; soldBy; cashierId;
+                 totals: QuoteResult; paid; debt; changeAmount: Money; payments: { method; amount; fundId? }[];
+                 replaces?: { id; code }; replacedBy?: { id; code }; eInvoiceStatus; source }
+ReturnInput    { action: 'complete'; type: 'BY_INVOICE'|'QUICK'|'EXCHANGE'; invoiceId?; warehouseId; customerId?;
+                 lines: { invoiceLineId?; productId; qty: Qty; unitPrice?: UnitPrice }[];
+                 returnFee?: Money; surchargeRefunds?: { surchargeTypeId; amount }[];
+                 refund: { method; amount: Money; fundId? }[]; exchangeInvoice?: InvoiceInput }
+```
+
+---
+
+## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
+
+| Method | Đường dẫn | Mô tả | Quyền |
+|---|---|---|---|
+| POST | `/api/v1/sync/sessions` `{ deviceId, fromTxid? }` → `{ sessionId, upperTxid }` | chốt mốc trên = xmin | — (máy bán đã đăng ký) |
+| GET | `/api/v1/sync/sessions/:id/changes?entity&cursor&limit≤1000` → `{ items, tombstones, nextCursor }` | tải gia tăng theo (`txid`, `id`) | — |
+| POST | `/api/v1/sync/sessions/:id/finish` | lưu mốc mới | — |
+| POST | `/api/v1/sync/offline-invoices` `{ items: OfflineInvoice[] }` (theo `deviceSeq` tăng dần) → `[{ clientUuid, status: 'ACCEPTED'|'DUPLICATE'|'ERROR', invoiceId?, code, warnings[] }]` | lát 3 | `sales.invoice.create` |
+| GET | `/api/v1/sync/offline-issues?kind&status` · `POST /offline-issues/:id/resolve` | "lỗi / cần xem / nghi sai giờ" | `sync.offline_issue.manage` |
+
+```ts
+OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 */; deviceSoldAt: Time;
+                 clockOffsetMs: number; monotonicElapsedMs: number; catalogTxid: string;
+                 tempCustomer?: { clientUuid; name; phone }; invoice: InvoiceInput & { computed: QuoteResult;
+                 lines: (SaleLineInput & { conversionValue: Qty; components?: { productId; qtyPerCombo: Qty }[] })[] } }
+```
+
+---
+
+## 9. `reports` — Lát 2 (S17)
+
+| Method | Đường dẫn | Quyền |
+|---|---|---|
+| GET | `/api/v1/reports/dashboard?branchIds&date` | `report.dashboard.view` |
+| GET | `/api/v1/reports/end-of-day?date&branchId&userId&view=sales|products|cash|summary` | `report.end_of_day.view` |
+| GET | `/api/v1/reports/cancelled-docs?from&to&branchId` | `report.cancelled.view` |
+| GET | `/api/v1/reports/sales?from&to&branchIds&groupBy` | `report.sales.view` (lát 2: tối thiểu; đầy đủ GĐ2) |
+| GET | `/api/v1/reports/inventory-movement?from&to&warehouseId` (xuất nhập tồn) | `report.inventory.view` (GĐ2) |
+
+---
+
+## 10. Hệ thống
+
+| Method | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/health` | sống / CSDL / Redis |
+| GET | `/api/docs`, `/api/openapi.json` | OpenAPI (sinh `packages/api-client`) |
+| GET | `/api/v1/admin/invariants/last-run` · POST `/admin/invariants/run` | kết quả kiểm thử bất biến | (owner) |
+
+---
+
+## 11. Danh sách khóa quyền GĐ1 (khai ở `contracts/permissions.ts`)
+
+`platform.user.{view,create,update,delete,permission}` · `platform.role.{view,create,update,delete}` · `platform.branch.{view,create,update}` · `platform.warehouse.{view,create,update,delete}` · `platform.device.manage` · `platform.settings.update` · `platform.audit.view` · `platform.print_template.manage` · `platform.period_lock.manage` (owner) · `platform.txn_time.change` (owner — QĐ-02)
+`catalog.category.{view,create,update,delete}` · `catalog.product.{view,create,update,delete,import,export,print_label}` · `catalog.price_book.{view,create,update,delete,import,export}` · `cost.view` · `purchasing.price.view`
+`partners.supplier.{view,create,update,delete,import,export}` · `partners.supplier.debt.{view,pay,adjust}` · `partners.customer.{view,create,update,delete,import,export}` · `partners.customer.debt.{view,pay,adjust}` · `partners.customer_group.{view,create,update,delete}` · `partners.other_branch.view`
+`cashbook.fund.{view,manage}` · `cashbook.receipt.create` · `cashbook.payment.create` · `cashbook.voucher.{update,cancel,export}`
+`purchasing.receipt.{view,create,update,cancel,export}` · `purchasing.return.{view,create,update,cancel}` · `purchasing.cost_type.{view,manage}`
+`inventory.stocktake.{view,create,update,complete,cancel,merge}` · `inventory.disposal.{view,create,update,cancel}` · `inventory.internal_issue.{view,create,update,cancel}` · `inventory.transfer.{view,create,update,receive,cancel}` · `inventory.transfer_discrepancy.resolve` · `inventory.negative_alert.{view,resolve}`
+`sales.invoice.{view,create,update,cancel,reprint,export}` · `sales.return.{view,create,update,cancel}` · `sales.price.edit` · `sales.discount.limit` (giá trị %) · `sales.price_book.change` · `sales.seller.change` · `sales.other_staff.view` · `sales.shift.view_others` · `sales.settings.manage`
+`sync.offline_issue.manage` · `report.{dashboard,end_of_day,cancelled,sales,inventory,debt,profit}.view`
+
+- Quyền hủy theo tuổi chứng từ không phải khóa riêng: `*.cancel` + `CancelPolicyProvider` (thu ngân: ca đang mở; quản lý: 7 ngày; quản trị: không giới hạn).
+- Không có khóa "bán âm kho", "ghi nợ khách lẻ" (quy tắc cố định).
+
+---
+
+## 12. Tự kiểm
+- Mọi module trong hợp đồng mục 2 có endpoint: platform, catalog, partners, cashbook, purchasing, sales, inventory, sync, reports ✔.
+- Mọi chứng từ GĐ1 (HD, HDO, TH, PN, THN, CH, KK, XH, XD, PT, PC, CKTT, DCN, KC) có đường tạo / hủy; KC qua `shifts/:id/close` (không hủy) ✔.
+- Mọi endpoint có quyền hoặc ghi rõ "—" ✔. Tiền / SL / giá trong DTO đều là chuỗi ✔.
+- Thanh toán công nợ = `cash-docs` + `allocationMode` (không có loại chứng từ riêng — hợp đồng mục 8) ✔.
