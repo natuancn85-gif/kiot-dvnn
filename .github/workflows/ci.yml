@@ -60,10 +60,18 @@ jobs:
         run: |
           pnpm --filter @kiot/web build
           pnpm --filter @kiot/pos build
+      - name: Test giao diện (Playwright)
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
       - name: OpenAPI — file trong repo phải cập nhật
         run: |
           pnpm openapi
           git diff --exit-code apps/api/openapi.json || (echo "Chạy 'pnpm openapi' rồi commit apps/api/openapi.json" && exit 1)
+      - name: api-client — kiểu sinh từ OpenAPI phải cập nhật
+        run: |
+          pnpm exec openapi-typescript apps/api/openapi.json -o packages/api-client/src/generated/schema.ts
+          git diff --exit-code packages/api-client/src/generated/schema.ts || (echo "Chạy 'pnpm gen:api' rồi commit" && exit 1)
       - name: OpenAPI — so sánh với nhánh main
         if: github.event_name == 'pull_request'
         run: |

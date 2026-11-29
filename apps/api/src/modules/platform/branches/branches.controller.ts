@@ -38,7 +38,7 @@ class UpdateBranchDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) pickupAddress?: string
 }
 class LockDateDto {
-  @ApiProperty({ nullable: true, example: '2026-10-31' })
+  @ApiProperty({ type: String, nullable: true, example: '2026-10-31' })
   @ValidateIf((o) => o.lockDate !== null)
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   lockDate!: string | null
@@ -60,14 +60,14 @@ class UpdateWarehouseDto {
     'ACTIVE' | 'INACTIVE'
 }
 class BranchFilter {
-  @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string
+  @ApiPropertyOptional() @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string
 }
 class WarehouseFilter {
-  @IsOptional() @IsUuidStr() branchId?: string
-  @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string
 }
 class DeviceFilter {
-  @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
 }
 class RegisterDeviceDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string

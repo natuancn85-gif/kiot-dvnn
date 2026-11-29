@@ -46,8 +46,8 @@ class UpdateTemplateDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean
 }
 class TemplateQuery {
-  @IsOptional() @IsString() docType?: string
-  @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() docType?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
 }
 
 const toDto = (x: Record<string, unknown>) => ({

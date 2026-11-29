@@ -51,6 +51,28 @@ describe('Đăng nhập, token, phiên', () => {
     expect((await T.api('GET', '/api/v1/auth/me', { token: f.body.accessToken })).status).toBe(401)
   })
 
+  it('tự đổi mật khẩu: sai mật khẩu cũ → lỗi; đúng → phiên khác bị đăng xuất, phiên hiện tại giữ', async () => {
+    const other = await T.token('thungan')
+    const cur = await T.token('thungan')
+    const bad = await T.api('POST', '/api/v1/auth/password', {
+      token: cur,
+      body: { currentPassword: 'sai', newPassword: '654321' },
+    })
+    expect(bad.body.code).toBe('VALIDATION_FAILED')
+    const ok = await T.api('POST', '/api/v1/auth/password', {
+      token: cur,
+      body: { currentPassword: '123456', newPassword: '654321' },
+    })
+    expect(ok.status).toBe(204)
+    expect((await T.api('GET', '/api/v1/auth/me', { token: cur })).status).toBe(200)
+    expect((await T.api('GET', '/api/v1/auth/me', { token: other })).status).toBe(401)
+    expect((await T.login('thungan', '654321')).status).toBe(200)
+    await T.api('POST', '/api/v1/auth/password', {
+      token: cur,
+      body: { currentPassword: '654321', newPassword: '123456' },
+    })
+  })
+
   it('token giả mạo bị từ chối', async () => {
     const tok = await T.token('thungan')
     const [h, p] = tok.split('.')

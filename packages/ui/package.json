@@ -12,6 +12,7 @@
   "dependencies": {
     "@kiot/contracts": "workspace:*",
     "@kiot/domain-core": "workspace:*",
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "@kiot/api-client": "workspace:*"
   }
 }

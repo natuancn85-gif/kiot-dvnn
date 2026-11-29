@@ -48,6 +48,7 @@ LineView       extends LineInput { id: Id; lineNo: number; productCode; productN
 | POST | `/api/v1/auth/logout` | | — |
 | GET | `/api/v1/auth/me` | user + chi nhánh làm việc + quyền theo chi nhánh đang chọn | — |
 | POST | `/api/v1/auth/2fa/setup`, `/verify` | 2FA | — |
+| POST | `/api/v1/auth/password` | `{ currentPassword, newPassword }` — tự đổi mật khẩu; phiên khác bị đăng xuất (CR-003) | — |
 | GET | `/api/v1/time` | giờ máy chủ (máy bán đo lệch đồng hồ) | — |
 
 ### 1.2 Người dùng, vai trò

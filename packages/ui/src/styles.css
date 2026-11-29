@@ -1,0 +1,416 @@
+/* Bộ giao diện dùng chung (S06) — tự thiết kế, bố cục quen thuộc kiểu phần mềm bán hàng. */
+:root {
+  --k-primary: #0b6bcb;
+  --k-primary-dark: #08539e;
+  --k-primary-soft: #e8f1fb;
+  --k-success: #1a8f4c;
+  --k-danger: #d13438;
+  --k-warning: #b86e00;
+  --k-text: #1f2933;
+  --k-muted: #6b7785;
+  --k-border: #d9dee4;
+  --k-bg: #f2f4f7;
+  --k-surface: #ffffff;
+  --k-radius: 6px;
+  --k-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--k-font);
+  font-size: 14px;
+  color: var(--k-text);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--k-bg);
+}
+.k-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  background: var(--k-surface);
+  color: var(--k-text);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.k-btn:hover {
+  border-color: var(--k-primary);
+}
+.k-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.k-btn--primary {
+  background: var(--k-primary);
+  border-color: var(--k-primary);
+  color: #fff;
+}
+.k-btn--primary:hover {
+  background: var(--k-primary-dark);
+}
+.k-btn--success {
+  background: var(--k-success);
+  border-color: var(--k-success);
+  color: #fff;
+}
+.k-btn--danger {
+  background: var(--k-danger);
+  border-color: var(--k-danger);
+  color: #fff;
+}
+.k-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.k-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.k-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.k-field > label {
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.k-field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.k-input,
+.k-select,
+.k-textarea {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  font: inherit;
+  background: var(--k-surface);
+  color: var(--k-text);
+  min-width: 0;
+}
+.k-textarea {
+  height: auto;
+  padding: 8px 10px;
+  min-height: 70px;
+  resize: vertical;
+}
+.k-input:focus,
+.k-select:focus,
+.k-textarea:focus {
+  outline: 2px solid var(--k-primary-soft);
+  border-color: var(--k-primary);
+}
+.k-input--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.k-input--invalid {
+  border-color: var(--k-danger);
+}
+.k-field__error {
+  color: var(--k-danger);
+  font-size: 12px;
+}
+.k-card {
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 16px;
+}
+.k-page {
+  padding: 16px 20px;
+}
+.k-page__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.k-page__title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+  flex: 1;
+}
+.k-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.k-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--k-bg);
+  color: var(--k-muted);
+}
+.k-badge--success {
+  background: #e6f4ec;
+  color: var(--k-success);
+}
+.k-badge--danger {
+  background: #fbeaea;
+  color: var(--k-danger);
+}
+.k-badge--warning {
+  background: #fdf3e1;
+  color: var(--k-warning);
+}
+.k-badge--info {
+  background: var(--k-primary-soft);
+  color: var(--k-primary);
+}
+.k-table-wrap {
+  overflow: auto;
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+}
+.k-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.k-table th,
+.k-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--k-border);
+  text-align: left;
+  vertical-align: top;
+}
+.k-table th {
+  background: var(--k-primary-soft);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  white-space: nowrap;
+}
+.k-table tbody tr:hover {
+  background: #f7fafd;
+}
+.k-table tr.k-row--click {
+  cursor: pointer;
+}
+.k-table td.k-num,
+.k-table th.k-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.k-table__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  color: var(--k-muted);
+}
+.k-menu-pop {
+  position: absolute;
+  z-index: 20;
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  min-width: 180px;
+}
+.k-menu-pop label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.k-modal-back {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8vh;
+  z-index: 50;
+}
+.k-modal {
+  background: var(--k-surface);
+  border-radius: 8px;
+  width: min(560px, 94vw);
+  max-height: 84vh;
+  overflow: auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+.k-modal--wide {
+  width: min(920px, 96vw);
+}
+.k-modal__head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--k-border);
+  font-weight: 600;
+  font-size: 16px;
+  display: flex;
+}
+.k-modal__head > span {
+  flex: 1;
+}
+.k-modal__body {
+  padding: 16px 18px;
+}
+.k-modal__foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--k-border);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.k-alert {
+  padding: 10px 12px;
+  border-radius: var(--k-radius);
+  margin-bottom: 10px;
+}
+.k-alert--error {
+  background: #fbeaea;
+  color: #8f1d20;
+  border: 1px solid #f2c4c5;
+}
+.k-alert--info {
+  background: var(--k-primary-soft);
+  color: var(--k-primary-dark);
+}
+.k-alert ul {
+  margin: 4px 0 0 18px;
+  padding: 0;
+}
+.k-toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+}
+.k-toast {
+  background: #1f2933;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: var(--k-radius);
+  min-width: 240px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+.k-toast--error {
+  background: var(--k-danger);
+}
+.k-toast--success {
+  background: var(--k-success);
+}
+.k-suggest {
+  position: relative;
+}
+.k-suggest__list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 30;
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  max-height: 320px;
+  overflow: auto;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.k-suggest__item {
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.k-suggest__item[aria-selected='true'] {
+  background: var(--k-primary-soft);
+}
+.k-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--k-border);
+  margin-bottom: 12px;
+}
+.k-tab {
+  padding: 8px 14px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: var(--k-muted);
+  border-bottom: 2px solid transparent;
+}
+.k-tab--active {
+  color: var(--k-primary);
+  border-bottom-color: var(--k-primary);
+  font-weight: 600;
+}
+.k-doc {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 12px;
+}
+.k-doc__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.k-doc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.k-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+}
+.k-muted {
+  color: var(--k-muted);
+}
+.k-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--k-border);
+  border-top-color: var(--k-primary);
+  border-radius: 50%;
+  animation: k-spin 0.8s linear infinite;
+}
+@keyframes k-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.k-empty {
+  padding: 30px;
+  text-align: center;
+  color: var(--k-muted);
+}
+.k-kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--k-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-size: 12px;
+  background: #fafbfc;
+}

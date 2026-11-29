@@ -16,8 +16,8 @@ class SettingItemDto {
   @ApiProperty({ description: 'true/false, số nguyên hoặc chuỗi theo khóa' }) @Allow() value!: unknown
 }
 class SettingsQuery {
-  @IsOptional() @IsIn(['SYSTEM', 'BRANCH']) scope?: 'SYSTEM' | 'BRANCH'
-  @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsIn(['SYSTEM', 'BRANCH']) scope?: 'SYSTEM' | 'BRANCH'
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
 }
 
 @ApiTags('platform/settings')

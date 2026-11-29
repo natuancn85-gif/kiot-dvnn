@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common'
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsIn, IsOptional, IsString, Matches } from 'class-validator'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth } from '../auth/decorators'
@@ -7,9 +7,9 @@ import { UuidPipe } from '../common/validation'
 import { NotificationService } from './notification.service'
 
 class NotificationQuery {
-  @IsOptional() @IsIn(['true', 'false']) unread?: string
-  @IsOptional() @IsString() cursor?: string
-  @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+  @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) unread?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 
 @ApiTags('platform/notifications')

@@ -4,3 +4,6 @@ dist
 .env
 coverage
 apps/api/openapi.json.tmp
+test-results/
+playwright-report/
+dump.rdb

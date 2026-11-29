@@ -57,6 +57,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - API (từ S05): mọi route cần đăng nhập trừ `@Public()`; route theo chi nhánh dùng `@RequirePermission(...)` / `@BranchScope()`
   (import từ `modules/platform`). Lỗi nghiệp vụ = `throw new DomainError(code, 'câu tiếng Việt')`. Chứng từ ghi sổ qua
   `@Inject(POSTING_ENGINE)` (1 bộ ghi sổ dùng chung đã cài provider của platform); danh mục dùng `withTx(pool, …)` + `AuditService`.
+- Giao diện (từ S06): gọi API qua `@kiot/api-client` (`api.get/post/put/del`, lệnh chứng từ `api.command` tự gắn Idempotency-Key);
+  ô tiền / SL / giá chỉ dùng `MoneyInput` / `QtyInput` / `PriceInput` của `@kiot/ui` (giá trị CHUỖI); lỗi hiện bằng `ErrorBanner` / `toast.error`;
+  màn hình mới: thêm vào `apps/web/src/features/routes.tsx` (+ mục menu ở `lib/menu.ts` nếu cần).
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).
@@ -92,6 +95,8 @@ packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất bi
 | `pnpm typecheck` · `pnpm lint` | kiểm kiểu · ESLint + dependency-cruiser |
 | `pnpm test` · `pnpm test:int` | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker) |
 | `pnpm openapi` | sinh lại `apps/api/openapi.json` (CI bắt phải commit) |
+| `pnpm gen:api` | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit) |
+| `pnpm e2e` | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`) |
 | `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate) |
 
 ## 7. Thêm thay đổi CSDL

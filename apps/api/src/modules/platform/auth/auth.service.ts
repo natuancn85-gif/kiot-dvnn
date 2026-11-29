@@ -9,7 +9,7 @@ import { PermissionService } from '../permissions/permission.service'
 import { type AccessWindow, isWithinAccessWindows } from './access-window'
 import type { AuthContext } from './context'
 import { signJwt } from './jwt'
-import { verifyPassword } from './password'
+import { hashPassword, verifyPassword } from './password'
 import { jwtSecret, open, seal } from './secrets'
 import { newTotpSecret, otpauthUrl, verifyTotp } from './totp'
 
@@ -249,6 +249,30 @@ export class AuthService {
       })
     })
     return { enabled: true }
+  }
+
+  /** Tự đổi mật khẩu: cần mật khẩu cũ; các phiên khác bị đăng xuất, phiên hiện tại giữ. */
+  async changePassword(a: AuthContext, current: string, next: string): Promise<void> {
+    const u = (await this.pool.query(`SELECT password_hash FROM users WHERE id = $1`, [a.userId])).rows[0]
+    if (!u || !(await verifyPassword(u.password_hash, current)))
+      throw new DomainError('VALIDATION_FAILED', 'Mật khẩu hiện tại không đúng')
+    await withTx(this.pool, async (tx) => {
+      await tx.query(
+        `UPDATE users SET password_hash = $2, updated_at = now(), updated_by = $1 WHERE id = $1`,
+        [a.userId, await hashPassword(next)],
+      )
+      await tx.query(
+        `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL`,
+        [a.userId, a.sessionId],
+      )
+      await this.audit.write(tx, a, {
+        module: 'platform',
+        action: 'UPDATE',
+        entityType: 'user',
+        entityId: a.userId,
+        after: { passwordChanged: true },
+      })
+    })
   }
 
   /** Đăng xuất mọi phiên của người dùng (đổi quyền, ngừng hoạt động, xóa). */

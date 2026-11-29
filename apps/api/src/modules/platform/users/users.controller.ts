@@ -67,8 +67,9 @@ class CreateUserDto {
 }
 class UpdateUserDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) displayName?: string
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?: string | null
-  @ApiPropertyOptional({ nullable: true }) @IsOptional() @IsEmail() email?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsEmail() email?: string | null
   @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(6) @MaxLength(200) password?: string
 }
 class CopyUserDto {
@@ -89,12 +90,15 @@ class ProductGroupsDto {
   categoryIds!: string[]
 }
 class UserListQuery {
-  @IsOptional() @IsString() q?: string
-  @IsOptional() @IsUuidStr() branchId?: string
-  @IsOptional() @IsUuidStr() roleId?: string
-  @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: string
-  @IsOptional() @IsString() cursor?: string
-  @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() roleId?: string
+  @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] })
+  @IsOptional()
+  @IsIn(['ACTIVE', 'INACTIVE'])
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 
 const arrayOf = <T>(items: new () => T) =>

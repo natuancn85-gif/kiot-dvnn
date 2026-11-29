@@ -18,11 +18,18 @@
     "db:up": "docker compose up -d postgres redis",
     "db:migrate": "pnpm --filter @kiot/db-schema migrate",
     "db:seed": "pnpm --filter @kiot/db-schema seed",
-    "openapi": "pnpm --filter @kiot/api openapi"
+    "openapi": "pnpm --filter @kiot/api openapi",
+    "gen:api": "pnpm openapi && openapi-typescript apps/api/openapi.json -o packages/api-client/src/generated/schema.ts",
+    "e2e": "tsx tooling/e2e/prepare.ts && playwright test -c tooling/e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@kiot/db-schema": "workspace:*",
+    "@playwright/test": "^1.65.1",
     "@swc/core": "^1.16.22",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
@@ -35,6 +42,8 @@
     "fast-check": "^4.11.0",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
+    "openapi-typescript": "^7.13.0",
+    "pg": "^8.23.1",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "~5.7.3",

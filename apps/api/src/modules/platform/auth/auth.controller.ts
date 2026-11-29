@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common'
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
-import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator'
+import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
 import { AuthService } from './auth.service'
 import { type ApiRequest, type AuthContext, header } from './context'
 import { CurrentAuth, Public } from './decorators'
@@ -17,6 +17,10 @@ class LoginDto {
 }
 class RefreshDto {
   @ApiProperty() @IsString() @IsNotEmpty() refreshToken!: string
+}
+class ChangePasswordDto {
+  @ApiProperty() @IsString() @IsNotEmpty() currentPassword!: string
+  @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) newPassword!: string
 }
 class OtpDto {
   @ApiProperty() @Matches(/^\d{6}$/) code!: string
@@ -91,5 +95,13 @@ export class AuthController {
   @HttpCode(200)
   verify2fa(@CurrentAuth() a: AuthContext, @Body() b: OtpDto) {
     return this.auth.verify2fa(a, b.code)
+  }
+
+  /** Tự đổi mật khẩu (mọi người đã đăng nhập). */
+  @ApiBearerAuth()
+  @Post('api/v1/auth/password')
+  @HttpCode(204)
+  async changePassword(@CurrentAuth() a: AuthContext, @Body() b: ChangePasswordDto) {
+    await this.auth.changePassword(a, b.currentPassword, b.newPassword)
   }
 }

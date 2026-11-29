@@ -2,6 +2,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const api = process.env.API_URL ?? 'http://localhost:3000'
+
 /** Màn hình bán hàng dạng PWA (QĐ-14): cài như app, chạy được khi mất mạng (hàng đợi offline làm ở S19). */
 export default defineConfig({
   plugins: [
@@ -16,10 +18,14 @@ export default defineConfig({
         start_url: '/',
         theme_color: '#0b6bcb',
         background_color: '#ffffff',
-        icons: [],
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        ],
       },
-      workbox: { navigateFallback: '/index.html' },
+      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/health/] },
     }),
   ],
-  server: { port: 5174, proxy: { '/api': 'http://localhost:3000', '/health': 'http://localhost:3000' } },
+  server: { port: 5174, proxy: { '/api': api, '/health': api } },
+  preview: { port: 4174, proxy: { '/api': api, '/health': api } },
 })

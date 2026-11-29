@@ -12,10 +12,11 @@
     "preview": "vite preview --port 5174"
   },
   "dependencies": {
+    "@kiot/api-client": "workspace:*",
     "@kiot/contracts": "workspace:*",
     "@kiot/domain-core": "workspace:*",
     "@kiot/ui": "workspace:*",
-    "@kiot/api-client": "workspace:*",
+    "dexie": "^4.4.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }

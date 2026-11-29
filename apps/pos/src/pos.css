@@ -1,0 +1,118 @@
+.p-app {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 52px 1fr 28px;
+}
+.p-top {
+  background: var(--k-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+}
+.p-top .k-suggest {
+  width: 360px;
+}
+.p-tabs {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  height: 100%;
+  flex: 1;
+  overflow-x: auto;
+}
+.p-tab {
+  background: var(--k-primary-dark);
+  color: #dbe9f8;
+  border: none;
+  padding: 8px 12px;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+  display: flex;
+  gap: 6px;
+}
+.p-tab--active {
+  background: var(--k-bg);
+  color: var(--k-text);
+  font-weight: 600;
+}
+.p-tab b {
+  opacity: 0.6;
+}
+.p-net {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.p-net--on {
+  background: #e6f4ec;
+  color: var(--k-success);
+}
+.p-net--off {
+  background: #fbeaea;
+  color: var(--k-danger);
+}
+.p-wh {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.p-body {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 10px;
+  padding: 10px;
+  min-height: 0;
+}
+.p-cart {
+  background: #fff;
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  overflow: auto;
+}
+.p-pay {
+  background: #fff;
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.p-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.p-row--big {
+  font-size: 18px;
+  font-weight: 700;
+}
+.p-pay__btn {
+  margin-top: auto;
+  height: 52px;
+  font-size: 18px;
+  justify-content: center;
+}
+.p-foot {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--k-muted);
+  font-size: 12px;
+  background: #fff;
+  border-top: 1px solid var(--k-border);
+}
+.p-login {
+  max-width: 380px;
+  margin: 12vh auto;
+}

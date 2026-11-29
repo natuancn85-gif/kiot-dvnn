@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Query } from '@nestjs/common'
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
+import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsOptional, IsString, Matches } from 'class-validator'
 import { DB_POOL, type DbPool } from '../../../db.provider'
 import type { AuthContext } from '../auth/context'
@@ -8,16 +8,16 @@ import { IsUuidStr } from '../common/validation'
 import { AuditService } from './audit.service'
 
 class AuditQuery {
-  @IsOptional() @IsString() entityType?: string
-  @IsOptional() @IsUuidStr() entityId?: string
-  @IsOptional() @IsUuidStr() userId?: string
-  @IsOptional() @IsUuidStr() branchId?: string
-  @IsOptional() @IsString() module?: string
-  @IsOptional() @IsString() action?: string
-  @IsOptional() @IsString() from?: string
-  @IsOptional() @IsString() to?: string
-  @IsOptional() @IsString() cursor?: string
-  @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() entityType?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() entityId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() userId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() module?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() action?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() from?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() to?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 
 @ApiTags('platform/audit')
