@@ -244,11 +244,15 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 | POST | `/disposals/:id/complete` · `/disposals/:id/cancel` `{ reason }` · `/disposals/:id/copy`; PATCH `/disposals/:id/info` `{ note?, handledBy? }` | | `.create` · `.cancel` · `.create` · `.update` |
 | — | `/api/v1/inventory/internal-issues` (như disposals; `categoryId` = loại xuất, thêm `receiverUserId`; PATCH info đổi được loại xuất) | xuất dùng nội bộ (XD) | `inventory.internal_issue.*` |
 | GET / POST / PUT | `/api/v1/inventory/disposal-reasons`, `/internal-issue-types` (`/:id`) `{ name }` | danh mục (tên trùng → `DUPLICATE_VALUE`) | `.view` (GET) · `.update` |
-| — | `/api/v1/inventory/transfers` | mẫu lệnh chứng từ (CH); `complete` = Gửi (Đang chuyển) | `inventory.transfer.*` |
-| POST | `/transfers/:id/receive` | nhận đúng SL (QĐ-04); chặn nếu có báo lệch mở | `inventory.transfer.receive` |
-| POST | `/transfers/:id/discrepancies` `{ note, images[] }` | Báo lệch | `inventory.transfer.receive` |
-| POST | `/transfers/:id/discrepancies/:did/resolve` `{ resolutionNote, relatedDocType?, relatedDocId? }` | gỡ / đóng báo lệch | `inventory.transfer_discrepancy.resolve` |
-| GET | `/api/v1/inventory/transfers/pending?toBranchId` | chờ nhận, có báo lệch, quá hạn | `inventory.transfer.view` |
+| GET / POST | `/api/v1/inventory/transfers?direction=out\|in\|all&from&to&status&q&discrepancy` · `{ action: 'draft'\|'send', fromWarehouseId, toWarehouseId, relatedDocCode?, note?, lines: [{ productId, qty, note? }] }` | S15: danh sách chiều đi / đến · tạo phiếu tạm / gửi luôn (Đang chuyển; giá chuyển = giá vốn CN chuyển, không nhập tay) | `inventory.transfer.view` · `.create` |
+| GET / PUT | `/transfers/:id` | chi tiết (bên chuyển + bên nhận; phiếu tạm chỉ bên chuyển) · sửa phiếu tạm | `.view` · `.update` |
+| POST | `/transfers/:id/complete` · `/transfers/:id/copy` | gửi phiếu tạm · sao chép | `.create` |
+| POST | `/transfers/:id/receive` `{ note? }` | nhận đúng SL trên phiếu (QĐ-04), ghi sổ `CHN`; có báo lệch mở → `TRANSFER_HAS_DISCREPANCY` | `inventory.transfer.receive` (chi nhánh nhận) |
+| POST | `/transfers/:id/cancel` `{ reason }` | bên chuyển; phiếu tạm / Đang chuyển (đảo tại lúc hủy, báo lệch tự đóng); Đã nhận → `DOC_STATUS_INVALID` | `inventory.transfer.cancel` |
+| POST | `/transfers/:id/discrepancies` `{ note, images? }` | Báo lệch (chi nhánh nhận; ghi chú bắt buộc); thông báo bên chuyển + người có quyền xử lý 2 chi nhánh | `inventory.transfer.receive` |
+| POST | `/transfers/:id/discrepancies/:did/resolve` `{ resolutionNote, relatedDocCode? }` | gỡ / đóng báo lệch | `inventory.transfer_discrepancy.resolve`, hoặc chi nhánh nhận có `.receive` |
+| GET | `/api/v1/inventory/transfers/pending` | số phiếu Đang chuyển: chờ nhận, có báo lệch, quá 3 ngày | `inventory.transfer.view` |
+| GET | `/api/v1/inventory/transfers/targets` | chi nhánh + kho nhận đang hoạt động (chọn khi lập phiếu) | `inventory.transfer.view` |
 | GET | `/api/v1/inventory/negative-alerts?status` | Cảnh báo bán âm kho (lát 3) | `inventory.negative_alert.view` |
 | POST | `/negative-alerts/:id/resolve` `{ note, relatedDocType?, relatedDocId? }` | | `inventory.negative_alert.resolve` |
 

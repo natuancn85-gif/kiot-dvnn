@@ -136,7 +136,8 @@ type LedgerPlan = {
   outbox: OutboxEvent[]
   customerSales?: { customerId; invoiced: Money; net: Money; count: number }[]  // CR-008 → customer_sale_entries + customer_stats (tổng bán, số lần mua)
   lineCostTable?: 'invoice_lines' | 'sales_return_lines' | 'purchase_return_lines'
-               | 'stocktake_lines' | 'disposal_lines' | 'internal_issue_lines'   // CR-008/009/010: giá vốn dòng (cột ⚙) theo docLineId
+               | 'stocktake_lines' | 'disposal_lines' | 'internal_issue_lines'
+               | 'transfer_lines'   // CR-008/009/010/011: giá vốn dòng (cột ⚙) theo docLineId
   lineReturns?: { table: 'invoice_lines' | 'invoice_line_components' | 'purchase_receipt_lines'; lineId; qty; gross?; preTax?; vat?; points?;
                   expectQtyReturned? }[]   // CR-009: lũy kế "đã trả" trên dòng gốc; lệch expectQtyReturned → VERSION_CONFLICT
 }
@@ -285,7 +286,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 
 ## 8. Mã loại chứng từ, trạng thái, quyền
 
-- `DocType` (contracts), theo tài liệu 00 §3: `HD`, `HDO` (hóa đơn offline), `TH` (trả hàng), `PN`, `THN`, `CH`, `KK`, `XH`, `XD`, `SX`, `PT`, `PC`, `CKTT` (chiết khấu thanh toán), `DCN`, `KC` (bàn giao ca), `DH`, `DHN`. Bảng tương ứng: `01-csdl-gd1.md` mục 12.
+- `DocType` (contracts), theo tài liệu 00 §3: `HD`, `HDO` (hóa đơn offline), `TH` (trả hàng), `PN`, `THN`, `CH`, `CHN` (nhận hàng chuyển — cùng id + mã phiếu CH, CR-011), `KK`, `XH`, `XD`, `SX`, `PT`, `PC`, `CKTT` (chiết khấu thanh toán), `DCN`, `KC` (bàn giao ca), `DH`, `DHN`. Bảng tương ứng: `01-csdl-gd1.md` mục 12.
   - **Thanh toán công nợ** không phải loại riêng: là phiếu thu (khách trả nợ) / phiếu chi (trả nợ NCC) kèm các dòng phân bổ vào chứng từ còn nợ — như KiotViet.
   - Thêm loại mới bằng CR.
 - Trạng thái chung: `DRAFT` (phiếu tạm) · `COMPLETED` (có hiệu lực; tên hiển thị theo từng loại) · `IN_TRANSIT` / `RECEIVED` (chuyển hàng) · `PROCESSING` (trả hàng / hóa đơn giao hàng đang xử lý) · `CANCELLED`. Không có trạng thái "đã xóa".
@@ -322,6 +323,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 12 | 30/11/2026 | S15: mục 4.1 `lineCostTable` thêm `transfer_lines`; mục 10 `DocType` thêm `CHN` (CR-011) |
 | 11 | 30/11/2026 | S14: mục 4.1 `lineCostTable` thêm `stocktake_lines`, `disposal_lines`, `internal_issue_lines`; mục 4.3 `StockQuery.stockCard` lọc, `movementsAfter`, `nonZeroInWarehouse`; mục 4.5 bất biến 12 (CR-010) |
 | 10 | 30/11/2026 | S13: mục 4.1 `lineReturns`, `lineCostTable` mở rộng; mục 4.2 `postMany`; mục 4.5 bất biến 11; mục 6 mã lỗi `RETURN_EXCEEDS_SOLD`, `RETURN_PERIOD_EXPIRED` (CR-009) |
 | 9 | 30/11/2026 | S11: mục 4.1 `LedgerPlan.customerSales`, `LedgerPlan.lineCostTable`; ghi chú HĐĐT + `replaced_by_doc_id`; mục 4.5 bất biến 4b, 6, 6a, 7b, 10 (CR-008) |

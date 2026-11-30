@@ -556,7 +556,8 @@ Khối DÒNG + `lot_id uuid NULL` · `unit_cost ucost` ⚙ · `value val4` ⚙.
 ### 7.9 `transfers` — chuyển hàng (CH)
 Khối CT (`branch_id` = chi nhánh chuyển; status IN ('DRAFT','IN_TRANSIT','RECEIVED','CANCELLED')) +
 `from_warehouse_id uuid NN` · `to_branch_id uuid NN` · `to_warehouse_id uuid NN` · `sent_at timestamptz NULL` · `received_at timestamptz NULL` · `sent_by`, `received_by uuid NULL` · `note_receive text NULL` · `has_discrepancy boolean NN DEFAULT false` · `price_locked_mismatch boolean NN DEFAULT false` ⚙ · `price_mismatch_amount val4 NULL` ⚙ · `total_qty qty` · `total_value val4` ⚙. CHECK `from_warehouse_id <> to_warehouse_id`; CHECK `received_at IS NULL OR received_at ≥ sent_at`. Index (`to_branch_id`, `status`).
-- `txn_time` = lúc gửi; dòng sổ nhận mang `txn_time` = `received_at`.
+- `txn_time` = lúc gửi; dòng sổ nhận mang `txn_time` = `received_at`. Sổ: gửi = `doc_type` `CH` (OUT kho chuyển), nhận = `doc_type` `CHN`
+  cùng `doc_id` + mã (IN_PRICED kho nhận, giá trị = giá trị đã gửi) — CR-011. Hủy chỉ khi `IN_TRANSIT`.
 
 ### 7.10 `transfer_lines`
 Khối DÒNG + `lot_id uuid NULL` · `transfer_price ucost NN DEFAULT 0` ⚙ (giá vốn CN chuyển lúc gửi) · `value val4 NN DEFAULT 0` ⚙.
