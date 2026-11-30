@@ -230,7 +230,10 @@ test('khách lẻ trả thiếu bị chặn → F4 thêm khách → ghi nợ; ch
   await expect(pd).toContainText('Đủ tiền')
   await pd.getByRole('button', { name: 'Xong' }).click()
   await page.keyboard.press('F9')
-  await expect(page.getByText(/Đã lập hóa đơn HD/).last()).toBeVisible()
+  // Thông báo của hóa đơn trước có thể còn trên màn hình → chờ máy chủ có hóa đơn MỚI.
+  await expect
+    .poll(async () => (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0].id, { timeout: 15_000 })
+    .not.toBe(inv.id)
   const inv2 = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
   const d2 = await call('GET', `/api/v1/sales/invoices/${inv2.id}`)
   expect(
