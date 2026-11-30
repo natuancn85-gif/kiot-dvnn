@@ -701,16 +701,19 @@ describe('S11 — đồng bộ danh mục xuống máy bán (12 §6.5)', () => {
       await cb.query(`UPDATE products SET name = name || ' (B)' WHERE id = $1`, [b.id])
       await cb.query('COMMIT') // B commit trước
       const mid = await pullAll('products', base) // máy bán đồng bộ khi A còn mở
-      expect(mid.items.map((x) => x.id)).not.toContain(a.id)
+      // Mốc xmin là của cả cụm CSDL: khi test khác chạy song song, lần kéo này có thể còn chứa bản TẠO của A —
+      // điều cần kiểm là bản SỬA của A (chưa commit) không lọt vào và không bị mốc vượt qua.
+      const editedA = (x: any) => x.id === a.id && String(x.name).endsWith(' (A)')
+      const editedB = (x: any) => x.id === b.id && String(x.name).endsWith(' (B)')
+      expect(mid.items.some(editedA)).toBe(false)
       await ca.query('COMMIT')
       const after = await pullUntil(
         'products',
         mid.session.upperTxid,
-        (items) => items.some((x) => x.id === a.id) && [...mid.items, ...items].some((x) => x.id === b.id),
+        (items) => items.some(editedA) && [...mid.items, ...items].some(editedB),
       )
-      const got = new Set([...mid.items, ...after.items].map((x) => x.id))
-      expect(got.has(a.id)).toBe(true)
-      expect(got.has(b.id)).toBe(true)
+      expect(after.items.some(editedA)).toBe(true)
+      expect([...mid.items, ...after.items].some(editedB)).toBe(true)
     } finally {
       await ca.end()
       await cb.end()
