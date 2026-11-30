@@ -195,6 +195,7 @@ export const DOC_TYPES: Record<string, { label: string; open: (id: string, code:
   KK: { label: 'Kiểm kho', open: (i) => `/stocktakes/${i}` },
   XH: { label: 'Xuất hủy', open: (i) => `/disposals?open=${i}` },
   XD: { label: 'Xuất dùng nội bộ', open: (i) => `/internal-issues?open=${i}` },
-  CH: { label: 'Chuyển hàng', open: (_i, c) => `/transfers?q=${encodeURIComponent(c)}` },
+  CH: { label: 'Chuyển hàng', open: (i) => `/transfers?open=${i}` },
+  CHN: { label: 'Nhận hàng', open: (i) => `/transfers?open=${i}` },
   SX: { label: 'Sản xuất', open: () => '' },
 }

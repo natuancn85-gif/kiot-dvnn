@@ -11,6 +11,7 @@ import { StockCardPage } from './inventory/StockCardPage'
 import { StockPage } from './inventory/StockPage'
 import { StocktakeEditorPage } from './inventory/StocktakeEditorPage'
 import { StocktakesPage } from './inventory/StocktakesPage'
+import { TransferEditorPage, TransfersPage } from './inventory/TransfersPage'
 import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
 import { CustomersPage } from './partners/CustomersPage'
 import { SuppliersPage } from './partners/SuppliersPage'
@@ -47,4 +48,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/internal-issues': <IssueListPage key="XD" kind="XD" />,
   '/internal-issues/new': <IssueEditorPage key="XD-new" kind="XD" />,
   '/internal-issues/:id/edit': <IssueEditorPage key="XD-edit" kind="XD" />,
+  '/transfers': <TransfersPage />,
+  '/transfers/new': <TransferEditorPage key="new" />,
+  '/transfers/:id/edit': <TransferEditorPage key="edit" />,
 }

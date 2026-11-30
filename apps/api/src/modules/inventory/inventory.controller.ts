@@ -352,6 +352,11 @@ export class InventoryController {
       discrepancy: q.discrepancy === undefined ? undefined : q.discrepancy === 'true',
     })
   }
+  @Get('transfers/targets')
+  @RequirePermission('inventory.transfer.view')
+  transferTargets(@CurrentAuth() a: AuthContext) {
+    return this.transfers.targets(a)
+  }
   @Get('transfers/pending')
   @RequirePermission('inventory.transfer.view')
   pendingTransfers(@CurrentAuth() a: AuthContext) {

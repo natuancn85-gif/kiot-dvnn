@@ -27,7 +27,7 @@ import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { type CardRow, DOC_TYPES } from './types'
 
-const FILTER_TYPES = ['HD', 'TH', 'PN', 'THN', 'KK', 'XH', 'XD', 'CH']
+const FILTER_TYPES = ['HD', 'TH', 'PN', 'THN', 'KK', 'XH', 'XD', 'CH', 'CHN']
 const loadProducts = (q: string) =>
   api
     .get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })

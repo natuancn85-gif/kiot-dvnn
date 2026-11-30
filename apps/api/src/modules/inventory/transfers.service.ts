@@ -466,6 +466,33 @@ export class TransfersService implements OnModuleInit {
 
   // ───────────── Đọc ─────────────
 
+  /** Nơi nhận: mọi chi nhánh đang hoạt động + kho đang hoạt động (chọn khi lập phiếu; không cần quyền xem chi nhánh). */
+  async targets(a: AuthContext) {
+    need(a, 'inventory.transfer.view')
+    const r = await this.pool.query<{
+      bid: string
+      bname: string
+      wid: string
+      wname: string
+      is_default: boolean
+    }>(
+      `SELECT b.id AS bid, b.name AS bname, w.id AS wid, w.name AS wname, w.is_default
+       FROM branches b JOIN warehouses w ON w.branch_id = b.id
+       WHERE b.status = 'ACTIVE' AND w.status = 'ACTIVE' ORDER BY b.code, w.is_default DESC, w.name`,
+    )
+    const out: {
+      branchId: string
+      branchName: string
+      warehouses: { id: string; name: string; isDefault: boolean }[]
+    }[] = []
+    for (const x of r.rows) {
+      let b = out.find((o) => o.branchId === x.bid)
+      if (!b) out.push((b = { branchId: x.bid, branchName: x.bname, warehouses: [] }))
+      b.warehouses.push({ id: x.wid, name: x.wname, isDefault: x.is_default })
+    }
+    return { items: out }
+  }
+
   async list(
     a: AuthContext,
     q: {
