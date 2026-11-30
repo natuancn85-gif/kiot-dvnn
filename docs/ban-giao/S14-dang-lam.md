@@ -32,7 +32,7 @@ Nhánh `s14-kho` (tách từ `s13-tra-hang`). Cập nhật: 30/11/2026.
 1. ✅ Web (typecheck + lint xanh, chưa chạy thử bằng trình duyệt): `types.ts`, `StockPage.tsx`, `StockCardPage.tsx`,
    `StocktakesPage.tsx`, `StocktakeEditorPage.tsx`, `IssuesPage.tsx` (XH/XD), route trong `features/routes.tsx`;
    4 danh sách hóa đơn / trả hàng / nhập hàng / trả hàng nhập nhận `?q=` từ URL (thẻ kho mở chứng từ gốc).
-2. e2e `tooling/e2e/inventory.e2e.ts` (kiểm kho → cân bằng; xuất hủy).
+2. ✅ e2e `tooling/e2e/inventory.e2e.ts` (2 test xanh; tổng e2e 11).
 3. Tài liệu: `docs/yeu-cau-thay-doi/CR-010.md`, `docs/ban-giao/S14.md` (xóa file này), `docs/tien-do.md`,
    `01-csdl-gd1.md` (cột mới, bất biến 12), `02-api-gd1.md` §6 (route thực tế), hợp đồng nếu cần.
 4. Chạy đủ: typecheck, lint, test, test:int, build web/pos, e2e → commit → push → PR base `s13-tra-hang`.
