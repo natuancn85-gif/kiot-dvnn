@@ -1,0 +1,18 @@
+/** Giao diện công khai của module sales (S11). Module khác CHỈ import từ file này. */
+export { SalesModule } from './sales.module'
+export {
+  InvoicesService,
+  type InvoiceInput,
+  type QuoteResult,
+  type SaleLineInput,
+  type PaymentInput,
+} from './invoices.service'
+export { SalesSetupService, type SurchargeTypeDto, type SaleChannelDto } from './sales-setup.service'
+export {
+  invoiceHandler,
+  partnerChange,
+  stockInputs,
+  type SaleDoc,
+  type SaleLine,
+  type SalePayment,
+} from './invoice.handler'

@@ -7095,6 +7095,705 @@
           "purchasing"
         ]
       }
+    },
+    "/api/v1/sales/invoices/quote": {
+      "post": {
+        "operationId": "SalesController_quote",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices": {
+      "post": {
+        "operationId": "SalesController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      },
+      "get": {
+        "operationId": "SalesController_list",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "COMPLETED,CANCELLED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "soldBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "BANK_TRANSFER",
+                "CARD",
+                "WALLET",
+                "QR"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "pos",
+                "offline"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}": {
+      "get": {
+        "operationId": "SalesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}/cancel": {
+      "post": {
+        "operationId": "SalesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCancelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}/replace": {
+      "post": {
+        "operationId": "SalesController_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}/copy": {
+      "post": {
+        "operationId": "SalesController_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/surcharge-types": {
+      "get": {
+        "operationId": "SalesController_surchargeTypes",
+        "parameters": [
+          {
+            "name": "activeOnly",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      },
+      "post": {
+        "operationId": "SalesController_createSurcharge",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurchargeTypeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/surcharge-types/{id}": {
+      "put": {
+        "operationId": "SalesController_updateSurcharge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurchargeTypeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/sale-channels": {
+      "get": {
+        "operationId": "SalesController_saleChannels",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      },
+      "post": {
+        "operationId": "SalesController_createChannel",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sync/sessions": {
+      "post": {
+        "operationId": "SyncController_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/sessions/{id}/changes": {
+      "get": {
+        "operationId": "SyncController_changes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "branches",
+                "warehouses",
+                "roles",
+                "role_permissions",
+                "user_branch_roles",
+                "user_permission_overrides",
+                "settings",
+                "categories",
+                "brands",
+                "products",
+                "product_barcodes",
+                "product_attributes",
+                "product_branch_status",
+                "product_formulas",
+                "price_books",
+                "price_book_scopes",
+                "price_book_items",
+                "customers",
+                "customer_groups",
+                "customer_group_members",
+                "customer_stats",
+                "cash_funds",
+                "cash_fund_branches",
+                "sale_channels",
+                "surcharge_types",
+                "stock_balances"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "≤ 1000",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/sessions/{id}/finish": {
+      "post": {
+        "operationId": "SyncController_finish",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
     }
   },
   "info": {
@@ -8880,6 +9579,314 @@
           "name",
           "kind"
         ]
+      },
+      "SaleLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "1",
+            "description": "Hàng cân: tới 4 số lẻ (0.335)"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = giá bảng giá; khác giá cần quyền sửa giá"
+          },
+          "lineDiscount": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineDiscountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "SurchargeDto": {
+        "type": "object",
+        "properties": {
+          "surchargeTypeId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ cho loại nhập tay"
+          }
+        },
+        "required": [
+          "surchargeTypeId"
+        ]
+      },
+      "SalePaymentDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CARD",
+              "WALLET",
+              "QR"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "example": "100000"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Tài khoản nhận (không phải tiền mặt)"
+          },
+          "bankRef": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "method",
+          "amount"
+        ]
+      },
+      "QuoteBody": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = kho mặc định của chi nhánh"
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = Khách lẻ"
+          },
+          "priceBookId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống / 'GENERAL' = bảng giá chung"
+          },
+          "soldBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "surcharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SurchargeDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "InvoiceBody": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = kho mặc định của chi nhánh"
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = Khách lẻ"
+          },
+          "priceBookId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống / 'GENERAL' = bảng giá chung"
+          },
+          "soldBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "surcharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SurchargeDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "overpayHandling": {
+            "type": "string",
+            "enum": [
+              "CHANGE",
+              "CREDIT"
+            ],
+            "description": "Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)"
+          },
+          "collectOldDebt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Thu thêm nợ cũ"
+          },
+          "expectedTotal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED"
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "InvoiceCancelBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "cancelLinkedVouchers": {
+            "type": "boolean",
+            "description": "true (mặc định): hủy kèm phiếu thu"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SurchargeTypeBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "valueRatio": {
+            "type": "string",
+            "nullable": true,
+            "description": "% tổng tiền hàng sau giảm giá"
+          },
+          "autoApply": {
+            "type": "boolean"
+          },
+          "refundable": {
+            "type": "boolean"
+          },
+          "branchIds": {
+            "nullable": true,
+            "description": "Trống = mọi chi nhánh",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ChannelBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "StartBody": {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = máy của phiên đăng nhập"
+          },
+          "fromTxid": {
+            "type": "string",
+            "nullable": true,
+            "description": "Mốc cũ (xid8 dạng chuỗi số); trống = tải toàn bộ"
+          }
+        }
       }
     }
   }

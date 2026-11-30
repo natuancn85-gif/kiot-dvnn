@@ -249,9 +249,10 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 
 | Method | Đường dẫn | Mô tả | Quyền |
 |---|---|---|---|
-| POST | `/api/v1/sales/invoices/quote` | tính giỏ hàng bằng domain-core (giá, bảng giá, giảm giá, thuế, làm tròn) — POS gọi trước khi thanh toán | `sales.invoice.create` |
-| — | `/api/v1/sales/invoices` | mẫu lệnh chứng từ (HD); `POST` chỉ `action: "complete"`; `replace` → `HD….01`; lỗi `PRICE_CHANGED` kèm `details.quote` | `sales.invoice.view/create/update/cancel` |
-| GET | `/invoices?soldBy&customerId&shiftId&method&source` | thu ngân chỉ thấy của mình nếu thiếu `sales.other_staff.view` | `sales.invoice.view` |
+| POST | `/api/v1/sales/invoices/quote` | tính giỏ hàng bằng domain-core (giá, bảng giá, giảm giá, thuế, thu khác, làm tròn tiền mặt khi có thanh toán tiền mặt) — POS gọi trước khi thanh toán; trả `warnings` (`OUTSIDE_PRICE_BOOK`) | `sales.invoice.create` |
+| POST | `/api/v1/sales/invoices` `{ warehouseId?, customerId?, priceBookId?, soldBy?, saleChannelId?, lines[{ productId, qty, unitPrice?, lineDiscount?, lineDiscountRatio?, note? }], discount?, discountRatio?, surcharges[], payments[{ method, amount, fundId?, bankRef? }], overpayHandling?, collectOldDebt?, expectedTotal?, note? }` | lập + ghi sổ luôn (GĐ1 không có hóa đơn tạm); id = Idempotency-Key; `expectedTotal` lệch → `PRICE_CHANGED` kèm `details.quote`; tiền mặt dư → tiền thừa; chuyển khoản / thẻ dư → ghi có (khách lẻ → lỗi); trả thiếu khách lẻ → `WALKIN_DEBT_NOT_ALLOWED`; hạn mức nợ (`DEBT_LIMIT_EXCEEDED` / cảnh báo); sửa giá cần `sales.price.edit`, giảm quá `max_discount_ratio` cần `sales.discount.limit`, đổi người bán cần `sales.seller.change` | `sales.invoice.create` |
+| POST | `/invoices/:id/cancel` `{ reason, cancelLinkedVouchers? }` · `/invoices/:id/replace` (thân như tạo) → `HD….01` · `/invoices/:id/copy` → thân lệnh tạo | hủy / sửa ghi đảo tại lúc làm (QĐ-11 = B), quyền theo tuổi (`CANCEL_NOT_ALLOWED_AGE`), đã phát hành HĐĐT → `EINVOICE_ISSUED` | `sales.invoice.cancel` / `update` / `create` |
+| GET | `/invoices?from&to&status&q&customerId&soldBy&method&source&cursor&limit` · `/invoices/:id` | thu ngân chỉ thấy của mình nếu thiếu `sales.other_staff.view`; chi tiết có dòng (+ giá vốn nếu có `cost.view`), thành phần combo, thu khác, thanh toán, phiếu thu, bản sửa / bị sửa | `sales.invoice.view` |
 | GET | `/invoices/:id/returnable` | SL còn trả được từng dòng | `sales.return.create` |
 | — | `/api/v1/sales/returns` | mẫu lệnh chứng từ (TH, đổi hàng: kèm `exchangeInvoice`) | `sales.return.*` |
 | POST | `/api/v1/sales/returns/quote` | tính tiền hoàn (computeRefund) | `sales.return.create` |
@@ -259,7 +260,7 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 | GET | `/shifts/:id/summary` | tổng theo phương thức, tiền mặt dự kiến | `sales.invoice.create` |
 | POST | `/shifts/:id/close` `{ actualCash, cashCounts[], note, differenceReason? }` | đóng ca → phiếu KC bất biến | `sales.invoice.create` |
 | GET | `/api/v1/sales/shifts?userId&from&to` | phiếu bàn giao ca | `sales.shift.view_others` cho người khác |
-| GET/POST/PUT | `/api/v1/sales/surcharge-types`, `/sale-channels` | | `sales.settings.manage` |
+| GET/POST/PUT | `/api/v1/sales/surcharge-types` (`?activeOnly`), `/sale-channels` | GET: mọi người đã đăng nhập (lọc theo chi nhánh đang làm) | `sales.settings.manage` (ghi) |
 
 DTO:
 ```ts
@@ -288,9 +289,9 @@ ReturnInput    { action: 'complete'; type: 'BY_INVOICE'|'QUICK'|'EXCHANGE'; invo
 
 | Method | Đường dẫn | Mô tả | Quyền |
 |---|---|---|---|
-| POST | `/api/v1/sync/sessions` `{ deviceId, fromTxid? }` → `{ sessionId, upperTxid }` | chốt mốc trên = xmin | — (máy bán đã đăng ký) |
-| GET | `/api/v1/sync/sessions/:id/changes?entity&cursor&limit≤1000` → `{ items, tombstones, nextCursor }` | tải gia tăng theo (`txid`, `id`) | — |
-| POST | `/api/v1/sync/sessions/:id/finish` | lưu mốc mới | — |
+| POST | `/api/v1/sync/sessions` `{ deviceId?, fromTxid? }` → `{ sessionId, deviceId, branchId, lowerTxid, upperTxid, entities[] }` | chốt mốc trên = `pg_snapshot_xmin(pg_current_snapshot())` 1 lần; `fromTxid` trống = tải toàn bộ | — (phiên đăng nhập kèm máy bán) |
+| GET | `/api/v1/sync/sessions/:id/changes?entity&cursor&limit≤1000` → `{ entity, keyColumns, items, tombstones, nextCursor }` | `entity` = 1 bảng trong `SYNC_TABLES`; dòng `lowerTxid ≤ txid < upperTxid` theo (`txid`, khóa chính) tăng dần, lọc theo chi nhánh của máy (kho, khách, chỉ số khách, tồn, thiết lập chi nhánh, quyền…; bảng giá + dòng giá gửi cả chuỗi, máy tự lọc phạm vi); `tombstones` (khóa dòng bị xóa cứng) chỉ ở trang đầu — áp trước `items`; số giữ dạng chuỗi | — |
+| POST | `/api/v1/sync/sessions/:id/finish` → `{ upperTxid }` | gọi khi đã tải hết mọi bảng → lưu mốc mới (`device_sync_cursors`) | — |
 | POST | `/api/v1/sync/offline-invoices` `{ items: OfflineInvoice[] }` (theo `deviceSeq` tăng dần) → `[{ clientUuid, status: 'ACCEPTED'|'DUPLICATE'|'ERROR', invoiceId?, code, warnings[] }]` | lát 3 | `sales.invoice.create` |
 | GET | `/api/v1/sync/offline-issues?kind&status` · `POST /offline-issues/:id/resolve` | "lỗi / cần xem / nghi sai giờ" | `sync.offline_issue.manage` |
 

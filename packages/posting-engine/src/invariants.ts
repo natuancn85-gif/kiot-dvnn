@@ -139,6 +139,22 @@ export const invariant4Debt: InvariantCheck = {
   },
 }
 
+export const invariant4bCustomerSales: InvariantCheck = {
+  id: '4b',
+  name: 'Chỉ số mua của khách (tổng bán, tổng bán trừ trả, số lần mua) = Σ sổ customer_sale_entries',
+  run: (db) =>
+    rows(
+      db,
+      '4b',
+      'customer_stats ≠ Σ customer_sale_entries',
+      `SELECT cs.customer_id, cs.total_invoiced::text, e.inv::text, cs.total_net::text, e.net::text, cs.invoice_count, e.cnt
+       FROM customer_stats cs
+       LEFT JOIN (SELECT customer_id, SUM(invoiced) AS inv, SUM(net) AS net, SUM(invoice_count) AS cnt
+                  FROM customer_sale_entries GROUP BY customer_id) e ON e.customer_id = cs.customer_id
+       WHERE e.customer_id IS NOT NULL AND (cs.total_invoiced <> e.inv OR cs.total_net <> e.net OR cs.invoice_count <> e.cnt)`,
+    ),
+}
+
 export const invariant5Fund: InvariantCheck = {
   id: '5',
   name: 'Quỹ: fund_daily = Σ phiếu thu − Σ phiếu chi theo (quỹ, chi nhánh, ngày), tính cả phiếu đảo',
@@ -293,6 +309,7 @@ export const defaultInvariants = (opts: { replaySample?: number } = {}): Invaria
     .register(invariant1Stock)
     .register(invariant3Value)
     .register(invariant4Debt)
+    .register(invariant4bCustomerSales)
     .register(invariant5Fund)
     .register(invariant7Daily)
     .register(invariant9Replay({ ...(opts.replaySample ? { sample: opts.replaySample } : {}) }))

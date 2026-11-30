@@ -94,7 +94,7 @@ export class FundsService implements OnModuleInit, FundResolver {
   }
 
   // ───────────── FundResolver (posting-engine) ─────────────
-  async cashFund(tx: Tx, branchId: string): Promise<string> {
+  async cashFund(tx: Queryable, branchId: string): Promise<string> {
     const r = await tx.query<{ id: string }>(
       `SELECT id FROM cash_funds WHERE type = 'CASH' AND branch_id = $1 AND status = 'ACTIVE'`,
       [branchId],

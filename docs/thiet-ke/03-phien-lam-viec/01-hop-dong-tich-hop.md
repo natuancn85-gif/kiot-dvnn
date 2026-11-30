@@ -134,6 +134,8 @@ type LedgerPlan = {
   metrics: { metric: DailyMetric; amount; method? }[]                       // → daily_branch_metrics
   productStats: { productId; column: HandlerProductColumn; amount }[]       // → daily_product_stats (qty_sold, revenue_pre_tax, cogs…)
   outbox: OutboxEvent[]
+  customerSales?: { customerId; invoiced: Money; net: Money; count: number }[]  // CR-008 → customer_sale_entries + customer_stats (tổng bán, số lần mua)
+  lineCostTable?: 'invoice_lines'           // CR-008: bộ ghi sổ ghi unit_cost / cost_amount (cột ⚙) theo docLineId của dòng xuất
 }
 ```
 - Bộ ghi sổ **tự tính lại** mọi dòng kho bằng `applyStockStep` lúc ghi và đối chiếu với kế hoạch (lệch → lỗi lập trình).
@@ -157,7 +159,8 @@ type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTim
 - Mọi chứng từ đã ghi sổ có 1 dòng ở `posted_documents` (CR-001) — dòng này là "dòng đầu chứng từ" khóa đầu tiên khi hủy/sửa.
 - Hủy: đảo **các dòng sổ đã lưu** (kho qua `reversalStep`, công nợ, điểm, chỉ số) tại thời điểm hủy; gỡ phân bổ công nợ rồi tự phân bổ lại. `cancelLinkedVouchers = true` → phiếu đảo (cùng chiều, `reverses_voucher_id`, trừ vào `fund_daily` ngày hủy); `false` → tiền giữ lại thành khoản có/khoản nợ của đối tác (khách lẻ → `WALKIN_DEBT_NOT_ALLOWED`). Hủy chứng từ đưa hàng vào kho khi tồn hiện tại không đủ → `STOCK_INSUFFICIENT`. Tự cộng `CANCELLED_COUNT`.
 - Sửa: 1 giao dịch, khóa gộp (bản cũ + bản mới) một lượt; bản mới dựng trên số dư **sau** khi đảo bản cũ; `SUFFIX` → id mới, mã `.01/.02`, bản cũ `CANCELLED` + `replaced_by_doc_id`; `KEEP_WITH_VERSION` → giữ id + mã, `version + 1` (`stock_movements.doc_version`). Phiếu thu/chi của bản cũ luôn đảo; bản mới tự lập phiếu mới.
-- Bộ ghi sổ tự kiểm: kỳ khóa sổ (ngày chứng từ gốc và ngày hủy/sửa), quyền hủy theo tuổi (`CancelPolicyProvider`), chi vượt tồn quỹ khi handler khai `cashLimitFunds` (`CASH_OVERDRAFT`). HĐĐT: handler bán hàng kiểm trong `checkCancel`.
+- Bộ ghi sổ tự kiểm: kỳ khóa sổ (ngày chứng từ gốc và ngày hủy/sửa), quyền hủy theo tuổi (`CancelPolicyProvider`), chi vượt tồn quỹ khi handler khai `cashLimitFunds` (`CASH_OVERDRAFT`). HĐĐT: handler bán hàng kiểm bằng **cập nhật có điều kiện trong `onCancelled`** (trong giao dịch, sau khi khóa — 12 §4.1; `checkCancel` thuần không đọc được CSDL).
+- Sửa kiểu `SUFFIX`: `onCancelled` của bản cũ chạy **trước** `saveDocument` bản mới → handler ghi `replaced_by_doc_id` của bản cũ trong `saveDocument` bản mới (khi có `replacesDocId`), không ghi trong `onCancelled` (khóa ngoại).
 - Hóa đơn offline ghi vào quá khứ → `enqueueCostRecalc` (worker ở S18).
 
 ### 4.3 Hàm đọc công khai (module khác dùng, không đọc thẳng bảng sổ)
@@ -190,7 +193,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 
 ### 4.5 Outbox, bất biến, hàng đợi tính lại
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
-- `defaultInvariants()` = bất biến 1, 3, 4, 5, 7 (phần tổng hợp ngày), 9; module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 
 ---
@@ -311,6 +314,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 9 | 30/11/2026 | S11: mục 4.1 `LedgerPlan.customerSales`, `LedgerPlan.lineCostTable`; ghi chú HĐĐT + `replaced_by_doc_id`; mục 4.5 bất biến 4b, 6, 6a, 7b, 10 (CR-008) |
 | 8 | 30/11/2026 | S10: mục 4.3 thêm `PartnerQuery.customerStats`, `PartnerQuery.aging` (CR-007) |
 | 7 | 30/11/2026 | S09: mục 4.3 thêm `CashQuery.docVouchers` (CR-006) |
 | 6 | 30/11/2026 | S08: mục 4.2 dòng `cash` thêm `voucherTypeId`, `payerPayeeName`, `useDocCode` (`voucherType` thành tùy chọn); mục 4.3 thêm `CashQuery.fundSummary`, `CashQuery.vouchers`, `PartnerQuery.ledger` (CR-005) |

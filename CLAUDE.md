@@ -5,15 +5,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 Đội phát triển: chủ dự án + Claude (QĐ-18). Chủ dự án duyệt kế hoạch từng phiên và bấm gộp PR khi CI xanh.
 
 ## 1. Bản đồ tài liệu (mâu thuẫn → lớp trên thắng)
+
 1. `thiet-ke/00-quyet-dinh-da-chot.md` (Project — chưa chép vào repo) — quyết định đã chốt (QĐ-xx).
 2. Tài liệu 12 — Quy chuẩn kỹ thuật lõi (số học, khóa, hủy/sửa, tính lại giá vốn, offline, bất biến).
 3. `docs/thiet-ke/03-phien-lam-viec/01-hop-dong-tich-hop.md` — gói, bảng thuộc ai, chữ ký hàm, API, mã lỗi, sự kiện.
 4. `docs/thiet-ke/04-csdl-api/01-csdl-gd1.md` + `02-api-gd1.md` — schema + API GĐ1 (khớp `packages/db-schema/migrations`).
 5. Đặc tả module 00 → 11.
+
 - Tài liệu nào chưa có trong `docs/thiet-ke/` thì đọc bản ở Project Claude "viêt lai ap dùng cho bán hàng công ty" (xem `docs/thiet-ke/README.md`).
 - Hướng dẫn phiên + khối prompt từng phiên: `thiet-ke/03-phien-lam-viec/00 → 05` trong Project.
 
 ## 2. Quyết định đã chốt (1 dòng / QĐ)
+
 - QĐ-01 Giá vốn bình quân di động theo hàng × chi nhánh; tồn theo kho.
 - QĐ-02 Không đổi thời gian giao dịch về quá khứ, trừ Chủ cửa hàng; đổi thì tính lại giá vốn (mở ở lát 3).
 - QĐ-03 Online cấm bán âm kho; hóa đơn offline luôn được nhận + Cảnh báo bán âm kho.
@@ -28,12 +31,13 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - QĐ-12 Bước 4 (1 schema GĐ1) → 3 lát cắt dọc → chạy thử; Bước 3 song song.
 - QĐ-13 Khách lẻ không bao giờ ghi nợ, không điểm, không giữ số dư.
 - QĐ-14 TypeScript, NestJS, PostgreSQL + Drizzle, Redis + BullMQ, React + Vite, POS PWA, monorepo pnpm.
-- QĐ-15 *(chờ chủ dự án nói "đóng băng" schema GĐ1)*.
+- QĐ-15 _(chờ chủ dự án nói "đóng băng" schema GĐ1)_.
 - QĐ-16 Ngành tạp hóa: GĐ1 không bật lô/serial (cột có sẵn).
 - QĐ-17 VAT là thiết lập bật/tắt, mặc định tắt; hóa đơn lưu `tax_mode` lúc lập.
 - QĐ-18 Chưa dùng HĐĐT (GĐ2); đội = chủ dự án + Claude.
 
 ## 3. Luật cứng — không được vi phạm
+
 - **Không dùng `number`** cho tiền, giá, số lượng lẻ. Dùng `Money`, `Qty`, `UnitPrice`, `UnitCost`, `Value4` (decimal.js, `domain-core`).
   NUMERIC đọc từ CSDL / JSON giữ dạng **chuỗi**. ESLint chặn `parseFloat`, `Number()`, `toFixed`, `Math.round` ở domain-core, posting-engine, modules.
 - Làm tròn **thành tiền dòng trước** (`line_amount = round(unit_price × qty)`) rồi mới trừ giảm giá. VNĐ nguyên đồng, ≥ 0,5 làm tròn lên.
@@ -53,6 +57,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Bảng danh mục đồng bộ xuống máy bán phải có cột `txid xid8` + trigger `bump_sync_txid` (danh sách `packages/db-schema/src/sync-tables.ts`; test kiểm).
 - Không đặt CHECK `on_hand ≥ 0` (hóa đơn offline được làm âm kho).
 - Trong `apps/api`, module A chỉ import module B qua `modules/B/index.ts`.
+- Chứng từ xuất kho online: `checkConstraints` gọi `checkStockAvailable(plan, snap, ctx.source)` (kiểm sau khóa). Cột ⚙ giá vốn dòng → `plan.lineCostTable`;
+  chỉ số mua của khách → `plan.customerSales` (CR-008). Đọc bảng sổ: qua `*Query` của posting-engine; ngoại lệ `reports` và `sync` (chỉ SELECT).
 - `domain-core` không import Node / CSDL / mạng (chạy trên trình duyệt).
 - Không tự đổi quyết định đã chốt — thấy cần đổi thì hỏi chủ dự án.
 - API (từ S05): mọi route cần đăng nhập trừ `@Public()`; route theo chi nhánh dùng `@RequirePermission(...)` / `@BranchScope()`
@@ -63,6 +69,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   màn hình mới: thêm vào `apps/web/src/features/routes.tsx` (+ mục menu ở `lib/menu.ts` nếu cần).
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
+
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).
 2. Gửi kế hoạch ngắn (file tạo/sửa, giao diện công khai, danh sách test, câu hỏi) → **chờ chủ dự án đồng ý**.
 3. Làm trên nhánh `sXX-ten-ngan`. Phần ghi sổ: viết test `buildLedgerPlan` + `checkConstraints` trước, code sau.
@@ -72,6 +79,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 6. Kết thúc khi mọi test xanh: viết `docs/ban-giao/SXX.md`, cập nhật `docs/tien-do.md` và file này nếu có quy tắc mới, mở PR.
 
 ## 5. Cấu trúc repo
+
 ```
 apps/api        NestJS — module nghiệp vụ ở src/modules/<tên>/ (index.ts = giao diện công khai)
 apps/web        React + Vite — màn hình quản lý
@@ -87,19 +95,21 @@ packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất bi
 ```
 
 ## 6. Lệnh thường dùng
-| Lệnh | Việc |
-|---|---|
-| `pnpm install` | cài đặt |
-| `pnpm db:up` | bật PostgreSQL + Redis bằng Docker |
-| `pnpm db:migrate` · `pnpm db:seed` | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`) |
-| `pnpm dev` | chạy API :3000, web :5173, POS :5174 |
-| `pnpm typecheck` · `pnpm lint` | kiểm kiểu · ESLint + dependency-cruiser |
-| `pnpm test` · `pnpm test:int` | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker) |
-| `pnpm openapi` | sinh lại `apps/api/openapi.json` (CI bắt phải commit) |
-| `pnpm gen:api` | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit) |
-| `pnpm e2e` | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`) |
-| `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate) |
+
+| Lệnh                                | Việc                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                      | cài đặt                                                                                                    |
+| `pnpm db:up`                        | bật PostgreSQL + Redis bằng Docker                                                                         |
+| `pnpm db:migrate` · `pnpm db:seed`  | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`)                           |
+| `pnpm dev`                          | chạy API :3000, web :5173, POS :5174                                                                       |
+| `pnpm typecheck` · `pnpm lint`      | kiểm kiểu · ESLint + dependency-cruiser                                                                    |
+| `pnpm test` · `pnpm test:int`       | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker)                           |
+| `pnpm openapi`                      | sinh lại `apps/api/openapi.json` (CI bắt phải commit)                                                      |
+| `pnpm gen:api`                      | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit)            |
+| `pnpm e2e`                          | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`) |
+| `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate)                                       |
 
 ## 7. Thêm thay đổi CSDL
+
 - Thêm file `packages/db-schema/migrations/NNNN_mo-ta.sql` (không sửa file đã gộp vào main) → `pnpm db:migrate` → `pnpm --filter @kiot/db-schema gen`
   → cập nhật `src/index.ts` hoặc `src/ledger.ts` (test `schema-exports` kiểm) → cập nhật `docs/thiet-ke/04-csdl-api/01-csdl-gd1.md` + CR.

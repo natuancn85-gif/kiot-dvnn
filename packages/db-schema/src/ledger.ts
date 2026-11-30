@@ -23,5 +23,6 @@ export {
   syncTombstones,
   postedDocuments,
   postedDocMetrics,
+  customerSaleEntries,
 } from './generated/schema'
 export { LEDGER_TABLES } from './ledger-tables'

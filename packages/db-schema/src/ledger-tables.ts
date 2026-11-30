@@ -20,4 +20,5 @@ export const LEDGER_TABLES = [
   'sync_tombstones',
   'posted_documents',
   'posted_doc_metrics',
+  'customer_sale_entries',
 ] as const

@@ -166,6 +166,19 @@ export interface PlanPointLine {
   /** Chỉ bộ ghi sổ dùng (hủy). */
   reversesEntryId?: string
 }
+/** Chỉ số mua hàng của khách (tổng bán, tổng bán trừ trả, số lần mua) — CR-008. Khách phải có trong lockKeys.partners. */
+export interface PlanCustomerSale {
+  customerId: string
+  invoiced: Money
+  net: Money
+  count: number
+  /** Chỉ bộ ghi sổ dùng (hủy). */
+  reversesEntryId?: string
+}
+/** Bảng dòng chứng từ nhận giá vốn dẫn xuất (cột ⚙ unit_cost, cost_amount) — bộ ghi sổ ghi sau dòng sổ kho. CR-008. */
+export const LINE_COST_TABLES = ['invoice_lines'] as const
+export type LineCostTable = (typeof LINE_COST_TABLES)[number]
+
 export interface PlanMetric {
   metric: DailyMetric
   amount: Decimal
@@ -218,6 +231,10 @@ export interface LedgerPlan {
   metrics: PlanMetric[]
   productStats: PlanProductStat[]
   outbox: OutboxEvent[]
+  /** CR-008 */
+  customerSales?: PlanCustomerSale[]
+  /** CR-008: ghi giá vốn dòng (unit_cost = Σ giá trị xuất ÷ Σ SL, cost_amount) theo docLineId của dòng sổ kho xuất. */
+  lineCostTable?: LineCostTable
 }
 
 export const emptyPlan = (): LedgerPlan => ({
@@ -229,6 +246,7 @@ export const emptyPlan = (): LedgerPlan => ({
   metrics: [],
   productStats: [],
   outbox: [],
+  customerSales: [],
 })
 
 export interface Violation {

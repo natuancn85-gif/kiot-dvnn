@@ -1,0 +1,826 @@
+/**
+ * Hóa đơn bán (S11): tính giỏ hàng (quote) bằng domain-core, lập hóa đơn (ghi sổ qua POSTING_ENGINE), hủy (QĐ-11 = B),
+ * sửa (hủy + lập lại `.01`, chuyển thanh toán sang bản mới), sao chép, danh sách, chi tiết.
+ * Máy chủ tính lại mọi số; số POS hiển thị (expectedTotal) lệch → PRICE_CHANGED kèm số mới (12 §6.6).
+ */
+import { createHash } from 'node:crypto'
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
+import { DomainError, type PaymentMethod, type PermissionKey } from '@kiot/contracts'
+import {
+  type CashRounding,
+  type Decimal,
+  D,
+  GENERAL_PRICE_BOOK,
+  allocate,
+  computeInvoice,
+  money,
+  qty,
+  roundMoney,
+  toD,
+} from '@kiot/domain-core'
+import { CashQuery, type PostResult, type PostingEngine } from '@kiot/posting-engine'
+import { DB_POOL, type DbPool } from '../../db.provider'
+import { FundsService } from '../cashbook'
+import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
+import { CustomerQuery } from '../partners'
+import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
+
+export interface SaleLineInput {
+  productId: string
+  qty: string
+  /** Giá bán trên dòng (trống = giá bảng giá). Khác giá bảng giá cần quyền sales.price.edit. */
+  unitPrice?: string | null
+  lineDiscount?: string | null
+  lineDiscountRatio?: string | null
+  note?: string | null
+}
+export interface PaymentInput {
+  method: PaymentMethod
+  /** Số khách đưa theo phương thức (tiền mặt có thể dư → tiền thừa). */
+  amount: string
+  fundId?: string | null
+  bankRef?: string | null
+}
+export interface InvoiceInput {
+  warehouseId?: string | null
+  customerId?: string | null
+  priceBookId?: string | null
+  soldBy?: string | null
+  saleChannelId?: string | null
+  lines: SaleLineInput[]
+  discount?: string | null
+  discountRatio?: string | null
+  surcharges?: { surchargeTypeId: string; amount?: string | null }[]
+  payments: PaymentInput[]
+  /** Chuyển khoản / thẻ trả thừa: CHANGE = trả lại (chỉ từ tiền mặt), CREDIT = ghi có cho khách. */
+  overpayHandling?: 'CHANGE' | 'CREDIT'
+  /** Thu thêm nợ cũ trong cùng lần thanh toán (khách có hồ sơ). */
+  collectOldDebt?: string | null
+  /** Số khách cần trả màn hình bán đang hiển thị — lệch → PRICE_CHANGED. */
+  expectedTotal?: string | null
+  note?: string | null
+}
+
+export interface QuoteLine {
+  productId: string
+  code: string
+  name: string
+  unitName: string
+  qty: string
+  basePrice: string
+  unitPrice: string
+  lineAmount: string
+  lineDiscount: string
+  allocatedDocDiscount: string
+  netAmount: string
+  vatRate: string
+  preTaxAmount: string
+  vatAmount: string
+  grossAmount: string
+  netUnitPrice: string
+}
+export interface QuoteResult {
+  taxMode: 'INCLUSIVE' | 'EXCLUSIVE' | 'NONE'
+  lines: QuoteLine[]
+  totalGoods: string
+  lineDiscountTotal: string
+  discount: string
+  preTaxTotal: string
+  vatTotal: string
+  grossTotal: string
+  surcharges: { surchargeTypeId: string; name: string; amount: string; refundable: boolean }[]
+  surchargeTotal: string
+  total: string
+  cashRounding: string
+  payable: string
+  warnings: { code: string; message: string }[]
+}
+
+const detId = (key: string, i: number | string) => {
+  const h = createHash('sha256').update(`${key}:${i}`).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+const s = (v: Decimal | string) => toD(v).toString()
+const nn = (v?: string | null) => (v === undefined || v === null || v === '' ? null : v)
+
+@Injectable()
+export class InvoicesService implements OnModuleInit {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
+    private readonly settings: SettingsService,
+    private readonly funds: FundsService,
+    private readonly priceBooks: PriceBooksService,
+  ) {}
+
+  onModuleInit(): void {
+    this.engine.register(invoiceHandler)
+  }
+
+  private need(a: AuthContext, ...keys: PermissionKey[]) {
+    const missing = keys.filter((k) => !a.permissions.has(k))
+    if (missing.length)
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền thực hiện thao tác này', { missing })
+  }
+
+  private async taxMode(): Promise<'INCLUSIVE' | 'EXCLUSIVE' | 'NONE'> {
+    if (!(await this.settings.get<boolean>('vat_enabled'))) return 'NONE'
+    if ((await this.settings.get<string>('vat_method')) === 'DIRECT') return 'NONE'
+    return (await this.settings.get<boolean>('price_includes_vat')) ? 'INCLUSIVE' : 'EXCLUSIVE'
+  }
+
+  private async defaultWarehouse(branchId: string, id?: string | null): Promise<string> {
+    const r = await this.pool.query<{
+      id: string
+      branch_id: string
+      status: string
+      allows_direct_sale: boolean
+    }>(
+      id
+        ? `SELECT id, branch_id, status, allows_direct_sale FROM warehouses WHERE id = $1`
+        : `SELECT id, branch_id, status, allows_direct_sale FROM warehouses WHERE branch_id = $1 AND is_default`,
+      [id ?? branchId],
+    )
+    const w = r.rows[0]
+    if (!w) throw new DomainError('NOT_FOUND', 'Không tìm thấy kho bán')
+    if (w.branch_id !== branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Kho thuộc chi nhánh khác')
+    if (w.status !== 'ACTIVE') throw new DomainError('VALIDATION_FAILED', 'Kho đã ngừng hoạt động')
+    return w.id
+  }
+
+  /**
+   * Tính giỏ hàng (không ghi): giá theo bảng giá, giảm giá (kiểm quyền / giới hạn %), thuế theo thiết lập, thu khác,
+   * làm tròn tiền mặt khi có thanh toán tiền mặt. Trả cả dữ liệu dựng chứng từ.
+   */
+  async quote(
+    a: AuthContext,
+    b: InvoiceInput,
+    cashPayment = b.payments?.some((p) => p.method === 'CASH') ?? false,
+  ) {
+    const branchId = a.branchId!
+    if (!b.lines?.length) throw new DomainError('VALIDATION_FAILED', 'Giỏ hàng trống')
+    const products = await CatalogQuery.getProductsForDocument(
+      this.pool,
+      b.lines.map((l) => l.productId),
+      branchId,
+    )
+    const bookId = b.priceBookId ?? GENERAL_PRICE_BOOK
+    const warnings: { code: string; message: string }[] = []
+    let bookPrices = new Map<string, Decimal>()
+    if (bookId !== GENERAL_PRICE_BOOK) {
+      const book = await this.priceBooks.get(bookId)
+      if (book.status !== 'ACTIVE' || !book.effective)
+        throw new DomainError('VALIDATION_FAILED', `Bảng giá ${book.name} không còn hiệu lực`)
+      const br = book.scopes.filter((x) => x.type === 'BRANCH')
+      if (br.length && !br.some((x) => x.id === branchId))
+        throw new DomainError('VALIDATION_FAILED', `Bảng giá ${book.name} không áp dụng ở chi nhánh này`)
+      bookPrices = await PriceQuery.getPrices(this.pool, bookId, [...products.keys()])
+      for (const [id, p] of products)
+        if (!bookPrices.has(id)) {
+          if (book.outsideRule === 'DENY')
+            throw new DomainError('VALIDATION_FAILED', `${p.code} không có trong bảng giá ${book.name}`)
+          warnings.push({ code: 'OUTSIDE_PRICE_BOOK', message: `${p.code} ngoài bảng giá — dùng giá chung` })
+        }
+    }
+    const taxMode = await this.taxMode()
+    const vatDefault = toD(await this.settings.get<number>('vat_default_rate'))
+    const maxRatio = toD(await this.settings.get<number>('max_discount_ratio'))
+    const canEditPrice = a.permissions.has('sales.price.edit')
+    const canOverDiscount = a.permissions.has('sales.discount.limit')
+    const lines = b.lines.map((l, i) => {
+      const p = products.get(l.productId)!
+      if (p.deleted || !p.activeInBranch || !p.allowsSale)
+        throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: ${p.code} đã ngừng bán ở chi nhánh này`)
+      const q = qty(l.qty)
+      if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng phải > 0`)
+      const basePrice = bookPrices.get(l.productId) ?? p.basePrice
+      const unit = nn(l.unitPrice) === null ? basePrice : toD(l.unitPrice!)
+      if (unit.isNegative()) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá không được âm`)
+      if (!unit.eq(basePrice) && !canEditPrice)
+        throw new DomainError('PERMISSION_DENIED', `Bạn không được sửa giá bán (${p.code})`)
+      const vatRate = taxMode === 'NONE' ? toD(0) : p.vatRateSale !== null ? toD(p.vatRateSale) : vatDefault
+      return { p, q, basePrice, unit, vatRate, l }
+    })
+    // Thu khác (theo loại: VNĐ cố định / % tổng tiền hàng sau giảm giá / nhập tay).
+    const st = (b.surcharges ?? []).length
+      ? await this.pool.query<{
+          id: string
+          name: string
+          value: string | null
+          value_ratio: string | null
+          refundable: boolean
+          status: string
+        }>(
+          `SELECT id, name, value::text, value_ratio::text, refundable, status FROM surcharge_types WHERE id = ANY($1::uuid[])`,
+          [(b.surcharges ?? []).map((x) => x.surchargeTypeId)],
+        )
+      : { rows: [] }
+    const rounding = (await this.settings.get<CashRounding>('cash_rounding', branchId)) ?? 'NONE'
+    const calc = (surchargeAmounts: Decimal[]) =>
+      computeInvoice({
+        lines: lines.map((x) => ({
+          qty: x.q,
+          unitPrice: x.unit,
+          ...(nn(x.l.lineDiscount) !== null ? { lineDiscount: x.l.lineDiscount! } : {}),
+          ...(nn(x.l.lineDiscountRatio) !== null ? { lineDiscountRatio: x.l.lineDiscountRatio! } : {}),
+          vatRate: x.vatRate,
+        })),
+        discount: nn(b.discount),
+        discountRatio: nn(b.discountRatio),
+        surcharges: surchargeAmounts,
+        taxMode,
+        cashRounding: cashPayment ? rounding : 'NONE',
+      })
+    const pre = calc([])
+    const surcharges = (b.surcharges ?? []).map((x) => {
+      const t = st.rows.find((r) => r.id === x.surchargeTypeId)
+      if (!t || t.status !== 'ACTIVE')
+        throw new DomainError('VALIDATION_FAILED', 'Loại thu khác không hợp lệ')
+      const amount =
+        t.value !== null
+          ? money(t.value)
+          : t.value_ratio !== null
+            ? roundMoney(pre.grossTotal.times(t.value_ratio).div(100))
+            : money(nn(x.amount) ?? 0)
+      if (amount.isNegative()) throw new DomainError('VALIDATION_FAILED', 'Thu khác không được âm')
+      return { surchargeTypeId: t.id, name: t.name, amount, refundable: t.refundable }
+    })
+    const r = calc(surcharges.map((x) => x.amount))
+    // Giới hạn giảm giá theo quyền (thiết lập max_discount_ratio).
+    if (!canOverDiscount && maxRatio.lt(100)) {
+      for (const [i, x] of r.lines.entries())
+        if (x.lineAmount.gt(0) && x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`,
+          )
+      const base = r.totalGoods.minus(r.lineDiscountTotal)
+      if (base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
+        throw new DomainError('PERMISSION_DENIED', `Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
+    }
+    const quote: QuoteResult = {
+      taxMode,
+      lines: r.lines.map((x, i) => ({
+        productId: lines[i]!.p.id,
+        code: lines[i]!.p.code,
+        name: lines[i]!.p.fullName,
+        unitName: lines[i]!.p.unitName,
+        qty: s(x.qty),
+        basePrice: s(lines[i]!.basePrice),
+        unitPrice: s(lines[i]!.unit),
+        lineAmount: s(x.lineAmount),
+        lineDiscount: s(x.lineDiscount),
+        allocatedDocDiscount: s(x.allocatedDocDiscount),
+        netAmount: s(x.netAmount),
+        vatRate: s(lines[i]!.vatRate),
+        preTaxAmount: s(x.preTaxAmount),
+        vatAmount: s(x.vatAmount),
+        grossAmount: s(x.grossAmount),
+        netUnitPrice: s(x.netUnitPrice),
+      })),
+      totalGoods: s(r.totalGoods),
+      lineDiscountTotal: s(r.lineDiscountTotal),
+      discount: s(r.docDiscount),
+      preTaxTotal: s(r.preTaxTotal),
+      vatTotal: s(r.vatTotal),
+      grossTotal: s(r.grossTotal),
+      surcharges: surcharges.map((x) => ({ ...x, amount: s(x.amount) })),
+      surchargeTotal: s(r.surchargeTotal),
+      total: s(r.total),
+      cashRounding: s(r.cashRoundingDiff),
+      payable: s(r.payable),
+      warnings,
+    }
+    return { quote, lines, raw: r, taxMode }
+  }
+
+  /** Dựng chứng từ đầy đủ (giá, thuế, combo, thanh toán → phiếu thu theo quỹ, nợ, tiền thừa). */
+  private async buildDoc(a: AuthContext, key: string, b: InvoiceInput, editedFromCode: string | null = null) {
+    const branchId = a.branchId!
+    this.need(a, 'sales.invoice.create')
+    if (b.soldBy && b.soldBy !== a.userId) this.need(a, 'sales.seller.change')
+    const warehouseId = await this.defaultWarehouse(branchId, b.warehouseId)
+    let customer: Awaited<ReturnType<typeof CustomerQuery.getForSale>> | null = null
+    if (b.customerId) {
+      customer = await CustomerQuery.getForSale(this.pool, b.customerId, branchId)
+      if (customer.status !== 'ACTIVE')
+        throw new DomainError('VALIDATION_FAILED', `Khách ${customer.name} đã ngừng hoạt động`)
+    }
+    const { quote, lines, raw } = await this.quote(a, b)
+    if (nn(b.expectedTotal) !== null && !toD(b.expectedTotal!).eq(quote.payable))
+      throw new DomainError('PRICE_CHANGED', `Số tiền đã thay đổi: ${b.expectedTotal} → ${quote.payable}`, {
+        quote,
+      })
+
+    // Combo: thành phần đóng băng, phân bổ tiền dòng theo giá thành phần.
+    const combos = await CatalogQuery.getFormulas(
+      this.pool,
+      lines.filter((x) => x.p.type === 'COMBO').map((x) => x.p.id),
+    )
+    const saleLines: SaleLine[] = raw.lines.map((x, i) => {
+      const l = lines[i]!
+      const comps = l.p.type === 'COMBO' ? (combos.get(l.p.id) ?? []) : []
+      if (l.p.type === 'COMBO' && !comps.length)
+        throw new DomainError('VALIDATION_FAILED', `Combo ${l.p.code} chưa có thành phần`)
+      const alloc = allocate(
+        x.grossAmount,
+        comps.map((c) => c.basePrice.times(c.quantity)),
+      )
+      const lineId = detId(key, i)
+      return {
+        lineId,
+        productId: l.p.id,
+        baseProductId: l.p.baseProductId,
+        isService: l.p.type === 'SERVICE',
+        conversionValue: s(l.p.conversionValue),
+        qty: s(x.qty),
+        baseQty: s(qty(x.qty.times(l.p.conversionValue))),
+        basePrice: s(l.basePrice),
+        unitPrice: s(l.unit),
+        lineAmount: s(x.lineAmount),
+        lineDiscount: s(x.lineDiscount),
+        lineDiscountRatio: nn(l.l.lineDiscount) === null ? nn(l.l.lineDiscountRatio) : null,
+        allocatedDocDiscount: s(x.allocatedDocDiscount),
+        netAmount: s(x.netAmount),
+        vatRate: s(l.vatRate),
+        preTaxAmount: s(x.preTaxAmount),
+        vatAmount: s(x.vatAmount),
+        grossAmount: s(x.grossAmount),
+        netUnitPrice: s(x.netUnitPrice),
+        note: l.l.note ?? null,
+        components: comps.map((c, j) => ({
+          componentId: detId(key, `${i}:${j}`),
+          productId: c.baseProductId,
+          // Định mức theo đơn vị cơ bản của thành phần (đóng băng lúc bán — 12 §6.6).
+          qtyPerCombo: s(qty(c.quantity.times(c.conversionValue))),
+          qtyBase: s(
+            qty(qty(c.quantity.times(c.conversionValue)).times(qty(x.qty.times(l.p.conversionValue)))),
+          ),
+          allocatedAmount: s(alloc[j]!),
+        })),
+      }
+    })
+
+    // Thanh toán.
+    const payable = toD(quote.payable)
+    const collect = money(nn(b.collectOldDebt) ?? 0)
+    if (collect.gt(0) && !customer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
+    const need = payable.plus(collect)
+    let received = new D(0)
+    const cashFund = await this.funds.cashFund(this.pool, branchId)
+    const pays: {
+      method: PaymentMethod
+      amount: Decimal
+      fundId: string
+      fundIsCash: boolean
+      bankRef: string | null
+    }[] = []
+    for (const p of b.payments ?? []) {
+      const amt = money(p.amount)
+      if (!amt.gt(0)) continue
+      if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
+        throw new DomainError('VALIDATION_FAILED', `Phương thức ${p.method} chưa dùng ở GĐ1`)
+      let fundId: string
+      let isCash: boolean
+      if (p.method === 'CASH') {
+        fundId = cashFund
+        isCash = true
+      } else {
+        if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cho ${p.method}`)
+        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId)
+        fundId = f.id
+        isCash = f.type === 'CASH'
+      }
+      received = received.plus(amt)
+      const same = pays.find((x) => x.method === p.method && x.fundId === fundId)
+      if (same) same.amount = same.amount.plus(amt)
+      else
+        pays.push({ method: p.method, amount: amt, fundId, fundIsCash: isCash, bankRef: p.bankRef ?? null })
+    }
+    let change = new D(0)
+    if (received.gt(need)) {
+      const over = received.minus(need)
+      const cash = pays.filter((x) => x.method === 'CASH').reduce((t, x) => t.plus(x.amount), new D(0))
+      change = D.min(over, cash)
+      const rest = over.minus(change)
+      if (rest.gt(0)) {
+        if (!customer)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            'Khách lẻ chuyển khoản / quẹt thẻ thừa — trả lại tiền thừa bằng tiền mặt hoặc nhập đúng số (QĐ-13)',
+          )
+        if ((b.overpayHandling ?? 'CREDIT') !== 'CREDIT')
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            'Chuyển khoản thừa: chọn ghi có cho khách hoặc nhập đúng số tiền',
+          )
+      }
+      let left = change
+      for (const x of pays)
+        if (x.method === 'CASH' && left.gt(0)) {
+          const t = D.min(left, x.amount)
+          x.amount = x.amount.minus(t)
+          left = left.minus(t)
+        }
+    } else if (collect.gt(0) && received.lt(need))
+      throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ: tiền khách đưa phải đủ hóa đơn + nợ cũ')
+    const paid = received.minus(change)
+    const debt = D.max(payable.minus(paid), new D(0))
+    const cashGiven = pays.some((x) => x.method === 'CASH')
+      ? (b.payments ?? [])
+          .filter((p) => p.method === 'CASH')
+          .reduce((t, p) => t.plus(money(p.amount)), new D(0))
+      : null
+
+    const doc: SaleDoc = {
+      id: key,
+      branchId,
+      warehouseId,
+      customerId: customer?.id ?? null,
+      customerName: customer?.name ?? null,
+      priceBookId: b.priceBookId ?? null,
+      soldBy: b.soldBy ?? a.userId,
+      cashierId: a.userId,
+      deviceId: a.deviceId ?? null,
+      saleChannelId: b.saleChannelId ?? null,
+      taxMode: quote.taxMode,
+      isTaxInclusive: quote.taxMode === 'INCLUSIVE',
+      lines: saleLines,
+      surcharges: quote.surcharges.map((x) => ({
+        surchargeTypeId: x.surchargeTypeId,
+        amount: x.amount,
+        refundable: x.refundable,
+      })),
+      totals: {
+        totalGoods: quote.totalGoods,
+        lineDiscountTotal: quote.lineDiscountTotal,
+        discount: quote.discount,
+        discountRatio: nn(b.discount) === null ? nn(b.discountRatio) : null,
+        preTaxTotal: quote.preTaxTotal,
+        vatTotal: quote.vatTotal,
+        grossTotal: quote.grossTotal,
+        surchargeTotal: quote.surchargeTotal,
+        total: quote.total,
+        cashRounding: quote.cashRounding,
+        payable: quote.payable,
+        paid: s(paid),
+        debt: s(debt),
+        customerGiven: cashGiven === null ? null : s(cashGiven),
+        change: s(change),
+      },
+      payments: pays.map((x) => ({
+        method: x.method,
+        fundId: x.fundId,
+        fundIsCash: x.fundIsCash,
+        amount: s(x.amount),
+        bankRef: x.bankRef,
+      })),
+      collectOldDebt: s(collect),
+      note: b.note ?? null,
+      editedFromCode,
+      clientUuid: key,
+      createdBy: a.userId,
+      source: a.deviceId ? 'pos' : 'web',
+    }
+    // Hạn mức nợ (06): chỉ khi hóa đơn làm khách nợ thêm; không áp cho hóa đơn offline (S19).
+    const warn: { code: string; message: string }[] = [...quote.warnings]
+    if (customer && debt.gt(0)) {
+      const c = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
+      if (c.exceeded) {
+        if ((await this.settings.get<string>('debt_limit_mode')) === 'BLOCK')
+          throw new DomainError('DEBT_LIMIT_EXCEEDED', c.reason ?? 'Vượt hạn mức nợ', {
+            debtAfter: c.debtAfter.toString(),
+          })
+        warn.push({ code: 'DEBT_LIMIT_EXCEEDED', message: c.reason ?? 'Vượt hạn mức nợ' })
+      }
+    }
+    return { doc, warn }
+  }
+
+  /** Gửi lại cùng Idempotency-Key (mất mạng lúc chờ trả lời) → trả kết quả cũ, không dựng lại chứng từ (giá có thể đã đổi). */
+  private async prior(key: string): Promise<PostResult | null> {
+    const r = await this.pool.query<{ response: PostResult | null }>(
+      `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND doc_type = 'HD' AND status = 'DONE'`,
+      [key],
+    )
+    return r.rows[0]?.response ?? null
+  }
+
+  private meta(a: AuthContext, key: string) {
+    return {
+      clientUuid: key,
+      actorId: a.userId,
+      branchId: a.branchId!,
+      ...(a.deviceId ? { deviceId: a.deviceId } : {}),
+      source: (a.deviceId ? 'pos' : 'web') as 'pos' | 'web',
+    }
+  }
+
+  async create(a: AuthContext, key: string, b: InvoiceInput): Promise<PostResult> {
+    const done = await this.prior(key)
+    if (done) return done
+    const { doc, warn } = await this.buildDoc(a, key, b)
+    const r = await this.engine.post(invoiceHandler, doc, this.meta(a, key))
+    return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+  }
+
+  /** Sửa (04 C2, QĐ-11): hủy bản cũ + lập bản mới mã `.01` trong cùng giao dịch, cả hai mang thời điểm sửa. */
+  async replace(a: AuthContext, key: string, oldId: string, b: InvoiceInput): Promise<PostResult> {
+    this.need(a, 'sales.invoice.update')
+    const old = await this.row(oldId)
+    if (old.branch_id !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    const done = await this.prior(key)
+    if (done) return done
+    if (old.status !== 'COMPLETED')
+      throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
+    this.einvoiceGuard(old)
+    const { doc, warn } = await this.buildDoc(a, key, b, old.code as string)
+    const r = await this.engine.replace(invoiceHandler, oldId, doc, this.meta(a, key))
+    return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+  }
+
+  private einvoiceGuard(x: Record<string, unknown>) {
+    const st = x.e_invoice_status as string
+    if (st === 'PROCESSING')
+      throw new DomainError('EINVOICE_PROCESSING', 'Hóa đơn điện tử đang phát hành — thử lại sau')
+    // CQT từ chối: xử lý theo tài liệu 11 khi làm HĐĐT (GĐ2) — tạm chặn như đã phát hành.
+    if (st !== 'NONE' && st !== 'DRAFT' && st !== 'ERROR')
+      throw new DomainError('EINVOICE_ISSUED', 'Hóa đơn đã phát hành HĐĐT — không hủy / sửa được')
+  }
+
+  /** Hủy (QĐ-11 = B): ghi đảo tại lúc hủy; mặc định hủy kèm phiếu thu (khách lẻ bắt buộc). */
+  async cancel(a: AuthContext, key: string, id: string, reason: string, cancelLinkedVouchers = true) {
+    this.need(a, 'sales.invoice.cancel')
+    const x = await this.row(id)
+    if (x.branch_id !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    const done = await this.pool.query<{ response: PostResult | null }>(
+      `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND status = 'DONE'`,
+      [key],
+    )
+    if (done.rows[0]?.response) return done.rows[0].response
+    this.einvoiceGuard(x)
+    return this.engine.cancel('HD', id, {
+      clientUuid: key,
+      actorId: a.userId,
+      reason,
+      cancelLinkedVouchers,
+      ...(a.deviceId ? { deviceId: a.deviceId } : {}),
+    })
+  }
+
+  private async row(id: string) {
+    const r = await this.pool.query(`SELECT * FROM invoices WHERE id = $1`, [id])
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy hóa đơn')
+    return r.rows[0] as Record<string, unknown> & {
+      id: string
+      code: string
+      branch_id: string
+      status: string
+    }
+  }
+
+  /** Sao chép: dữ liệu để mở giỏ hàng mới (giá lấy lại theo bảng giá hiện tại). */
+  async copy(a: AuthContext, id: string): Promise<InvoiceInput> {
+    const x = await this.get(a, id)
+    return {
+      warehouseId: x.warehouseId,
+      customerId: x.customer?.id ?? null,
+      priceBookId: x.priceBookId,
+      lines: x.lines.map((l) => ({
+        productId: l.productId,
+        qty: l.qty,
+        ...(l.lineDiscountRatio !== null
+          ? { lineDiscountRatio: l.lineDiscountRatio }
+          : l.lineDiscount !== '0'
+            ? { lineDiscount: l.lineDiscount }
+            : {}),
+      })),
+      ...(x.discountRatio !== null
+        ? { discountRatio: x.discountRatio }
+        : x.totals.discount !== '0'
+          ? { discount: x.totals.discount }
+          : {}),
+      payments: [],
+      note: x.note,
+    }
+  }
+
+  async list(
+    a: AuthContext,
+    q: {
+      from?: string
+      to?: string
+      status?: string
+      q?: string
+      customerId?: string
+      soldBy?: string
+      method?: string
+      source?: string
+      cursor?: string
+      limit?: number
+    },
+  ) {
+    const limit = Math.min(q.limit ?? 50, 200)
+    // Thu ngân không có quyền xem giao dịch nhân viên khác chỉ thấy hóa đơn của mình (04 C2).
+    const onlyMine = !a.isOwner && !a.permissions.has('sales.other_staff.view')
+    const r = await this.pool.query(
+      `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,
+         i.total_goods::text, i.line_discount_total::text, i.discount::text, i.total::text, i.paid::text, i.debt::text,
+         i.sold_by, u.display_name AS sold_by_name, i.source, i.edited_from_code
+       FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id LEFT JOIN users u ON u.id = i.sold_by
+       WHERE i.branch_id = $1
+         AND ($2::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
+         AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
+         AND ($4::text IS NULL OR i.status = ANY(string_to_array($4, ',')))
+         AND ($5::text IS NULL OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%' OR c.phone LIKE '%' || $5 || '%')
+         AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid IS NULL OR i.sold_by = $7)
+         AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = $8))
+         AND ($9::text IS NULL OR i.source = $9)
+         AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11)
+         AND ($12::text IS NULL OR (i.txn_time, i.id) < (split_part($12, '|', 1)::timestamptz, split_part($12, '|', 2)::uuid))
+       ORDER BY i.txn_time DESC, i.id DESC LIMIT $13`,
+      [
+        a.branchId,
+        q.from ?? null,
+        q.to ?? null,
+        q.status || null,
+        q.q || null,
+        q.customerId ?? null,
+        q.soldBy ?? null,
+        q.method ?? null,
+        q.source ?? null,
+        onlyMine,
+        a.userId,
+        q.cursor ?? null,
+        limit + 1,
+      ],
+    )
+    const rows = r.rows.slice(0, limit)
+    const last = rows[rows.length - 1]
+    return {
+      items: rows.map((x) => ({
+        id: x.id as string,
+        code: x.code as string,
+        status: x.status as string,
+        txnTime: (x.txn_time as Date).toISOString(),
+        customer: x.customer_id
+          ? { id: x.customer_id as string, code: x.customer_code as string, name: x.customer_name as string }
+          : null,
+        totalGoods: s(x.total_goods),
+        discount: s(toD(x.line_discount_total).plus(x.discount)),
+        total: s(x.total),
+        paid: s(x.paid),
+        debt: s(x.debt),
+        soldBy: x.sold_by as string,
+        soldByName: (x.sold_by_name as string) ?? null,
+        source: x.source as string,
+        editedFromCode: (x.edited_from_code as string) ?? null,
+      })),
+      nextCursor:
+        r.rows.length > limit && last ? `${(last.txn_time as Date).toISOString()}|${last.id}` : null,
+    }
+  }
+
+  async get(a: AuthContext, id: string) {
+    const x = await this.row(id)
+    if (x.branch_id !== a.branchId && !a.isOwner)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    const showCost = a.permissions.has('cost.view')
+    const lines = await this.pool.query(
+      `SELECT l.*, p.code AS pcode, p.full_name, p.unit_name FROM invoice_lines l JOIN products p ON p.id = l.product_id
+       WHERE l.invoice_id = $1 ORDER BY l.line_no`,
+      [id],
+    )
+    const comps = await this.pool.query(
+      `SELECT c.*, p.code AS pcode, p.full_name FROM invoice_line_components c JOIN products p ON p.id = c.component_product_id
+       WHERE c.invoice_line_id = ANY($1::uuid[])`,
+      [lines.rows.map((l) => l.id)],
+    )
+    const sur = await this.pool.query(
+      `SELECT s.surcharge_type_id, t.name, s.amount::text, s.refundable FROM invoice_surcharges s JOIN surcharge_types t ON t.id = s.surcharge_type_id
+       WHERE s.invoice_id = $1`,
+      [id],
+    )
+    const pays = await this.pool.query(
+      `SELECT method, amount::text, fund_id, bank_ref FROM invoice_payments WHERE invoice_id = $1 ORDER BY method`,
+      [id],
+    )
+    const cust = x.customer_id
+      ? (await this.pool.query(`SELECT id, code, name, phone FROM customers WHERE id = $1`, [x.customer_id]))
+          .rows[0]
+      : null
+    const link = async (did: unknown) =>
+      did
+        ? ((await this.pool.query(`SELECT id, code FROM invoices WHERE id = $1`, [did])).rows[0] ?? null)
+        : null
+    const users = new Map(
+      (
+        await this.pool.query(`SELECT id, display_name FROM users WHERE id = ANY($1::uuid[])`, [
+          [x.sold_by, x.cashier_id, x.created_by].filter(Boolean),
+        ])
+      ).rows.map((u) => [u.id as string, u.display_name as string]),
+    )
+    const vouchers = await CashQuery.docVouchers(this.pool, { docType: 'HD', docId: id })
+    return {
+      id,
+      code: x.code,
+      status: x.status,
+      txnTime: (x.txn_time as Date).toISOString(),
+      branchId: x.branch_id,
+      warehouseId: x.warehouse_id as string,
+      customer: cust
+        ? {
+            id: cust.id as string,
+            code: cust.code as string,
+            name: cust.name as string,
+            phone: (cust.phone as string) ?? null,
+          }
+        : null,
+      priceBookId: (x.price_book_id as string) ?? null,
+      soldBy: x.sold_by as string,
+      soldByName: users.get(x.sold_by as string) ?? null,
+      cashierName: users.get(x.cashier_id as string) ?? null,
+      taxMode: x.tax_mode as string,
+      discountRatio: x.discount_ratio === null ? null : s(x.discount_ratio as string),
+      note: (x.note as string) ?? null,
+      source: x.source as string,
+      eInvoiceStatus: x.e_invoice_status as string,
+      editedFromCode: (x.edited_from_code as string) ?? null,
+      replaces: await link(x.replaces_doc_id),
+      replacedBy: await link(x.replaced_by_doc_id),
+      cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,
+      cancelReason: (x.cancel_reason as string) ?? null,
+      totals: {
+        totalGoods: s(x.total_goods as string),
+        lineDiscountTotal: s(x.line_discount_total as string),
+        discount: s(x.discount as string),
+        preTaxTotal: s(x.pre_tax_total as string),
+        vatTotal: s(x.vat_total as string),
+        grossTotal: s(x.gross_total as string),
+        surchargeTotal: s(x.surcharge_total as string),
+        cashRounding: s(x.cash_rounding as string),
+        total: s(x.total as string),
+        paid: s(x.paid as string),
+        debt: s(x.debt as string),
+        customerGiven: x.customer_given === null ? null : s(x.customer_given as string),
+        change: s(x.change_amount as string),
+      },
+      lines: lines.rows.map((l) => ({
+        id: l.id as string,
+        lineNo: l.line_no as number,
+        productId: l.product_id as string,
+        productCode: l.pcode as string,
+        productName: l.full_name as string,
+        unitName: l.unit_name as string,
+        qty: s(l.qty),
+        basePrice: s(l.base_price),
+        unitPrice: s(l.unit_price),
+        lineAmount: s(l.line_amount),
+        lineDiscount: s(l.line_discount),
+        lineDiscountRatio: l.line_discount_ratio === null ? null : s(l.line_discount_ratio),
+        allocatedDocDiscount: s(l.allocated_doc_discount),
+        netAmount: s(l.net_amount),
+        vatRate: s(l.vat_rate),
+        preTaxAmount: s(l.pre_tax_amount),
+        vatAmount: s(l.vat_amount),
+        grossAmount: s(l.gross_amount),
+        netUnitPrice: s(l.net_unit_price),
+        qtyReturned: s(l.qty_returned),
+        note: (l.note as string) ?? null,
+        ...(showCost ? { unitCost: s(l.unit_cost), costAmount: s(l.cost_amount) } : {}),
+        components: comps.rows
+          .filter((c) => c.invoice_line_id === l.id)
+          .map((c) => ({
+            productId: c.component_product_id as string,
+            code: c.pcode as string,
+            name: c.full_name as string,
+            qtyBase: s(c.qty_base),
+            allocatedAmount: s(c.allocated_amount),
+          })),
+      })),
+      surcharges: sur.rows.map((r) => ({
+        surchargeTypeId: r.surcharge_type_id as string,
+        name: r.name as string,
+        amount: s(r.amount),
+        refundable: r.refundable as boolean,
+      })),
+      payments: pays.rows.map((p) => ({
+        method: p.method as string,
+        amount: s(p.amount),
+        fundId: (p.fund_id as string) ?? null,
+        bankRef: (p.bank_ref as string) ?? null,
+      })),
+      vouchers: vouchers.map((v) => ({
+        id: v.id,
+        code: v.code,
+        method: v.method,
+        amount: v.amount.toString(),
+        txnTime: v.txnTime.toISOString(),
+        isReversal: !!v.reversesVoucherId,
+      })),
+    }
+  }
+}

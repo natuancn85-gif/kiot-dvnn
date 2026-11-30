@@ -36,6 +36,7 @@ const LABELS: Record<SettingKey, { group: string; label: string; options?: Recor
     label: 'Vượt hạn mức nợ',
     options: { WARN: 'Cảnh báo', BLOCK: 'Chặn' },
   },
+  max_discount_ratio: { group: 'Bán hàng', label: 'Giảm giá tối đa (%) khi không có quyền vượt giới hạn' },
   block_cash_overdraft: { group: 'Sổ quỹ', label: 'Chặn chi vượt tồn quỹ tiền mặt' },
   vat_enabled: { group: 'Thuế', label: 'Bật thuế VAT' },
   vat_entity_type: {

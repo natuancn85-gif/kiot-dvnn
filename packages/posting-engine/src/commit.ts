@@ -12,6 +12,7 @@ import type { LockedSnapshot } from './snapshot'
 import {
   ENGINE_PRODUCT_COLUMNS,
   HANDLER_PRODUCT_COLUMNS,
+  LINE_COST_TABLES,
   type LedgerPlan,
   type PartnerKey,
   type Tx,
@@ -194,6 +195,25 @@ export async function executePlan(
         payload: { warehouseId: l.warehouseId, productId: l.productId },
       })
   }
+  // ── Giá vốn dòng chứng từ (cột ⚙) — CR-008 ──
+  if (plan.lineCostTable) {
+    if (!(LINE_COST_TABLES as readonly string[]).includes(plan.lineCostTable))
+      throw new Error(`Bảng ${plan.lineCostTable} không nhận giá vốn dòng`)
+    const per = new Map<string, { qty: Decimal; value: Decimal }>()
+    for (const l of plan.stock) {
+      if (!l.docLineId || l.reversesMovementId || !l.qtyChange.lt(0)) continue
+      const cur = per.get(l.docLineId) ?? { qty: new D(0), value: new D(0) }
+      cur.qty = cur.qty.plus(l.qtyChange.neg())
+      cur.value = cur.value.plus(l.valueChange.neg())
+      per.set(l.docLineId, cur)
+    }
+    for (const [lineId, c] of per)
+      await tx.query(`UPDATE ${plan.lineCostTable} SET unit_cost = $2, cost_amount = $3 WHERE id = $1`, [
+        lineId,
+        c.qty.isZero() ? '0' : c.value.div(c.qty).toDecimalPlaces(6).toString(),
+        c.value.toDecimalPlaces(4).toString(),
+      ])
+  }
   for (const k of touchedStock) {
     const [w, p] = k.split('|') as [string, string]
     const b = snap.stock(w, p)
@@ -350,6 +370,43 @@ export async function executePlan(
       earned.gt(0) ? pt.pointsChange.toString() : '0',
     ])
     acc.partnersTouched.set(`CUSTOMER|${pt.customerId}`, { type: 'CUSTOMER', id: pt.customerId })
+  }
+
+  // ── Chỉ số mua hàng của khách — CR-008 ──
+  for (const cs of plan.customerSales ?? []) {
+    const p = snap.partner('CUSTOMER', cs.customerId)
+    await tx.query(
+      `INSERT INTO customer_sale_entries(id, customer_id, branch_id, doc_type, doc_id, txn_time, invoiced, net, invoice_count,
+         reverses_entry_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        randomUUID(),
+        cs.customerId,
+        p.branchId,
+        doc.docType,
+        doc.docId,
+        doc.txnTime,
+        cs.invoiced.toString(),
+        cs.net.toString(),
+        cs.count,
+        cs.reversesEntryId ?? null,
+      ],
+    )
+    await tx.query(
+      `UPDATE customer_stats SET total_invoiced = total_invoiced + $2, total_net = total_net + $3, invoice_count = invoice_count + $4,
+         last_purchase_at = (SELECT max(e.txn_time) FROM customer_sale_entries e WHERE e.customer_id = $1 AND e.invoice_count > 0
+                               AND e.reverses_entry_id IS NULL
+                               AND NOT EXISTS (SELECT 1 FROM customer_sale_entries r WHERE r.reverses_entry_id = e.id)),
+         updated_at = now()
+       WHERE customer_id = $1`,
+      [cs.customerId, cs.invoiced.toString(), cs.net.toString(), cs.count],
+    )
+    acc.partnersTouched.set(`CUSTOMER|${cs.customerId}`, { type: 'CUSTOMER', id: cs.customerId })
+    if (!cs.reversesEntryId && cs.count > 0)
+      outbox.push({
+        type: 'customer.purchase_recorded',
+        payload: { customerId: cs.customerId, docType: doc.docType, docId: doc.docId },
+        dedupeKey: `customer.purchase_recorded:${doc.docType}:${doc.docId}:${doc.version}`,
+      })
   }
 
   // ── Chỉ số tổng hợp ngày do handler khai ──

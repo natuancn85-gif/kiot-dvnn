@@ -1860,6 +1860,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/invoices/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_quote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_list"];
+        put?: never;
+        post: operations["SalesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices/{id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_replace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/surcharge-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_surchargeTypes"];
+        put?: never;
+        post: operations["SalesController_createSurcharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/surcharge-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SalesController_updateSurcharge"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/sale-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_saleChannels"];
+        put?: never;
+        post: operations["SalesController_createChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sessions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SyncController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/sessions/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2360,6 +2552,101 @@ export interface components {
             branchIds?: string[];
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        SaleLineDto: {
+            productId: string;
+            /**
+             * @description Hàng cân: tới 4 số lẻ (0.335)
+             * @example 1
+             */
+            qty: string;
+            /** @description Trống = giá bảng giá; khác giá cần quyền sửa giá */
+            unitPrice?: string | null;
+            lineDiscount?: string | null;
+            lineDiscountRatio?: string | null;
+            note?: string | null;
+        };
+        SurchargeDto: {
+            surchargeTypeId: string;
+            /** @description Chỉ cho loại nhập tay */
+            amount?: string | null;
+        };
+        SalePaymentDto: {
+            /** @enum {string} */
+            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+            /** @example 100000 */
+            amount: string;
+            /** @description Tài khoản nhận (không phải tiền mặt) */
+            fundId?: string | null;
+            bankRef?: string | null;
+        };
+        QuoteBody: {
+            /** @description Trống = kho mặc định của chi nhánh */
+            warehouseId?: string | null;
+            /** @description Trống = Khách lẻ */
+            customerId?: string | null;
+            /** @description Trống / 'GENERAL' = bảng giá chung */
+            priceBookId?: string | null;
+            soldBy?: string | null;
+            saleChannelId?: string | null;
+            lines: components["schemas"]["SaleLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            surcharges?: components["schemas"]["SurchargeDto"][];
+            payments?: components["schemas"]["SalePaymentDto"][];
+            note?: string | null;
+        };
+        InvoiceBody: {
+            /** @description Trống = kho mặc định của chi nhánh */
+            warehouseId?: string | null;
+            /** @description Trống = Khách lẻ */
+            customerId?: string | null;
+            /** @description Trống / 'GENERAL' = bảng giá chung */
+            priceBookId?: string | null;
+            soldBy?: string | null;
+            saleChannelId?: string | null;
+            lines: components["schemas"]["SaleLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            surcharges?: components["schemas"]["SurchargeDto"][];
+            payments?: components["schemas"]["SalePaymentDto"][];
+            note?: string | null;
+            /**
+             * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
+             * @enum {string}
+             */
+            overpayHandling?: "CHANGE" | "CREDIT";
+            /** @description Thu thêm nợ cũ */
+            collectOldDebt?: string | null;
+            /** @description Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED */
+            expectedTotal?: string | null;
+        };
+        InvoiceCancelBody: {
+            reason: string;
+            /** @description true (mặc định): hủy kèm phiếu thu */
+            cancelLinkedVouchers?: boolean;
+        };
+        SurchargeTypeBody: {
+            code?: string | null;
+            name: string;
+            value?: string | null;
+            /** @description % tổng tiền hàng sau giảm giá */
+            valueRatio?: string | null;
+            autoApply?: boolean;
+            refundable?: boolean;
+            /** @description Trống = mọi chi nhánh */
+            branchIds?: string[] | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "INACTIVE";
+        };
+        ChannelBody: {
+            name: string;
+        };
+        StartBody: {
+            /** @description Trống = máy của phiên đăng nhập */
+            deviceId?: string | null;
+            /** @description Mốc cũ (xid8 dạng chuỗi số); trống = tải toàn bộ */
+            fromTxid?: string | null;
         };
     };
     responses: never;
@@ -6211,6 +6498,362 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_quote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description COMPLETED,CANCELLED */
+                status?: string;
+                q?: string;
+                customerId?: string;
+                soldBy?: string;
+                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+                source?: "web" | "pos" | "offline";
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCancelBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_replace: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_copy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_surchargeTypes: {
+        parameters: {
+            query: {
+                activeOnly: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_createSurcharge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurchargeTypeBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_updateSurcharge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurchargeTypeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_saleChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_createChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_changes: {
+        parameters: {
+            query: {
+                entity: "branches" | "warehouses" | "roles" | "role_permissions" | "user_branch_roles" | "user_permission_overrides" | "settings" | "categories" | "brands" | "products" | "product_barcodes" | "product_attributes" | "product_branch_status" | "product_formulas" | "price_books" | "price_book_scopes" | "price_book_items" | "customers" | "customer_groups" | "customer_group_members" | "customer_stats" | "cash_funds" | "cash_fund_branches" | "sale_channels" | "surcharge_types" | "stock_balances";
+                cursor?: string;
+                /** @description ≤ 1000 */
+                limit?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

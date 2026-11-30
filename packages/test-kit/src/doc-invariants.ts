@@ -71,4 +71,131 @@ export const invariant4aDebtDocs: InvariantCheck = {
   },
 }
 
-export const docInvariants: InvariantCheck[] = [invariant4aDebtDocs, invariant5aCashDocs]
+/** 6 (12 §8): số trên hóa đơn tự khớp — dòng, tổng, thanh toán. */
+export const invariant6Invoice: InvariantCheck = {
+  id: '6',
+  name: 'Hóa đơn: line_amount = làm tròn(giá × SL), chưa thuế + thuế = sau thuế, tổng = Σ dòng + thu khác, thanh toán + nợ = cần trả',
+  async run(db) {
+    return [
+      ...(await rows(
+        db,
+        '6',
+        'Dòng hóa đơn sai làm tròn / tách thuế',
+        `SELECT i.code, l.line_no, l.qty::text, l.unit_price::text, l.line_amount::text, l.pre_tax_amount::text,
+                l.vat_amount::text, l.gross_amount::text
+         FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+         WHERE l.line_amount <> round(l.unit_price * l.qty, 0) OR l.pre_tax_amount + l.vat_amount <> l.gross_amount
+            OR l.net_amount <> l.line_amount - l.line_discount - l.allocated_doc_discount`,
+      )),
+      ...(await rows(
+        db,
+        '6',
+        'Tổng hóa đơn ≠ Σ dòng + thu khác + làm tròn, hoặc thanh toán + nợ ≠ cần trả',
+        `SELECT i.code, i.total::text, i.gross_total::text, s.gross::text, i.surcharge_total::text, i.cash_rounding::text,
+                i.paid::text, i.debt::text, COALESCE(p.paid, 0)::text AS payments
+         FROM invoices i
+         JOIN (SELECT invoice_id, SUM(gross_amount) AS gross, SUM(pre_tax_amount) AS pre, SUM(vat_amount) AS vat
+               FROM invoice_lines GROUP BY invoice_id) s ON s.invoice_id = i.id
+         LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM invoice_payments GROUP BY invoice_id) p ON p.invoice_id = i.id
+         LEFT JOIN (SELECT invoice_id, SUM(amount) AS sur FROM invoice_surcharges GROUP BY invoice_id) x ON x.invoice_id = i.id
+         WHERE i.gross_total <> s.gross OR i.pre_tax_total <> s.pre OR i.vat_total <> s.vat
+            OR i.surcharge_total <> COALESCE(x.sur, 0)
+            OR i.total <> s.gross + i.surcharge_total + i.cash_rounding
+            OR i.paid <> COALESCE(p.paid, 0) OR i.debt <> GREATEST(i.total - i.paid, 0)`,
+      )),
+    ]
+  },
+}
+
+/** 6a: hóa đơn ↔ sổ (kho, quỹ, công nợ) — bản gốc đúng số, đã hủy thì kho có đủ dòng đảo. */
+export const invariant6aInvoiceLedger: InvariantCheck = {
+  id: '6a',
+  name: 'Hóa đơn khớp sổ kho / quỹ / công nợ',
+  async run(db) {
+    return [
+      ...(await rows(
+        db,
+        '6a',
+        'Sổ kho của hóa đơn ≠ SL bán (theo đơn vị cơ bản / thành phần combo), hoặc trạng thái không khớp dòng đảo',
+        `WITH want AS (
+           SELECT l.invoice_id, SUM(CASE WHEN c.id IS NULL THEN l.base_qty ELSE c.qty_base END) AS q
+           FROM invoice_lines l JOIN products p ON p.id = l.product_id
+           LEFT JOIN invoice_line_components c ON c.invoice_line_id = l.id
+           WHERE p.type <> 'SERVICE' GROUP BY l.invoice_id)
+         SELECT i.code, i.status, COALESCE(w.q, 0)::text AS want,
+                COALESCE(SUM(m.qty_change) FILTER (WHERE m.reverses_movement_id IS NULL), 0)::text AS posted,
+                COALESCE(SUM(m.qty_change) FILTER (WHERE m.reverses_movement_id IS NOT NULL), 0)::text AS reversed
+         FROM invoices i LEFT JOIN want w ON w.invoice_id = i.id
+         LEFT JOIN stock_movements m ON m.doc_type = 'HD' AND m.doc_id = i.id
+         GROUP BY i.id, w.q
+         HAVING COALESCE(SUM(m.qty_change) FILTER (WHERE m.reverses_movement_id IS NULL), 0) <> -COALESCE(w.q, 0)
+             OR COALESCE(SUM(m.qty_change) FILTER (WHERE m.reverses_movement_id IS NOT NULL), 0)
+                <> CASE i.status WHEN 'CANCELLED' THEN COALESCE(w.q, 0) ELSE 0 END`,
+      )),
+      ...(await rows(
+        db,
+        '6a',
+        'Phiếu thu gốc của hóa đơn ≠ đã trả, hoặc công nợ gốc ≠ cần trả − đã trả',
+        `SELECT i.code, i.paid::text, i.total::text,
+                COALESCE((SELECT SUM(v.amount) FROM cash_vouchers v
+                          WHERE v.source_doc_type = 'HD' AND v.source_doc_id = i.id AND v.reverses_voucher_id IS NULL), 0)::text AS vouchers,
+                COALESCE((SELECT SUM(l.amount_change) FROM partner_ledger l
+                          WHERE l.doc_type = 'HD' AND l.doc_id = i.id AND l.reverses_entry_id IS NULL), 0)::text AS ledger
+         FROM invoices i
+         WHERE COALESCE((SELECT SUM(v.amount) FROM cash_vouchers v
+                         WHERE v.source_doc_type = 'HD' AND v.source_doc_id = i.id AND v.reverses_voucher_id IS NULL), 0) <> i.paid
+            OR COALESCE((SELECT SUM(l.amount_change) FROM partner_ledger l
+                         WHERE l.doc_type = 'HD' AND l.doc_id = i.id AND l.reverses_entry_id IS NULL), 0)
+               <> CASE WHEN i.customer_id IS NULL THEN 0 ELSE i.total - i.paid END`,
+      )),
+    ]
+  },
+}
+
+/** 7b (12 §8 mục 7): doanh thu thuần theo chi nhánh-ngày (Bán hàng) = Σ theo hàng-ngày (Hàng hóa). */
+export const invariant7bRevenue: InvariantCheck = {
+  id: '7b',
+  name: 'Doanh thu chưa thuế: tổng hợp chi nhánh = tổng hợp theo hàng',
+  async run(db) {
+    return rows(
+      db,
+      '7b',
+      'daily_branch_metrics REVENUE_PRE_TAX ≠ Σ daily_product_stats.revenue_pre_tax',
+      `WITH b AS (SELECT business_date, branch_id, SUM(amount) AS v FROM daily_branch_metrics
+                  WHERE metric = 'REVENUE_PRE_TAX' GROUP BY 1, 2),
+            p AS (SELECT business_date, branch_id, SUM(revenue_pre_tax) AS v FROM daily_product_stats GROUP BY 1, 2)
+       SELECT COALESCE(b.business_date, p.business_date)::text AS date, COALESCE(b.v, 0)::text AS branch, COALESCE(p.v, 0)::text AS product
+       FROM b FULL JOIN p ON p.business_date = b.business_date AND p.branch_id = b.branch_id
+       WHERE COALESCE(b.v, 0) <> COALESCE(p.v, 0)`,
+    )
+  },
+}
+
+/** 10 (12 §8): SL thành phần trên sổ kho của dòng combo = SL combo × định mức đã đóng băng. */
+export const invariant10Combo: InvariantCheck = {
+  id: '10',
+  name: 'Combo: sổ kho thành phần = SL combo × qty_per_combo đóng băng',
+  async run(db) {
+    return rows(
+      db,
+      '10',
+      'Thành phần combo trên sổ kho lệch định mức đóng băng',
+      `SELECT l.id AS line_id, c.component_product_id, (l.base_qty * c.qty_per_combo)::text AS want, c.qty_base::text,
+              COALESCE(SUM(m.qty_change), 0)::text AS posted
+       FROM invoice_line_components c JOIN invoice_lines l ON l.id = c.invoice_line_id
+       LEFT JOIN stock_movements m ON m.doc_type = 'HD' AND m.doc_line_id = l.id AND m.product_id = c.component_product_id
+         AND m.reverses_movement_id IS NULL
+       GROUP BY l.id, c.id
+       HAVING round(l.base_qty * c.qty_per_combo, 4) <> c.qty_base OR COALESCE(SUM(m.qty_change), 0) <> -c.qty_base`,
+    )
+  },
+}
+
+export const docInvariants: InvariantCheck[] = [
+  invariant4aDebtDocs,
+  invariant5aCashDocs,
+  invariant6Invoice,
+  invariant6aInvoiceLedger,
+  invariant7bRevenue,
+  invariant10Combo,
+]

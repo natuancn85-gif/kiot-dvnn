@@ -61,7 +61,42 @@ const toDoc = (x: Row): ProductForDocument => ({
   deleted: x.deleted as boolean,
 })
 
+export interface FormulaComponent {
+  componentId: string
+  /** Đơn vị cơ bản của thành phần (ghi sổ kho). */
+  baseProductId: string
+  /** SL thành phần (theo đơn vị của component) trên 1 combo. */
+  quantity: Qty
+  conversionValue: Qty
+  basePrice: UnitPrice
+}
+
 export const CatalogQuery = {
+  /** Thành phần combo (product_formulas) — bán combo lưu thành phần đóng băng lúc bán (02 B7). S11 / CR-008. */
+  async getFormulas(db: Queryable, comboIds: readonly string[]): Promise<Map<string, FormulaComponent[]>> {
+    const out = new Map<string, FormulaComponent[]>()
+    if (!comboIds.length) return out
+    const r = await db.query<Record<string, string>>(
+      `SELECT f.product_id, f.component_id, COALESCE(c.master_unit_id, c.id) AS base_id, f.quantity::text AS q,
+         c.conversion_value::text AS conv, c.base_price::text AS price
+       FROM product_formulas f JOIN products c ON c.id = f.component_id
+       WHERE f.product_id = ANY($1::uuid[]) ORDER BY f.product_id, c.code`,
+      [comboIds],
+    )
+    for (const x of r.rows)
+      out.set(x.product_id!, [
+        ...(out.get(x.product_id!) ?? []),
+        {
+          componentId: x.component_id!,
+          baseProductId: x.base_id!,
+          quantity: qty(x.q!),
+          conversionValue: qty(x.conv!),
+          basePrice: unitPrice(x.price!),
+        },
+      ])
+    return out
+  },
+
   /** Thông tin hàng để lập chứng từ (đơn vị, hệ số, thuế suất, cờ lô/serial). Thiếu id → NOT_FOUND. */
   async getProductsForDocument(
     db: Queryable,

@@ -635,7 +635,7 @@ Index: (`product_id`, `warehouse_id`, `txn_time`, `seq`) — thẻ kho; (`produc
 - Thêm so với đặc tả (tối ưu): `PartnerQuery.openDocuments` và phân bổ "cũ nhất trước" đọc bảng này thay vì cộng `debt_allocations` mỗi lần. Bất biến 4 kiểm Σ remaining.
 
 ### 9.8 `customer_stats` ⇣ / `supplier_stats`
-`customer_stats`: `customer_id uuid PK` · `branch_id uuid NN` · `debt money NN DEFAULT 0` · `unallocated_credit money NN DEFAULT 0` · `total_invoiced money NN DEFAULT 0` · `total_net money NN DEFAULT 0` · `invoice_count integer NN DEFAULT 0` · `points pts NN DEFAULT 0` · `total_points pts NN DEFAULT 0` · `last_purchase_at timestamptz NULL` · `oldest_open_debt_at timestamptz NULL` · `updated_at` · `txid xid8 NN` (đệm nợ/điểm xuống máy bán).
+`customer_stats`: `customer_id uuid PK` · `branch_id uuid NN` · `debt money NN DEFAULT 0` · `unallocated_credit money NN DEFAULT 0` · `total_invoiced money NN DEFAULT 0` · `total_net money NN DEFAULT 0` · `invoice_count integer NN DEFAULT 0` (3 cột này = Σ `customer_sale_entries`, mục 9.20) · `points pts NN DEFAULT 0` · `total_points pts NN DEFAULT 0` · `last_purchase_at timestamptz NULL` · `oldest_open_debt_at timestamptz NULL` · `updated_at` · `txid xid8 NN` (đệm nợ/điểm xuống máy bán).
 `supplier_stats`: `supplier_id uuid PK` · `branch_id` · `debt` · `unallocated_credit` · `total_purchased money` · `total_returned money` · `updated_at`.
 - Dòng tạo cùng lúc tạo hồ sơ đối tác (posting-engine cung cấp `ensurePartnerStats` cho partners gọi trong cùng giao dịch) — hoặc tạo-thiếu-trước-khi-khóa (12 §3.1).
 
@@ -698,6 +698,9 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 
 ### 9.19 `posted_doc_metrics` — chỉ số tổng hợp ngày theo từng chứng từ — chỉ chèn (CR-001, S04)
 `id` bigint, `doc_type`, `doc_id`, `branch_id`, `business_date`, `target` (`BRANCH` → `daily_branch_metrics`; `PRODUCT` → cột handler khai của `daily_product_stats`, khi đó `product_id` NN), `metric`, `method` (''), `product_id`, `amount` numeric(20,4) (hỗn hợp: số đếm / tiền / giá trị — như `daily_branch_metrics.amount`), `reverses_id` UNIQUE (dòng đảo khi hủy). Dùng để hủy chứng từ đảo đúng số đã cộng và để kiểm bất biến 7.
+
+### 9.20 `customer_sale_entries` — chỉ số mua của khách theo từng chứng từ — chỉ chèn (CR-008, S11)
+`id uuid PK` · `seq bigint IDENTITY` · `customer_id uuid NN → customers` · `branch_id uuid NN → branches` · `doc_type text NN` · `doc_id uuid NN` · `txn_time timestamptz NN` · `invoiced money NN` (tổng bán) · `net money NN` (tổng bán trừ trả hàng — trả hàng ghi âm ở S13) · `invoice_count integer NN` (+1 / −1 khi hủy) · `reverses_entry_id uuid NULL UNIQUE` (dòng đảo khi hủy). Index (`customer_id`), (`doc_type`, `doc_id`). Bộ ghi sổ cộng vào `customer_stats.total_invoiced / total_net / invoice_count`, đặt `last_purchase_at` = giờ dòng gốc mới nhất chưa đảo; bất biến 4b: `customer_stats` = Σ bảng này. Dòng gốc (không phải đảo, `invoice_count` > 0) phát sự kiện `customer.purchase_recorded`.
 
 ## 10. Bảng để GĐ2 / GĐ3 (chưa thiết kế đầy đủ)
 

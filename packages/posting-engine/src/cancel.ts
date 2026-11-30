@@ -56,6 +56,7 @@ export interface OriginalEntries {
     reason: string
     doc_line_id: string | null
   }[]
+  customerSales: { id: string; customer_id: string; invoiced: string; net: string; invoice_count: number }[]
   metrics: {
     id: string
     target: 'BRANCH' | 'PRODUCT'
@@ -101,6 +102,13 @@ export async function loadOriginal(tx: Tx, docType: string, docId: string): Prom
      ORDER BY l.seq`,
     [docType, docId],
   )
+  const customerSales = await tx.query<OriginalEntries['customerSales'][number]>(
+    `SELECT e.id, e.customer_id, e.invoiced::text, e.net::text, e.invoice_count FROM customer_sale_entries e
+     WHERE e.doc_type = $1 AND e.doc_id = $2 AND e.reverses_entry_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM customer_sale_entries r WHERE r.reverses_entry_id = e.id)
+     ORDER BY e.seq`,
+    [docType, docId],
+  )
   const metrics = await tx.query<OriginalEntries['metrics'][number]>(
     `SELECT m.id::text, m.target, m.metric, m.method, m.product_id, m.amount::text
      FROM posted_doc_metrics m
@@ -114,6 +122,7 @@ export async function loadOriginal(tx: Tx, docType: string, docId: string): Prom
     partner: partner.rows,
     vouchers: vouchers.rows,
     points: points.rows,
+    customerSales: customerSales.rows,
     metrics: metrics.rows,
   }
 }
@@ -124,6 +133,7 @@ export function cancelLockKeys(o: OriginalEntries, meta: Pick<CancelMeta, 'cance
   const partners: PartnerKey[] = [
     ...o.partner.map((p) => ({ type: p.partner_type, id: p.partner_id })),
     ...o.points.map((p) => ({ type: 'CUSTOMER' as const, id: p.customer_id })),
+    ...o.customerSales.map((p) => ({ type: 'CUSTOMER' as const, id: p.customer_id })),
   ]
   if (!meta.cancelLinkedVouchers)
     for (const v of o.vouchers)
@@ -237,6 +247,13 @@ export function buildReversalPlan(
     reason: `Hủy ${saved.code}`,
     reversesEntryId: p.id,
     ...(p.doc_line_id ? { docLineId: p.doc_line_id } : {}),
+  }))
+  plan.customerSales = o.customerSales.map((c) => ({
+    customerId: c.customer_id,
+    invoiced: money(toD(c.invoiced).neg()),
+    net: money(toD(c.net).neg()),
+    count: -c.invoice_count,
+    reversesEntryId: c.id,
   }))
   for (const m of o.metrics) {
     if (m.target === 'BRANCH')

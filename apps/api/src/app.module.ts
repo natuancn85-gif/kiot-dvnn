@@ -6,9 +6,20 @@ import { CatalogModule } from './modules/catalog'
 import { PartnersModule } from './modules/partners'
 import { PurchasingModule } from './modules/purchasing'
 import { PlatformModule } from './modules/platform'
+import { SalesModule } from './modules/sales'
+import { SyncModule } from './modules/sync'
 
 @Module({
-  imports: [DbModule, PlatformModule, CatalogModule, PartnersModule, CashbookModule, PurchasingModule],
+  imports: [
+    DbModule,
+    PlatformModule,
+    CatalogModule,
+    PartnersModule,
+    CashbookModule,
+    PurchasingModule,
+    SalesModule,
+    SyncModule,
+  ],
   controllers: [HealthController],
 })
 export class AppModule {}
