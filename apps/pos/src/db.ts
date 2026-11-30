@@ -1,44 +1,27 @@
 /**
- * Kho dữ liệu trên máy bán (IndexedDB qua Dexie) — S06 tạo sẵn, rỗng:
- * - danh mục đệm (S12 đồng bộ gia tăng theo txid — 12 §6.5),
- * - hóa đơn dở (tab giữ khi tải lại trang — 04 C1),
- * - hàng đợi hóa đơn offline (S19 — QĐ-03, QĐ-08).
- * Tiền / SL / giá lưu dạng CHUỖI.
+ * Kho dữ liệu trên máy bán (IndexedDB qua Dexie):
+ * - `rows`: danh mục đệm — nguyên dòng các bảng đồng bộ (12 §6.5), khóa `<bảng>|<khóa chính>`; số giữ dạng CHUỖI,
+ * - `drafts`: hóa đơn dở (tab giữ khi tải lại trang — 04 C1),
+ * - `queue`: hàng đợi hóa đơn offline (S19 — QĐ-03, QĐ-08; S12 chưa bật),
+ * - `meta`: mốc đồng bộ, độ lệch đồng hồ, bảng giá vừa dùng…
  */
 import Dexie, { type EntityTable } from 'dexie'
 
-export interface CachedProduct {
-  id: string
-  code: string
-  name: string
-  barcodes: string[]
-  unitName: string
-  txid: string
-  data: Record<string, unknown>
-}
-export interface CachedPrice {
-  /** `${priceBookId}:${productId}` */
-  key: string
-  priceBookId: string
-  productId: string
-  price: string
-  txid: string
-}
-export interface CachedCustomer {
-  id: string
-  branchId: string
-  code: string
-  name: string
-  phone: string | null
-  txid: string
+export interface CatalogRow {
+  /** `${entity}|${khóa chính nối bằng |}` */
+  k: string
+  entity: string
   data: Record<string, unknown>
 }
 export interface DraftLine {
   lineId: string
   productId: string
   qty: string
-  unitPrice: string
+  /** null = giá bảng giá. */
+  unitPrice: string | null
+  /** Giảm giá dòng: VNĐ hoặc %. */
   discount: string
+  discountIsRatio: boolean
   note?: string
 }
 export interface DraftInvoice {
@@ -47,8 +30,16 @@ export interface DraftInvoice {
   branchId: string
   title: string
   customerId: string | null
+  /** null = tự chọn theo QĐ-07. */
   priceBookId: string | null
   lines: DraftLine[]
+  discount?: string
+  discountIsRatio?: boolean
+  /** Thu khác đang áp (loại id → số tiền nhập tay nếu loại nhập tay). */
+  surcharges?: { surchargeTypeId: string; amount?: string }[]
+  note?: string
+  /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
+  payKey?: string
   updatedAt: string
 }
 export interface QueuedInvoice {
@@ -68,9 +59,7 @@ export interface MetaRow {
 }
 
 export class PosDb extends Dexie {
-  products!: EntityTable<CachedProduct, 'id'>
-  prices!: EntityTable<CachedPrice, 'key'>
-  customers!: EntityTable<CachedCustomer, 'id'>
+  rows!: EntityTable<CatalogRow, 'k'>
   drafts!: EntityTable<DraftInvoice, 'id'>
   queue!: EntityTable<QueuedInvoice, 'id'>
   meta!: EntityTable<MetaRow, 'key'>
@@ -85,19 +74,55 @@ export class PosDb extends Dexie {
       queue: 'id, &code, status, createdAt',
       meta: 'key',
     })
+    // S12: danh mục đệm chung cho mọi bảng đồng bộ (bỏ 3 bảng riêng của S06 — chưa từng có dữ liệu).
+    this.version(2).stores({
+      products: null,
+      prices: null,
+      customers: null,
+      rows: 'k, entity',
+    })
   }
 }
 
 export const db = new PosDb()
 
+export async function getMeta(key: string): Promise<string | null> {
+  return (await db.meta.get(key))?.value ?? null
+}
+export async function setMeta(key: string, value: string | null): Promise<void> {
+  if (value === null) await db.meta.delete(key)
+  else await db.meta.put({ key, value })
+}
+
 /** Hóa đơn dở của người + chi nhánh (tạo "Hóa đơn 1" nếu chưa có). */
 export async function loadDrafts(userId: string, branchId: string): Promise<DraftInvoice[]> {
-  const list = await db.drafts.where({ userId, branchId }).sortBy('updatedAt')
-  if (list.length) return list
-  const first: DraftInvoice = newDraft(userId, branchId, 1)
-  await db.drafts.put(first)
-  return [first]
+  // Giao dịch ghi → 2 lần gọi chồng nhau (React dev chạy effect 2 lần) không tạo 2 "Hóa đơn 1".
+  return db.transaction('rw', db.drafts, async () => {
+    const list = await db.drafts.where({ userId, branchId }).toArray()
+    if (list.length)
+      return list
+        .map(upgrade)
+        .sort(
+          (a, b) =>
+            Number.parseInt(a.title.replace(/\D/g, '') || '0', 10) -
+            Number.parseInt(b.title.replace(/\D/g, '') || '0', 10),
+        )
+    const first: DraftInvoice = newDraft(userId, branchId, 1)
+    await db.drafts.put(first)
+    return [first]
+  })
 }
+
+/** Hóa đơn dở lưu từ S06 (dòng chưa có trường mới) → bổ sung mặc định. */
+const upgrade = (d: DraftInvoice): DraftInvoice => ({
+  ...d,
+  lines: d.lines.map((l) => ({
+    ...l,
+    unitPrice: l.unitPrice ?? null,
+    discount: l.discount || '0',
+    discountIsRatio: l.discountIsRatio ?? false,
+  })),
+})
 
 export function newDraft(userId: string, branchId: string, n: number): DraftInvoice {
   return {
@@ -112,4 +137,6 @@ export function newDraft(userId: string, branchId: string, n: number): DraftInvo
   }
 }
 
-export const pendingCount = () => db.queue.where('status').anyOf('PENDING', 'SENDING', 'ERROR').count()
+export async function pendingCount(): Promise<number> {
+  return db.queue.where('status').anyOf('PENDING', 'SENDING', 'ERROR').count()
+}

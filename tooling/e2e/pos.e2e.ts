@@ -1,0 +1,239 @@
+/**
+ * S12 — màn hình bán hàng POS, chạy bằng bàn phím: quét 3 lần → SL 3; F6 → nhập SL hàng cân; giảm %; thuế;
+ * số trên máy = số máy chủ (không PRICE_CHANGED); tab giữ khi tải lại; F8 khách đưa → tiền thừa; F9 thanh toán;
+ * giá đổi trên máy chủ → hộp "Giá đã thay đổi"; khách lẻ trả thiếu bị chặn → F4 thêm khách → ghi nợ; chia 2 phương thức.
+ */
+import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
+import { API_PORT, POS_PORT } from './env'
+
+const API = `http://localhost:${API_PORT}`
+const POS = `http://localhost:${POS_PORT}`
+
+let ctx: APIRequestContext
+let token = ''
+let b1 = ''
+const H = () => ({ authorization: `Bearer ${token}`, 'x-branch-id': b1 })
+const call = async (method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown, key?: string) => {
+  const r = await ctx.fetch(API + path, {
+    method,
+    headers: { ...H(), ...(key ? { 'idempotency-key': key } : {}) },
+    ...(data === undefined ? {} : { data }),
+  })
+  const body = r.status() === 204 ? null : await r.json()
+  if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${JSON.stringify(body)}`)
+  return body
+}
+
+let device = ''
+const P: Record<string, { id: string; barcode: string }> = {}
+// Chạy lại beforeAll (thử lại sau lỗi) không đụng tên / mã vạch đã có.
+const RUN = Date.now().toString().slice(-6)
+test.describe.configure({ mode: 'serial' })
+
+test.beforeAll(async () => {
+  ctx = await request.newContext()
+  const l = await (
+    await ctx.post(`${API}/api/v1/auth/login`, { data: { username: 'admin', password: '123456' } })
+  ).json()
+  token = l.accessToken
+  b1 = l.branches.find((b: { name: string }) => /CN1|1/.test(b.name)).id
+  const cat = await call('POST', '/api/v1/catalog/categories', { name: `Nhóm POS E2E ${RUN}` })
+  const mk = async (k: string, name: string, price: string, barcode: string, unitName = 'Cái') => {
+    const p = await call('POST', '/api/v1/catalog/products', {
+      name,
+      categoryId: cat.id,
+      basePrice: price,
+      barcode,
+      unitName,
+    })
+    P[k] = { id: p.id, barcode }
+  }
+  await mk('soda', `Nước ngọt POS ${RUN}`, '10000', `893999${RUN}1`)
+  await mk('pork', `Thịt heo POS ${RUN}`, '10005', `893999${RUN}2`, 'kg')
+  await mk('rice', `Gạo POS ${RUN}`, '150000', `893999${RUN}3`)
+  const sup = await call('POST', '/api/v1/partners/suppliers', { name: `NCC POS E2E ${RUN}` })
+  const wh = (await call('GET', '/api/v1/platform/warehouses')).items.find(
+    (w: { isDefault: boolean }) => w.isDefault,
+  ).id
+  await call(
+    'POST',
+    '/api/v1/purchasing/purchase-receipts',
+    {
+      action: 'complete',
+      warehouseId: wh,
+      supplierId: sup.id,
+      lines: [
+        { productId: P.soda!.id, qty: '100', unitPrice: '7000' },
+        { productId: P.pork!.id, qty: '20', unitPrice: '8000' },
+        { productId: P.rice!.id, qty: '20', unitPrice: '120000' },
+      ],
+    },
+    crypto.randomUUID(),
+  )
+  await call('POST', '/api/v1/cashbook/funds', {
+    type: 'BANK',
+    name: `VCB quầy ${RUN}`,
+    bankName: 'VCB',
+    accountNumber: '0071000123',
+    branchIds: [b1],
+  })
+  // Thuế: bật VAT, giá đã gồm thuế, 8% — số trên máy bán phải khớp máy chủ.
+  await call('PUT', '/api/v1/platform/settings', [
+    { scope: 'SYSTEM', key: 'vat_enabled', value: true },
+    { scope: 'SYSTEM', key: 'vat_default_rate', value: 8 },
+  ])
+  device = (await call('POST', '/api/v1/platform/devices', { name: `Quầy E2E ${RUN}` })).code
+})
+test.afterAll(async () => {
+  await call('PUT', '/api/v1/platform/settings', [{ scope: 'SYSTEM', key: 'vat_enabled', value: false }])
+  await ctx.dispose()
+})
+
+const payable = (page: Page) => page.getByTestId('payable')
+const search = (page: Page) => page.getByRole('combobox', { name: 'Tìm hàng' })
+
+async function loginPos(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('kiot.pos.autoPrint', '0'))
+  await page.goto(POS)
+  await page.getByLabel('Tên đăng nhập').fill('thungan')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('123456')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(device)
+  await page.keyboard.press('Enter')
+  await expect(search(page)).toBeEnabled({ timeout: 30_000 })
+}
+
+test('bán bằng bàn phím: quét 3 lần, hàng cân, giảm %, thuế, tab giữ khi tải lại, tiền thừa, F9', async ({
+  page,
+}) => {
+  await loginPos(page)
+  // Quét 3 lần cùng mã ("quét là thêm 1") → 1 dòng SL 3.
+  await page.keyboard.press('F3')
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.type(P.soda!.barcode)
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.locator('tr[data-line]')).toHaveCount(1)
+  await expect(page.getByRole('textbox', { name: 'Số lượng dòng 1' })).toHaveValue('3')
+  // F6 → con trỏ nhảy vào ô SL; từ giờ quét xong nhảy vào ô SL: hàng cân 0,335 kg.
+  await page.keyboard.press('F6')
+  await expect(page.getByRole('textbox', { name: 'Số lượng dòng 1' })).toBeFocused()
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.pork!.barcode)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'Số lượng dòng 2' })).toBeFocused()
+  await page.keyboard.type('0,335')
+  await page.keyboard.press('Enter')
+  await expect(search(page)).toBeFocused()
+  // Giảm 10% dòng hàng cân (đổi kiểu đ → % bằng phím Space).
+  await page.getByRole('button', { name: 'Đổi kiểu giảm giá dòng 2' }).focus()
+  await page.keyboard.press('Space')
+  await page.getByRole('textbox', { name: 'Giảm giá % dòng 2' }).focus()
+  await page.keyboard.type('10')
+  // 30.000 + làm tròn(0,335 × 10.005 = 3.352) − 335 = 33.017 (thuế 8% đã gồm trong giá).
+  await expect(payable(page)).toHaveText('33.017')
+  const q = await call('POST', '/api/v1/sales/invoices/quote', {
+    lines: [
+      { productId: P.soda!.id, qty: '3' },
+      { productId: P.pork!.id, qty: '0.335', lineDiscountRatio: '10' },
+    ],
+    payments: [{ method: 'CASH', amount: '50000' }],
+  })
+  expect(q.payable).toBe('33017')
+  expect(q.taxMode).toBe('INCLUSIVE')
+  await expect(page.getByText('Trong đó thuế GTGT')).toBeVisible()
+
+  // Tab hóa đơn 2 (F1) có hàng → tải lại trang → cả 2 tab còn nguyên.
+  await page.keyboard.press('F1')
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.rice!.barcode)
+  await page.keyboard.press('Enter')
+  await page.reload()
+  await expect(search(page)).toBeEnabled({ timeout: 30_000 })
+  await expect(page.getByRole('tab')).toHaveCount(2)
+  await page.getByRole('tab', { name: /Hóa đơn 1/ }).click()
+  await expect(payable(page)).toHaveText('33.017')
+
+  // F8 → khách đưa 50.000 → tiền thừa 16.983; F9 thanh toán.
+  await page.keyboard.press('F8')
+  await page.keyboard.type('50000')
+  await expect(page.getByTestId('change')).toHaveText('16.983')
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Đã lập hóa đơn HD/)).toBeVisible()
+  const inv = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
+  expect(inv.total).toBe('33017')
+  const d = await call('GET', `/api/v1/sales/invoices/${inv.id}`)
+  expect(d.totals).toMatchObject({ customerGiven: '50000', change: '16983', paid: '33017' })
+  // Tab đã bán đóng lại, còn tab 2.
+  await expect(page.getByRole('tab')).toHaveCount(1)
+})
+
+test('giá đổi trên máy chủ → hộp "Giá đã thay đổi" → xác nhận → lập theo số mới', async ({ page }) => {
+  await loginPos(page)
+  await page.keyboard.press('F1')
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.rice!.barcode)
+  await page.keyboard.press('Enter')
+  await expect(payable(page)).toHaveText(/150\.000|300\.000/)
+  const shown = (await payable(page).textContent())!
+  // Quản lý đổi giá chung trên máy chủ (máy bán chưa đồng bộ).
+  await call('PUT', '/api/v1/catalog/price-books/GENERAL/items', [{ productId: P.rice!.id, price: '160000' }])
+  await page.keyboard.press('F9')
+  const dlg = page.getByRole('dialog', { name: 'Giá đã thay đổi' })
+  await expect(dlg).toBeVisible()
+  await expect(dlg).toContainText(shown)
+  await expect(dlg).toContainText('160.000')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/Đã lập hóa đơn HD/)).toBeVisible()
+  const inv = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
+  expect(['160000', '320000']).toContain(inv.total)
+})
+
+test('khách lẻ trả thiếu bị chặn → F4 thêm khách → ghi nợ; chia tiền mặt + chuyển khoản → 2 phiếu thu', async ({
+  page,
+}) => {
+  await loginPos(page)
+  await page.keyboard.press('F1')
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.rice!.barcode)
+  await page.keyboard.press('Enter')
+  await expect(payable(page)).toHaveText('160.000')
+  await page.keyboard.press('F8')
+  await page.keyboard.type('100000')
+  await expect(page.getByTestId('change')).toHaveText('60.000')
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Khách lẻ không được ghi nợ/)).toBeVisible()
+  // F4 → + Thêm → tên + SĐT → lưu và chọn.
+  await page.keyboard.press('F4')
+  const dlg = page.getByRole('dialog', { name: /khách hàng/i })
+  await dlg.getByRole('button', { name: 'Thêm khách hàng' }).click()
+  await page.keyboard.type('Chị Hoa E2E')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type(`0909${RUN}`)
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('customer')).toHaveText('Chị Hoa E2E')
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Đã lập hóa đơn HD/)).toBeVisible()
+  const inv = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
+  expect(inv).toMatchObject({ total: '160000', paid: '100000', debt: '60000' })
+
+  // Chia 2 phương thức: 100.000 tiền mặt + 60.000 chuyển khoản.
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.rice!.barcode)
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Nhiều phương thức' }).click()
+  const pd = page.getByRole('dialog', { name: 'Thanh toán nhiều phương thức' })
+  await pd.getByRole('textbox', { name: 'Số tiền 1' }).fill('100000')
+  await pd.getByRole('button', { name: '+ Thêm phương thức' }).click()
+  await expect(pd.getByRole('textbox', { name: 'Số tiền 2' })).toHaveValue('60.000')
+  await expect(pd).toContainText('Đủ tiền')
+  await pd.getByRole('button', { name: 'Xong' }).click()
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Đã lập hóa đơn HD/).last()).toBeVisible()
+  const inv2 = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
+  const d2 = await call('GET', `/api/v1/sales/invoices/${inv2.id}`)
+  expect(
+    d2.vouchers.map((v: { method: string; amount: string }) => `${v.method}:${v.amount}`).sort(),
+  ).toEqual(['BANK_TRANSFER:60000', 'CASH:100000'])
+})

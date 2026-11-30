@@ -439,7 +439,7 @@ export class InvoicesService implements OnModuleInit {
       warehouseId,
       customerId: customer?.id ?? null,
       customerName: customer?.name ?? null,
-      priceBookId: b.priceBookId ?? null,
+      priceBookId: b.priceBookId && b.priceBookId !== GENERAL_PRICE_BOOK ? b.priceBookId : null,
       soldBy: b.soldBy ?? a.userId,
       cashierId: a.userId,
       deviceId: a.deviceId ?? null,

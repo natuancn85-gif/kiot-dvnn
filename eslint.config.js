@@ -42,6 +42,8 @@ export default tseslint.config(
       'packages/domain-core/src/**/*.ts',
       'packages/posting-engine/src/**/*.ts',
       'apps/api/src/modules/**/*.ts',
+      // S12: màn hình bán tính tiền bằng domain-core (04 C1) — không tự làm tròn / ép number.
+      'apps/pos/src/**/*.{ts,tsx}',
     ],
     rules: noFloatMoney,
   },

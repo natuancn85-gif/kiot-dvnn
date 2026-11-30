@@ -1,0 +1,336 @@
+/**
+ * Danh mục trên máy (đọc từ IndexedDB vào bộ nhớ sau mỗi lượt đồng bộ): tìm hàng theo mã / tên / mã vạch (bỏ dấu),
+ * giá theo bảng giá, bảng giá áp dụng được (QĐ-07), tồn kho, khách của chi nhánh (QĐ-09), thiết lập, quỹ, thu khác.
+ * Mọi số giữ dạng CHUỖI; tính toán qua domain-core.
+ */
+import { SETTING_DEFS, type SettingKey } from '@kiot/contracts'
+import { GENERAL_PRICE_BOOK, type PriceBookMeta, isPriceBookApplicable, toD } from '@kiot/domain-core'
+import { db } from './db'
+
+type Row = Record<string, unknown>
+const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
+const strOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v))
+
+/** Bỏ dấu tiếng Việt + chữ thường để tìm "banh quy" ra "Bánh quy". */
+export const fold = (s: string): string =>
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+
+export interface PosProduct {
+  id: string
+  code: string
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  categoryId: string
+  unitName: string
+  conversionValue: string
+  /** Hàng đơn vị cơ bản (tồn ghi theo hàng này). */
+  baseId: string
+  /** Nhóm biến thể (thuộc tính) — gom 1 ô khi tìm. */
+  masterProductId: string | null
+  basePrice: string
+  vatRateSale: string | null
+  barcodes: string[]
+  /** Đang kinh doanh ở chi nhánh + cho bán trực tiếp. */
+  sellable: boolean
+  search: string
+}
+export interface PosCustomer {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  subPhone: string | null
+  debt: string
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  oldestOpenDebtAt: string | null
+  groupIds: string[]
+  search: string
+}
+export interface PosPriceBook extends PriceBookMeta {
+  name: string
+  outsideRule: 'ALLOW_WARN' | 'DENY'
+}
+export interface PosFund {
+  id: string
+  type: 'CASH' | 'BANK' | 'WALLET'
+  name: string
+  bankName: string | null
+  accountNumber: string | null
+}
+export interface PosSurchargeType {
+  id: string
+  code: string
+  name: string
+  value: string | null
+  valueRatio: string | null
+  autoApply: boolean
+  refundable: boolean
+}
+export interface PosWarehouse {
+  id: string
+  name: string
+  isDefault: boolean
+}
+
+export class Catalog {
+  products = new Map<string, PosProduct>()
+  /** mã hàng (chữ thường) / mã vạch → hàng */
+  private exact = new Map<string, PosProduct>()
+  private prices = new Map<string, string>()
+  private stock = new Map<string, string>()
+  private settingRows = new Map<string, unknown>()
+  customers = new Map<string, PosCustomer>()
+  priceBooks: PosPriceBook[] = []
+  funds: PosFund[] = []
+  surchargeTypes: PosSurchargeType[] = []
+  warehouses: PosWarehouse[] = []
+  categories: { id: string; name: string }[] = []
+  branch: { name: string; address: string | null; phone: string | null } = {
+    name: '',
+    address: null,
+    phone: null,
+  }
+  /** Thành phần combo (để hiện; máy chủ đóng băng lúc bán). */
+  formulas = new Map<string, { componentId: string; quantity: string }[]>()
+
+  constructor(readonly branchId: string) {}
+
+  static async load(branchId: string): Promise<Catalog> {
+    const all = await db.rows.toArray()
+    const by = new Map<string, Row[]>()
+    for (const r of all) {
+      const list = by.get(r.entity) ?? []
+      list.push(r.data)
+      by.set(r.entity, list)
+    }
+    return Catalog.fromRows(branchId, by)
+  }
+
+  /** Dựng từ dòng các bảng đồng bộ (dùng cả trong test). */
+  static fromRows(branchId: string, by: ReadonlyMap<string, Row[]>): Catalog {
+    const c = new Catalog(branchId)
+    c.build(by)
+    return c
+  }
+
+  private build(by: ReadonlyMap<string, Row[]>) {
+    const t = (e: string) => by.get(e) ?? []
+    const branchStatus = new Map(
+      t('product_branch_status')
+        .filter((r) => r.branch_id === this.branchId)
+        .map((r) => [str(r.product_id), r.allows_sale === true]),
+    )
+    const barcodes = new Map<string, string[]>()
+    for (const b of t('product_barcodes')) {
+      const list = barcodes.get(str(b.product_id)) ?? []
+      list.push(str(b.barcode))
+      barcodes.set(str(b.product_id), list)
+    }
+    const raw = new Map(t('products').map((p) => [str(p.id), p]))
+    for (const p of raw.values()) {
+      const id = str(p.id)
+      const baseId = str(p.master_unit_id) || id
+      const base = raw.get(baseId)
+      const active =
+        p.status === 'ACTIVE' &&
+        !p.deleted_at &&
+        (!base || base.status === 'ACTIVE') &&
+        (branchStatus.get(id) ?? branchStatus.get(baseId) ?? true)
+      const codes = [str(p.barcode), ...(barcodes.get(id) ?? [])].filter(Boolean)
+      const prod: PosProduct = {
+        id,
+        code: str(p.code),
+        name: str(p.name),
+        fullName: str(p.full_name) || str(p.name),
+        type: str(p.type) as PosProduct['type'],
+        categoryId: str(p.category_id),
+        unitName: str(p.unit_name),
+        conversionValue: str(p.conversion_value) || '1',
+        baseId,
+        masterProductId: strOrNull(p.master_product_id),
+        basePrice: str(p.base_price) || '0',
+        vatRateSale: strOrNull(p.vat_rate_sale),
+        barcodes: codes,
+        sellable: active && p.allows_sale === true,
+        search: fold(`${str(p.code)} ${str(p.full_name) || str(p.name)} ${codes.join(' ')}`),
+      }
+      this.products.set(id, prod)
+      if (prod.sellable) {
+        this.exact.set(prod.code.toLowerCase(), prod)
+        for (const b of codes) this.exact.set(b.toLowerCase(), prod)
+      }
+    }
+    for (const r of t('price_book_items'))
+      this.prices.set(`${str(r.price_book_id)}:${str(r.product_id)}`, str(r.price))
+    const scopes = new Map<string, PriceBookMeta['scopes']>()
+    for (const s of t('price_book_scopes')) {
+      const list = scopes.get(str(s.price_book_id)) ?? []
+      list.push({ type: str(s.scope_type) as 'BRANCH', id: str(s.scope_id) })
+      scopes.set(str(s.price_book_id), list)
+    }
+    this.priceBooks = t('price_books')
+      .filter((b) => !str(b.name).includes('{DEL}'))
+      .map((b) => ({
+        id: str(b.id),
+        name: str(b.name),
+        status: str(b.status) as 'ACTIVE',
+        startAt: strOrNull(b.start_at),
+        endAt: strOrNull(b.end_at),
+        outsideRule: (str(b.outside_rule) || 'ALLOW_WARN') as 'ALLOW_WARN',
+        scopes: scopes.get(str(b.id)) ?? [],
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+    for (const s of t('stock_balances'))
+      if (s.branch_id === this.branchId)
+        this.stock.set(`${str(s.warehouse_id)}:${str(s.product_id)}`, str(s.on_hand))
+    for (const s of t('settings'))
+      if (s.branch_id === null || s.branch_id === undefined || s.branch_id === this.branchId)
+        this.settingRows.set(`${str(s.scope)}:${str(s.key)}`, s.value)
+    const stats = new Map(t('customer_stats').map((s) => [str(s.customer_id), s]))
+    const groups = new Map<string, string[]>()
+    for (const m of t('customer_group_members')) {
+      if (m.removed === true) continue
+      const list = groups.get(str(m.customer_id)) ?? []
+      list.push(str(m.group_id))
+      groups.set(str(m.customer_id), list)
+    }
+    for (const c of t('customers')) {
+      if (c.branch_id !== this.branchId || c.deleted_at || c.status !== 'ACTIVE' || c.merged_into_id) continue
+      const st = stats.get(str(c.id))
+      this.customers.set(str(c.id), {
+        id: str(c.id),
+        code: str(c.code),
+        name: str(c.name),
+        phone: strOrNull(c.phone),
+        subPhone: strOrNull(c.sub_phone),
+        debt: st ? str(st.debt) : '0',
+        debtLimit: strOrNull(c.debt_limit),
+        debtDaysLimit:
+          c.debt_days_limit === null || c.debt_days_limit === undefined
+            ? null
+            : (c.debt_days_limit as number),
+        oldestOpenDebtAt: st ? strOrNull(st.oldest_open_debt_at) : null,
+        groupIds: groups.get(str(c.id)) ?? [],
+        search: fold(`${str(c.code)} ${str(c.name)} ${str(c.phone)} ${str(c.sub_phone)}`),
+      })
+    }
+    const fundBranches = new Set(
+      t('cash_fund_branches')
+        .filter((r) => r.branch_id === this.branchId)
+        .map((r) => str(r.fund_id)),
+    )
+    this.funds = t('cash_funds')
+      .filter(
+        (f) =>
+          f.status === 'ACTIVE' &&
+          (f.type === 'CASH' ? f.branch_id === this.branchId : fundBranches.has(str(f.id))),
+      )
+      .map((f) => ({
+        id: str(f.id),
+        type: str(f.type) as PosFund['type'],
+        name: str(f.name),
+        bankName: strOrNull(f.bank_name),
+        accountNumber: strOrNull(f.account_number),
+      }))
+    this.surchargeTypes = t('surcharge_types')
+      .filter((s) => {
+        const scope = s.branch_scope as string[] | null
+        return s.status === 'ACTIVE' && (!scope || scope.includes(this.branchId))
+      })
+      .map((s) => ({
+        id: str(s.id),
+        code: str(s.code),
+        name: str(s.name),
+        value: strOrNull(s.value),
+        valueRatio: strOrNull(s.value_ratio),
+        autoApply: s.auto_apply === true,
+        refundable: s.refundable === true,
+      }))
+    this.warehouses = t('warehouses')
+      .filter((w) => w.branch_id === this.branchId && w.status === 'ACTIVE' && w.allows_direct_sale === true)
+      .map((w) => ({ id: str(w.id), name: str(w.name), isDefault: w.is_default === true }))
+      .sort((a, b) =>
+        a.isDefault === b.isDefault ? a.name.localeCompare(b.name, 'vi') : a.isDefault ? -1 : 1,
+      )
+    this.categories = t('categories')
+      .filter((c) => !c.deleted_at)
+      .map((c) => ({ id: str(c.id), name: str(c.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+    const br = t('branches').find((b) => b.id === this.branchId)
+    if (br) this.branch = { name: str(br.name), address: strOrNull(br.address), phone: strOrNull(br.phone) }
+    for (const f of t('product_formulas')) {
+      const list = this.formulas.get(str(f.product_id)) ?? []
+      list.push({ componentId: str(f.component_id), quantity: str(f.quantity) })
+      this.formulas.set(str(f.product_id), list)
+    }
+  }
+
+  get size(): number {
+    return this.products.size
+  }
+
+  /** Đúng mã hàng / mã vạch (quét mã). */
+  lookup(code: string): PosProduct | undefined {
+    return this.exact.get(code.trim().toLowerCase())
+  }
+
+  /** Tìm theo mã, tên (bỏ dấu, nhiều từ), mã vạch; mã khớp đúng lên đầu; biến thể / đơn vị gom về 1 ô. */
+  search(q: string, limit = 20): PosProduct[] {
+    const words = fold(q.trim()).split(/\s+/).filter(Boolean)
+    if (!words.length) return []
+    const hit: PosProduct[] = []
+    for (const p of this.products.values())
+      if (p.sellable && words.every((w) => p.search.includes(w))) hit.push(p)
+    const exact = this.lookup(q)
+    hit.sort((a, b) => {
+      if (exact) {
+        if (a.id === exact.id) return -1
+        if (b.id === exact.id) return 1
+      }
+      return a.code.localeCompare(b.code)
+    })
+    return hit.slice(0, limit)
+  }
+
+  /** Các đơn vị bán của cùng hàng (để đổi đơn vị trên dòng). */
+  unitsOf(p: PosProduct): PosProduct[] {
+    return [...this.products.values()]
+      .filter((x) => x.baseId === p.baseId && x.sellable)
+      .sort((a, b) => toD(a.conversionValue).comparedTo(toD(b.conversionValue)))
+  }
+
+  /** Giá theo bảng giá; undefined = hàng ngoài bảng giá. */
+  price(productId: string, bookId: string): string | undefined {
+    if (bookId === GENERAL_PRICE_BOOK) return this.products.get(productId)?.basePrice
+    return this.prices.get(`${bookId}:${productId}`)
+  }
+
+  applicableBooks(ctx: { userId: string; customerGroupIds: readonly string[]; at: Date }): PosPriceBook[] {
+    return this.priceBooks.filter((b) => isPriceBookApplicable(b, { ...ctx, branchId: this.branchId }))
+  }
+
+  /** Tồn của hàng (đơn vị cơ bản) ở kho. */
+  onHand(warehouseId: string, baseProductId: string): string {
+    return this.stock.get(`${warehouseId}:${baseProductId}`) ?? '0'
+  }
+
+  setting<T = unknown>(key: SettingKey): T {
+    const def = SETTING_DEFS[key]
+    const k = `${def.scope}:${key}`
+    return (this.settingRows.has(k) ? this.settingRows.get(k) : def.default) as T
+  }
+
+  searchCustomers(q: string, limit = 20): PosCustomer[] {
+    const term = fold(q.trim())
+    if (!term) return []
+    const out: PosCustomer[] = []
+    for (const c of this.customers.values()) if (c.search.includes(term)) out.push(c)
+    return out.sort((a, b) => a.name.localeCompare(b.name, 'vi')).slice(0, limit)
+  }
+
+  cashFund(): PosFund | undefined {
+    return this.funds.find((f) => f.type === 'CASH')
+  }
+}

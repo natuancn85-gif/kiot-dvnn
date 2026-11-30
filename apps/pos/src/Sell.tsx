@@ -1,0 +1,1071 @@
+/**
+ * Màn hình bán hàng online (S12, 04 C1): danh mục đệm trên máy (đồng bộ gia tăng), nhiều tab hóa đơn (giữ khi tải lại),
+ * Bán nhanh / Bán thường, quét mã "thêm 1" ↔ nhập SL (F6), khách (F4), bảng giá theo QĐ-07, giảm giá theo quyền, thu khác,
+ * thanh toán 1 hoặc nhiều phương thức, gợi ý mệnh giá, tiền thừa, xử lý PRICE_CHANGED, in K80 (F10 in lại).
+ * Mất mạng → báo "Mất kết nối", chặn thanh toán (bán offline: S19).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, type MeDto } from '@kiot/api-client'
+import { GENERAL_PRICE_BOOK, pickPriceBook, toD } from '@kiot/domain-core'
+import {
+  Button,
+  Modal,
+  MoneyInput,
+  PercentInput,
+  PriceInput,
+  QtyInput,
+  errorText,
+  formatDateTime,
+  formatMoney,
+  formatQty,
+  useHotkeys,
+  useToast,
+} from '@kiot/ui'
+import { api } from './api'
+import { type PaymentInput, invoiceBody, priceCart, suggestCash } from './cart'
+import { Catalog, type PosCustomer, type PosProduct } from './catalog'
+import { serverNow } from './clock'
+import { CustomerDialog } from './CustomerDialog'
+import {
+  type DraftInvoice,
+  type DraftLine,
+  db,
+  getMeta,
+  loadDrafts,
+  newDraft,
+  pendingCount,
+  setMeta,
+} from './db'
+import { useOnline } from './online'
+import { METHOD_LABEL, PayDialog } from './PayDialog'
+import { type ReceiptData, printReceipt } from './print'
+import { ProductBox } from './ProductBox'
+import { catalogMark, syncCatalog } from './sync'
+
+interface InvoiceDetail {
+  id: string
+  code: string
+  txnTime: string
+  customer: { name: string; phone: string | null } | null
+  cashierName: string | null
+  taxMode: string
+  totals: ReceiptData['totals']
+  lines: {
+    productName: string
+    unitName: string
+    qty: string
+    unitPrice: string
+    lineDiscount: string
+    grossAmount: string
+  }[]
+  payments: { method: string; amount: string }[]
+}
+interface PriceChanged {
+  oldPayable: string
+  newPayable: string
+  lines: { name: string; oldPrice: string; newPrice: string }[]
+}
+
+const LS = (k: string) => `kiot.pos.${k}`
+const lsGet = (k: string, d: string) => {
+  try {
+    return localStorage.getItem(LS(k)) ?? d
+  } catch {
+    return d
+  }
+}
+const lsSet = (k: string, v: string) => {
+  try {
+    localStorage.setItem(LS(k), v)
+  } catch {
+    /* bỏ qua */
+  }
+}
+
+export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
+  const toast = useToast()
+  const online = useOnline()
+  const branchId = me.branchId!
+  const perms = useMemo(() => new Set(me.permissions), [me.permissions])
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [syncErr, setSyncErr] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<DraftInvoice[]>([])
+  const [active, setActive] = useState('')
+  const [wh, setWh] = useState('')
+  const [pending, setPending] = useState(0)
+  const [scanAdd1, setScanAdd1] = useState(lsGet('scanAdd1', '1') === '1')
+  const [mode, setMode] = useState<'QUICK' | 'NORMAL'>(
+    lsGet('mode', 'QUICK') === 'NORMAL' ? 'NORMAL' : 'QUICK',
+  )
+  const [autoPrint, setAutoPrint] = useState(lsGet('autoPrint', '1') === '1')
+  const [pinned, setPinned] = useState<string[]>(() => JSON.parse(lsGet('pinned', '[]')) as string[])
+  const [lastBook, setLastBook] = useState<string | null>(null)
+  const [category, setCategory] = useState('')
+  const [custOpen, setCustOpen] = useState(false)
+  const [payOpen, setPayOpen] = useState(false)
+  // Thanh toán theo tab: paid = "Khách thanh toán" tiền mặt ('' = đúng số cần trả); multi = nhiều phương thức.
+  const [paid, setPaid] = useState<Record<string, string>>({})
+  const [multi, setMulti] = useState<Record<string, PaymentInput[]>>({})
+  const [collect, setCollect] = useState<Record<string, boolean>>({})
+  const [busy, setBusy] = useState(false)
+  const [changed, setChanged] = useState<(PriceChanged & { retry: (payable: string) => void }) | null>(null)
+  const [lastInvoice, setLastInvoice] = useState<string | null>(lsGet('lastInvoice', '') || null)
+  const [now, setNow] = useState(serverNow())
+  const payInput = useRef<HTMLDivElement>(null)
+
+  // ───────────── Danh mục đệm ─────────────
+  const reload = useCallback(async () => setCatalog(await Catalog.load(branchId)), [branchId])
+  const sync = useCallback(async () => {
+    setSyncing(true)
+    try {
+      const r = await syncCatalog(branchId)
+      setSyncErr(null)
+      if (r.changed || !catalog) await reload()
+    } catch (e) {
+      setSyncErr(errorText(e))
+      if (!catalog) await reload()
+    } finally {
+      setSyncing(false)
+    }
+  }, [branchId, catalog, reload])
+  useEffect(() => {
+    void (async () => {
+      // Đã có đệm → mở bán ngay rồi đồng bộ phần thay đổi; máy mới → chờ tải lần đầu xong mới cho bán.
+      if (await catalogMark()) await reload()
+      await sync()
+    })()
+  }, [branchId])
+  useEffect(() => {
+    if (!online) return
+    const t = setInterval(() => void sync(), 60_000)
+    return () => clearInterval(t)
+  }, [online, sync])
+  useEffect(() => {
+    const t = setInterval(() => setNow(serverNow()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  useEffect(() => {
+    void getMeta(`lastBook:${me.user.id}`).then(setLastBook)
+    void pendingCount().then(setPending)
+    void loadDrafts(me.user.id, branchId).then((d) => {
+      setDrafts(d)
+      setActive(d[0]!.id)
+    })
+  }, [me.user.id, branchId])
+  useEffect(() => {
+    if (catalog && !catalog.warehouses.some((w) => w.id === wh))
+      setWh(
+        lsGet(`wh:${branchId}`, '') && catalog.warehouses.some((w) => w.id === lsGet(`wh:${branchId}`, ''))
+          ? lsGet(`wh:${branchId}`, '')
+          : (catalog.warehouses[0]?.id ?? ''),
+      )
+  }, [catalog, wh, branchId])
+
+  // ───────────── Hóa đơn dở (tab) ─────────────
+  const draft = drafts.find((d) => d.id === active)
+  const save = useCallback((d: DraftInvoice) => {
+    const next = { ...d, updatedAt: new Date().toISOString() }
+    setDrafts((x) => x.map((y) => (y.id === d.id ? next : y)))
+    void db.drafts.put(next)
+  }, [])
+  const addTab = useCallback(async () => {
+    const n = drafts.length
+      ? Math.max(...drafts.map((d) => Number.parseInt(d.title.replace(/\D/g, '') || '0', 10))) + 1
+      : 1
+    const d = newDraft(me.user.id, branchId, n)
+    await db.drafts.put(d)
+    setDrafts((x) => [...x, d])
+    setActive(d.id)
+  }, [drafts, me.user.id, branchId])
+  const closeTab = useCallback(
+    async (id: string) => {
+      await db.drafts.delete(id)
+      const rest = drafts.filter((d) => d.id !== id)
+      if (!rest.length) {
+        const d = newDraft(me.user.id, branchId, 1)
+        await db.drafts.put(d)
+        rest.push(d)
+      }
+      setDrafts(rest)
+      if (active === id) setActive(rest[0]!.id)
+    },
+    [drafts, active, me.user.id, branchId],
+  )
+
+  // ───────────── Tính tiền (domain-core, cùng quy tắc máy chủ) ─────────────
+  const customer: PosCustomer | undefined = draft?.customerId
+    ? catalog?.customers.get(draft.customerId)
+    : undefined
+  const bookId = useMemo(() => {
+    if (!catalog || !draft) return GENERAL_PRICE_BOOK
+    return pickPriceBook(
+      {
+        manualId: draft.priceBookId,
+        lastUsedId: lastBook,
+        branchId,
+        userId: me.user.id,
+        customerGroupIds: customer?.groupIds ?? [],
+        at: now,
+      },
+      catalog.priceBooks,
+    )
+  }, [catalog, draft, lastBook, branchId, me.user.id, customer, now])
+  const multiRows = draft ? multi[draft.id] : undefined
+  const cashPayment = !multiRows || multiRows.some((r) => r.method === 'CASH' && toD(r.amount || '0').gt(0))
+  const view = useMemo(
+    () =>
+      catalog && draft
+        ? priceCart(draft, { catalog, bookId, warehouseId: wh, cashPayment, permissions: perms })
+        : null,
+    [catalog, draft, bookId, wh, cashPayment, perms],
+  )
+  const payable = view?.quote.payable.toString() ?? '0'
+  const collectDebt = draft && customer && collect[draft.id] && toD(customer.debt).gt(0) ? customer.debt : '0'
+  const need = toD(payable).plus(collectDebt).toString()
+  const payments: PaymentInput[] = useMemo(() => {
+    if (!draft) return []
+    if (multiRows) return multiRows
+    const v = paid[draft.id]
+    return [{ method: 'CASH', amount: v === undefined || v === '' ? need : v }]
+  }, [draft, multiRows, paid, need])
+  const cashGiven = payments
+    .filter((p) => p.method === 'CASH')
+    .reduce((t, p) => t.plus(toD(p.amount || '0')), toD(0))
+  const received = payments.reduce((t, p) => t.plus(toD(p.amount || '0')), toD(0))
+  const over = received.minus(need)
+  const change = over.gt(0) ? (over.lt(cashGiven) ? over : cashGiven) : toD(0)
+  const shortfall = over.lt(0) ? over.neg() : toD(0)
+
+  const priceOf = useCallback(
+    (p: PosProduct) => (catalog ? (catalog.price(p.id, bookId) ?? p.basePrice) : p.basePrice),
+    [catalog, bookId],
+  )
+
+  // ───────────── Thêm hàng ─────────────
+  const focusSearch = () => document.querySelector<HTMLInputElement>('#p-search input')?.focus()
+  const addProduct = (p: PosProduct) => {
+    if (!draft) return
+    const same = draft.lines.find(
+      (l) => l.productId === p.id && l.unitPrice === null && !toD(l.discount || '0').gt(0),
+    )
+    let lineId: string
+    if (same && scanAdd1) {
+      lineId = same.lineId
+      save({
+        ...draft,
+        lines: draft.lines.map((l) =>
+          l === same
+            ? {
+                ...l,
+                qty: toD(l.qty || '0')
+                  .plus(1)
+                  .toString(),
+              }
+            : l,
+        ),
+      })
+    } else if (same) {
+      lineId = same.lineId
+    } else {
+      lineId = crypto.randomUUID()
+      const line: DraftLine = {
+        lineId,
+        productId: p.id,
+        qty: '1',
+        unitPrice: null,
+        discount: '0',
+        discountIsRatio: false,
+      }
+      save({ ...draft, lines: [...draft.lines, line] })
+    }
+    if (!scanAdd1)
+      setTimeout(() => {
+        const el = document.querySelector<HTMLInputElement>(`[data-qty="${lineId}"]`)
+        el?.focus()
+        el?.select()
+      }, 0)
+  }
+  const setLine = (lineId: string, p: Partial<DraftLine>) =>
+    draft && save({ ...draft, lines: draft.lines.map((l) => (l.lineId === lineId ? { ...l, ...p } : l)) })
+  const removeLine = (lineId: string) =>
+    draft && save({ ...draft, lines: draft.lines.filter((l) => l.lineId !== lineId) })
+
+  // ───────────── Bảng giá vừa dùng (QĐ-07) ─────────────
+  const chooseBook = (id: string) => {
+    if (!draft) return
+    save({ ...draft, priceBookId: id })
+    setLastBook(id)
+    void setMeta(`lastBook:${me.user.id}`, id)
+    if (me.deviceId)
+      void api
+        .put('/api/v1/catalog/user-device-prefs', { deviceId: me.deviceId, lastPriceBookId: id })
+        .catch(() => {})
+  }
+
+  // ───────────── Thu khác tự áp ─────────────
+  useEffect(() => {
+    if (!catalog || !draft || draft.surcharges !== undefined) return
+    if (!catalog.setting<boolean>('surcharge_enabled')) return
+    const auto = catalog.surchargeTypes.filter((s) => s.autoApply)
+    if (auto.length) save({ ...draft, surcharges: auto.map((s) => ({ surchargeTypeId: s.id })) })
+  }, [catalog, draft, save])
+
+  // ───────────── In ─────────────
+  const printInvoice = useCallback(
+    async (id: string, reprint = false) => {
+      const d = await api.get<InvoiceDetail>(`/api/v1/sales/invoices/${id}`)
+      printReceipt({
+        code: d.code,
+        txnTime: d.txnTime,
+        branchName: catalog?.branch.name ?? '',
+        branchAddress: catalog?.branch.address,
+        branchPhone: catalog?.branch.phone,
+        cashierName: d.cashierName ?? me.user.displayName,
+        customer: d.customer,
+        lines: d.lines,
+        totals: d.totals,
+        taxMode: d.taxMode,
+        payments: d.payments,
+        reprint,
+      })
+    },
+    [catalog, me.user.displayName],
+  )
+
+  // ───────────── Thanh toán ─────────────
+  const pay = async (expected?: string) => {
+    if (!draft || !view || !catalog || busy) return
+    if (!draft.lines.length) return toast.error('Giỏ hàng trống')
+    if (!online) return toast.error('Mất kết nối — chưa bán được khi mất mạng ở phiên bản này')
+    if (view.errors.length) return toast.error(view.errors[0]!)
+    if (!wh) return toast.error('Chưa chọn kho bán')
+    if (!customer && shortfall.gt(0))
+      return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
+    const missingFund = payments.some((p) => p.method !== 'CASH' && toD(p.amount || '0').gt(0) && !p.fundId)
+    if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
+    const key = draft.payKey ?? crypto.randomUUID()
+    if (!draft.payKey) save({ ...draft, payKey: key })
+    const body = invoiceBody(draft, view, {
+      warehouseId: wh,
+      payments: payments.map((p) =>
+        // Đã xác nhận giá mới (PRICE_CHANGED) mà khách thanh toán đang để mặc định → theo số mới.
+        expected && !multiRows && (paid[draft.id] ?? '') === ''
+          ? { ...p, amount: toD(expected).plus(collectDebt).toString() }
+          : p,
+      ),
+      collectOldDebt: collectDebt,
+      ...(customer ? { overpayHandling: 'CREDIT' as const } : {}),
+    })
+    if (expected) body.expectedTotal = expected
+    setBusy(true)
+    try {
+      const r = await api.command<{ docId: string; code: string; warnings: { message: string }[] }>(
+        '/api/v1/sales/invoices',
+        body,
+        key,
+      )
+      toast.success(`Đã lập hóa đơn ${r.code}`)
+      for (const w of r.warnings ?? []) toast.show(w.message)
+      setLastInvoice(r.docId)
+      lsSet('lastInvoice', r.docId)
+      setPaid((x) => ({ ...x, [draft.id]: '' }))
+      setMulti((x) => {
+        const n = { ...x }
+        delete n[draft.id]
+        return n
+      })
+      await closeTab(draft.id)
+      if (autoPrint) void printInvoice(r.docId).catch(() => toast.error('In lỗi — bấm F10 để in lại'))
+      void sync()
+      focusSearch()
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'PRICE_CHANGED') {
+        const q = (e.details?.quote ?? {}) as {
+          payable?: string
+          lines?: { productId: string; name: string; unitPrice: string }[]
+        }
+        setChanged({
+          oldPayable: view.quote.payable.toString(),
+          newPayable: q.payable ?? '0',
+          lines: (q.lines ?? []).flatMap((l, i) => {
+            const mine = view.lines[i]
+            return mine && !toD(mine.unitPrice).eq(l.unitPrice)
+              ? [{ name: l.name, oldPrice: mine.unitPrice, newPrice: l.unitPrice }]
+              : []
+          }),
+          retry: (np) => void pay(np),
+        })
+        void sync()
+      } else if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
+        toast.error('Mất kết nối khi đang gửi — bấm Thanh toán lại (không bị lập trùng)')
+      } else {
+        // Lỗi nghiệp vụ: lần sau là lệnh mới (nội dung có thể đổi).
+        save({ ...draft, payKey: undefined })
+        toast.error(errorText(e))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ───────────── Phím tắt (04 C1) ─────────────
+  useHotkeys({
+    F1: () => void addTab(),
+    'Ctrl+Tab': () => {
+      const i = drafts.findIndex((d) => d.id === active)
+      if (drafts.length) setActive(drafts[(i + 1) % drafts.length]!.id)
+    },
+    F3: () => focusSearch(),
+    F4: () => catalog && setCustOpen(true),
+    F6: () => {
+      setScanAdd1((v) => {
+        lsSet('scanAdd1', v ? '0' : '1')
+        toast.show(v ? 'Quét mã → nhập số lượng' : 'Quét mã → thêm 1')
+        return !v
+      })
+      const last = draft?.lines[draft.lines.length - 1]
+      if (last && scanAdd1)
+        setTimeout(() => {
+          const el = document.querySelector<HTMLInputElement>(`[data-qty="${last.lineId}"]`)
+          el?.focus()
+          el?.select()
+        }, 0)
+    },
+    F8: () => {
+      const el = payInput.current?.querySelector('input')
+      el?.focus()
+      el?.select()
+    },
+    F9: () => void pay(),
+    F10: () => {
+      if (lastInvoice) void printInvoice(lastInvoice, true).catch((e) => toast.error(errorText(e)))
+      else toast.show('Chưa có hóa đơn vừa bán')
+    },
+  })
+
+  if (!draft) return <div className="k-empty">Đang tải…</div>
+  const branch = me.branches.find((b) => b.id === branchId)
+  const books =
+    catalog?.applicableBooks({ userId: me.user.id, customerGroupIds: customer?.groupIds ?? [], at: now }) ??
+    []
+  const overdue =
+    customer?.oldestOpenDebtAt && customer.debtDaysLimit !== null
+      ? Date.now() - new Date(customer.oldestOpenDebtAt).getTime() > customer.debtDaysLimit * 86_400_000
+      : false
+  const overLimit = customer?.debtLimit ? toD(customer.debt).gt(customer.debtLimit) : false
+  const gridProducts =
+    mode === 'NORMAL' && catalog
+      ? [...catalog.products.values()]
+          .filter((p) => p.sellable && (!category || p.categoryId === category))
+          .sort(
+            (a, b) =>
+              (pinned.includes(b.id) ? 1 : 0) - (pinned.includes(a.id) ? 1 : 0) ||
+              a.name.localeCompare(b.name, 'vi'),
+          )
+          .slice(0, 120)
+      : []
+  return (
+    <div className="p-app">
+      <header className="p-top">
+        <ProductBox
+          catalog={catalog}
+          priceOf={priceOf}
+          onPick={addProduct}
+          onNotFound={(q) => toast.error(`Không tìm thấy hàng "${q}"`)}
+          pinned={pinned}
+          onTogglePin={(id) =>
+            setPinned((x) => {
+              const n = x.includes(id) ? x.filter((y) => y !== id) : [...x, id]
+              lsSet('pinned', JSON.stringify(n))
+              return n
+            })
+          }
+        />
+        <div className="p-tabs" role="tablist" aria-label="Hóa đơn đang mở">
+          {drafts.map((d) => (
+            <button
+              key={d.id}
+              role="tab"
+              aria-selected={d.id === active}
+              className={'p-tab' + (d.id === active ? ' p-tab--active' : '')}
+              onClick={() => setActive(d.id)}
+            >
+              {d.title}
+              {d.lines.length ? <small> ({d.lines.length})</small> : null}
+              <b
+                role="button"
+                aria-label={`Đóng ${d.title}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void closeTab(d.id)
+                }}
+              >
+                ✕
+              </b>
+            </button>
+          ))}
+          <button className="p-tab" onClick={() => void addTab()} aria-label="Thêm hóa đơn (F1)">
+            +
+          </button>
+        </div>
+        {catalog && catalog.warehouses.length > 1 ? (
+          <select
+            className="p-wh"
+            aria-label="Kho bán"
+            value={wh}
+            onChange={(e) => {
+              setWh(e.target.value)
+              lsSet(`wh:${branchId}`, e.target.value)
+            }}
+          >
+            {catalog.warehouses.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="p-whname">{catalog?.warehouses[0]?.name ?? ''}</span>
+        )}
+        <button
+          className="p-mode"
+          onClick={() => {
+            const m = mode === 'QUICK' ? 'NORMAL' : 'QUICK'
+            setMode(m)
+            lsSet('mode', m)
+          }}
+          title="Chuyển chế độ bán"
+        >
+          {mode === 'QUICK' ? 'Bán nhanh' : 'Bán thường'}
+        </button>
+        <span
+          className={'p-net ' + (online ? 'p-net--on' : 'p-net--off')}
+          role="status"
+          aria-label="Trạng thái mạng"
+        >
+          {online ? 'Online' : 'Offline'}
+          {pending > 0 ? ` · ${pending} chờ đồng bộ` : ''}
+        </span>
+        <button
+          className="p-sync"
+          onClick={() => void sync()}
+          disabled={syncing}
+          title={syncErr ? `Đồng bộ lỗi: ${syncErr}` : 'Đồng bộ danh mục'}
+          aria-label="Đồng bộ danh mục"
+        >
+          {syncing ? '⟳…' : syncErr ? '⚠' : '⟳'}
+        </button>
+        <Button size="sm" onClick={onLogout}>
+          Đăng xuất
+        </Button>
+      </header>
+      <section className={'p-body' + (mode === 'NORMAL' ? ' p-body--normal' : '')}>
+        {mode === 'NORMAL' && (
+          <div className="p-grid">
+            <select
+              className="k-input"
+              aria-label="Nhóm hàng"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Tất cả nhóm hàng</option>
+              {catalog?.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <div className="p-tiles">
+              {gridProducts.map((p) => (
+                <button key={p.id} className="p-tile" onClick={() => addProduct(p)}>
+                  <span>
+                    {pinned.includes(p.id) ? '★ ' : ''}
+                    {p.fullName}
+                  </span>
+                  <b>{formatMoney(priceOf(p))}</b>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="p-cart">
+          {mode === 'QUICK' && pinned.length > 0 && catalog && (
+            <div className="p-pins" aria-label="Hàng ghim">
+              {pinned
+                .map((id) => catalog.products.get(id))
+                .filter((p): p is PosProduct => !!p && p.sellable)
+                .map((p) => (
+                  <button key={p.id} className="k-btn k-btn--sm" onClick={() => addProduct(p)}>
+                    ★ {p.name}
+                  </button>
+                ))}
+            </div>
+          )}
+          {!catalog ? (
+            <div className="k-empty">Đang tải danh mục lần đầu…</div>
+          ) : (
+            <table className="k-table p-lines">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Mã</th>
+                  <th>Tên hàng</th>
+                  <th>ĐVT</th>
+                  <th className="k-num">SL</th>
+                  <th className="k-num">Đơn giá</th>
+                  <th className="k-num">Giảm giá</th>
+                  <th className="k-num">Thành tiền</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {view?.lines.map((v, i) => {
+                  const l = v.line
+                  const p = v.product
+                  const units = p ? catalog.unitsOf(p) : []
+                  const short = p && p.type === 'GOODS' && toD(v.onHand).lt(l.qty || '0')
+                  return (
+                    <tr key={l.lineId} data-line={p?.code}>
+                      <td>{i + 1}</td>
+                      <td>{p?.code}</td>
+                      <td>
+                        {p?.fullName}
+                        {short && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
+                        {v.outsideBook && <div className="p-warn">Ngoài bảng giá</div>}
+                      </td>
+                      <td>
+                        {units.length > 1 ? (
+                          <select
+                            className="k-input"
+                            aria-label={`Đơn vị dòng ${i + 1}`}
+                            value={l.productId}
+                            onChange={(e) =>
+                              setLine(l.lineId, { productId: e.target.value, unitPrice: null })
+                            }
+                          >
+                            {units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.unitName}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          p?.unitName
+                        )}
+                      </td>
+                      <td className="k-num">
+                        <QtyInput
+                          aria-label={`Số lượng dòng ${i + 1}`}
+                          data-qty={l.lineId}
+                          value={l.qty}
+                          onChange={(q) => setLine(l.lineId, { qty: q })}
+                          onKeyDown={(e) => e.key === 'Enter' && focusSearch()}
+                          style={{ width: 80 }}
+                        />
+                      </td>
+                      <td className="k-num">
+                        {perms.has('sales.price.edit') ? (
+                          <PriceInput
+                            aria-label={`Đơn giá dòng ${i + 1}`}
+                            value={v.unitPrice}
+                            onChange={(pr) =>
+                              setLine(l.lineId, {
+                                unitPrice: pr === '' || toD(pr).eq(v.basePrice) ? null : pr,
+                              })
+                            }
+                            style={{ width: 100 }}
+                          />
+                        ) : (
+                          formatMoney(v.unitPrice)
+                        )}
+                      </td>
+                      <td className="k-num p-disc">
+                        {l.discountIsRatio ? (
+                          <PercentInput
+                            aria-label={`Giảm giá % dòng ${i + 1}`}
+                            value={l.discount === '0' ? '' : l.discount}
+                            onChange={(x) => setLine(l.lineId, { discount: x || '0' })}
+                            style={{ width: 60 }}
+                          />
+                        ) : (
+                          <MoneyInput
+                            aria-label={`Giảm giá dòng ${i + 1}`}
+                            value={l.discount === '0' ? '' : l.discount}
+                            onChange={(x) => setLine(l.lineId, { discount: x || '0' })}
+                            style={{ width: 80 }}
+                          />
+                        )}
+                        <button
+                          className="p-unit"
+                          title="Đổi VNĐ / %"
+                          aria-label={`Đổi kiểu giảm giá dòng ${i + 1}`}
+                          onClick={() =>
+                            setLine(l.lineId, { discountIsRatio: !l.discountIsRatio, discount: '0' })
+                          }
+                        >
+                          {l.discountIsRatio ? '%' : 'đ'}
+                        </button>
+                      </td>
+                      <td className="k-num">{formatMoney(v.grossAmount)}</td>
+                      <td>
+                        <button
+                          className="p-del"
+                          aria-label={`Xóa dòng ${i + 1}`}
+                          onClick={() => removeLine(l.lineId)}
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+          {catalog && !draft.lines.length && (
+            <div className="k-empty">Chưa có hàng — tìm hàng (F3) hoặc quét mã vạch.</div>
+          )}
+        </div>
+        <aside className="p-pay">
+          <div className="p-row">
+            <span>{me.user.displayName}</span>
+            <span className="k-muted" title="Giờ máy chủ">
+              {formatDateTime(now.toISOString())}
+            </span>
+          </div>
+          <div className="p-row">
+            <button
+              className="p-link"
+              onClick={() => catalog && setCustOpen(true)}
+              aria-label="Chọn khách hàng (F4)"
+            >
+              Khách (F4)
+            </button>
+            <b className="p-cust" data-testid="customer">
+              {customer ? customer.name : 'Khách lẻ'}
+            </b>
+          </div>
+          {customer && (
+            <div className={'p-row p-small' + (overdue || overLimit ? ' p-debt' : '')}>
+              <span>
+                Nợ hiện tại {formatMoney(customer.debt)}
+                {overdue ? ' · quá hạn' : ''}
+                {overLimit ? ' · vượt hạn mức' : ''}
+              </span>
+              <button className="p-link" onClick={() => save({ ...draft, customerId: null })}>
+                Bỏ chọn
+              </button>
+            </div>
+          )}
+          <div className="p-row">
+            <span>Bảng giá</span>
+            <select
+              className="k-input"
+              aria-label="Bảng giá"
+              value={bookId}
+              disabled={!perms.has('sales.price_book.change') && !me.user.isOwner}
+              onChange={(e) => chooseBook(e.target.value)}
+            >
+              <option value={GENERAL_PRICE_BOOK}>Bảng giá chung</option>
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="p-row">
+            <span>Tổng tiền hàng</span>
+            <span data-testid="total-goods">{formatMoney(view?.quote.totalGoods.toString())}</span>
+          </div>
+          <div className="p-row">
+            <span>Giảm giá</span>
+            <span className="p-disc">
+              {draft.discountIsRatio ? (
+                <PercentInput
+                  aria-label="Giảm giá hóa đơn %"
+                  value={!draft.discount || draft.discount === '0' ? '' : draft.discount}
+                  onChange={(x) => save({ ...draft, discount: x || '0' })}
+                  style={{ width: 70 }}
+                />
+              ) : (
+                <MoneyInput
+                  aria-label="Giảm giá hóa đơn"
+                  value={!draft.discount || draft.discount === '0' ? '' : draft.discount}
+                  onChange={(x) => save({ ...draft, discount: x || '0' })}
+                  style={{ width: 110 }}
+                />
+              )}
+              <button
+                className="p-unit"
+                aria-label="Đổi kiểu giảm giá hóa đơn"
+                onClick={() => save({ ...draft, discountIsRatio: !draft.discountIsRatio, discount: '0' })}
+              >
+                {draft.discountIsRatio ? '%' : 'đ'}
+              </button>
+            </span>
+          </div>
+          {view?.surcharges.map((s) => (
+            <div className="p-row p-small" key={s.surchargeTypeId}>
+              <span>
+                <input
+                  type="checkbox"
+                  checked
+                  aria-label={`Bỏ thu khác ${s.name}`}
+                  onChange={() =>
+                    save({
+                      ...draft,
+                      surcharges: (draft.surcharges ?? []).filter(
+                        (x) => x.surchargeTypeId !== s.surchargeTypeId,
+                      ),
+                    })
+                  }
+                />{' '}
+                {s.name}
+              </span>
+              {s.manual ? (
+                <MoneyInput
+                  aria-label={`Thu khác ${s.name}`}
+                  value={s.amount === '0' ? '' : s.amount}
+                  onChange={(x) =>
+                    save({
+                      ...draft,
+                      surcharges: (draft.surcharges ?? []).map((y) =>
+                        y.surchargeTypeId === s.surchargeTypeId ? { ...y, amount: x } : y,
+                      ),
+                    })
+                  }
+                  style={{ width: 100 }}
+                />
+              ) : (
+                <span>{formatMoney(s.amount)}</span>
+              )}
+            </div>
+          ))}
+          {catalog &&
+            catalog.surchargeTypes.some(
+              (s) => !(draft.surcharges ?? []).some((x) => x.surchargeTypeId === s.id),
+            ) && (
+              <select
+                className="k-input p-small"
+                aria-label="Thêm thu khác"
+                value=""
+                onChange={(e) =>
+                  e.target.value &&
+                  save({
+                    ...draft,
+                    surcharges: [...(draft.surcharges ?? []), { surchargeTypeId: e.target.value }],
+                  })
+                }
+              >
+                <option value="">+ Thu khác</option>
+                {catalog.surchargeTypes
+                  .filter((s) => !(draft.surcharges ?? []).some((x) => x.surchargeTypeId === s.id))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+          {view && view.taxMode !== 'NONE' && (
+            <div className="p-row p-small">
+              <span>{view.taxMode === 'INCLUSIVE' ? 'Trong đó thuế GTGT' : 'Thuế GTGT'}</span>
+              <span>{formatMoney(view.quote.vatTotal.toString())}</span>
+            </div>
+          )}
+          {view && !view.quote.cashRoundingDiff.isZero() && (
+            <div className="p-row p-small">
+              <span>Làm tròn</span>
+              <span>{formatMoney(view.quote.cashRoundingDiff.toString())}</span>
+            </div>
+          )}
+          <div className="p-row p-row--big">
+            <span>Khách cần trả</span>
+            <span data-testid="payable">{formatMoney(payable)}</span>
+          </div>
+          {customer && toD(customer.debt).gt(0) && (
+            <label className="p-row p-small">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={!!collect[draft.id]}
+                  onChange={(e) => setCollect((x) => ({ ...x, [draft.id]: e.target.checked }))}
+                />{' '}
+                Thu thêm nợ cũ
+              </span>
+              <span>{formatMoney(customer.debt)}</span>
+            </label>
+          )}
+          <div className="p-row">
+            <span>Khách thanh toán (F8)</span>
+            {multiRows ? (
+              <button className="p-link" onClick={() => setPayOpen(true)}>
+                {formatMoney(received.toString())} ({multiRows.map((r) => METHOD_LABEL[r.method]).join(' + ')}
+                )
+              </button>
+            ) : (
+              <div ref={payInput} className="p-paid">
+                <MoneyInput
+                  aria-label="Khách thanh toán"
+                  value={paid[draft.id] ?? ''}
+                  placeholder={formatMoney(need)}
+                  onChange={(x) => setPaid((y) => ({ ...y, [draft.id]: x }))}
+                  onKeyDown={(e) => e.key === 'Enter' && void pay()}
+                  style={{ width: 130 }}
+                />
+                <Button size="sm" aria-label="Nhiều phương thức" onClick={() => setPayOpen(true)}>
+                  …
+                </Button>
+              </div>
+            )}
+          </div>
+          {!multiRows && toD(need).gt(0) && (
+            <div className="p-cash" aria-label="Gợi ý tiền khách đưa">
+              {suggestCash(need).map((s) => (
+                <button
+                  key={s}
+                  className="k-btn k-btn--sm"
+                  onClick={() => setPaid((y) => ({ ...y, [draft.id]: s }))}
+                >
+                  {formatMoney(s)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="p-row">
+            <span>{shortfall.gt(0) ? (customer ? 'Ghi nợ' : 'Còn thiếu') : 'Tiền thừa trả khách'}</span>
+            <b data-testid="change" className={shortfall.gt(0) && !customer ? 'p-debt' : ''}>
+              {formatMoney((shortfall.gt(0) ? shortfall : change).toString())}
+            </b>
+          </div>
+          {over.gt(change) && customer && (
+            <div className="p-small k-muted">
+              Chuyển khoản dư {formatMoney(over.minus(change).toString())} → ghi có cho khách
+            </div>
+          )}
+          <input
+            className="k-input p-small"
+            aria-label="Ghi chú hóa đơn"
+            placeholder="Ghi chú hóa đơn"
+            value={draft.note ?? ''}
+            onChange={(e) => save({ ...draft, note: e.target.value })}
+          />
+          {view?.errors.length ? <div className="k-alert k-alert--error">{view.errors[0]}</div> : null}
+          {!online && (
+            <div className="k-alert k-alert--error" role="alert">
+              Mất kết nối — chưa bán được khi mất mạng ở phiên bản này.
+            </div>
+          )}
+          <label className="p-row p-small">
+            <span>
+              <input
+                type="checkbox"
+                checked={autoPrint}
+                onChange={(e) => {
+                  setAutoPrint(e.target.checked)
+                  lsSet('autoPrint', e.target.checked ? '1' : '0')
+                }}
+              />{' '}
+              In hóa đơn khi thanh toán
+            </span>
+            <span className="k-muted">{scanAdd1 ? 'Quét: thêm 1' : 'Quét: nhập SL'} (F6)</span>
+          </label>
+          <Button
+            variant="primary"
+            className="p-pay__btn"
+            disabled={!online || busy || !draft.lines.length || !!view?.errors.length}
+            onClick={() => void pay()}
+          >
+            {busy ? 'Đang lập hóa đơn…' : 'Thanh toán (F9)'}
+          </Button>
+          <div className="k-muted p-small">{branch?.name}</div>
+        </aside>
+      </section>
+      <footer className="p-foot">
+        {[
+          ['F1', 'Hóa đơn mới'],
+          ['F3', 'Tìm hàng'],
+          ['F4', 'Khách hàng'],
+          ['F6', 'Quét thêm 1 / nhập SL'],
+          ['F8', 'Khách thanh toán'],
+          ['F9', 'Thanh toán'],
+          ['F10', 'In lại'],
+          ['Ctrl+Tab', 'Đổi hóa đơn'],
+        ].map(([k, t]) => (
+          <span key={k}>
+            <span className="k-kbd">{k}</span> {t}
+          </span>
+        ))}
+      </footer>
+      {catalog && (
+        <CustomerDialog
+          open={custOpen}
+          catalog={catalog}
+          canCreate={perms.has('partners.customer.create')}
+          onClose={() => setCustOpen(false)}
+          onPick={(c) => {
+            save({ ...draft, customerId: c?.id ?? null })
+            setCustOpen(false)
+            focusSearch()
+          }}
+        />
+      )}
+      {catalog && (
+        <PayDialog
+          open={payOpen}
+          catalog={catalog}
+          need={need}
+          initial={multiRows ?? [{ method: 'CASH', amount: paid[draft.id] || need }]}
+          onClose={() => setPayOpen(false)}
+          onDone={(rows) => {
+            setMulti((x) => {
+              const n = { ...x }
+              if (rows.length === 1 && rows[0]!.method === 'CASH') {
+                delete n[draft.id]
+                setPaid((y) => ({ ...y, [draft.id]: rows[0]!.amount }))
+              } else n[draft.id] = rows
+              return n
+            })
+            setPayOpen(false)
+          }}
+        />
+      )}
+      <Modal
+        open={!!changed}
+        title="Giá đã thay đổi"
+        onClose={() => setChanged(null)}
+        footer={
+          <>
+            <Button onClick={() => setChanged(null)}>Bỏ qua</Button>
+            <Button
+              variant="primary"
+              autoFocus
+              onClick={() => {
+                const c = changed!
+                setChanged(null)
+                c.retry(c.newPayable)
+              }}
+            >
+              Đồng ý, thanh toán {formatMoney(changed?.newPayable)}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Máy chủ tính <b>{formatMoney(changed?.newPayable)}</b> (màn hình đang hiện{' '}
+          {formatMoney(changed?.oldPayable)}). Báo khách số mới trước khi thu tiền.
+        </p>
+        {changed?.lines.map((l) => (
+          <div key={l.name} className="p-row p-small">
+            <span>{l.name}</span>
+            <span>
+              {formatMoney(l.oldPrice)} → <b>{formatMoney(l.newPrice)}</b>
+            </span>
+          </div>
+        ))}
+      </Modal>
+    </div>
+  )
+}

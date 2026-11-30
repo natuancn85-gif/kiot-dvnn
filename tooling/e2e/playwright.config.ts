@@ -3,7 +3,7 @@
  * Máy dev không tải được trình duyệt Playwright: đặt PW_CHROMIUM=<đường dẫn chrome>.
  */
 import { defineConfig, devices } from '@playwright/test'
-import { API_PORT, E2E_DB_URL, WEB_PORT } from './env'
+import { API_PORT, E2E_DB_URL, POS_PORT, WEB_PORT } from './env'
 
 const root = new URL('../../', import.meta.url).pathname
 
@@ -44,6 +44,14 @@ export default defineConfig({
       cwd: `${root}apps/web`,
       url: `http://localhost:${WEB_PORT}`,
       env: { WEB_PORT: String(WEB_PORT), API_URL: `http://localhost:${API_PORT}` },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: 'pnpm exec vite',
+      cwd: `${root}apps/pos`,
+      url: `http://localhost:${POS_PORT}`,
+      env: { POS_PORT: String(POS_PORT), API_URL: `http://localhost:${API_PORT}` },
       reuseExistingServer: false,
       timeout: 60_000,
     },

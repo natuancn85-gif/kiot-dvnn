@@ -41,6 +41,7 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
 
 /** Câu tiếng Việt cho 1 lỗi bất kỳ. */
 export function errorText(e: unknown): string {
+  if (typeof e === 'string' && e) return e
   if (e instanceof ApiError) return e.message || ERROR_TEXT[e.code] || ERROR_TEXT.INTERNAL_ERROR
   if (e instanceof Error && e.message) return e.message
   return ERROR_TEXT.INTERNAL_ERROR

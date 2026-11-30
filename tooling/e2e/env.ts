@@ -5,3 +5,4 @@ u.pathname = '/kiot_e2e'
 export const E2E_DB_URL = u.toString()
 export const API_PORT = 3310
 export const WEB_PORT = 5310
+export const POS_PORT = 5311

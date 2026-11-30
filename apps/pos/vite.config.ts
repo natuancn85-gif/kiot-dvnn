@@ -26,6 +26,10 @@ export default defineConfig({
       workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/health/] },
     }),
   ],
-  server: { port: 5174, proxy: { '/api': api, '/health': api } },
+  server: {
+    port: Number(process.env.POS_PORT ?? 5174),
+    strictPort: true,
+    proxy: { '/api': api, '/health': api },
+  },
   preview: { port: 4174, proxy: { '/api': api, '/health': api } },
 })

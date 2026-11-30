@@ -104,7 +104,10 @@ describe('S11 — hóa đơn bán online', () => {
     const r = await cmd(
       'POST',
       INV,
-      sale([{ productId: p.id, qty: '2' }], [cashPay('500')], { expectedTotal: '400' }),
+      sale([{ productId: p.id, qty: '2' }], [cashPay('500')], {
+        expectedTotal: '400',
+        priceBookId: 'GENERAL',
+      }),
     )
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     expect(r.body.code).toMatch(/^HD\d+$/)
