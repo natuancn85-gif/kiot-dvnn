@@ -41,6 +41,7 @@ import type { IssueKind } from './issue.handler'
 import { IssuesService } from './issues.service'
 import { StockService } from './stock.service'
 import { StocktakesService } from './stocktakes.service'
+import { TransfersService } from './transfers.service'
 
 const QTY = { maxScale: 4 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -240,6 +241,88 @@ class CategoryNameBody {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
 }
 
+// ───────────── Chuyển hàng ─────────────
+class TransferLineDto {
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiProperty({ example: '4' }) @IsDecimalString(QTY) qty!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class TransferBody {
+  @ApiProperty() @IsUuidStr() fromWarehouseId!: string
+  @ApiProperty({ description: 'Kho nhận (chi nhánh khác hoặc kho khác cùng chi nhánh)' })
+  @IsUuidStr()
+  toWarehouseId!: string
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Mã chứng từ liên quan, vd. phiếu chuyển bị lệch',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  relatedDocCode?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+  @ApiProperty({ type: [TransferLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => TransferLineDto)
+  lines!: TransferLineDto[]
+}
+class TransferCreateBody extends TransferBody {
+  @ApiProperty({ enum: ['draft', 'send'], description: 'draft = phiếu tạm; send = gửi luôn (Đang chuyển)' })
+  @IsIn(['draft', 'send'])
+  action!: 'draft' | 'send'
+}
+class ReceiveBody {
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+}
+class DiscrepancyBody {
+  @ApiProperty({ description: 'Bắt buộc: thiếu / thừa / hỏng hàng gì' })
+  @IsString()
+  @MaxLength(2000)
+  note!: string
+  @ApiPropertyOptional({ type: [String], description: 'Đường dẫn ảnh' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  images?: string[]
+}
+class ResolveBody {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(2000) resolutionNote!: string
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Mã chứng từ xử lý (phiếu chuyển mới, xuất hủy…)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  relatedDocCode?: string | null
+}
+class TransferListQuery {
+  @ApiPropertyOptional({ enum: ['out', 'in', 'all'] }) @IsOptional() @IsIn(['out', 'in', 'all']) direction?:
+    'out' | 'in' | 'all'
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) from?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) to?: string
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^(DRAFT|IN_TRANSIT|RECEIVED|CANCELLED)(,(DRAFT|IN_TRANSIT|RECEIVED|CANCELLED))*$/)
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  discrepancy?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+
 const lim = (v?: string) => (v ? Number.parseInt(v, 10) : undefined)
 const countsPipe = new ParseArrayPipe({
   items: CountDto,
@@ -256,7 +339,113 @@ export class InventoryController {
     private readonly stock: StockService,
     private readonly stocktakes: StocktakesService,
     private readonly issues: IssuesService,
+    private readonly transfers: TransfersService,
   ) {}
+
+  // ───────────── Chuyển hàng ─────────────
+  @Get('transfers')
+  @RequirePermission('inventory.transfer.view')
+  listTransfers(@CurrentAuth() a: AuthContext, @Query() q: TransferListQuery) {
+    return this.transfers.list(a, {
+      ...q,
+      limit: lim(q.limit),
+      discrepancy: q.discrepancy === undefined ? undefined : q.discrepancy === 'true',
+    })
+  }
+  @Get('transfers/pending')
+  @RequirePermission('inventory.transfer.view')
+  pendingTransfers(@CurrentAuth() a: AuthContext) {
+    return this.transfers.pending(a)
+  }
+  @Post('transfers')
+  @RequirePermission('inventory.transfer.create')
+  @ApiIdempotency()
+  createTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Body() b: TransferCreateBody,
+  ) {
+    const { action, ...input } = b
+    return this.transfers.create(a, key, action, input)
+  }
+  @Get('transfers/:id')
+  @RequirePermission('inventory.transfer.view')
+  getTransfer(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.transfers.get(a, id)
+  }
+  @Put('transfers/:id')
+  @RequirePermission('inventory.transfer.update')
+  updateTransfer(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: TransferBody) {
+    return this.transfers.updateDraft(a, id, b)
+  }
+  /** Gửi phiếu tạm (= hoàn thành: Đang chuyển). */
+  @Post('transfers/:id/complete')
+  @RequirePermission('inventory.transfer.create')
+  @HttpCode(200)
+  @ApiIdempotency()
+  sendTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+  ) {
+    return this.transfers.send(a, key, id)
+  }
+  @Post('transfers/:id/receive')
+  @RequirePermission('inventory.transfer.receive')
+  @HttpCode(200)
+  @ApiIdempotency()
+  receiveTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: ReceiveBody,
+  ) {
+    return this.transfers.receive(a, key, id, b)
+  }
+  @Post('transfers/:id/cancel')
+  @RequirePermission('inventory.transfer.cancel')
+  @HttpCode(200)
+  @ApiIdempotency()
+  cancelTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: ReasonBody,
+  ) {
+    return this.transfers.cancel(a, key, id, b.reason)
+  }
+  @Post('transfers/:id/copy')
+  @RequirePermission('inventory.transfer.create')
+  @ApiIdempotency()
+  copyTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+  ) {
+    return this.transfers.copy(a, key, id)
+  }
+  @Post('transfers/:id/discrepancies')
+  @RequirePermission('inventory.transfer.receive')
+  @HttpCode(200)
+  reportDiscrepancy(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: DiscrepancyBody,
+  ) {
+    return this.transfers.reportDiscrepancy(a, id, b)
+  }
+  /** Gỡ / đóng báo lệch: quyền xử lý báo lệch, hoặc chi nhánh nhận (kiểm lại thấy đúng). */
+  @Post('transfers/:id/discrepancies/:did/resolve')
+  @RequirePermission('inventory.transfer.view')
+  @HttpCode(200)
+  resolveDiscrepancy(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Param('did', UuidPipe) did: string,
+    @Body() b: ResolveBody,
+  ) {
+    return this.transfers.resolveDiscrepancy(a, id, did, b)
+  }
 
   // ───────────── Tồn kho / thẻ kho ─────────────
   @Get('stock')
