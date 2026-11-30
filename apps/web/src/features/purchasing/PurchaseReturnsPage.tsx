@@ -1,0 +1,566 @@
+/**
+ * Trả hàng nhập (S13, 05 C4b): danh sách; chi tiết + hủy (QĐ-11 = B); lập phiếu theo phiếu nhập (mở từ phiếu nhập:
+ * /purchase-returns/new?receiptId=) hoặc trả nhanh (chọn NCC + hàng). Giá trả mặc định do máy chủ gợi ý.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import type { FundDto, Page, PostResultDto, ProductLookupDto, SupplierDto } from '@kiot/api-client'
+import { businessDate, toD } from '@kiot/domain-core'
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  DataTable,
+  DateRangePicker,
+  type DateRange,
+  ErrorBanner,
+  Modal,
+  MoneyInput,
+  PageHeader,
+  PriceInput,
+  QtyInput,
+  SearchSuggest,
+  formatDateTime,
+  formatMoney,
+  formatQty,
+  useToast,
+} from '@kiot/ui'
+import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
+import { usePage } from '../../lib/use-page'
+
+interface PrListItem {
+  id: string
+  code: string
+  status: string
+  txnTime: string
+  receipt: { id: string; code: string } | null
+  supplier: { id: string; code: string; name: string } | null
+  totalReturn: string
+  refundableCosts: string
+  supplierPaid: string
+  debtChange: string
+}
+interface PrDetail extends PrListItem {
+  note: string | null
+  cancelReason: string | null
+  lines: {
+    id: string
+    productCode: string
+    productName: string
+    unitName: string
+    qty: string
+    returnPrice: string
+    returnValue: string
+    costAdjustment?: string
+  }[]
+  vouchers: { id: string; code: string; amount: string; txnTime: string; isReversal: boolean }[]
+}
+interface PrReturnable {
+  receipt: { id: string; code: string; status: string; supplierId: string | null; warehouseId: string }
+  refundableCostTotal: string
+  lines: {
+    purchaseReceiptLineId: string
+    productId: string
+    code: string
+    name: string
+    unitName: string
+    qty: string
+    qtyReturned: string
+    remaining: string
+    returnPrice: string
+  }[]
+}
+interface PrPreview {
+  lines: { productId: string; qty: string; returnPrice: string; returnValue: string }[]
+  totalReturn: string
+  refundableCosts: string
+  supplierPaid: string
+  debtChange: string
+}
+
+function Detail({
+  id,
+  onClose,
+  onChanged,
+}: {
+  id: string | null
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const s = useSession()
+  const toast = useToast()
+  const [d, setD] = useState<PrDetail | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  const [cancel, setCancel] = useState(false)
+  const [withVoucher, setWithVoucher] = useState(true)
+  const key = useMemo(() => crypto.randomUUID(), [cancel, id])
+  const load = async () => id && setD(await api.get<PrDetail>(`/api/v1/purchasing/purchase-returns/${id}`))
+  useEffect(() => {
+    setD(null)
+    void load().catch(setErr)
+  }, [id])
+  if (!id) return null
+  return (
+    <Modal open wide title={d ? `Trả hàng nhập ${d.code}` : 'Trả hàng nhập'} onClose={onClose}>
+      <ErrorBanner error={err} />
+      {d && (
+        <>
+          <p>
+            {formatDateTime(d.txnTime)} · {d.supplier?.name}
+            {d.receipt && <> · từ phiếu nhập {d.receipt.code}</>}{' '}
+            <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
+              {d.status === 'COMPLETED' ? 'Đã trả hàng' : 'Đã hủy'}
+            </Badge>
+          </p>
+          {d.cancelReason && <p className="k-muted">Lý do hủy: {d.cancelReason}</p>}
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th>Mã hàng</th>
+                <th>Tên hàng</th>
+                <th className="k-num">SL</th>
+                <th className="k-num">Giá trả</th>
+                <th className="k-num">Giá trị trả</th>
+                {s.can('cost.view') && <th className="k-num">Chênh lệch giá vốn</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {d.lines.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.productCode}</td>
+                  <td>
+                    {l.productName} <span className="k-muted">({l.unitName})</span>
+                  </td>
+                  <td className="k-num">{formatQty(l.qty)}</td>
+                  <td className="k-num">{formatMoney(l.returnPrice)}</td>
+                  <td className="k-num">{formatMoney(l.returnValue)}</td>
+                  {s.can('cost.view') && <td className="k-num">{formatMoney(l.costAdjustment ?? '')}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ textAlign: 'right' }}>
+            Giá trị trả {formatMoney(d.totalReturn)} · Chi phí hoàn {formatMoney(d.refundableCosts)} · NCC trả
+            tiền {formatMoney(d.supplierPaid)} · Công nợ NCC {formatMoney(d.debtChange)}
+          </p>
+          {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button variant="danger" onClick={() => setCancel(true)}>
+                Hủy phiếu
+              </Button>
+            </div>
+          )}
+          <ConfirmDialog
+            open={cancel}
+            danger
+            requireReason
+            title={`Hủy ${d.code}`}
+            message="Ghi đảo tại lúc hủy: hàng nhập lại kho đúng giá trị đã trả, đảo công nợ NCC."
+            extra={
+              d.vouchers.length ? (
+                <Checkbox
+                  label="Hủy kèm phiếu thu NCC trả tiền"
+                  checked={withVoucher}
+                  onChange={setWithVoucher}
+                />
+              ) : undefined
+            }
+            confirmText="Hủy phiếu"
+            onClose={() => setCancel(false)}
+            onConfirm={async (reason) => {
+              setCancel(false)
+              try {
+                await api.command(
+                  `/api/v1/purchasing/purchase-returns/${d.id}/cancel`,
+                  { reason, cancelLinkedVouchers: withVoucher },
+                  key,
+                )
+                toast.success('Đã hủy phiếu')
+                onChanged()
+                await load()
+              } catch (e) {
+                setErr(e)
+              }
+            }}
+          />
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function PurchaseReturnsPage() {
+  const s = useSession()
+  const nav = useNavigate()
+  const today = businessDate(new Date())
+  const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const page = usePage<PrListItem>(
+    (cursor) =>
+      api.get<Page<PrListItem>>('/api/v1/purchasing/purchase-returns', {
+        from: range.from,
+        to: range.to,
+        q,
+        cursor,
+      }),
+    [range.from, range.to, q, s.branchId],
+  )
+  return (
+    <div className="k-page">
+      <PageHeader
+        title="Trả hàng nhập"
+        actions={
+          s.can('purchasing.return.create') && (
+            <Button variant="primary" onClick={() => nav('/purchase-returns/new')}>
+              + Trả hàng nhập
+            </Button>
+          )
+        }
+      />
+      <div style={{ marginBottom: 12 }}>
+        <DateRangePicker value={range} onChange={setRange} />
+      </div>
+      <ErrorBanner error={page.error} />
+      <DataTable
+        id="purchase-returns"
+        rows={page.rows}
+        rowKey={(x) => x.id}
+        loading={page.loading}
+        hasMore={page.hasMore}
+        onLoadMore={page.loadMore}
+        onRowClick={(x) => setOpen(x.id)}
+        exportName="tra-hang-nhap"
+        toolbar={
+          <input
+            className="k-input"
+            style={{ width: 260 }}
+            placeholder="Tìm mã phiếu, NCC"
+            aria-label="Tìm phiếu trả hàng nhập"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        }
+        columns={[
+          { key: 'code', title: 'Mã phiếu', width: 130 },
+          {
+            key: 'txnTime',
+            title: 'Thời gian',
+            width: 150,
+            render: (x) => formatDateTime(x.txnTime),
+            exportValue: (x) => x.txnTime,
+          },
+          {
+            key: 'supplier',
+            title: 'Nhà cung cấp',
+            render: (x) => x.supplier?.name ?? '',
+            exportValue: (x) => x.supplier?.name ?? '',
+          },
+          {
+            key: 'receipt',
+            title: 'Phiếu nhập',
+            width: 130,
+            render: (x) => x.receipt?.code ?? 'Trả nhanh',
+            exportValue: (x) => x.receipt?.code ?? '',
+          },
+          {
+            key: 'totalReturn',
+            title: 'Giá trị trả',
+            align: 'right',
+            width: 120,
+            render: (x) => formatMoney(x.totalReturn),
+          },
+          {
+            key: 'supplierPaid',
+            title: 'NCC đã trả',
+            align: 'right',
+            width: 110,
+            render: (x) => formatMoney(x.supplierPaid),
+          },
+          {
+            key: 'status',
+            title: 'Trạng thái',
+            width: 110,
+            render: (x) => (
+              <Badge tone={x.status === 'COMPLETED' ? 'success' : 'danger'}>
+                {x.status === 'COMPLETED' ? 'Đã trả hàng' : 'Đã hủy'}
+              </Badge>
+            ),
+            exportValue: (x) => x.status,
+          },
+        ]}
+      />
+      <Detail id={open} onClose={() => setOpen(null)} onChanged={() => void page.reload()} />
+    </div>
+  )
+}
+
+interface QLine {
+  key: string
+  receiptLineId?: string
+  productId: string
+  code: string
+  name: string
+  remaining?: string
+  qty: string
+  price: string
+}
+
+export function PurchaseReturnEditorPage() {
+  const nav = useNavigate()
+  const toast = useToast()
+  const s = useSession()
+  const [params] = useSearchParams()
+  const receiptId = params.get('receiptId')
+  const [ret, setRet] = useState<PrReturnable | null>(null)
+  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null)
+  const [lines, setLines] = useState<QLine[]>([])
+  const [costs, setCosts] = useState('')
+  const [paid, setPaid] = useState('')
+  const [funds, setFunds] = useState<FundDto[]>([])
+  const [fundId, setFundId] = useState('')
+  const [pv, setPv] = useState<PrPreview | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const key = useMemo(() => crypto.randomUUID(), [])
+  useEffect(() => {
+    void api
+      .get<{ items: FundDto[] }>('/api/v1/cashbook/funds')
+      .then((r) => {
+        setFunds(r.items)
+        setFundId(r.items.find((f) => f.type === 'CASH')?.id ?? '')
+      })
+      .catch(() => {})
+  }, [s.branchId])
+  useEffect(() => {
+    if (!receiptId) return
+    void api
+      .get<PrReturnable>(`/api/v1/purchasing/purchase-receipts/${receiptId}/returnable`)
+      .then((r) => {
+        setRet(r)
+        setLines(
+          r.lines.map((l) => ({
+            key: l.purchaseReceiptLineId,
+            receiptLineId: l.purchaseReceiptLineId,
+            productId: l.productId,
+            code: l.code,
+            name: l.name,
+            remaining: l.remaining,
+            qty: '',
+            price: l.returnPrice,
+          })),
+        )
+      })
+      .catch(setErr)
+  }, [receiptId])
+  const body = useMemo(
+    () => ({
+      purchaseReceiptId: ret?.receipt.id ?? null,
+      supplierId: ret ? null : (supplier?.id ?? null),
+      warehouseId: ret?.receipt.warehouseId ?? null,
+      lines: lines
+        .filter((l) => toD(l.qty || '0').gt(0))
+        .map((l) =>
+          l.receiptLineId
+            ? { purchaseReceiptLineId: l.receiptLineId, qty: l.qty, returnPrice: l.price || null }
+            : { productId: l.productId, qty: l.qty, returnPrice: l.price || null },
+        ),
+      refundableCosts: costs || null,
+      supplierPaid: paid && toD(paid).gt(0) ? { amount: paid, fundId } : null,
+    }),
+    [ret, supplier, lines, costs, paid, fundId],
+  )
+  useEffect(() => {
+    setPv(null)
+    if (!body.lines.length || (!ret && !supplier)) return
+    const t = setTimeout(
+      () =>
+        api.post<PrPreview>('/api/v1/purchasing/purchase-returns/preview', body).then(setPv).catch(setErr),
+      250,
+    )
+    return () => clearTimeout(t)
+  }, [body, ret, supplier])
+  const submit = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      const wh =
+        body.warehouseId ??
+        (
+          await api.get<{ items: { id: string; isDefault: boolean }[] }>('/api/v1/platform/warehouses')
+        ).items.find((w) => w.isDefault)?.id
+      const r = await api.command<PostResultDto>(
+        '/api/v1/purchasing/purchase-returns',
+        { ...body, warehouseId: wh },
+        key,
+      )
+      toast.success(`Đã lập phiếu ${r.code}`)
+      nav('/purchase-returns')
+    } catch (e) {
+      setErr(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="k-page">
+      <PageHeader
+        title="Trả hàng nhập"
+        actions={<Button onClick={() => nav('/purchase-returns')}>Quay lại</Button>}
+      />
+      <ErrorBanner error={err} />
+      {ret ? (
+        <p>
+          Theo phiếu nhập <b>{ret.receipt.code}</b>
+        </p>
+      ) : (
+        <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
+          <div style={{ width: 320 }}>
+            {supplier ? (
+              <span>
+                NCC: <b>{supplier.name}</b>{' '}
+                <Button size="sm" onClick={() => setSupplier(null)}>
+                  Đổi
+                </Button>
+              </span>
+            ) : (
+              <SearchSuggest<SupplierDto>
+                ariaLabel="Tìm nhà cung cấp"
+                placeholder="Nhà cung cấp"
+                load={(q) =>
+                  api
+                    .get<Page<SupplierDto>>('/api/v1/partners/suppliers', {
+                      q,
+                      status: 'ACTIVE',
+                      limit: '20',
+                    })
+                    .then((r) => r.items)
+                }
+                onPick={(x) => setSupplier({ id: x.id, name: x.name })}
+                itemKey={(x) => x.id}
+                renderItem={(x) => (
+                  <span>
+                    <b>{x.code}</b> {x.name}
+                  </span>
+                )}
+              />
+            )}
+          </div>
+          <div style={{ width: 320 }}>
+            <SearchSuggest<ProductLookupDto>
+              ariaLabel="Tìm hàng trả"
+              placeholder="Mã / tên / mã vạch"
+              load={(q) =>
+                api
+                  .get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })
+                  .then((r) => r.items.filter((p) => p.type === 'GOODS'))
+              }
+              onPick={(p) =>
+                setLines((x) => [
+                  ...x,
+                  {
+                    key: crypto.randomUUID(),
+                    productId: p.id,
+                    code: p.code,
+                    name: p.fullName,
+                    qty: '1',
+                    price: '',
+                  },
+                ])
+              }
+              itemKey={(p) => p.id}
+              renderItem={(p) => (
+                <span>
+                  <b>{p.code}</b> {p.fullName}
+                </span>
+              )}
+            />
+          </div>
+        </div>
+      )}
+      <table className="k-table">
+        <thead>
+          <tr>
+            <th>Mã hàng</th>
+            <th>Tên hàng</th>
+            {ret && <th className="k-num">Còn trả được</th>}
+            <th className="k-num">SL trả</th>
+            <th className="k-num">Giá trả</th>
+            <th className="k-num">Giá trị trả</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => {
+            const pl = pv?.lines.find((x) => x.productId === l.productId)
+            return (
+              <tr key={l.key}>
+                <td>{l.code}</td>
+                <td>{l.name}</td>
+                {ret && <td className="k-num">{formatQty(l.remaining ?? '')}</td>}
+                <td className="k-num">
+                  <QtyInput
+                    aria-label={`SL trả ${l.code}`}
+                    value={l.qty}
+                    onChange={(v) => setLines((x) => x.map((y, j) => (j === i ? { ...y, qty: v } : y)))}
+                    style={{ width: 90 }}
+                  />
+                </td>
+                <td className="k-num">
+                  <PriceInput
+                    aria-label={`Giá trả ${l.code}`}
+                    value={l.price}
+                    placeholder={pl ? formatMoney(pl.returnPrice) : 'giá vốn'}
+                    onChange={(v) => setLines((x) => x.map((y, j) => (j === i ? { ...y, price: v } : y)))}
+                    style={{ width: 110 }}
+                  />
+                </td>
+                <td className="k-num">{pl ? formatMoney(pl.returnValue) : ''}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <div style={{ maxWidth: 420, marginLeft: 'auto', display: 'grid', gap: 8 }}>
+        <div className="k-row-between">
+          <span>Giá trị trả</span>
+          <b>{formatMoney(pv?.totalReturn ?? '0')}</b>
+        </div>
+        <div className="k-row-between">
+          <span>Chi phí nhập hoàn lại</span>
+          <MoneyInput
+            aria-label="Chi phí hoàn"
+            value={costs}
+            placeholder={formatMoney(pv?.refundableCosts ?? '0')}
+            onChange={setCosts}
+            style={{ width: 140 }}
+          />
+        </div>
+        <div className="k-row-between">
+          <span>Tiền NCC trả</span>
+          <select
+            className="k-select"
+            aria-label="Quỹ nhận"
+            value={fundId}
+            onChange={(e) => setFundId(e.target.value)}
+          >
+            {funds.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+          <MoneyInput aria-label="Tiền NCC trả" value={paid} onChange={setPaid} style={{ width: 140 }} />
+        </div>
+        <div className="k-row-between">
+          <span>Công nợ NCC thay đổi</span>
+          <b data-testid="pr-debt">{formatMoney(pv?.debtChange ?? '0')}</b>
+        </div>
+        <Button variant="primary" disabled={busy || !pv} onClick={() => void submit()}>
+          Trả hàng nhập
+        </Button>
+      </div>
+    </div>
+  )
+}

@@ -414,3 +414,11 @@ body {
   font-size: 12px;
   background: #fafbfc;
 }
+
+/* S13: dòng nhãn — giá trị (khối tổng tiền) */
+.k-row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}

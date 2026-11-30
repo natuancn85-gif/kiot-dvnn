@@ -6302,6 +6302,306 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-receipts/{id}/returnable": {
+      "get": {
+        "operationId": "PurchasingController_returnable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-returns/preview": {
+      "post": {
+        "operationId": "PurchasingController_previewReturn",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseReturnBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-returns": {
+      "post": {
+        "operationId": "PurchasingController_createReturn",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseReturnBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      },
+      "get": {
+        "operationId": "PurchasingController_listReturns",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-returns/{id}": {
+      "get": {
+        "operationId": "PurchasingController_getReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-returns/{id}/cancel": {
+      "post": {
+        "operationId": "PurchasingController_cancelReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
     "/api/v1/purchasing/purchase-receipts": {
       "get": {
         "operationId": "PurchasingController_list",
@@ -7474,6 +7774,306 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}/returnable": {
+      "get": {
+        "operationId": "SalesController_returnable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/returns/quote": {
+      "post": {
+        "operationId": "SalesController_returnQuote",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/returns": {
+      "post": {
+        "operationId": "SalesController_createReturn",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      },
+      "get": {
+        "operationId": "SalesController_listReturns",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/returns/{id}": {
+      "get": {
+        "operationId": "SalesController_getReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/returns/{id}/cancel": {
+      "post": {
+        "operationId": "SalesController_cancelReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCancelBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -9275,6 +9875,122 @@
           "newDebt"
         ]
       },
+      "PurchaseReturnLineDto": {
+        "type": "object",
+        "properties": {
+          "purchaseReceiptLineId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Theo phiếu nhập: dòng phiếu nhập"
+          },
+          "productId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trả nhanh: hàng"
+          },
+          "qty": {
+            "type": "string",
+            "example": "1"
+          },
+          "returnPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = giá nhập (theo phiếu) / giá vốn (trả nhanh)"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "qty"
+        ]
+      },
+      "SupplierPaidDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "fundId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CARD",
+              "WALLET",
+              "QR"
+            ]
+          }
+        },
+        "required": [
+          "amount",
+          "fundId"
+        ]
+      },
+      "PurchaseReturnBody": {
+        "type": "object",
+        "properties": {
+          "purchaseReceiptId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = trả nhanh"
+          },
+          "supplierId": {
+            "type": "string",
+            "nullable": true
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReturnLineDto"
+            }
+          },
+          "refundableCosts": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chi phí nhập hoàn lại (trống = gợi ý theo tỷ lệ)"
+          },
+          "supplierPaid": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierPaidDto"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "CancelBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "cancelLinkedVouchers": {
+            "type": "boolean",
+            "description": "true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "LineDto": {
         "type": "object",
         "properties": {
@@ -9475,21 +10191,6 @@
         "required": [
           "warehouseId",
           "lines"
-        ]
-      },
-      "CancelBody": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "cancelLinkedVouchers": {
-            "type": "boolean",
-            "description": "true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình"
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "InfoBody": {
@@ -9815,6 +10516,152 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "ReturnLineDto": {
+        "type": "object",
+        "properties": {
+          "invoiceLineId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trả theo hóa đơn: dòng hóa đơn gốc"
+          },
+          "productId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trả nhanh: hàng"
+          },
+          "qty": {
+            "type": "string",
+            "example": "1"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trả nhanh: giá trả"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "qty"
+        ]
+      },
+      "ReturnSurchargeDto": {
+        "type": "object",
+        "properties": {
+          "surchargeTypeId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "surchargeTypeId",
+          "amount"
+        ]
+      },
+      "ExchangeDto": {
+        "type": "object",
+        "properties": {
+          "priceBookId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "payments": {
+            "description": "Khách trả thêm phần chênh (trống = tiền mặt)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentDto"
+            }
+          },
+          "expectedTotal": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "ReturnBody": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = trả nhanh"
+          },
+          "warehouseId": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Chỉ trả nhanh"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineDto"
+            }
+          },
+          "returnFee": {
+            "type": "string",
+            "nullable": true
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "surcharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnSurchargeDto"
+            }
+          },
+          "refunds": {
+            "description": "Tiền hoàn (trống = hoàn đủ tiền mặt; khách có hồ sơ: phần thiếu ghi có)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentDto"
+            }
+          },
+          "exchange": {
+            "nullable": true,
+            "description": "Đổi hàng: hàng mua mới",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExchangeDto"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "SurchargeTypeBody": {

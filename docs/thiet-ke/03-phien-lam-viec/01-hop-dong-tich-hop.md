@@ -135,7 +135,9 @@ type LedgerPlan = {
   productStats: { productId; column: HandlerProductColumn; amount }[]       // → daily_product_stats (qty_sold, revenue_pre_tax, cogs…)
   outbox: OutboxEvent[]
   customerSales?: { customerId; invoiced: Money; net: Money; count: number }[]  // CR-008 → customer_sale_entries + customer_stats (tổng bán, số lần mua)
-  lineCostTable?: 'invoice_lines'           // CR-008: bộ ghi sổ ghi unit_cost / cost_amount (cột ⚙) theo docLineId của dòng xuất
+  lineCostTable?: 'invoice_lines' | 'sales_return_lines' | 'purchase_return_lines'   // CR-008/009: giá vốn dòng (cột ⚙) theo docLineId
+  lineReturns?: { table: 'invoice_lines' | 'invoice_line_components' | 'purchase_receipt_lines'; lineId; qty; gross?; preTax?; vat?; points?;
+                  expectQtyReturned? }[]   // CR-009: lũy kế "đã trả" trên dòng gốc; lệch expectQtyReturned → VERSION_CONFLICT
 }
 ```
 - Bộ ghi sổ **tự tính lại** mọi dòng kho bằng `applyStockStep` lúc ghi và đối chiếu với kế hoạch (lệch → lỗi lập trình).
@@ -150,6 +152,7 @@ engine.register(handler)                                   // để hủy theo d
 engine.post(handler, doc, meta: PostMeta): Promise<PostResult>
 engine.cancel(docType, docId, meta: CancelMeta): Promise<PostResult>
 engine.replace(handler, oldDocId, newDoc, meta: PostMeta): Promise<PostResult>
+engine.postMany([{ handler, doc }, …], meta: PostMeta): Promise<PostResult>   // CR-009: nhiều chứng từ, 1 giao dịch (đổi hàng); result.related
 type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */ }
 type CancelMeta = { clientUuid; actorId; reason /* bắt buộc */; cancelLinkedVouchers: boolean; deviceId? }
 type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTime /* ISO */; warnings }
@@ -193,7 +196,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 
 ### 4.5 Outbox, bất biến, hàng đợi tính lại
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
-- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 
 ---
@@ -239,6 +242,8 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 | `EINVOICE_ISSUED`, `EINVOICE_PROCESSING` | Chứng từ đã/đang phát hành HĐĐT (12 §4.1) |
 | `STOCK_INSUFFICIENT` | Tồn khả dụng không đủ (online), kể cả khi hủy chứng từ nhập |
 | `SUPPLIER_RETURN_EXCEEDS_STOCK` | Trả NCC vượt tồn |
+| `RETURN_EXCEEDS_SOLD` | Trả vượt số còn trả được của hóa đơn / phiếu nhập (CR-009) |
+| `RETURN_PERIOD_EXPIRED` | Hóa đơn quá số ngày cho phép trả, thiết lập chặn (CR-009) |
 | `DEBT_LIMIT_EXCEEDED` | Vượt hạn mức nợ (chế độ chặn) |
 | `WALKIN_DEBT_NOT_ALLOWED` | Khách lẻ còn nợ (QĐ-13) |
 | `DUPLICATE_PHONE` | SĐT đã có trong chi nhánh (QĐ-09) |
@@ -314,6 +319,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 10 | 30/11/2026 | S13: mục 4.1 `lineReturns`, `lineCostTable` mở rộng; mục 4.2 `postMany`; mục 4.5 bất biến 11; mục 6 mã lỗi `RETURN_EXCEEDS_SOLD`, `RETURN_PERIOD_EXPIRED` (CR-009) |
 | 9 | 30/11/2026 | S11: mục 4.1 `LedgerPlan.customerSales`, `LedgerPlan.lineCostTable`; ghi chú HĐĐT + `replaced_by_doc_id`; mục 4.5 bất biến 4b, 6, 6a, 7b, 10 (CR-008) |
 | 8 | 30/11/2026 | S10: mục 4.3 thêm `PartnerQuery.customerStats`, `PartnerQuery.aging` (CR-007) |
 | 7 | 30/11/2026 | S09: mục 4.3 thêm `CashQuery.docVouchers` (CR-006) |

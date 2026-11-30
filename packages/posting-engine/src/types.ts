@@ -175,9 +175,40 @@ export interface PlanCustomerSale {
   /** Chỉ bộ ghi sổ dùng (hủy). */
   reversesEntryId?: string
 }
-/** Bảng dòng chứng từ nhận giá vốn dẫn xuất (cột ⚙ unit_cost, cost_amount) — bộ ghi sổ ghi sau dòng sổ kho. CR-008. */
-export const LINE_COST_TABLES = ['invoice_lines'] as const
+/**
+ * Bảng dòng chứng từ nhận giá vốn dẫn xuất (cột ⚙) — bộ ghi sổ ghi sau dòng sổ kho, theo docLineId (CR-008, CR-009):
+ * - `invoice_lines`: dòng xuất → unit_cost, cost_amount; thành phần combo → invoice_line_components.unit_cost;
+ * - `sales_return_lines`: dòng nhập lại → unit_cost; thành phần → sales_return_line_components.unit_cost;
+ * - `purchase_return_lines`: dòng trả NCC → unit_cost, value_change, cost_adjustment.
+ */
+export const LINE_COST_TABLES = ['invoice_lines', 'sales_return_lines', 'purchase_return_lines'] as const
 export type LineCostTable = (typeof LINE_COST_TABLES)[number]
+
+/** Dòng gốc nhận lũy kế "đã trả" (cột ⚙ qty_returned, refunded_*) — CR-009. */
+export const LINE_RETURN_TABLES = [
+  'invoice_lines',
+  'invoice_line_components',
+  'purchase_receipt_lines',
+] as const
+export type LineReturnTable = (typeof LINE_RETURN_TABLES)[number]
+export interface PlanLineReturn {
+  table: LineReturnTable
+  lineId: string
+  /** SL trả (đơn vị của dòng gốc; thành phần combo: đơn vị cơ bản). */
+  qty: Decimal
+  /** Chỉ invoice_lines: tiền hoàn từng cột + điểm trừ lại. */
+  gross?: Money
+  preTax?: Money
+  vat?: Money
+  points?: Decimal
+  /**
+   * SL đã trả mà handler dùng để tính tiền hoàn (đọc trước khi khóa). Khác số trong CSDL lúc ghi → VERSION_CONFLICT
+   * (2 phiếu trả cùng dòng song song — lần trả cuối dồn số dư phải tính trên số mới nhất).
+   */
+  expectQtyReturned?: Decimal
+  /** Chỉ bộ ghi sổ dùng (hủy). */
+  reversesEntryId?: string
+}
 
 export interface PlanMetric {
   metric: DailyMetric
@@ -235,6 +266,8 @@ export interface LedgerPlan {
   customerSales?: PlanCustomerSale[]
   /** CR-008: ghi giá vốn dòng (unit_cost = Σ giá trị xuất ÷ Σ SL, cost_amount) theo docLineId của dòng sổ kho xuất. */
   lineCostTable?: LineCostTable
+  /** CR-009: cộng lũy kế "đã trả" vào dòng chứng từ gốc (hủy → trừ lại). */
+  lineReturns?: PlanLineReturn[]
 }
 
 export const emptyPlan = (): LedgerPlan => ({
@@ -247,6 +280,7 @@ export const emptyPlan = (): LedgerPlan => ({
   productStats: [],
   outbox: [],
   customerSales: [],
+  lineReturns: [],
 })
 
 export interface Violation {
@@ -328,4 +362,6 @@ export interface PostResult {
   version: number
   txnTime: string
   warnings: Warning[]
+  /** postMany (CR-009): các chứng từ ghi kèm trong cùng giao dịch (vd. hóa đơn đổi hàng). */
+  related?: { docType: string; docId: string; code: string }[]
 }

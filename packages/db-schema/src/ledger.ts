@@ -24,5 +24,6 @@ export {
   postedDocuments,
   postedDocMetrics,
   customerSaleEntries,
+  lineReturnEntries,
 } from './generated/schema'
 export { LEDGER_TABLES } from './ledger-tables'

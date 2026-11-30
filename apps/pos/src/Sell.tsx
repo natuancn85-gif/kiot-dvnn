@@ -40,6 +40,7 @@ import { useOnline } from './online'
 import { METHOD_LABEL, PayDialog } from './PayDialog'
 import { type ReceiptData, printReceipt } from './print'
 import { ProductBox } from './ProductBox'
+import { ReturnScreen } from './ReturnScreen'
 import { catalogMark, syncCatalog } from './sync'
 
 interface InvoiceDetail {
@@ -103,6 +104,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   const [lastBook, setLastBook] = useState<string | null>(null)
   const [category, setCategory] = useState('')
   const [custOpen, setCustOpen] = useState(false)
+  const [returnOpen, setReturnOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   // Thanh toán theo tab: paid = "Khách thanh toán" tiền mặt ('' = đúng số cần trả); multi = nhiều phương thức.
   const [paid, setPaid] = useState<Record<string, string>>({})
@@ -442,7 +444,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
       if (lastInvoice) void printInvoice(lastInvoice, true).catch((e) => toast.error(errorText(e)))
       else toast.show('Chưa có hóa đơn vừa bán')
     },
-  })
+  }, !returnOpen)
 
   if (!draft) return <div className="k-empty">Đang tải…</div>
   const branch = me.branches.find((b) => b.id === branchId)
@@ -527,6 +529,15 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           </select>
         ) : (
           <span className="p-whname">{catalog?.warehouses[0]?.name ?? ''}</span>
+        )}
+        {perms.has('sales.return.create') && (
+          <button
+            className="p-mode"
+            onClick={() => catalog && setReturnOpen(true)}
+            title="Trả hàng / đổi hàng"
+          >
+            Trả hàng
+          </button>
         )}
         <button
           className="p-mode"
@@ -999,6 +1010,18 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           </span>
         ))}
       </footer>
+      {catalog && returnOpen && (
+        <ReturnScreen
+          catalog={catalog}
+          online={online}
+          onClose={() => setReturnOpen(false)}
+          onDone={(code) => {
+            setReturnOpen(false)
+            toast.success(`Đã lập ${code}`)
+            void sync()
+          }}
+        />
+      )}
       {catalog && (
         <CustomerDialog
           open={custOpen}

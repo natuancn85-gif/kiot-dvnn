@@ -155,6 +155,45 @@ export const invariant4bCustomerSales: InvariantCheck = {
     ),
 }
 
+/** 11 (CR-009): lũy kế "đã trả" trên dòng gốc = Σ sổ line_return_entries. */
+export const invariant11LineReturns: InvariantCheck = {
+  id: '11',
+  name: 'Đã trả trên dòng chứng từ gốc (qty_returned, refunded_*) = Σ sổ line_return_entries',
+  async run(db) {
+    const sum = (t: string) =>
+      `(SELECT target_line_id, SUM(qty) AS q, SUM(gross) AS g, SUM(pre_tax) AS p, SUM(vat) AS v, SUM(points) AS pt
+        FROM line_return_entries WHERE target_table = '${t}' GROUP BY target_line_id)`
+    return [
+      ...(await rows(
+        db,
+        '11',
+        'invoice_lines: đã trả ≠ Σ sổ',
+        `SELECT l.id, l.qty_returned::text, COALESCE(e.q, 0)::text AS q, l.refunded_gross::text, COALESCE(e.g, 0)::text AS g
+         FROM invoice_lines l LEFT JOIN ${sum('invoice_lines')} e ON e.target_line_id = l.id
+         WHERE l.qty_returned <> COALESCE(e.q, 0) OR l.refunded_gross <> COALESCE(e.g, 0)
+            OR l.refunded_pre_tax <> COALESCE(e.p, 0) OR l.refunded_vat <> COALESCE(e.v, 0)
+            OR l.refunded_points <> COALESCE(e.pt, 0)`,
+      )),
+      ...(await rows(
+        db,
+        '11',
+        'invoice_line_components: đã trả ≠ Σ sổ',
+        `SELECT c.id, c.qty_returned::text, COALESCE(e.q, 0)::text AS q
+         FROM invoice_line_components c LEFT JOIN ${sum('invoice_line_components')} e ON e.target_line_id = c.id
+         WHERE c.qty_returned <> COALESCE(e.q, 0)`,
+      )),
+      ...(await rows(
+        db,
+        '11',
+        'purchase_receipt_lines: đã trả ≠ Σ sổ',
+        `SELECT l.id, l.qty_returned::text, COALESCE(e.q, 0)::text AS q
+         FROM purchase_receipt_lines l LEFT JOIN ${sum('purchase_receipt_lines')} e ON e.target_line_id = l.id
+         WHERE l.qty_returned <> COALESCE(e.q, 0)`,
+      )),
+    ]
+  },
+}
+
 export const invariant5Fund: InvariantCheck = {
   id: '5',
   name: 'Quỹ: fund_daily = Σ phiếu thu − Σ phiếu chi theo (quỹ, chi nhánh, ngày), tính cả phiếu đảo',
@@ -311,5 +350,6 @@ export const defaultInvariants = (opts: { replaySample?: number } = {}): Invaria
     .register(invariant4Debt)
     .register(invariant4bCustomerSales)
     .register(invariant5Fund)
+    .register(invariant11LineReturns)
     .register(invariant7Daily)
     .register(invariant9Replay({ ...(opts.replaySample ? { sample: opts.replaySample } : {}) }))

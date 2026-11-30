@@ -52,6 +52,7 @@ import {
 } from '../platform'
 import { CostTypesService } from './cost-types.service'
 import { PurchaseReceiptsService } from './receipts.service'
+import { PurchaseReturnsService } from './returns.service'
 
 const MONEY = { maxScale: 0 }
 const QTY = { maxScale: 4 }
@@ -193,6 +194,79 @@ class CostTypeBody {
     'ACTIVE' | 'INACTIVE'
 }
 
+class PurchaseReturnLineDto {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Theo phiếu nhập: dòng phiếu nhập' })
+  @IsOptional()
+  @IsUuidStr()
+  purchaseReceiptLineId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trả nhanh: hàng' })
+  @IsOptional()
+  @IsUuidStr()
+  productId?: string | null
+  @ApiProperty({ example: '1' }) @IsDecimalString(QTY) qty!: string
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Trống = giá nhập (theo phiếu) / giá vốn (trả nhanh)',
+  })
+  @IsOptional()
+  @IsDecimalString({ maxScale: 4 })
+  returnPrice?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class SupplierPaidDto {
+  @ApiProperty() @IsDecimalString(MONEY) amount!: string
+  @ApiProperty() @IsUuidStr() fundId!: string
+  @ApiPropertyOptional({ enum: ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] })
+  @IsOptional()
+  @IsIn(['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'])
+  method?: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'QR'
+}
+class PurchaseReturnBody {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = trả nhanh' })
+  @IsOptional()
+  @IsUuidStr()
+  purchaseReceiptId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() supplierId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() warehouseId?:
+    string | null
+  @ApiProperty({ type: [PurchaseReturnLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => PurchaseReturnLineDto)
+  lines!: PurchaseReturnLineDto[]
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Chi phí nhập hoàn lại (trống = gợi ý theo tỷ lệ)',
+  })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  refundableCosts?: string | null
+  @ApiPropertyOptional({ type: SupplierPaidDto, nullable: true })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SupplierPaidDto)
+  supplierPaid?: SupplierPaidDto | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+}
+class PurchaseReturnListQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) from?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) to?: string
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^(COMPLETED|CANCELLED)(,(COMPLETED|CANCELLED))*$/)
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+
 @ApiTags('purchasing')
 @ApiBearerAuth()
 @Controller('api/v1/purchasing')
@@ -200,7 +274,54 @@ export class PurchasingController {
   constructor(
     private readonly receipts: PurchaseReceiptsService,
     private readonly costTypes: CostTypesService,
+    private readonly returns: PurchaseReturnsService,
   ) {}
+
+  // ───────────── Trả hàng nhập (S13) ─────────────
+  @Get('purchase-receipts/:id/returnable')
+  @RequirePermission('purchasing.return.create')
+  returnable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.returns.returnable(a, id)
+  }
+
+  @Post('purchase-returns/preview')
+  @RequirePermission('purchasing.return.create')
+  @HttpCode(200)
+  previewReturn(@CurrentAuth() a: AuthContext, @Body() b: PurchaseReturnBody) {
+    return this.returns.preview(a, b)
+  }
+
+  @Post('purchase-returns')
+  @RequirePermission('purchasing.return.create')
+  @ApiIdempotency()
+  createReturn(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: PurchaseReturnBody) {
+    return this.returns.create(a, key, b)
+  }
+
+  @Get('purchase-returns')
+  @RequirePermission('purchasing.return.view')
+  listReturns(@CurrentAuth() a: AuthContext, @Query() q: PurchaseReturnListQuery) {
+    return this.returns.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  }
+
+  @Get('purchase-returns/:id')
+  @RequirePermission('purchasing.return.view')
+  getReturn(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.returns.get(a, id)
+  }
+
+  @Post('purchase-returns/:id/cancel')
+  @RequirePermission('purchasing.return.cancel')
+  @HttpCode(200)
+  @ApiIdempotency()
+  cancelReturn(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CancelBody,
+  ) {
+    return this.returns.cancel(a, key, id, b.reason, b.cancelLinkedVouchers ?? true)
+  }
 
   // ───────────── Phiếu nhập ─────────────
   @Get('purchase-receipts')

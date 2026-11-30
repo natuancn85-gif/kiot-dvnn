@@ -115,6 +115,22 @@ export class PostingEngine {
     )
   }
 
+  /** Nhiều chứng từ, 1 giao dịch, 1 Idempotency-Key (CR-009). */
+  postMany(
+    items: { handler: DocumentHandler<unknown>; doc: unknown }[],
+    meta: PostMeta,
+  ): Promise<PostResult> {
+    for (const it of items) if (!this.handlers.has(it.handler.docType)) this.register(it.handler)
+    return this.run(
+      'POST',
+      items.map((i) => i.handler.docType).join('+'),
+      meta,
+      { docs: items.map((i) => i.doc) },
+      meta.branchId,
+      (tx) => this.doPostMany(tx, items, meta),
+    )
+  }
+
   cancel(docType: string, docId: string, meta: CancelMeta): Promise<PostResult> {
     return this.run(
       'CANCEL',
@@ -283,14 +299,63 @@ export class PostingEngine {
   // ───────────── POST ─────────────
 
   private async doPost<T>(tx: Tx, handler: DocumentHandler<T>, doc: T, meta: PostMeta): Promise<PostResult> {
-    const ctx = this.ctxOf(meta)
     if (meta.txnTime && meta.source !== 'offline')
       throw new DomainError('VALIDATION_FAILED', 'Chỉ hóa đơn offline được mang giờ giao dịch riêng (QĐ-02)')
-    handler.validateStatic(doc, ctx)
+    handler.validateStatic(doc, this.ctxOf(meta))
     const snap = await acquireLocks(tx, orderLocks(handler.lockKeys(doc)), {
       ...(meta.source === 'offline' && meta.txnTime ? { txnTimeOverride: meta.txnTime } : {}),
     })
     await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
+    const acc = new DailyAccumulator()
+    const { result, plan } = await this.postOne(tx, handler, doc, meta, snap, acc)
+    await finalizeTransaction(tx, snap, acc)
+    if (meta.source === 'offline') await this.enqueueBackdated(tx, plan, snap, result.docId)
+    return result
+  }
+
+  /**
+   * Ghi nhiều chứng từ trong CÙNG 1 giao dịch (CR-009 — đổi hàng = phiếu trả + hóa đơn mới): khóa gộp một lượt theo thứ tự chuẩn,
+   * chứng từ sau dựng trên số dư SAU chứng từ trước (hàng khách trả bán lại được ngay). Kết quả = chứng từ đầu + `related`.
+   */
+  private async doPostMany(
+    tx: Tx,
+    items: { handler: DocumentHandler<unknown>; doc: unknown }[],
+    meta: PostMeta,
+  ): Promise<PostResult> {
+    if (meta.txnTime)
+      throw new DomainError('VALIDATION_FAILED', 'Ghi nhiều chứng từ không mang giờ giao dịch riêng')
+    if (!items.length) throw new DomainError('VALIDATION_FAILED', 'Không có chứng từ nào để ghi')
+    const ctx = this.ctxOf(meta)
+    for (const it of items) it.handler.validateStatic(it.doc, ctx)
+    const keys = items.map((it) => it.handler.lockKeys(it.doc)).reduce((a, b) => mergeLockKeys(a, b))
+    const snap = await acquireLocks(tx, orderLocks(keys))
+    await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
+    const acc = new DailyAccumulator()
+    const results: PostResult[] = []
+    for (const it of items) results.push((await this.postOne(tx, it.handler, it.doc, meta, snap, acc)).result)
+    await finalizeTransaction(tx, snap, acc)
+    const [first, ...others] = results
+    return {
+      ...first!,
+      warnings: results.flatMap((r) => r.warnings),
+      related: others.map((r, i) => ({
+        docType: items[i + 1]!.handler.docType,
+        docId: r.docId,
+        code: r.code,
+      })),
+    }
+  }
+
+  /** Dựng + kiểm + ghi 1 chứng từ trên ảnh chụp đã khóa (dùng chung post / postMany). */
+  private async postOne<T>(
+    tx: Tx,
+    handler: DocumentHandler<T>,
+    doc: T,
+    meta: PostMeta,
+    snap: LockedSnapshot,
+    acc: DailyAccumulator,
+  ): Promise<{ result: PostResult; plan: LedgerPlan }> {
+    const ctx = this.ctxOf(meta)
     const plan = handler.buildLedgerPlan(doc, snap, ctx)
     this.throwIf([
       ...handler.checkConstraints(doc, plan, snap, ctx),
@@ -328,10 +393,7 @@ export class PostingEngine {
       },
       dedupeKey: `document.posted:${handler.docType}:${id}:1`,
     })
-    const acc = new DailyAccumulator()
     const warnings = await executePlan(tx, snap, plan, info, this.providers, acc)
-    await finalizeTransaction(tx, snap, acc)
-    if (meta.source === 'offline') await this.enqueueBackdated(tx, plan, snap, id)
     await this.providers.audit.write(tx, {
       userId: meta.actorId,
       branchId: meta.branchId,
@@ -342,7 +404,17 @@ export class PostingEngine {
       entityId: id,
       entityCode: code,
     })
-    return { docId: id, code, status: 'POSTED', version: 1, txnTime: snap.txnTime.toISOString(), warnings }
+    return {
+      result: {
+        docId: id,
+        code,
+        status: 'POSTED',
+        version: 1,
+        txnTime: snap.txnTime.toISOString(),
+        warnings,
+      },
+      plan,
+    }
   }
 
   // ───────────── CANCEL ─────────────

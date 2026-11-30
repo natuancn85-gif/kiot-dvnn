@@ -3146,6 +3146,34 @@ export const customerSaleEntries = pgTable("customer_sale_entries", {
 	unique("customer_sale_entries_reverses_entry_id_key").on(table.reversesEntryId),
 ]);
 
+export const lineReturnEntries = pgTable("line_return_entries", {
+	id: uuid().primaryKey().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	seq: bigint({ mode: "number" }).generatedAlwaysAsIdentity({ name: "line_return_entries_seq_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	docType: text("doc_type").notNull(),
+	docId: uuid("doc_id").notNull(),
+	targetTable: text("target_table").notNull(),
+	targetLineId: uuid("target_line_id").notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	gross: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	preTax: numeric("pre_tax", { precision: 18, scale:  2 }).default('0').notNull(),
+	vat: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	points: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
+	reversesEntryId: uuid("reverses_entry_id"),
+}, (table) => [
+	index("line_return_entries_doc_idx").using("btree", table.docType.asc().nullsLast().op("text_ops"), table.docId.asc().nullsLast().op("uuid_ops")),
+	index("line_return_entries_target_idx").using("btree", table.targetTable.asc().nullsLast().op("uuid_ops"), table.targetLineId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.reversesEntryId],
+			foreignColumns: [table.id],
+			name: "line_return_entries_reverses_entry_id_fkey"
+		}),
+	unique("line_return_entries_seq_key").on(table.seq),
+	unique("line_return_entries_reverses_entry_id_key").on(table.reversesEntryId),
+	check("line_return_entries_target_table_check", sql`target_table = ANY (ARRAY['invoice_lines'::text, 'invoice_line_components'::text, 'purchase_receipt_lines'::text])`),
+]);
+
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	userId: uuid("user_id").notNull(),
 	categoryId: uuid("category_id").notNull(),

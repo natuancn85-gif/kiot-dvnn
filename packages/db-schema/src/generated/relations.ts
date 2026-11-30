@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, debtAdjustments, purchaseCostTypes, purchaseReceipts, purchaseReceiptLines, purchaseReceiptCosts, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, invoiceLines, invoiceLineComponents, invoiceSurcharges, invoicePayments, salesReturns, salesReturnLines, salesReturnLineComponents, salesReturnSurcharges, stocktakes, stocktakeLines, disposalReasons, disposals, disposalLines, internalIssueTypes, internalIssues, internalIssueLines, transfers, transferLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, processedClientEvents, costRecalcQueue, pointLedger, postedDocMetrics, customerSaleEntries, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, debtAdjustments, purchaseCostTypes, purchaseReceipts, purchaseReceiptLines, purchaseReceiptCosts, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, invoiceLines, invoiceLineComponents, invoiceSurcharges, invoicePayments, salesReturns, salesReturnLines, salesReturnLineComponents, salesReturnSurcharges, stocktakes, stocktakeLines, disposalReasons, disposals, disposalLines, internalIssueTypes, internalIssues, internalIssueLines, transfers, transferLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, processedClientEvents, costRecalcQueue, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -2016,6 +2016,17 @@ export const customerSaleEntriesRelations = relations(customerSaleEntries, ({one
 	branch: one(branches, {
 		fields: [customerSaleEntries.branchId],
 		references: [branches.id]
+	}),
+}));
+
+export const lineReturnEntriesRelations = relations(lineReturnEntries, ({one, many}) => ({
+	lineReturnEntry: one(lineReturnEntries, {
+		fields: [lineReturnEntries.reversesEntryId],
+		references: [lineReturnEntries.id],
+		relationName: "lineReturnEntries_reversesEntryId_lineReturnEntries_id"
+	}),
+	lineReturnEntries: many(lineReturnEntries, {
+		relationName: "lineReturnEntries_reversesEntryId_lineReturnEntries_id"
 	}),
 }));
 

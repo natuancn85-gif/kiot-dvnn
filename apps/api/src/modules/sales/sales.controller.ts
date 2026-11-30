@@ -25,6 +25,7 @@ import {
   UuidPipe,
 } from '../platform'
 import { InvoicesService } from './invoices.service'
+import { ReturnsService } from './returns.service'
 import { SalesSetupService } from './sales-setup.service'
 
 const MONEY = { maxScale: 0 }
@@ -189,6 +190,116 @@ class SurchargeTypeBody {
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
     'ACTIVE' | 'INACTIVE'
 }
+class ReturnLineDto {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trả theo hóa đơn: dòng hóa đơn gốc' })
+  @IsOptional()
+  @IsUuidStr()
+  invoiceLineId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trả nhanh: hàng' })
+  @IsOptional()
+  @IsUuidStr()
+  productId?: string | null
+  @ApiProperty({ example: '1' }) @IsDecimalString({ maxScale: 4 }) qty!: string
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trả nhanh: giá trả' })
+  @IsOptional()
+  @IsDecimalString({ maxScale: 4 })
+  unitPrice?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class ReturnSurchargeDto {
+  @ApiProperty() @IsUuidStr() surchargeTypeId!: string
+  @ApiProperty() @IsDecimalString(MONEY) amount!: string
+}
+class ExchangeDto {
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Matches(/^(GENERAL|[0-9a-f-]{36})$/i)
+  priceBookId?: string | null
+  @ApiProperty({ type: [SaleLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => SaleLineDto)
+  lines!: SaleLineDto[]
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) discount?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsDecimalString({ maxScale: 4 })
+  discountRatio?: string | null
+  @ApiPropertyOptional({
+    type: [SalePaymentDto],
+    description: 'Khách trả thêm phần chênh (trống = tiền mặt)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalePaymentDto)
+  payments?: SalePaymentDto[]
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  expectedTotal?: string | null
+}
+class ReturnBody {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = trả nhanh' })
+  @IsOptional()
+  @IsUuidStr()
+  invoiceId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() warehouseId?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Chỉ trả nhanh' })
+  @IsOptional()
+  @IsUuidStr()
+  customerId?: string | null
+  @ApiProperty({ type: [ReturnLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => ReturnLineDto)
+  lines!: ReturnLineDto[]
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) returnFee?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) discount?:
+    string | null
+  @ApiPropertyOptional({ type: [ReturnSurchargeDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ReturnSurchargeDto)
+  surcharges?: ReturnSurchargeDto[]
+  @ApiPropertyOptional({
+    type: [SalePaymentDto],
+    description: 'Tiền hoàn (trống = hoàn đủ tiền mặt; khách có hồ sơ: phần thiếu ghi có)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalePaymentDto)
+  refunds?: SalePaymentDto[]
+  @ApiPropertyOptional({ type: ExchangeDto, nullable: true, description: 'Đổi hàng: hàng mua mới' })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ExchangeDto)
+  exchange?: ExchangeDto | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+}
+class ReturnListQuery {
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) from?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(DATE) to?: string
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^(COMPLETED|CANCELLED)(,(COMPLETED|CANCELLED))*$/)
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() invoiceId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
 class ChannelBody {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
 }
@@ -200,6 +311,7 @@ export class SalesController {
   constructor(
     private readonly invoices: InvoicesService,
     private readonly setup: SalesSetupService,
+    private readonly returns: ReturnsService,
   ) {}
 
   /** Tính giỏ hàng (không ghi): giá theo bảng giá, giảm giá, thuế, thu khác, làm tròn tiền mặt. */
@@ -263,6 +375,54 @@ export class SalesController {
   @HttpCode(200)
   copy(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     return this.invoices.copy(a, id)
+  }
+
+  // ───────────── Trả hàng / đổi hàng (S13) ─────────────
+  /** SL còn trả được từng dòng + tiền hoàn nếu trả hết; cảnh báo quá hạn trả. */
+  @Get('invoices/:id/returnable')
+  @RequirePermission('sales.return.create')
+  returnable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.returns.returnable(a, id)
+  }
+
+  @Post('returns/quote')
+  @RequirePermission('sales.return.create')
+  @HttpCode(200)
+  returnQuote(@CurrentAuth() a: AuthContext, @Body() b: ReturnBody) {
+    return this.returns.quote(a, b)
+  }
+
+  /** Trả theo hóa đơn / trả nhanh / đổi hàng (kèm `exchange` → phiếu trả + hóa đơn mới trong 1 giao dịch). */
+  @Post('returns')
+  @RequirePermission('sales.return.create')
+  @ApiIdempotency()
+  createReturn(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: ReturnBody) {
+    return this.returns.create(a, key, b)
+  }
+
+  @Get('returns')
+  @RequirePermission('sales.return.view')
+  listReturns(@CurrentAuth() a: AuthContext, @Query() q: ReturnListQuery) {
+    return this.returns.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  }
+
+  @Get('returns/:id')
+  @RequirePermission('sales.return.view')
+  getReturn(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.returns.get(a, id)
+  }
+
+  @Post('returns/:id/cancel')
+  @RequirePermission('sales.return.cancel')
+  @HttpCode(200)
+  @ApiIdempotency()
+  cancelReturn(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: InvoiceCancelBody,
+  ) {
+    return this.returns.cancel(a, key, id, b.reason, b.cancelLinkedVouchers ?? true)
   }
 
   // ───────────── Thu khác, kênh bán ─────────────

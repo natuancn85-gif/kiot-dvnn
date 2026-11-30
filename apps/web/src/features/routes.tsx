@@ -12,8 +12,11 @@ import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
 import { CustomersPage } from './partners/CustomersPage'
 import { SuppliersPage } from './partners/SuppliersPage'
 import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
+import { PurchaseReturnEditorPage, PurchaseReturnsPage } from './purchasing/PurchaseReturnsPage'
 import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
 import { DebtAgingPage } from './reports/DebtAgingPage'
+import { InvoicesPage } from './sales/InvoicesPage'
+import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
@@ -26,6 +29,11 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/purchase-receipts': <PurchaseReceiptsPage />,
   '/purchase-receipts/new': <ReceiptEditorPage />,
   '/purchase-receipts/:id/edit': <ReceiptEditorPage />,
+  '/invoices': <InvoicesPage />,
+  '/returns': <ReturnsPage />,
+  '/returns/new': <ReturnEditorPage />,
+  '/purchase-returns': <PurchaseReturnsPage />,
+  '/purchase-returns/new': <PurchaseReturnEditorPage />,
   '/inventory/stock': <StockPage />,
   '/inventory/stock-card': <StockCardPage />,
 }

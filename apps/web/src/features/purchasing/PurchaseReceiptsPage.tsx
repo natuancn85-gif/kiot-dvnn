@@ -324,6 +324,9 @@ function ReceiptDetail({
               </Button>
             )}
             {r.status !== 'DRAFT' && <Button onClick={() => printReceipt(r)}>In</Button>}
+            {r.status === 'COMPLETED' && s.can('purchasing.return.create') && (
+              <Button onClick={() => nav(`/purchase-returns/new?receiptId=${r.id}`)}>Trả hàng nhập</Button>
+            )}
             {r.status === 'DRAFT' && s.can('purchasing.receipt.create') && (
               <Button variant="primary" onClick={() => nav(`/purchase-receipts/${r.id}/edit`)}>
                 Sửa / hoàn thành

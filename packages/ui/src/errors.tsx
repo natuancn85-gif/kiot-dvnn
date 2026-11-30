@@ -18,6 +18,8 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
   EINVOICE_PROCESSING: 'Hóa đơn điện tử đang được phát hành',
   STOCK_INSUFFICIENT: 'Tồn kho không đủ',
   SUPPLIER_RETURN_EXCEEDS_STOCK: 'Số lượng trả nhà cung cấp vượt tồn kho',
+  RETURN_EXCEEDS_SOLD: 'Số lượng trả vượt số còn trả được của hóa đơn / phiếu nhập',
+  RETURN_PERIOD_EXPIRED: 'Hóa đơn đã quá số ngày cho phép trả hàng',
   DEBT_LIMIT_EXCEEDED: 'Vượt hạn mức nợ của khách',
   WALKIN_DEBT_NOT_ALLOWED: 'Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn khách hàng',
   DUPLICATE_PHONE: 'Số điện thoại đã có ở chi nhánh này',

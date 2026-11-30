@@ -95,6 +95,8 @@ export interface SaleDoc {
   collectOldDebt: string
   note: string | null
   editedFromCode: string | null
+  /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
+  exchangeReturnId?: string | null
   clientUuid: string
   createdBy: string
   source: DocSource
@@ -276,6 +278,11 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         d.editedFromCode,
       ],
     )
+    if (d.exchangeReturnId)
+      await tx.query(`UPDATE sales_returns SET exchange_invoice_id = $2, updated_at = now() WHERE id = $1`, [
+        d.exchangeReturnId,
+        a.id,
+      ])
     // Sửa hóa đơn: bản cũ trỏ sang bản mới (sau khi bản mới đã có dòng — khóa ngoại).
     if (a.replacesDocId)
       await tx.query(`UPDATE invoices SET replaced_by_doc_id = $2, updated_at = now() WHERE id = $1`, [

@@ -20,6 +20,7 @@ export function ProductBox({
   onNotFound,
   pinned,
   onTogglePin,
+  id = 'p-search',
 }: {
   catalog: Catalog | null
   priceOf: (p: PosProduct) => string
@@ -27,6 +28,7 @@ export function ProductBox({
   onNotFound: (q: string) => void
   pinned: string[]
   onTogglePin: (id: string) => void
+  id?: string
 }) {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
@@ -62,7 +64,7 @@ export function ProductBox({
     setOpen(false)
   }
   return (
-    <div className="k-suggest p-search-box" id="p-search">
+    <div className="k-suggest p-search-box" id={id}>
       <input
         ref={input}
         className="k-input"

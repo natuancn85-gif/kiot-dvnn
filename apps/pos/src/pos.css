@@ -275,3 +275,12 @@
   overflow: auto;
   margin-top: 8px;
 }
+.p-ex {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.p-ex .p-search-box {
+  width: 420px;
+}

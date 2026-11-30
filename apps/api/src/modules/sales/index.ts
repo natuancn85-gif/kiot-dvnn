@@ -16,3 +16,5 @@ export {
   type SaleLine,
   type SalePayment,
 } from './invoice.handler'
+export { ReturnsService, type ReturnInput, type ReturnLineInput } from './returns.service'
+export { returnHandler, type ReturnDoc, type ReturnLine } from './return.handler'

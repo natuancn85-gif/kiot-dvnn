@@ -296,6 +296,11 @@ export class InvoicesService implements OnModuleInit {
   }
 
   /** Dựng chứng từ đầy đủ (giá, thuế, combo, thanh toán → phiếu thu theo quỹ, nợ, tiền thừa). */
+  /** Dựng chứng từ hóa đơn (dùng cả cho hóa đơn đổi hàng của phiếu trả — S13). */
+  async buildSaleDoc(a: AuthContext, key: string, b: InvoiceInput, editedFromCode: string | null = null) {
+    return this.buildDoc(a, key, b, editedFromCode)
+  }
+
   private async buildDoc(a: AuthContext, key: string, b: InvoiceInput, editedFromCode: string | null = null) {
     const branchId = a.branchId!
     this.need(a, 'sales.invoice.create')
@@ -624,7 +629,8 @@ export class InvoicesService implements OnModuleInit {
     },
   ) {
     const limit = Math.min(q.limit ?? 50, 200)
-    // Thu ngân không có quyền xem giao dịch nhân viên khác chỉ thấy hóa đơn của mình (04 C2).
+    // Thu ngân không có quyền xem giao dịch nhân viên khác chỉ thấy hóa đơn của mình (04 C2) — trừ khi gõ đúng mã hóa đơn
+    // (khách cầm hóa đơn quay lại trả hàng ở quầy khác).
     const onlyMine = !a.isOwner && !a.permissions.has('sales.other_staff.view')
     const r = await this.pool.query(
       `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,
@@ -639,7 +645,7 @@ export class InvoicesService implements OnModuleInit {
          AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid IS NULL OR i.sold_by = $7)
          AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = $8))
          AND ($9::text IS NULL OR i.source = $9)
-         AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11)
+         AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($12::text IS NULL OR (i.txn_time, i.id) < (split_part($12, '|', 1)::timestamptz, split_part($12, '|', 2)::uuid))
        ORDER BY i.txn_time DESC, i.id DESC LIMIT $13`,
       [

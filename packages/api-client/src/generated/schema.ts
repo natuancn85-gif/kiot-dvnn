@@ -1652,6 +1652,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchasing/purchase-receipts/{id}/returnable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchasingController_returnable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-returns/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchasingController_previewReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchasingController_listReturns"];
+        put?: never;
+        post: operations["PurchasingController_createReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchasingController_getReturn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-returns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchasingController_cancelReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchasing/purchase-receipts": {
         parameters: {
             query?: never;
@@ -1950,6 +2030,86 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SalesController_copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/invoices/{id}/returnable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_returnable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/returns/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_returnQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_listReturns"];
+        put?: never;
+        post: operations["SalesController_createReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_getReturn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/returns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_cancelReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2462,6 +2622,39 @@ export interface components {
             newDebt: string;
             note?: string | null;
         };
+        PurchaseReturnLineDto: {
+            /** @description Theo phiếu nhập: dòng phiếu nhập */
+            purchaseReceiptLineId?: string | null;
+            /** @description Trả nhanh: hàng */
+            productId?: string | null;
+            /** @example 1 */
+            qty: string;
+            /** @description Trống = giá nhập (theo phiếu) / giá vốn (trả nhanh) */
+            returnPrice?: string | null;
+            note?: string | null;
+        };
+        SupplierPaidDto: {
+            amount: string;
+            fundId: string;
+            /** @enum {string} */
+            method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+        };
+        PurchaseReturnBody: {
+            /** @description Trống = trả nhanh */
+            purchaseReceiptId?: string | null;
+            supplierId?: string | null;
+            warehouseId?: string | null;
+            lines: components["schemas"]["PurchaseReturnLineDto"][];
+            /** @description Chi phí nhập hoàn lại (trống = gợi ý theo tỷ lệ) */
+            refundableCosts?: string | null;
+            supplierPaid?: components["schemas"]["SupplierPaidDto"] | null;
+            note?: string | null;
+        };
+        CancelBody: {
+            reason: string;
+            /** @description true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình */
+            cancelLinkedVouchers?: boolean;
+        };
         LineDto: {
             productId: string;
             /** @example 10 */
@@ -2519,11 +2712,6 @@ export interface components {
             discountRatio?: string | null;
             costs?: components["schemas"]["CostDto"][];
             payment?: components["schemas"]["PaymentDto"] | null;
-        };
-        CancelBody: {
-            reason: string;
-            /** @description true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình */
-            cancelLinkedVouchers?: boolean;
         };
         InfoBody: {
             note?: string | null;
@@ -2625,6 +2813,46 @@ export interface components {
             reason: string;
             /** @description true (mặc định): hủy kèm phiếu thu */
             cancelLinkedVouchers?: boolean;
+        };
+        ReturnLineDto: {
+            /** @description Trả theo hóa đơn: dòng hóa đơn gốc */
+            invoiceLineId?: string | null;
+            /** @description Trả nhanh: hàng */
+            productId?: string | null;
+            /** @example 1 */
+            qty: string;
+            /** @description Trả nhanh: giá trả */
+            unitPrice?: string | null;
+            note?: string | null;
+        };
+        ReturnSurchargeDto: {
+            surchargeTypeId: string;
+            amount: string;
+        };
+        ExchangeDto: {
+            priceBookId?: string | null;
+            lines: components["schemas"]["SaleLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            /** @description Khách trả thêm phần chênh (trống = tiền mặt) */
+            payments?: components["schemas"]["SalePaymentDto"][];
+            expectedTotal?: string | null;
+        };
+        ReturnBody: {
+            /** @description Trống = trả nhanh */
+            invoiceId?: string | null;
+            warehouseId?: string | null;
+            /** @description Chỉ trả nhanh */
+            customerId?: string | null;
+            lines: components["schemas"]["ReturnLineDto"][];
+            returnFee?: string | null;
+            discount?: string | null;
+            surcharges?: components["schemas"]["ReturnSurchargeDto"][];
+            /** @description Tiền hoàn (trống = hoàn đủ tiền mặt; khách có hồ sơ: phần thiếu ghi có) */
+            refunds?: components["schemas"]["SalePaymentDto"][];
+            /** @description Đổi hàng: hàng mua mới */
+            exchange?: components["schemas"]["ExchangeDto"] | null;
+            note?: string | null;
         };
         SurchargeTypeBody: {
             code?: string | null;
@@ -6079,6 +6307,156 @@ export interface operations {
             };
         };
     };
+    PurchasingController_returnable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchasingController_previewReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseReturnBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchasingController_listReturns: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                status?: string;
+                q?: string;
+                supplierId?: string;
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchasingController_createReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseReturnBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchasingController_getReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchasingController_cancelReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     PurchasingController_list: {
         parameters: {
             query?: {
@@ -6678,6 +7056,156 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_returnable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_returnQuote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_listReturns: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                status?: string;
+                q?: string;
+                invoiceId?: string;
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_createReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_getReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_cancelReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCancelBody"];
+            };
+        };
         responses: {
             200: {
                 headers: {

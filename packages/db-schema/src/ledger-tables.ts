@@ -21,4 +21,5 @@ export const LEDGER_TABLES = [
   'posted_documents',
   'posted_doc_metrics',
   'customer_sale_entries',
+  'line_return_entries',
 ] as const

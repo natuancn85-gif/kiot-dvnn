@@ -13,8 +13,11 @@ import {
   ENGINE_PRODUCT_COLUMNS,
   HANDLER_PRODUCT_COLUMNS,
   LINE_COST_TABLES,
+  LINE_RETURN_TABLES,
   type LedgerPlan,
   type PartnerKey,
+  type PlanLineReturn,
+  type PlanStockLine,
   type Tx,
   type Warning,
 } from './types'
@@ -195,25 +198,10 @@ export async function executePlan(
         payload: { warehouseId: l.warehouseId, productId: l.productId },
       })
   }
-  // ── Giá vốn dòng chứng từ (cột ⚙) — CR-008 ──
-  if (plan.lineCostTable) {
-    if (!(LINE_COST_TABLES as readonly string[]).includes(plan.lineCostTable))
-      throw new Error(`Bảng ${plan.lineCostTable} không nhận giá vốn dòng`)
-    const per = new Map<string, { qty: Decimal; value: Decimal }>()
-    for (const l of plan.stock) {
-      if (!l.docLineId || l.reversesMovementId || !l.qtyChange.lt(0)) continue
-      const cur = per.get(l.docLineId) ?? { qty: new D(0), value: new D(0) }
-      cur.qty = cur.qty.plus(l.qtyChange.neg())
-      cur.value = cur.value.plus(l.valueChange.neg())
-      per.set(l.docLineId, cur)
-    }
-    for (const [lineId, c] of per)
-      await tx.query(`UPDATE ${plan.lineCostTable} SET unit_cost = $2, cost_amount = $3 WHERE id = $1`, [
-        lineId,
-        c.qty.isZero() ? '0' : c.value.div(c.qty).toDecimalPlaces(6).toString(),
-        c.value.toDecimalPlaces(4).toString(),
-      ])
-  }
+  // ── Giá vốn dòng chứng từ (cột ⚙) — CR-008, CR-009 ──
+  if (plan.lineCostTable) await writeLineCosts(tx, plan)
+  // ── Lũy kế "đã trả" trên dòng chứng từ gốc (cột ⚙) — CR-009 ──
+  for (const r of plan.lineReturns ?? []) await writeLineReturn(tx, r, doc, snap.txnTime)
   for (const k of touchedStock) {
     const [w, p] = k.split('|') as [string, string]
     const b = snap.stock(w, p)
@@ -593,3 +581,104 @@ export async function finalizeTransaction(
 }
 
 export const zeroValue = () => value4(0)
+
+/** Cột ⚙ giá vốn dòng (CR-008, CR-009): gom dòng sổ kho gốc theo docLineId (và thành phần combo theo docLineId + hàng). */
+async function writeLineCosts(tx: Tx, plan: LedgerPlan): Promise<void> {
+  const table = plan.lineCostTable!
+  if (!(LINE_COST_TABLES as readonly string[]).includes(table))
+    throw new Error(`Bảng ${table} không nhận giá vốn dòng`)
+  const inbound = table === 'sales_return_lines'
+  type Acc = { qty: Decimal; value: Decimal; adj: Decimal }
+  const per = new Map<string, Acc>()
+  const perComp = new Map<string, Acc>()
+  const add = (m: Map<string, Acc>, k: string, l: PlanStockLine) => {
+    const cur = m.get(k) ?? { qty: new D(0), value: new D(0), adj: new D(0) }
+    cur.qty = cur.qty.plus(l.qtyChange.abs())
+    cur.value = cur.value.plus(inbound ? l.valueChange : l.valueChange.neg())
+    cur.adj = cur.adj.plus(l.costAdjustment)
+    m.set(k, cur)
+  }
+  for (const l of plan.stock) {
+    if (!l.docLineId || l.reversesMovementId) continue
+    if (inbound ? !l.qtyChange.gt(0) : !l.qtyChange.lt(0)) continue
+    add(per, l.docLineId, l)
+    add(perComp, `${l.docLineId}|${l.productId}`, l)
+  }
+  const unit = (c: Acc) => (c.qty.isZero() ? '0' : c.value.div(c.qty).toDecimalPlaces(6).toString())
+  for (const [lineId, c] of per) {
+    if (table === 'invoice_lines')
+      await tx.query(`UPDATE invoice_lines SET unit_cost = $2, cost_amount = $3 WHERE id = $1`, [
+        lineId,
+        unit(c),
+        c.value.toDecimalPlaces(4).toString(),
+      ])
+    else if (table === 'sales_return_lines')
+      await tx.query(`UPDATE sales_return_lines SET unit_cost = $2 WHERE id = $1`, [lineId, unit(c)])
+    else
+      await tx.query(
+        `UPDATE purchase_return_lines SET unit_cost = $2, value_change = $3, cost_adjustment = $4 WHERE id = $1`,
+        [lineId, unit(c), c.value.neg().toDecimalPlaces(4).toString(), c.adj.toDecimalPlaces(4).toString()],
+      )
+  }
+  const comp =
+    table === 'invoice_lines'
+      ? { t: 'invoice_line_components', fk: 'invoice_line_id' }
+      : table === 'sales_return_lines'
+        ? { t: 'sales_return_line_components', fk: 'sales_return_line_id' }
+        : null
+  if (comp)
+    for (const [k, c] of perComp) {
+      const [lineId, productId] = k.split('|') as [string, string]
+      await tx.query(
+        `UPDATE ${comp.t} SET unit_cost = $3 WHERE ${comp.fk} = $1 AND component_product_id = $2`,
+        [lineId, productId, unit(c)],
+      )
+    }
+}
+
+/** Cột ⚙ "đã trả" (CR-009): ghi sổ line_return_entries + cộng vào dòng gốc; kiểm SL đã trả handler dùng để tính. */
+async function writeLineReturn(tx: Tx, r: PlanLineReturn, info: DocInfo, at: Date): Promise<void> {
+  if (!(LINE_RETURN_TABLES as readonly string[]).includes(r.table))
+    throw new Error(`Bảng ${r.table} không nhận "đã trả"`)
+  const z = (v: Decimal | undefined) => (v ?? new D(0)).toString()
+  await tx.query(
+    `INSERT INTO line_return_entries(id, doc_type, doc_id, target_table, target_line_id, qty, gross, pre_tax, vat, points,
+       txn_time, reverses_entry_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    [
+      randomUUID(),
+      info.docType,
+      info.docId,
+      r.table,
+      r.lineId,
+      r.qty.toString(),
+      z(r.gross),
+      z(r.preTax),
+      z(r.vat),
+      z(r.points),
+      at,
+      r.reversesEntryId ?? null,
+    ],
+  )
+  const params: unknown[] = [r.lineId, r.qty.toString()]
+  let sql =
+    r.table === 'invoice_lines'
+      ? `UPDATE invoice_lines SET qty_returned = qty_returned + $2, refunded_gross = refunded_gross + $3,
+           refunded_pre_tax = refunded_pre_tax + $4, refunded_vat = refunded_vat + $5, refunded_points = refunded_points + $6
+         WHERE id = $1`
+      : `UPDATE ${r.table} SET qty_returned = qty_returned + $2 WHERE id = $1`
+  if (r.table === 'invoice_lines') params.push(z(r.gross), z(r.preTax), z(r.vat), z(r.points))
+  if (r.expectQtyReturned) {
+    params.push(r.expectQtyReturned.toString())
+    sql += ` AND qty_returned = $${params.length}`
+  }
+  const u = await tx.query(sql + ' RETURNING id', params)
+  if (!u.rowCount)
+    throw new DomainError(
+      'VERSION_CONFLICT',
+      'Dòng hàng vừa được trả ở giao dịch khác — tải lại rồi thử lại',
+      {
+        table: r.table,
+        lineId: r.lineId,
+      },
+    )
+}

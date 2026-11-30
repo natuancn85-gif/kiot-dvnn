@@ -702,6 +702,9 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 ### 9.20 `customer_sale_entries` — chỉ số mua của khách theo từng chứng từ — chỉ chèn (CR-008, S11)
 `id uuid PK` · `seq bigint IDENTITY` · `customer_id uuid NN → customers` · `branch_id uuid NN → branches` · `doc_type text NN` · `doc_id uuid NN` · `txn_time timestamptz NN` · `invoiced money NN` (tổng bán) · `net money NN` (tổng bán trừ trả hàng — trả hàng ghi âm ở S13) · `invoice_count integer NN` (+1 / −1 khi hủy) · `reverses_entry_id uuid NULL UNIQUE` (dòng đảo khi hủy). Index (`customer_id`), (`doc_type`, `doc_id`). Bộ ghi sổ cộng vào `customer_stats.total_invoiced / total_net / invoice_count`, đặt `last_purchase_at` = giờ dòng gốc mới nhất chưa đảo; bất biến 4b: `customer_stats` = Σ bảng này. Dòng gốc (không phải đảo, `invoice_count` > 0) phát sự kiện `customer.purchase_recorded`.
 
+### 9.21 `line_return_entries` — lũy kế "đã trả" theo dòng chứng từ gốc — chỉ chèn (CR-009, S13)
+`id uuid PK` · `seq bigint IDENTITY` · `doc_type text NN` (TH / THN) · `doc_id uuid NN` · `target_table text NN CHECK IN ('invoice_lines','invoice_line_components','purchase_receipt_lines')` · `target_line_id uuid NN` · `qty qty NN` (đơn vị của dòng gốc; thành phần combo: đơn vị cơ bản) · `gross`, `pre_tax`, `vat` `money NN DEFAULT 0` · `points pts NN DEFAULT 0` · `txn_time timestamptz NN` · `reverses_entry_id uuid NULL UNIQUE`. Index (`target_table`, `target_line_id`), (`doc_type`, `doc_id`). Bộ ghi sổ cộng vào cột ⚙ `qty_returned` / `refunded_*` của dòng gốc; bất biến 11: cột = Σ bảng này.
+
 ## 10. Bảng để GĐ2 / GĐ3 (chưa thiết kế đầy đủ)
 
 | Nhóm | Bảng dự kiến | Cột GĐ1 đã chừa sẵn |

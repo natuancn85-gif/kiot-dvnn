@@ -10,6 +10,7 @@ import {
   emptyPlan,
   type CancelMeta,
   type HandlerProductColumn,
+  type LineReturnTable,
   type LedgerPlan,
   type LockKeys,
   type PartnerKey,
@@ -57,6 +58,16 @@ export interface OriginalEntries {
     doc_line_id: string | null
   }[]
   customerSales: { id: string; customer_id: string; invoiced: string; net: string; invoice_count: number }[]
+  lineReturns: {
+    id: string
+    target_table: string
+    target_line_id: string
+    qty: string
+    gross: string
+    pre_tax: string
+    vat: string
+    points: string
+  }[]
   metrics: {
     id: string
     target: 'BRANCH' | 'PRODUCT'
@@ -109,6 +120,14 @@ export async function loadOriginal(tx: Tx, docType: string, docId: string): Prom
      ORDER BY e.seq`,
     [docType, docId],
   )
+  const lineReturns = await tx.query<OriginalEntries['lineReturns'][number]>(
+    `SELECT e.id, e.target_table, e.target_line_id, e.qty::text, e.gross::text, e.pre_tax::text, e.vat::text, e.points::text
+     FROM line_return_entries e
+     WHERE e.doc_type = $1 AND e.doc_id = $2 AND e.reverses_entry_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM line_return_entries r WHERE r.reverses_entry_id = e.id)
+     ORDER BY e.seq`,
+    [docType, docId],
+  )
   const metrics = await tx.query<OriginalEntries['metrics'][number]>(
     `SELECT m.id::text, m.target, m.metric, m.method, m.product_id, m.amount::text
      FROM posted_doc_metrics m
@@ -123,6 +142,7 @@ export async function loadOriginal(tx: Tx, docType: string, docId: string): Prom
     vouchers: vouchers.rows,
     points: points.rows,
     customerSales: customerSales.rows,
+    lineReturns: lineReturns.rows,
     metrics: metrics.rows,
   }
 }
@@ -254,6 +274,16 @@ export function buildReversalPlan(
     net: money(toD(c.net).neg()),
     count: -c.invoice_count,
     reversesEntryId: c.id,
+  }))
+  plan.lineReturns = o.lineReturns.map((r) => ({
+    table: r.target_table as LineReturnTable,
+    lineId: r.target_line_id,
+    qty: toD(r.qty).neg(),
+    gross: money(toD(r.gross).neg()),
+    preTax: money(toD(r.pre_tax).neg()),
+    vat: money(toD(r.vat).neg()),
+    points: toD(r.points).neg(),
+    reversesEntryId: r.id,
   }))
   for (const m of o.metrics) {
     if (m.target === 'BRANCH')
