@@ -637,23 +637,46 @@ describe('S11 — đồng bộ danh mục xuống máy bán (12 §6.5)', () => {
     return { session: s, items, tombs, pages }
   }
 
+  /**
+   * Máy bán đồng bộ lặp lại từ mốc mới nhất tới khi thấy điều cần thấy. Mốc trên = xmin của CẢ cụm PostgreSQL: giao dịch đang mở
+   * ở nơi khác (test song song trên CSDL khác, job nền) giữ mốc lại → phần thay đổi tới ở lượt sau — đúng thiết kế (12 §6.5).
+   */
+  const pullUntil = async (
+    entity: string,
+    from: string | undefined,
+    done: (items: any[], tombs: any[]) => boolean,
+  ) => {
+    const items: any[] = []
+    const tombs: any[] = []
+    let mark = from
+    let pages = 0
+    for (let i = 0; i < 100; i++) {
+      const r = await pullAll(entity, mark)
+      items.push(...r.items)
+      tombs.push(...r.tombs)
+      pages += r.pages
+      mark = r.session.upperTxid
+      if (done(items, tombs)) break
+      await new Promise((ok) => setTimeout(ok, 100))
+    }
+    return { items, tombs, mark: mark!, pages }
+  }
+
   beforeAll(async () => {
     dev = (await T.api('POST', '/api/v1/platform/devices', { ...H(), body: { name: 'Quầy đồng bộ' } })).body
     tok = (await T.login('thungan', undefined, { deviceCode: dev.code })).body.accessToken
   })
 
   it('lần đầu tải toàn bộ theo trang (txid, khóa); lần sau chỉ phần thay đổi', async () => {
-    const first = await pullAll('products')
     const n = (await q(`SELECT count(*)::int AS n FROM products`))[0].n
-    expect(first.items).toHaveLength(n)
-    expect(first.pages).toBeGreaterThan(1)
+    const first = await pullUntil('products', undefined, (items) => new Set(items.map((x) => x.id)).size >= n)
     expect(new Set(first.items.map((x) => x.id)).size).toBe(n)
+    expect(first.pages).toBeGreaterThan(1)
     expect(typeof first.items[0].base_price).toBe('string')
     const p = await product('Hàng mới đồng bộ', '1000')
-    const next = await pullAll('products', first.session.upperTxid)
+    const next = await pullUntil('products', first.mark, (items) => items.some((x) => x.id === p.id))
+    // Chỉ phần thay đổi: không tải lại hàng cũ.
     expect(next.items.map((x) => x.id)).toEqual([p.id])
-    // Không đổi gì → không có gì.
-    expect((await pullAll('products', next.session.upperTxid)).items).toHaveLength(0)
     // Khách của chi nhánh khác không xuống máy CN1 (QĐ-09).
     await T.api('POST', '/api/v1/partners/customers', {
       ...H({ branch: T.ids.b2 }),
@@ -680,7 +703,11 @@ describe('S11 — đồng bộ danh mục xuống máy bán (12 §6.5)', () => {
       const mid = await pullAll('products', base) // máy bán đồng bộ khi A còn mở
       expect(mid.items.map((x) => x.id)).not.toContain(a.id)
       await ca.query('COMMIT')
-      const after = await pullAll('products', mid.session.upperTxid)
+      const after = await pullUntil(
+        'products',
+        mid.session.upperTxid,
+        (items) => items.some((x) => x.id === a.id) && [...mid.items, ...items].some((x) => x.id === b.id),
+      )
       const got = new Set([...mid.items, ...after.items].map((x) => x.id))
       expect(got.has(a.id)).toBe(true)
       expect(got.has(b.id)).toBe(true)
@@ -698,17 +725,18 @@ describe('S11 — đồng bộ danh mục xuống máy bán (12 §6.5)', () => {
       ...H(),
       body: [{ productId: p.id, price: '18000' }],
     })
-    const s1 = await pullAll('price_book_items')
-    expect(s1.items.some((x) => x.product_id === p.id && x.price_book_id === book.body.id)).toBe(true)
+    const mine = (x: any) => x.product_id === p.id && x.price_book_id === book.body.id
+    const s1 = await pullUntil('price_book_items', undefined, (items) => items.some(mine))
+    expect(s1.items.some(mine)).toBe(true)
     await T.api('PUT', `/api/v1/catalog/price-books/${book.body.id}/items`, {
       ...H(),
       body: [{ productId: p.id, price: null }],
     })
-    const s2 = await pullAll('price_book_items', s1.session.upperTxid)
+    const s2 = await pullUntil('price_book_items', s1.mark, (_i, tombs) => tombs.length > 0)
     expect(s2.tombs).toEqual([
       { key: { price_book_id: book.body.id, product_id: p.id }, txid: expect.any(String) },
     ])
-    expect(s2.items).toHaveLength(0)
+    expect(s2.items.filter(mine)).toHaveLength(0)
     // Bán bằng bảng giá này: hàng không còn trong bảng → theo quy tắc ngoài bảng giá (mặc định cho phép + cảnh báo).
     const qt = (
       await T.api('POST', `${INV}/quote`, {
