@@ -41,7 +41,10 @@ const tabOf = (l: StocktakeLine): Tab[] => {
     const d = toD(l.diffQty)
     t.push(d.isZero() ? 'match' : d.gt(0) ? 'up' : 'down')
   }
-  if (l.hasInterleavedDocs || (l.actualQty !== null && l.currentQty !== null && l.currentQty !== l.snapshotQty))
+  if (
+    l.hasInterleavedDocs ||
+    (l.actualQty !== null && l.currentQty !== null && l.currentQty !== l.snapshotQty)
+  )
     t.push('inter')
   return t
 }
@@ -70,7 +73,10 @@ function CompleteDialog({
     setInfo(null)
     setRecount([])
     setErr(null)
-    void api.get<InterleavedInfo>(`${ST(d.id)}/interleaved`).then(setInfo).catch(setErr)
+    void api
+      .get<InterleavedInfo>(`${ST(d.id)}/interleaved`)
+      .then(setInfo)
+      .catch(setErr)
   }, [open, d.id])
   if (!open) return null
   const submit = async () => {
@@ -114,13 +120,14 @@ function CompleteDialog({
       {info && (
         <>
           <p>
-            Ghi sổ <b>số lệch = thực tế − tồn lúc đếm</b> vào tồn hiện tại. Hàng không có trong phiếu giữ nguyên tồn.
+            Ghi sổ <b>số lệch = thực tế − tồn lúc đếm</b> vào tồn hiện tại. Hàng không có trong phiếu giữ
+            nguyên tồn.
           </p>
           {info.lines.length > 0 && (
             <>
               <p>
-                <Badge tone="warning">Có chứng từ xen ngang</Badge> {info.lines.length} dòng có bán / nhập sau lúc đếm.
-                Mặc định giữ số lệch đã tính; nếu vừa đếm lại dòng đó thì tích "Đếm lại".
+                <Badge tone="warning">Có chứng từ xen ngang</Badge> {info.lines.length} dòng có bán / nhập sau
+                lúc đếm. Mặc định giữ số lệch đã tính; nếu vừa đếm lại dòng đó thì tích "Đếm lại".
               </p>
               <table className="k-table" aria-label="Dòng có chứng từ xen ngang">
                 <thead>
@@ -173,9 +180,17 @@ function CompleteDialog({
           {info.blankCount > 0 && (
             <div style={{ margin: '12px 0' }}>
               <p>{info.blankCount} dòng chưa nhập số thực tế:</p>
-              <Checkbox label="Bỏ khỏi phiếu (giữ nguyên tồn)" checked={blank === 'DROP'} onChange={() => setBlank('DROP')} />
+              <Checkbox
+                label="Bỏ khỏi phiếu (giữ nguyên tồn)"
+                checked={blank === 'DROP'}
+                onChange={() => setBlank('DROP')}
+              />
               <br />
-              <Checkbox label="Coi là 0 (trừ hết tồn)" checked={blank === 'ZERO'} onChange={() => setBlank('ZERO')} />
+              <Checkbox
+                label="Coi là 0 (trừ hết tồn)"
+                checked={blank === 'ZERO'}
+                onChange={() => setBlank('ZERO')}
+              />
             </div>
           )}
           <div style={{ marginTop: 12 }}>
@@ -186,7 +201,8 @@ function CompleteDialog({
             />
             {countAll && (
               <p style={{ color: 'var(--k-danger, #c62828)' }}>
-                Cảnh báo: {info.countAllZeroCount} mặt hàng còn tồn trong kho nhưng không có trong phiếu sẽ về 0.
+                Cảnh báo: {info.countAllZeroCount} mặt hàng còn tồn trong kho nhưng không có trong phiếu sẽ về
+                0.
               </p>
             )}
           </div>
@@ -326,7 +342,11 @@ export function StocktakeEditorPage() {
           onBlur={async () => {
             if (note === null || note === (d.note ?? '')) return
             try {
-              setD(await api.request<StocktakeDetail>('PATCH', `${ST(id)}/info`, { body: { note: note || null } }))
+              setD(
+                await api.request<StocktakeDetail>('PATCH', `${ST(id)}/info`, {
+                  body: { note: note || null },
+                }),
+              )
               setNote(null)
             } catch (e) {
               setErr(e)
@@ -359,7 +379,12 @@ export function StocktakeEditorPage() {
             />
           </div>
           <span>SL đếm</span>
-          <QtyInput aria-label="SL mỗi lần quét" value={scanQty} onChange={setScanQty} style={{ width: 70 }} />
+          <QtyInput
+            aria-label="SL mỗi lần quét"
+            value={scanQty}
+            onChange={setScanQty}
+            style={{ width: 70 }}
+          />
           <select
             className="k-select"
             aria-label="Cách ghi số đếm"
@@ -369,7 +394,12 @@ export function StocktakeEditorPage() {
             <option value="ADD">Cộng thêm</option>
             <option value="OVERWRITE">Ghi đè</option>
           </select>
-          <select className="k-select" aria-label="Nhóm hàng" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <select
+            className="k-select"
+            aria-label="Nhóm hàng"
+            value={cat}
+            onChange={(e) => setCat(e.target.value)}
+          >
             <option value="">Thêm cả nhóm hàng…</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>
@@ -506,7 +536,8 @@ export function StocktakeEditorPage() {
       </table>
       <p style={{ textAlign: 'right' }} aria-label="Tóm tắt phiếu">
         Tổng thực tế <b>{formatQty(sum((l) => l.actualQty))}</b> · Lệch tăng{' '}
-        <b>{formatQty(sum((l) => l.diffQty, true))}</b> · Lệch giảm <b>{formatQty(sum((l) => l.diffQty, false))}</b>
+        <b>{formatQty(sum((l) => l.diffQty, true))}</b> · Lệch giảm{' '}
+        <b>{formatQty(sum((l) => l.diffQty, false))}</b>
         {showCost && (
           <>
             {' '}

@@ -29,11 +29,9 @@ Nhánh `s14-kho` (tách từ `s13-tra-hang`). Cập nhật: 30/11/2026.
 
 ## Còn lại
 
-1. Web `apps/web/src/features/inventory`: đã có `types.ts`, `StockPage.tsx` (viết lại, CHƯA typecheck);
-   cần: `StockCardPage.tsx` (dùng `/inventory/stock-card`, lọc loại, link chứng từ theo `DOC_TYPES`),
-   `StocktakesPage.tsx` (danh sách + gộp + tạo), `StocktakeEditorPage.tsx` (/stocktakes/:id), `IssuesPage.tsx` (XH/XD danh sách +
-   chi tiết + editor). Thêm route vào `features/routes.tsx` (menu đã có sẵn mục Kiểm kho / Xuất hủy / Xuất dùng nội bộ).
-   Danh sách hóa đơn / trả hàng / nhập hàng / trả hàng nhập: nhận `?q=` từ URL (để thẻ kho mở chứng từ gốc).
+1. ✅ Web (typecheck + lint xanh, chưa chạy thử bằng trình duyệt): `types.ts`, `StockPage.tsx`, `StockCardPage.tsx`,
+   `StocktakesPage.tsx`, `StocktakeEditorPage.tsx`, `IssuesPage.tsx` (XH/XD), route trong `features/routes.tsx`;
+   4 danh sách hóa đơn / trả hàng / nhập hàng / trả hàng nhập nhận `?q=` từ URL (thẻ kho mở chứng từ gốc).
 2. e2e `tooling/e2e/inventory.e2e.ts` (kiểm kho → cân bằng; xuất hủy).
 3. Tài liệu: `docs/yeu-cau-thay-doi/CR-010.md`, `docs/ban-giao/S14.md` (xóa file này), `docs/tien-do.md`,
    `01-csdl-gd1.md` (cột mới, bất biến 12), `02-api-gd1.md` §6 (route thực tế), hợp đồng nếu cần.

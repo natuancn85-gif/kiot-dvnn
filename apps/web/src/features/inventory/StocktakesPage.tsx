@@ -265,8 +265,8 @@ export function StocktakesPage() {
         ]}
       />
       <p className="k-muted">
-        Hàng không có trong phiếu giữ nguyên tồn. Nhiều người kiểm nhiều khu: mỗi người 1 phiếu tạm rồi chọn các phiếu → Gộp
-        phiếu.
+        Hàng không có trong phiếu giữ nguyên tồn. Nhiều người kiểm nhiều khu: mỗi người 1 phiếu tạm rồi chọn
+        các phiếu → Gộp phiếu.
       </p>
       <NewDialog open={creating} onClose={() => setCreating(false)} />
     </div>

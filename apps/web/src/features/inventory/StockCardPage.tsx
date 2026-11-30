@@ -86,7 +86,16 @@ export function StockCardPage() {
   const showCost = s.can('cost.view')
   const label = (t: string) => DOC_TYPES[t]?.label ?? t
   const exportCsv = () => {
-    const head = ['Thời gian', 'Chứng từ', 'Loại', 'Đối tác', 'Kho', 'SL', 'Tồn cuối', ...(showCost ? ['Giá vốn'] : [])]
+    const head = [
+      'Thời gian',
+      'Chứng từ',
+      'Loại',
+      'Đối tác',
+      'Kho',
+      'SL',
+      'Tồn cuối',
+      ...(showCost ? ['Giá vốn'] : []),
+    ]
     const lines = rows.map((r) =>
       [
         r.txnTime,
@@ -156,7 +165,10 @@ export function StockCardPage() {
         </Field>
         <DateRangePicker value={range} onChange={setRange} />
       </div>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12 }} aria-label="Lọc loại chứng từ">
+      <div
+        style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}
+        aria-label="Lọc loại chứng từ"
+      >
         {FILTER_TYPES.map((t) => (
           <Checkbox
             key={t}
@@ -190,7 +202,8 @@ export function StockCardPage() {
                   <td>
                     {r.isReversal ? (
                       <>
-                        <Badge tone="danger">Hủy chứng từ</Badge> <span className="k-muted">{label(r.docType)}</span>
+                        <Badge tone="danger">Hủy chứng từ</Badge>{' '}
+                        <span className="k-muted">{label(r.docType)}</span>
                       </>
                     ) : (
                       label(r.docType)

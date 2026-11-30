@@ -261,9 +261,15 @@ function InvoiceDetailModal({
 export function InvoicesPage() {
   const s = useSession()
   const today = businessDate(new Date())
-  const [range, setRange] = useState<DateRange>({ from: today, to: today })
-  const [status, setStatus] = useState('COMPLETED')
-  const [q, setQ] = useState('')
+  const [range, setRange] = useState<DateRange>(() => ({
+    from: new URLSearchParams(window.location.search).get('q') ? '2020-01-01' : today,
+    to: today,
+  }))
+  const [status, setStatus] = useState(() =>
+    new URLSearchParams(window.location.search).get('q') ? '' : 'COMPLETED',
+  )
+  // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   const page = usePage<InvoiceListItem>(
     (cursor) =>

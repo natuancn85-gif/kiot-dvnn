@@ -195,8 +195,12 @@ export function PurchaseReturnsPage() {
   const s = useSession()
   const nav = useNavigate()
   const today = businessDate(new Date())
-  const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
-  const [q, setQ] = useState('')
+  const [range, setRange] = useState<DateRange>(() => ({
+    from: new URLSearchParams(window.location.search).get('q') ? '2020-01-01' : today.slice(0, 8) + '01',
+    to: today,
+  }))
+  // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   const page = usePage<PrListItem>(
     (cursor) =>

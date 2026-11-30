@@ -385,9 +385,13 @@ export function PurchaseReceiptsPage() {
   const s = useSession()
   const nav = useNavigate()
   const today = businessDate(new Date())
-  const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
+  const [range, setRange] = useState<DateRange>(() => ({
+    from: new URLSearchParams(window.location.search).get('q') ? '2020-01-01' : today.slice(0, 8) + '01',
+    to: today,
+  }))
   const [status, setStatus] = useState('DRAFT,COMPLETED')
-  const [q, setQ] = useState('')
+  // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   const [costTypes, setCostTypes] = useState(false)
   const page = usePage<PurchaseReceiptListItemDto>(

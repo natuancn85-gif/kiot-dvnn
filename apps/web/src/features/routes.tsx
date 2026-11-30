@@ -6,8 +6,11 @@ import type { ReactNode } from 'react'
 import { CashbookPage } from './cashbook/CashbookPage'
 import { PriceBooksPage } from './catalog/PriceBooksPage'
 import { ProductsPage } from './catalog/ProductsPage'
+import { IssueEditorPage, IssueListPage } from './inventory/IssuesPage'
 import { StockCardPage } from './inventory/StockCardPage'
 import { StockPage } from './inventory/StockPage'
+import { StocktakeEditorPage } from './inventory/StocktakeEditorPage'
+import { StocktakesPage } from './inventory/StocktakesPage'
 import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
 import { CustomersPage } from './partners/CustomersPage'
 import { SuppliersPage } from './partners/SuppliersPage'
@@ -36,4 +39,12 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/purchase-returns/new': <PurchaseReturnEditorPage />,
   '/inventory/stock': <StockPage />,
   '/inventory/stock-card': <StockCardPage />,
+  '/stocktakes': <StocktakesPage />,
+  '/stocktakes/:id': <StocktakeEditorPage />,
+  '/disposals': <IssueListPage key="XH" kind="XH" />,
+  '/disposals/new': <IssueEditorPage key="XH-new" kind="XH" />,
+  '/disposals/:id/edit': <IssueEditorPage key="XH-edit" kind="XH" />,
+  '/internal-issues': <IssueListPage key="XD" kind="XD" />,
+  '/internal-issues/new': <IssueEditorPage key="XD-new" kind="XD" />,
+  '/internal-issues/:id/edit': <IssueEditorPage key="XD-edit" kind="XD" />,
 }
