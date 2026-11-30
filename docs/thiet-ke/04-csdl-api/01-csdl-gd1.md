@@ -530,10 +530,10 @@ Khối DÒNG + `invoice_line_id uuid NULL` · `unit_price price NN` · `refund_g
 ## 7. Module `inventory` (tài liệu 03) — Chủ: inventory
 
 ### 7.1 `stocktakes` — kiểm kho (KK)
-Khối CT (status IN ('DRAFT','COMPLETED','CANCELLED')) + `warehouse_id uuid NN` · `balanced_at timestamptz NULL` · `counted_by uuid NULL` · `count_all boolean NN DEFAULT false` · `merged_from uuid[] NULL` · `total_actual qty` · `total_increase qty` · `total_decrease qty` · `total_diff_value val4` ⚙.
+Khối CT (status IN ('DRAFT','COMPLETED','CANCELLED')) + `warehouse_id uuid NN` · `balanced_at timestamptz NULL` · `counted_by uuid NULL` · `count_all boolean NN DEFAULT false` · `merged_from uuid[] NULL` · `total_actual qty` · `total_increase qty` · `total_decrease qty` · `total_diff_value val4` ⚙ · `is_opening boolean NN DEFAULT false` (kiểm kho đầu kỳ — CR-010) · `draft_rev integer NN DEFAULT 0` (lần sửa phiếu tạm, khóa lạc quan khi hoàn thành — CR-010). Index (`warehouse_id`, `status`).
 
 ### 7.2 `stocktake_lines`
-`id uuid PK` · `stocktake_id uuid NN` · `line_no integer NN` · `product_id uuid NN` (đơn vị cơ bản) · `lot_id uuid NULL` · `snapshot_system_qty qty NN` (tồn lúc đếm) · `counted_at timestamptz NULL` · `counted_by uuid NULL` · `actual_qty qty NULL` (NULL = chưa đếm) · `diff_qty qty NN DEFAULT 0` (= actual − snapshot) · `current_qty_at_balance qty NULL` · `has_interleaved_docs boolean NN DEFAULT false` · `unit_cost ucost NN DEFAULT 0` ⚙ · `diff_value val4 NN DEFAULT 0` ⚙. UNIQUE NULLS NOT DISTINCT (`stocktake_id`, `product_id`, `lot_id`).
+`id uuid PK` · `stocktake_id uuid NN` · `line_no integer NN` · `product_id uuid NN` (đơn vị cơ bản) · `lot_id uuid NULL` · `snapshot_system_qty qty NN` (tồn lúc đếm) · `counted_at timestamptz NULL` · `counted_by uuid NULL` · `actual_qty qty NULL` (NULL = chưa đếm) · `diff_qty qty NN DEFAULT 0` (= actual − snapshot) · `current_qty_at_balance qty NULL` · `has_interleaved_docs boolean NN DEFAULT false` · `unit_cost ucost NN DEFAULT 0` ⚙ · `diff_value val4 NN DEFAULT 0` ⚙ (có dấu: thừa +, thiếu −) · `opening_unit_cost numeric(18,6) NULL CHECK ≥ 0` (giá vốn nhập tay theo đơn vị cơ bản, chỉ phiếu đầu kỳ — CR-010). UNIQUE NULLS NOT DISTINCT (`stocktake_id`, `product_id`, `lot_id`). Bất biến 12: `diff_qty` / `diff_value` của phiếu đã cân bằng = Σ sổ kho của dòng; tổng đầu phiếu = Σ dòng (tương tự `disposal_lines`, `internal_issue_lines`).
 
 ### 7.3 `disposal_reasons`
 Khối DM · `name text NN UNIQUE` · `system_code text NULL UNIQUE` ('EXPIRED','BROKEN','DEFECT','LOST','TRANSFER_SHORTAGE','OTHER').

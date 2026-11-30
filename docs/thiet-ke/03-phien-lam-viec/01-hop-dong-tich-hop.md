@@ -135,7 +135,8 @@ type LedgerPlan = {
   productStats: { productId; column: HandlerProductColumn; amount }[]       // → daily_product_stats (qty_sold, revenue_pre_tax, cogs…)
   outbox: OutboxEvent[]
   customerSales?: { customerId; invoiced: Money; net: Money; count: number }[]  // CR-008 → customer_sale_entries + customer_stats (tổng bán, số lần mua)
-  lineCostTable?: 'invoice_lines' | 'sales_return_lines' | 'purchase_return_lines'   // CR-008/009: giá vốn dòng (cột ⚙) theo docLineId
+  lineCostTable?: 'invoice_lines' | 'sales_return_lines' | 'purchase_return_lines'
+               | 'stocktake_lines' | 'disposal_lines' | 'internal_issue_lines'   // CR-008/009/010: giá vốn dòng (cột ⚙) theo docLineId
   lineReturns?: { table: 'invoice_lines' | 'invoice_line_components' | 'purchase_receipt_lines'; lineId; qty; gross?; preTax?; vat?; points?;
                   expectQtyReturned? }[]   // CR-009: lũy kế "đã trả" trên dòng gốc; lệch expectQtyReturned → VERSION_CONFLICT
 }
@@ -169,7 +170,9 @@ type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTim
 ### 4.3 Hàm đọc công khai (module khác dùng, không đọc thẳng bảng sổ)
 ```ts
 StockQuery.onHand(db, { warehouseId?, branchId?, productIds, excludeReserved? }) → { productId; warehouseId; branchId; onHand; reserved; available }[]
-StockQuery.stockCard(db, { productId, warehouseId?, branchId?, from, to, cursor?, limit? }) → { items: StockMovementView[]; nextCursor }
+StockQuery.stockCard(db, { productId, warehouseId?, branchId?, from, to, cursor?, limit?, docTypes?, reversals? }) → { items: StockMovementView[]; nextCursor }   // CR-010: lọc loại / dòng hủy
+StockQuery.movementsAfter(db, { warehouseId, items: { productId, after }[], excludeDocId? }) → { productId; txnTime; docType; docId; docCode; qtyChange; isReversal }[]   // CR-010: chứng từ xen ngang khi kiểm kho
+StockQuery.nonZeroInWarehouse(db, warehouseId) → { productId; onHand }[]   // CR-010: kiểm toàn bộ kho
 StockQuery.branchCost(db, { branchId, productIds }) → { productId; avgCost; onHand; value; isRecalculating }[]
 PartnerQuery.balance(db, { type, partnerId }) → { debt; unallocatedCredit; points? }
 PartnerQuery.openDocuments(db, { type, partnerId }) → { docType; docId; code; txnTime; side; original; remaining }[]
@@ -196,7 +199,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 
 ### 4.5 Outbox, bất biến, hàng đợi tính lại
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
-- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo), 12 (giá trị dòng + tổng phiếu kiểm kho / xuất hủy / xuất dùng nội bộ = sổ kho — CR-010); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 
 ---
@@ -319,6 +322,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 11 | 30/11/2026 | S14: mục 4.1 `lineCostTable` thêm `stocktake_lines`, `disposal_lines`, `internal_issue_lines`; mục 4.3 `StockQuery.stockCard` lọc, `movementsAfter`, `nonZeroInWarehouse`; mục 4.5 bất biến 12 (CR-010) |
 | 10 | 30/11/2026 | S13: mục 4.1 `lineReturns`, `lineCostTable` mở rộng; mục 4.2 `postMany`; mục 4.5 bất biến 11; mục 6 mã lỗi `RETURN_EXCEEDS_SOLD`, `RETURN_PERIOD_EXPIRED` (CR-009) |
 | 9 | 30/11/2026 | S11: mục 4.1 `LedgerPlan.customerSales`, `LedgerPlan.lineCostTable`; ghi chú HĐĐT + `replaced_by_doc_id`; mục 4.5 bất biến 4b, 6, 6a, 7b, 10 (CR-008) |
 | 8 | 30/11/2026 | S10: mục 4.3 thêm `PartnerQuery.customerStats`, `PartnerQuery.aging` (CR-007) |

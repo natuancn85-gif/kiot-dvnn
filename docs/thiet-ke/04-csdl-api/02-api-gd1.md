@@ -226,15 +226,24 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 
 | Method | Đường dẫn | Mô tả | Quyền |
 |---|---|---|---|
-| GET | `/api/v1/inventory/stock?warehouseId&branchId&productIds&q` | tồn, khả dụng, giá vốn (nếu quyền) — `StockQuery.onHand` | `catalog.product.view` |
-| — | `/api/v1/inventory/stocktakes` | mẫu lệnh chứng từ (KK) | `inventory.stocktake.*` |
-| PUT | `/stocktakes/:id/lines` `[{ productId, actualQty, mode: 'OVERWRITE'|'ADD' }]` | ghi số đếm (lưu tồn lúc đếm) | `inventory.stocktake.update` |
-| POST | `/stocktakes/merge` `{ ids }` | gộp phiếu tạm | `inventory.stocktake.merge` |
-| GET | `/stocktakes/:id/interleaved` | dòng có chứng từ xen ngang | `inventory.stocktake.view` |
-| POST | `/stocktakes/:id/complete` `{ countAll, blankLines: 'ZERO'|'DROP', recountLineIds? }` | cân bằng | `inventory.stocktake.complete` |
-| — | `/api/v1/inventory/disposals` | mẫu lệnh chứng từ (XH) | `inventory.disposal.*` |
-| — | `/api/v1/inventory/internal-issues` | mẫu lệnh chứng từ (XD) | `inventory.internal_issue.*` |
-| GET/POST | `/api/v1/inventory/disposal-reasons`, `/internal-issue-types` | danh mục | `inventory.disposal.update` |
+| GET | `/api/v1/inventory/stock?q&categoryId&warehouseId&stock=in\|out\|below_min\|above_max&cursor` | S14: tồn chi nhánh đang làm việc / 1 kho, khách đặt, khả dụng, định mức, toàn chuỗi (các CN được xem), giá vốn + giá trị (nếu quyền) | `catalog.product.view` |
+| GET | `/api/v1/inventory/stock/:productId` | S14: tồn theo chi nhánh → kho, giá vốn CN (nếu quyền) | `catalog.product.view` |
+| GET | `/api/v1/inventory/stock-card?productId&warehouseId&from&to&docTypes=HD,PN…&reversals=only\|exclude&cursor` | S14: thẻ kho đầy đủ (tên đối tác, kho) | `catalog.product.view` |
+| GET | `/api/v1/inventory/branch-users` | S14: người dùng chi nhánh (chọn người xuất / người nhận) | `catalog.product.view` |
+| GET / POST | `/api/v1/inventory/stocktakes` · `{ action: 'draft'\|'complete', warehouseId, isOpening?, note?, lines?: [{ productId, actualQty?, openingUnitCost? }] }` | danh sách · tạo phiếu tạm (có mã ngay) / tạo và cân bằng luôn | `.view` · `.create` (+`.complete`; đầu kỳ + `cost.view`) |
+| GET | `/stocktakes/:id` | chi tiết; phiếu tạm: tồn hiện tại + giá trị lệch ước tính | `inventory.stocktake.view` |
+| PUT | `/stocktakes/:id/lines` `[{ productId, actualQty?: string\|null, mode?: 'OVERWRITE'\|'ADD'\|'MATCH', openingUnitCost? }]` | ghi số đếm (lưu tồn lúc đếm; ADD giữ tồn lúc đếm lần đầu; MATCH = số phần mềm; null = xóa số; hàng đơn vị quy đổi → đổi về cơ bản) | `inventory.stocktake.update` |
+| DELETE | `/stocktakes/:id/lines/:productId` | bỏ dòng | `inventory.stocktake.update` |
+| POST | `/stocktakes/:id/add-category` `{ categoryId }` | thêm cả nhóm hàng (kể cả nhóm con) | `inventory.stocktake.update` |
+| POST | `/stocktakes/merge` `{ ids }` | gộp phiếu tạm cùng kho (cộng thực tế, tồn lúc đếm sớm nhất; phiếu cũ → Đã hủy "Đã gộp vào …") | `inventory.stocktake.merge` |
+| GET | `/stocktakes/:id/interleaved` | dòng có chứng từ xen ngang (kèm chứng từ), số dòng trống, số hàng sẽ về 0 khi kiểm toàn bộ kho | `inventory.stocktake.view` |
+| POST | `/stocktakes/:id/complete` `{ countAll?, blankLines?: 'ZERO'\|'DROP', recountLineIds? }` | cân bằng (còn dòng trống mà không chọn → `VALIDATION_FAILED` + `details.blankCount`) | `inventory.stocktake.complete` |
+| POST | `/stocktakes/:id/cancel` `{ reason }` · `/stocktakes/:id/copy` · PATCH `/stocktakes/:id/info` `{ note }` | hủy (đảo số lệch tại lúc hủy) · sao chép · ghi chú | `.cancel` · `.create` · `.update` |
+| GET / POST | `/api/v1/inventory/disposals` · `{ action, warehouseId, categoryId (lý do), handledBy?, relatedDocCode?, note?, lines: [{ productId, qty, note? }] }` | xuất hủy (XH): danh sách · tạo phiếu tạm / hoàn thành | `inventory.disposal.view` · `.create` |
+| GET / PUT | `/disposals/:id` | chi tiết · sửa phiếu tạm | `.view` · `.create` |
+| POST | `/disposals/:id/complete` · `/disposals/:id/cancel` `{ reason }` · `/disposals/:id/copy`; PATCH `/disposals/:id/info` `{ note?, handledBy? }` | | `.create` · `.cancel` · `.create` · `.update` |
+| — | `/api/v1/inventory/internal-issues` (như disposals; `categoryId` = loại xuất, thêm `receiverUserId`; PATCH info đổi được loại xuất) | xuất dùng nội bộ (XD) | `inventory.internal_issue.*` |
+| GET / POST / PUT | `/api/v1/inventory/disposal-reasons`, `/internal-issue-types` (`/:id`) `{ name }` | danh mục (tên trùng → `DUPLICATE_VALUE`) | `.view` (GET) · `.update` |
 | — | `/api/v1/inventory/transfers` | mẫu lệnh chứng từ (CH); `complete` = Gửi (Đang chuyển) | `inventory.transfer.*` |
 | POST | `/transfers/:id/receive` | nhận đúng SL (QĐ-04); chặn nếu có báo lệch mở | `inventory.transfer.receive` |
 | POST | `/transfers/:id/discrepancies` `{ note, images[] }` | Báo lệch | `inventory.transfer.receive` |

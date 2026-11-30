@@ -15,7 +15,11 @@
 | KT1          | Kiểm tích hợp lát 1                                       | 1   | ⏭ để sau (chủ dự án cho làm tiếp lát 2) |                                                                |
 | S10          | Khách hàng & công nợ phải thu                             | 2   | 🔵 PR chờ duyệt                         | `docs/ban-giao/S10.md`, CR-007                                 |
 | S11          | Hóa đơn bán + đồng bộ danh mục                            | 2   | 🔵 PR chờ duyệt                         | `docs/ban-giao/S11.md`, CR-008                                 |
-| S12–S17      | Lát 2: POS, trả hàng, kho, chuyển hàng, kết ca, báo cáo   | 2   | ⬜                                      |                                                                |
+| S12          | Màn hình bán hàng (POS)                                   | 2   | 🔵 PR chờ duyệt                         | `docs/ban-giao/S12.md`                                         |
+| S13          | Trả hàng, đổi hàng, trả hàng nhập                         | 2   | 🔵 PR chờ duyệt                         | `docs/ban-giao/S13.md`, CR-009                                 |
+| S14          | Kho: tồn, thẻ kho, kiểm kho, xuất hủy, xuất nội bộ        | 2   | 🔵 PR chờ duyệt                         | `docs/ban-giao/S14.md`, CR-010                                 |
+| S15          | Chuyển hàng & báo lệch                                    | 2   | 🟡 chờ trả lời câu hỏi mở #7            |                                                                |
+| S16–S17      | Lát 2: kết ca, mẫu in, báo cáo                            | 2   | ⬜                                      |                                                                |
 | KT2          | Kiểm tích hợp lát 2                                       | 2   | ⬜                                      |                                                                |
 | S18–S19      | Lát 3: tính lại giá vốn, bán offline                      | 3   | ⬜                                      |                                                                |
 | KT3, S20–S23 | Kiểm tích hợp, thử tải, hạ tầng, chuyển dữ liệu, chạy thử | 3   | ⬜                                      |                                                                |
