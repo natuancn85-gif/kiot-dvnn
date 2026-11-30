@@ -3,7 +3,7 @@
  * bấm 1 dòng → chi tiết theo chi nhánh → kho (+ mở thẻ kho). Giá vốn / giá trị tồn chỉ hiện khi có quyền xem giá vốn.
  * Không màn hình nào sửa trực tiếp số tồn — muốn sửa tồn dùng Kiểm kho.
  */
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Page, WarehouseDto } from '@kiot/api-client'
 import { Badge, Button, DataTable, ErrorBanner, Modal, PageHeader, formatMoney, formatQty } from '@kiot/ui'
@@ -52,8 +52,8 @@ function Breakdown({ productId, onClose }: { productId: string | null; onClose: 
             </thead>
             <tbody>
               {d.branches.map((b) => (
-                <>
-                  <tr key={b.branchId} style={{ fontWeight: 600 }}>
+                <Fragment key={b.branchId}>
+                  <tr style={{ fontWeight: 600 }}>
                     <td>
                       {b.branchName}{' '}
                       {b.isRecalculating && <Badge tone="warning">Đang tính lại giá vốn</Badge>}
@@ -74,7 +74,7 @@ function Breakdown({ productId, onClose }: { productId: string | null; onClose: 
                       {showCost && <td />}
                     </tr>
                   ))}
-                </>
+                </Fragment>
               ))}
               {!d.branches.length && (
                 <tr>
