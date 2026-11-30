@@ -180,8 +180,17 @@ export interface PlanCustomerSale {
  * - `invoice_lines`: dòng xuất → unit_cost, cost_amount; thành phần combo → invoice_line_components.unit_cost;
  * - `sales_return_lines`: dòng nhập lại → unit_cost; thành phần → sales_return_line_components.unit_cost;
  * - `purchase_return_lines`: dòng trả NCC → unit_cost, value_change, cost_adjustment.
+ * - `stocktake_lines` (CR-010): dòng lệch (thừa = nhập, thiếu = xuất) → unit_cost, diff_value (có dấu); đầu phiếu total_diff_value;
+ * - `disposal_lines`, `internal_issue_lines` (CR-010): dòng xuất → unit_cost, value; đầu phiếu total_value.
  */
-export const LINE_COST_TABLES = ['invoice_lines', 'sales_return_lines', 'purchase_return_lines'] as const
+export const LINE_COST_TABLES = [
+  'invoice_lines',
+  'sales_return_lines',
+  'purchase_return_lines',
+  'stocktake_lines',
+  'disposal_lines',
+  'internal_issue_lines',
+] as const
 export type LineCostTable = (typeof LINE_COST_TABLES)[number]
 
 /** Dòng gốc nhận lũy kế "đã trả" (cột ⚙ qty_returned, refunded_*) — CR-009. */

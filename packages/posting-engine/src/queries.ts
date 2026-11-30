@@ -94,6 +94,10 @@ export const StockQuery = {
       to: Date
       cursor?: string
       limit?: number
+      /** Lọc loại chứng từ (CR-010). Rỗng / không có = mọi loại. */
+      docTypes?: string[]
+      /** Chỉ dòng hủy chứng từ (true) / chỉ dòng gốc (false) — CR-010. */
+      reversals?: boolean
     },
   ): Promise<{ items: StockMovementView[]; nextCursor: string | null }> {
     const limit = Math.min(q.limit ?? 100, 1000)
@@ -122,8 +126,21 @@ export const StockQuery = {
        WHERE product_id = $1 AND ($2::uuid IS NULL OR warehouse_id = $2) AND ($3::uuid IS NULL OR branch_id = $3)
          AND txn_time >= $4 AND txn_time < $5
          AND ($6::timestamptz IS NULL OR (txn_time, seq) > ($6::timestamptz, $7::bigint))
+         AND ($9::text[] IS NULL OR doc_type = ANY($9::text[]))
+         AND ($10::bool IS NULL OR (reverses_movement_id IS NOT NULL) = $10)
        ORDER BY txn_time, seq LIMIT $8`,
-      [q.productId, q.warehouseId ?? null, q.branchId ?? null, q.from, q.to, ct, cs, limit + 1],
+      [
+        q.productId,
+        q.warehouseId ?? null,
+        q.branchId ?? null,
+        q.from,
+        q.to,
+        ct,
+        cs,
+        limit + 1,
+        q.docTypes?.length ? q.docTypes : null,
+        q.reversals ?? null,
+      ],
     )
     const rows = r.rows.slice(0, limit)
     const last = rows[rows.length - 1]
@@ -148,6 +165,64 @@ export const StockQuery = {
       })),
       nextCursor: r.rows.length > limit && last ? `${last.txn_time.toISOString()}~${last.seq}` : null,
     }
+  },
+
+  /**
+   * Phát sinh kho SAU một thời điểm, theo từng hàng (CR-010 — kiểm kho: tìm chứng từ xen giữa lúc đếm và lúc cân bằng).
+   * Bỏ qua chứng từ `excludeDocId` (chính phiếu kiểm).
+   */
+  async movementsAfter(
+    db: Queryable,
+    q: { warehouseId: string; items: { productId: string; after: Date }[]; excludeDocId?: string },
+  ): Promise<
+    {
+      productId: string
+      txnTime: Date
+      docType: string
+      docId: string
+      docCode: string
+      qtyChange: Qty
+      isReversal: boolean
+    }[]
+  > {
+    if (!q.items.length) return []
+    const r = await db.query<{
+      product_id: string
+      txn_time: Date
+      doc_type: string
+      doc_id: string
+      doc_code: string
+      qty_change: string
+      rev: boolean
+    }>(
+      `SELECT m.product_id, m.txn_time, m.doc_type, m.doc_id, m.doc_code, m.qty_change::text, m.reverses_movement_id IS NOT NULL AS rev
+       FROM stock_movements m
+       JOIN unnest($2::uuid[], $3::timestamptz[]) AS x(product_id, after) ON x.product_id = m.product_id
+       WHERE m.warehouse_id = $1 AND m.txn_time > x.after AND ($4::uuid IS NULL OR m.doc_id <> $4)
+       ORDER BY m.product_id, m.txn_time, m.seq`,
+      [q.warehouseId, q.items.map((i) => i.productId), q.items.map((i) => i.after), q.excludeDocId ?? null],
+    )
+    return r.rows.map((x) => ({
+      productId: x.product_id,
+      txnTime: x.txn_time,
+      docType: x.doc_type,
+      docId: x.doc_id,
+      docCode: x.doc_code,
+      qtyChange: qty(x.qty_change),
+      isReversal: x.rev,
+    }))
+  },
+
+  /** Hàng có tồn ≠ 0 trong kho (CR-010 — kiểm toàn bộ kho: hàng chưa đếm coi là 0). */
+  async nonZeroInWarehouse(
+    db: Queryable,
+    warehouseId: string,
+  ): Promise<{ productId: string; onHand: Qty }[]> {
+    const r = await db.query<{ product_id: string; on_hand: string }>(
+      `SELECT product_id, on_hand::text FROM stock_balances WHERE warehouse_id = $1 AND on_hand <> 0 ORDER BY product_id`,
+      [warehouseId],
+    )
+    return r.rows.map((x) => ({ productId: x.product_id, onHand: qty(x.on_hand) }))
   },
 
   async branchCost(

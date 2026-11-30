@@ -24,6 +24,7 @@ function expectedNumeric(table: string, col: string): string | undefined {
     transfer_price: '18,6',
     unit_cost: '18,6',
     unit_cost_in: '18,6',
+    opening_unit_cost: '18,6', // CR-010
     avg_cost: '18,6',
     cost_after: '18,6',
     step_value: '20,4',

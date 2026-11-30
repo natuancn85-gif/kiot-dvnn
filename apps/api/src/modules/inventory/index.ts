@@ -1,0 +1,6 @@
+/** Giao diện công khai của module inventory (S14). Module khác CHỈ import từ file này. */
+export { InventoryModule } from './inventory.module'
+export { StocktakesService } from './stocktakes.service'
+export { IssuesService } from './issues.service'
+export { stocktakeHandler, type StocktakeDoc } from './stocktake.handler'
+export { disposalHandler, internalIssueHandler, type IssueDoc, type IssueKind } from './issue.handler'

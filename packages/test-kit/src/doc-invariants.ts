@@ -191,6 +191,54 @@ export const invariant10Combo: InvariantCheck = {
   },
 }
 
+/**
+ * 12 — Chứng từ kho nội bộ (S14, CR-010): giá trị dòng = Σ giá trị sổ kho của dòng (kiểm kho: có dấu; xuất: dương),
+ * tổng đầu phiếu = Σ dòng; kiểm kho: lệch dòng đã cân bằng = Σ SL sổ kho của dòng.
+ */
+export const invariant12InventoryDocs: InvariantCheck = {
+  id: '12',
+  name: 'Kiểm kho / xuất hủy / xuất dùng nội bộ: giá trị dòng & tổng phiếu khớp sổ kho',
+  async run(db) {
+    const lines = await rows(
+      db,
+      '12',
+      'Giá trị / số lệch dòng chứng từ kho lệch sổ kho',
+      `SELECT 'KK' AS t, l.id, l.diff_qty::text AS qty, l.diff_value::text AS val,
+              COALESCE(SUM(m.qty_change), 0)::text AS posted_qty, COALESCE(SUM(m.value_change), 0)::text AS posted_val
+       FROM stocktake_lines l JOIN stocktakes k ON k.id = l.stocktake_id AND k.status <> 'DRAFT' AND k.posted_at IS NOT NULL
+       LEFT JOIN stock_movements m ON m.doc_type = 'KK' AND m.doc_line_id = l.id AND m.reverses_movement_id IS NULL
+       GROUP BY l.id HAVING COALESCE(SUM(m.qty_change), 0) <> l.diff_qty OR COALESCE(SUM(m.value_change), 0) <> l.diff_value
+       UNION ALL
+       SELECT 'XH', l.id, l.base_qty::text, l.value::text, COALESCE(SUM(m.qty_change), 0)::text, COALESCE(SUM(m.value_change), 0)::text
+       FROM disposal_lines l JOIN disposals d ON d.id = l.disposal_id AND d.posted_at IS NOT NULL
+       LEFT JOIN stock_movements m ON m.doc_type = 'XH' AND m.doc_line_id = l.id AND m.reverses_movement_id IS NULL
+       GROUP BY l.id HAVING COALESCE(SUM(m.qty_change), 0) <> -l.base_qty OR COALESCE(SUM(m.value_change), 0) <> -l.value
+       UNION ALL
+       SELECT 'XD', l.id, l.base_qty::text, l.value::text, COALESCE(SUM(m.qty_change), 0)::text, COALESCE(SUM(m.value_change), 0)::text
+       FROM internal_issue_lines l JOIN internal_issues d ON d.id = l.internal_issue_id AND d.posted_at IS NOT NULL
+       LEFT JOIN stock_movements m ON m.doc_type = 'XD' AND m.doc_line_id = l.id AND m.reverses_movement_id IS NULL
+       GROUP BY l.id HAVING COALESCE(SUM(m.qty_change), 0) <> -l.base_qty OR COALESCE(SUM(m.value_change), 0) <> -l.value`,
+    )
+    const heads = await rows(
+      db,
+      '12',
+      'Tổng giá trị đầu phiếu kho lệch Σ dòng',
+      `SELECT 'KK' AS t, k.id, k.total_diff_value::text AS total, COALESCE(SUM(l.diff_value), 0)::text AS sum
+       FROM stocktakes k LEFT JOIN stocktake_lines l ON l.stocktake_id = k.id WHERE k.posted_at IS NOT NULL
+       GROUP BY k.id HAVING k.total_diff_value <> COALESCE(SUM(l.diff_value), 0)
+       UNION ALL
+       SELECT 'XH', d.id, d.total_value::text, COALESCE(SUM(l.value), 0)::text
+       FROM disposals d LEFT JOIN disposal_lines l ON l.disposal_id = d.id WHERE d.posted_at IS NOT NULL
+       GROUP BY d.id HAVING d.total_value <> COALESCE(SUM(l.value), 0)
+       UNION ALL
+       SELECT 'XD', d.id, d.total_value::text, COALESCE(SUM(l.value), 0)::text
+       FROM internal_issues d LEFT JOIN internal_issue_lines l ON l.internal_issue_id = d.id WHERE d.posted_at IS NOT NULL
+       GROUP BY d.id HAVING d.total_value <> COALESCE(SUM(l.value), 0)`,
+    )
+    return [...lines, ...heads]
+  },
+}
+
 export const docInvariants: InvariantCheck[] = [
   invariant4aDebtDocs,
   invariant5aCashDocs,
@@ -198,4 +246,5 @@ export const docInvariants: InvariantCheck[] = [
   invariant6aInvoiceLedger,
   invariant7bRevenue,
   invariant10Combo,
+  invariant12InventoryDocs,
 ]

@@ -199,7 +199,7 @@ export async function executePlan(
       })
   }
   // ── Giá vốn dòng chứng từ (cột ⚙) — CR-008, CR-009 ──
-  if (plan.lineCostTable) await writeLineCosts(tx, plan)
+  if (plan.lineCostTable) await writeLineCosts(tx, plan, doc)
   // ── Lũy kế "đã trả" trên dòng chứng từ gốc (cột ⚙) — CR-009 ──
   for (const r of plan.lineReturns ?? []) await writeLineReturn(tx, r, doc, snap.txnTime)
   for (const k of touchedStock) {
@@ -583,10 +583,32 @@ export async function finalizeTransaction(
 export const zeroValue = () => value4(0)
 
 /** Cột ⚙ giá vốn dòng (CR-008, CR-009): gom dòng sổ kho gốc theo docLineId (và thành phần combo theo docLineId + hàng). */
-async function writeLineCosts(tx: Tx, plan: LedgerPlan): Promise<void> {
+/** Bảng dòng kho nội bộ (CR-010): dòng → cột giá trị, đầu phiếu nhận tổng. */
+const INVENTORY_LINE_TABLES: Record<
+  string,
+  { header: string; fk: string; valueCol: string; totalCol: string }
+> = {
+  stocktake_lines: {
+    header: 'stocktakes',
+    fk: 'stocktake_id',
+    valueCol: 'diff_value',
+    totalCol: 'total_diff_value',
+  },
+  disposal_lines: { header: 'disposals', fk: 'disposal_id', valueCol: 'value', totalCol: 'total_value' },
+  internal_issue_lines: {
+    header: 'internal_issues',
+    fk: 'internal_issue_id',
+    valueCol: 'value',
+    totalCol: 'total_value',
+  },
+}
+
+async function writeLineCosts(tx: Tx, plan: LedgerPlan, doc: DocInfo): Promise<void> {
   const table = plan.lineCostTable!
   if (!(LINE_COST_TABLES as readonly string[]).includes(table))
     throw new Error(`Bảng ${table} không nhận giá vốn dòng`)
+  const inv = INVENTORY_LINE_TABLES[table]
+  if (inv) return writeInventoryLineCosts(tx, plan, doc, table, inv)
   const inbound = table === 'sales_return_lines'
   type Acc = { qty: Decimal; value: Decimal; adj: Decimal }
   const per = new Map<string, Acc>()
@@ -634,6 +656,40 @@ async function writeLineCosts(tx: Tx, plan: LedgerPlan): Promise<void> {
         [lineId, productId, unit(c)],
       )
     }
+}
+
+/**
+ * Kiểm kho / xuất hủy / xuất dùng nội bộ (CR-010): giá vốn dòng = |Σ giá trị| ÷ Σ SL; giá trị dòng có dấu theo sổ kho
+ * (kiểm kho: thừa +, thiếu −; xuất: giá trị xuất dương). Tổng đầu phiếu = Σ dòng.
+ */
+async function writeInventoryLineCosts(
+  tx: Tx,
+  plan: LedgerPlan,
+  doc: DocInfo,
+  table: string,
+  t: { header: string; fk: string; valueCol: string; totalCol: string },
+): Promise<void> {
+  const signed = table === 'stocktake_lines'
+  const per = new Map<string, { qty: Decimal; value: Decimal }>()
+  for (const l of plan.stock) {
+    if (!l.docLineId || l.reversesMovementId) continue
+    if (!signed && !l.qtyChange.lt(0)) continue
+    const cur = per.get(l.docLineId) ?? { qty: new D(0), value: new D(0) }
+    cur.qty = cur.qty.plus(l.qtyChange.abs())
+    cur.value = cur.value.plus(signed ? l.valueChange : l.valueChange.neg())
+    per.set(l.docLineId, cur)
+  }
+  for (const [lineId, c] of per)
+    await tx.query(`UPDATE ${table} SET unit_cost = $2, ${t.valueCol} = $3 WHERE id = $1`, [
+      lineId,
+      c.qty.isZero() ? '0' : c.value.abs().div(c.qty).toDecimalPlaces(6).toString(),
+      c.value.toDecimalPlaces(4).toString(),
+    ])
+  await tx.query(
+    `UPDATE ${t.header} SET ${t.totalCol} = (SELECT COALESCE(sum(${t.valueCol}), 0) FROM ${table} WHERE ${t.fk} = $1)
+     WHERE id = $1`,
+    [doc.docId],
+  )
 }
 
 /** Cột ⚙ "đã trả" (CR-009): ghi sổ line_return_entries + cộng vào dòng gốc; kiểm SL đã trả handler dùng để tính. */
