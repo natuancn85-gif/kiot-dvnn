@@ -6,6 +6,8 @@ export const DOC_TYPES = [
   'PN',
   'THN',
   'CH',
+  /** Nhận hàng chuyển (S15, CR-011): ghi sổ bên nhận của phiếu CH — cùng id + mã với phiếu chuyển. */
+  'CHN',
   'KK',
   'XH',
   'XD',

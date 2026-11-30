@@ -182,6 +182,7 @@ export interface PlanCustomerSale {
  * - `purchase_return_lines`: dòng trả NCC → unit_cost, value_change, cost_adjustment.
  * - `stocktake_lines` (CR-010): dòng lệch (thừa = nhập, thiếu = xuất) → unit_cost, diff_value (có dấu); đầu phiếu total_diff_value;
  * - `disposal_lines`, `internal_issue_lines` (CR-010): dòng xuất → unit_cost, value; đầu phiếu total_value.
+ * - `transfer_lines` (CR-011): dòng gửi chuyển hàng → transfer_price (= giá vốn CN chuyển lúc gửi), value; đầu phiếu total_value.
  */
 export const LINE_COST_TABLES = [
   'invoice_lines',
@@ -190,6 +191,7 @@ export const LINE_COST_TABLES = [
   'stocktake_lines',
   'disposal_lines',
   'internal_issue_lines',
+  'transfer_lines',
 ] as const
 export type LineCostTable = (typeof LINE_COST_TABLES)[number]
 

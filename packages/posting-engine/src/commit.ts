@@ -586,8 +586,15 @@ export const zeroValue = () => value4(0)
 /** Bảng dòng kho nội bộ (CR-010): dòng → cột giá trị, đầu phiếu nhận tổng. */
 const INVENTORY_LINE_TABLES: Record<
   string,
-  { header: string; fk: string; valueCol: string; totalCol: string }
+  { header: string; fk: string; valueCol: string; totalCol: string; unitCol?: string }
 > = {
+  transfer_lines: {
+    header: 'transfers',
+    fk: 'transfer_id',
+    valueCol: 'value',
+    totalCol: 'total_value',
+    unitCol: 'transfer_price',
+  },
   stocktake_lines: {
     header: 'stocktakes',
     fk: 'stocktake_id',
@@ -667,7 +674,7 @@ async function writeInventoryLineCosts(
   plan: LedgerPlan,
   doc: DocInfo,
   table: string,
-  t: { header: string; fk: string; valueCol: string; totalCol: string },
+  t: { header: string; fk: string; valueCol: string; totalCol: string; unitCol?: string },
 ): Promise<void> {
   const signed = table === 'stocktake_lines'
   const per = new Map<string, { qty: Decimal; value: Decimal }>()
@@ -680,7 +687,7 @@ async function writeInventoryLineCosts(
     per.set(l.docLineId, cur)
   }
   for (const [lineId, c] of per)
-    await tx.query(`UPDATE ${table} SET unit_cost = $2, ${t.valueCol} = $3 WHERE id = $1`, [
+    await tx.query(`UPDATE ${table} SET ${t.unitCol ?? 'unit_cost'} = $2, ${t.valueCol} = $3 WHERE id = $1`, [
       lineId,
       c.qty.isZero() ? '0' : c.value.abs().div(c.qty).toDecimalPlaces(6).toString(),
       c.value.toDecimalPlaces(4).toString(),
