@@ -232,6 +232,30 @@ describe('chạy nền (> ngưỡng)', () => {
     await assertInvariants(w.t.pool)
   })
 
+  it('S20: worker đang chạy dở 1 cặp, hóa đơn offline NHỎ (đủ điều kiện tính ngay) chen vào trước con trỏ worker → vẫn khớp', async () => {
+    // Thử tải S20 tìm ra: hóa đơn chen vào giữa 2 lượt của worker được tính ngay, rồi worker chạy tiếp bằng con trỏ cũ
+    // (chưa có dòng mới) → ghi đè sai các dòng sau + branch_costs, hàng đợi trống → lệch vĩnh viễn (bất biến 3, 7, 9).
+    const p = w.products[18]!
+    await history(p)
+    await bg.post(testOut, outDoc(p, 2), w.meta({ source: 'offline', txnTime: ago(20) }))
+    let injected = false
+    const worker = new CostRecalcWorker({
+      pool: w.t.pool,
+      batch: 2,
+      onBatch: async () => {
+        if (injected) return
+        injected = true
+        // Bộ ghi sổ thường (ngưỡng 500) — sau lượt đầu, con trỏ worker đã qua mốc −19h.
+        await w.engine.post(testOut, outDoc(p, 1), w.meta({ source: 'offline', txnTime: ago(19) }))
+      },
+    })
+    await worker.drain()
+    expect(injected).toBe(true)
+    await worker.drain()
+    expect(await queued()).toBe('0')
+    await assertInvariants(w.t.pool)
+  })
+
   it('2 worker cùng lúc: mỗi yêu cầu xử lý đúng 1 lần, kết quả khớp', async () => {
     const ps = [w.products[14]!, w.products[15]!]
     for (const p of ps) {

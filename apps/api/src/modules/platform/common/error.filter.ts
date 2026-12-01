@@ -24,6 +24,22 @@ export function toErrorBody(e: unknown): { status: number; body: ErrorBody } {
     const [code, message] = HTTP_TO_CODE[st] ?? ['INTERNAL_ERROR', 'Lỗi hệ thống']
     return { status: HTTP_TO_CODE[st] ? st : 500, body: { code, message } }
   }
+  // Lỗi đọc thân lệnh của Express (body-parser): JSON hỏng, quá lớn… — không phải lỗi hệ thống.
+  const bp = e as { type?: string; status?: number }
+  if (typeof bp?.type === 'string' && /^(entity|request|charset|encoding)\./.test(bp.type)) {
+    if (bp.type === 'entity.too.large')
+      return {
+        status: 413,
+        body: {
+          code: 'VALIDATION_FAILED',
+          message: 'Dữ liệu gửi lên quá lớn — chia nhỏ phiếu rồi gửi lại',
+        },
+      }
+    return {
+      status: 400,
+      body: { code: 'VALIDATION_FAILED', message: 'Dữ liệu gửi lên không đúng định dạng' },
+    }
+  }
   const pgCode = (e as { code?: string })?.code
   if (pgCode === '23505')
     return {

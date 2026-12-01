@@ -14,6 +14,9 @@ importers:
       '@kiot/db-schema':
         specifier: workspace:*
         version: link:packages/db-schema
+      '@kiot/test-kit':
+        specifier: workspace:*
+        version: link:packages/test-kit
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
@@ -56,6 +59,9 @@ importers:
       eslint:
         specifier: ^9.39.5
         version: 9.39.5
+      exceljs:
+        specifier: ^4.4.0
+        version: 4.4.0
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
