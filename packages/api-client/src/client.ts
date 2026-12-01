@@ -150,6 +150,14 @@ export class ApiClient {
       }
     }
     if (res.ok) return data as T
+    // Máy chủ API chưa chạy / đang khởi động lại: proxy (Vite, Caddy…) trả 500 rỗng hoặc 502/503/504
+    // → coi như mất kết nối (POS chuyển sang bán offline, web báo rõ thay vì "Lỗi hệ thống").
+    if ((res.status >= 502 && res.status <= 504) || (res.status >= 500 && !text))
+      throw new ApiError(
+        0,
+        'NETWORK_ERROR',
+        'Không kết nối được máy chủ API (máy chủ chưa chạy hoặc đang khởi động lại). Thử lại sau ít giây.',
+      )
     const b = (data ?? {}) as { code?: ClientErrorCode; message?: string; details?: Record<string, unknown> }
     const err = new ApiError(
       res.status,
