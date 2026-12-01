@@ -155,7 +155,9 @@ engine.post(handler, doc, meta: PostMeta): Promise<PostResult>
 engine.cancel(docType, docId, meta: CancelMeta): Promise<PostResult>
 engine.replace(handler, oldDocId, newDoc, meta: PostMeta): Promise<PostResult>
 engine.postMany([{ handler, doc }, …], meta: PostMeta): Promise<PostResult>   // CR-009: nhiều chứng từ, 1 giao dịch (đổi hàng); result.related
-type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */ }
+type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */; requireShift? /* CR-012: máy bán bắt buộc có ca */ }
+// CR-012: sau khi khóa, bộ ghi sổ hỏi ShiftProvider ca của chứng từ → saveDocument nhận `shiftId`, phiếu thu/chi ghi `cash_vouchers.shift_id`;
+// hủy: phiếu đảo thuộc ca đang mở của NGƯỜI HỦY (không bắt buộc có ca).
 type CancelMeta = { clientUuid; actorId; reason /* bắt buộc */; cancelLinkedVouchers: boolean; deviceId? }
 type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTime /* ISO */; warnings }
 ```
@@ -183,6 +185,7 @@ CashQuery.vouchers(db, { fundIds, branchIds?, from, to, direction?, voucherTypeI
     → { items: CashVoucherView[]; nextCursor }                                // CR-005; phiếu đảo cùng chiều phiếu gốc, tính số âm
 PartnerQuery.ledger(db, { type, partnerId, cursor?, limit? }) → { items: PartnerLedgerView[]; nextCursor }   // CR-005, mới nhất trước
 CashQuery.docVouchers(db, { docType, docId }) → CashVoucherView[]     // CR-006: phiếu thu/chi của 1 chứng từ (kể cả phiếu đảo)
+CashQuery.shiftVouchers(db, shiftId) → CashVoucherView[]     // CR-012: phiếu thu/chi thuộc 1 ca (kể cả phiếu đảo); CashVoucherView thêm cancelledAt, createdAt
 PartnerQuery.customerStats(db, customerIds) → Map<id, { debt; unallocatedCredit; points; totalPoints; totalInvoiced; totalNet; invoiceCount; lastPurchaseAt; oldestOpenDebtAt }>   // CR-007
 PartnerQuery.aging(db, { type, branchIds, asOf, partnerId? }) → { partnerId; d0_30; d31_60; d61_90; d90p; unallocatedCredit }[]   // CR-007, theo từng chứng từ
 StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số hàng tồn ≠ 0 trong kho
@@ -193,7 +196,8 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 | Giao diện | Bản có sẵn trong posting-engine | Module cài bản thật |
 |---|---|---|
 | `PeriodLockProvider.assertOpen(tx, branchId, txnTime)` | `dbPeriodLock` (đọc `branches.lock_date`, ngày ≤ ngày khóa → `PERIOD_LOCKED`) | platform (có thể giữ bản này) |
-| `CancelPolicyProvider.check(tx, actorId, doc, at)` | `allowAllCancelPolicy`, `FakeCancelPolicy` | platform: `PlatformCancelPolicy` (chủ cửa hàng / `platform.doc_cancel.any_age` → mọi tuổi; `within_7_days` → ≤ 7 ngày; còn lại → chứng từ của mình trong ca, tạm "trong ngày" tới S16 — `setOwnDocRule`) |
+| `CancelPolicyProvider.check(tx, actorId, doc, at)` | `allowAllCancelPolicy`, `FakeCancelPolicy` | platform: `PlatformCancelPolicy` (chủ cửa hàng / `platform.doc_cancel.any_age` → mọi tuổi; `within_7_days` → ≤ 7 ngày; còn lại → chứng từ của mình **trong ca đang mở** (S16 — sales cài qua `setOwnDocRule`; chứng từ không gắn ca → luật "trong ngày")) |
+| `ShiftProvider.resolve(tx, { actorId, branchId, at, source, required })` (CR-012) | `noShift` (không gắn ca; `required` → `SHIFT_NOT_OPEN`) | sales qua platform `PlatformShiftProvider.setResolver` (online: ca đang mở của người lập, `FOR SHARE`; offline: ca của người bán chứa giờ bán) |
 | `CodeProvider.next(tx, docType, branchId)` | `dbCodes` (SEQUENCE), `testCodes` | platform: `PlatformCodes` (SEQUENCE + `code_rule`: `HD000123` / `HD261129000123` / `HD7K3QX9…`; mã danh mục SP, KH, NCC luôn tuần tự; máy bán `M001`) |
 | `AuditSink.write(tx, entry)` | `dbAudit` (audit_logs, cùng giao dịch), `MemoryAudit` | platform |
 | `FundResolver.cashFund(tx, branchId)`, `.fundFor(tx, method, accountId, branchId)` | `FakeFundResolver` | cashbook (handler gọi khi dựng `cash`) |
@@ -257,6 +261,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 | `TIME_CHANGE_NEGATIVE_STOCK`, `RECALC_CHAIN_LOCKED` | Đổi thời gian làm âm tồn; chuỗi lan truyền chạm kỳ khóa (12 §5) |
 | `OFFLINE_DOC_NOT_SYNCED` | Thao tác trên hóa đơn offline chưa đồng bộ |
 | `CASH_OVERDRAFT` | Chi vượt tồn quỹ tiền mặt (khi bật thiết lập) |
+| `SHIFT_NOT_OPEN`, `SHIFT_ALREADY_OPEN`, `SHIFT_CLOSED` | Máy bán chưa mở ca; đã có ca đang mở; ca đã kết (không mở lại) (CR-012) |
 | `ACCESS_TIME_DENIED`, `TWO_FACTOR_REQUIRED` | Ngoài khung giờ truy cập; cần mã 2FA (CR-002) |
 | `BRANCH_INACTIVE` | Ghi dữ liệu ở chi nhánh Ngừng hoạt động (CR-002) |
 | `WAREHOUSE_HAS_STOCK` | Xóa kho còn tồn ≠ 0 (CR-002) |
@@ -323,6 +328,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 13 | 01/12/2026 | S16: mục 4.2 `PostMeta.requireShift`, gắn ca; mục 4.3 `CashQuery.shiftVouchers`; mục 4.4 `ShiftProvider`, luật hủy trong ca; mục 6 mã lỗi `SHIFT_*` (CR-012) |
 | 12 | 30/11/2026 | S15: mục 4.1 `lineCostTable` thêm `transfer_lines`; mục 10 `DocType` thêm `CHN` (CR-011) |
 | 11 | 30/11/2026 | S14: mục 4.1 `lineCostTable` thêm `stocktake_lines`, `disposal_lines`, `internal_issue_lines`; mục 4.3 `StockQuery.stockCard` lọc, `movementsAfter`, `nonZeroInWarehouse`; mục 4.5 bất biến 12 (CR-010) |
 | 10 | 30/11/2026 | S13: mục 4.1 `lineReturns`, `lineCostTable` mở rộng; mục 4.2 `postMany`; mục 4.5 bất biến 11; mục 6 mã lỗi `RETURN_EXCEEDS_SOLD`, `RETURN_PERIOD_EXPIRED` (CR-009) |

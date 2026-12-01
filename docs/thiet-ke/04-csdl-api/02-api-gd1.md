@@ -23,7 +23,7 @@
 | Sửa chứng từ đã hoàn thành | `POST /<docs>/:id/replace` `{ … }` | hóa đơn → `.01`; phiếu nhập → giữ mã |
 | Sao chép | `POST /<docs>/:id/copy` | → phiếu tạm mới |
 | Sửa thông tin chung | `PATCH /<docs>/:id/info` `{ note, handledBy }` | không ghi sổ |
-| In | `GET /<docs>/:id/print?templateId` | HTML |
+| In | (S16) điền mẫu **ở trình duyệt**: `GET /api/v1/platform/print-templates/resolve?docType&paperSize&templateId` lấy mẫu + dữ liệu chi tiết chứng từ đã có → `renderTemplate` (`@kiot/contracts`) | HTML |
 | Xuất file | `GET /<docs>/export?…&detail=true` | xlsx |
 
 Kết quả lệnh ghi sổ: `PostResult = { docId: Id, code: string, status: string, warnings: Warning[] }`.
@@ -81,6 +81,7 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | PUT | `/api/v1/platform/settings` `[{ scope, branchId?, key, value }]` | `platform.settings.update` |
 | GET | `/api/v1/platform/audit-logs?entityType&entityId&userId&from&to` | `platform.audit.view` |
 | GET/POST/PUT | `/api/v1/platform/print-templates`, `/:id`, `POST /:id/reset` | `platform.print_template.manage` |
+| GET | `/api/v1/platform/print-templates/resolve?docType&paperSize?&templateId?` → `{ id \| null, name, paperSize, html, builtin }` — mẫu riêng chi nhánh > dùng chung > mẫu gốc (S16) | đăng nhập |
 | GET | `/api/v1/platform/notifications?unread`, `POST /:id/read`, `POST /read-all` | — |
 
 ---
@@ -100,7 +101,7 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | GET | `/products/export` | | `catalog.product.export` |
 | GET | `/products/:id/stock` | tồn theo chi nhánh/kho (chỉ chi nhánh được phân quyền) | `catalog.product.view` |
 | GET | `/products/:id/stock-card?warehouseId&from&to&cursor` | thẻ kho (qua `StockQuery.stockCard`) | `catalog.product.view` |
-| POST | `/products/labels` `{ items: [{ productId, copies }], options }` | in tem (chưa làm — cùng mẫu in S16) | `catalog.product.print_label` |
+| — | in tem (S16): màn hình Hàng hóa chọn hàng + số tem → mẫu `TEM` điền ở trình duyệt, mã vạch Code 128 SVG — không cần API riêng | | `catalog.product.print_label` (ẩn nút) |
 | GET | `/api/v1/catalog/lookup?code|barcode|q` | tìm nhanh khi quét / gõ (màn hình bán, phiếu) | `catalog.product.view` |
 | GET/POST/PUT/DELETE | `/api/v1/catalog/price-books`, `/:id` | công thức, phạm vi, làm tròn, chống vòng lặp, ≤ 2 cấp | `catalog.price_book.*` |
 | GET/PUT | `/price-books/:id/items?q&categoryId&belowCost&onlyInBook` / `[{ productId, price \| null }]` (`:id` = `GENERAL` → bảng giá chung; `null` = bỏ hàng khỏi bảng) | | `.view` / `.update` |
@@ -271,9 +272,11 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 | POST | `/api/v1/sales/returns/quote` | tính tiền hoàn (computeRefund) + hóa đơn đổi + `difference` | `sales.return.create` |
 | GET | `/api/v1/sales/returns?from&to&status&q&invoiceId` · `/returns/:id` · POST `/returns/:id/cancel` | danh sách, chi tiết, hủy (QĐ-11 = B) | `sales.return.view` / `cancel` |
 | GET/POST | `/api/v1/sales/shifts/current`, `POST /shifts/open` `{ openingCash, note }` | | `sales.invoice.create` |
-| GET | `/shifts/:id/summary` | tổng theo phương thức, tiền mặt dự kiến | `sales.invoice.create` |
+| GET | `/shifts/:id/summary` | tổng theo phương thức, tiền mặt dự kiến (ca đã đóng → số đã chốt), `cancelledAfterClose`, `arrivedAfterClose` | ca của mình / `sales.shift.view_others` |
 | POST | `/shifts/:id/close` `{ actualCash, cashCounts[], note, differenceReason? }` | đóng ca → phiếu KC bất biến | `sales.invoice.create` |
-| GET | `/api/v1/sales/shifts?userId&from&to` | phiếu bàn giao ca | `sales.shift.view_others` cho người khác |
+| GET | `/api/v1/sales/shifts?userId&from&to&status` | phiếu bàn giao ca | `sales.shift.view_others` cho người khác |
+| POST | `/shifts/:id/confirm` | quản lý xác nhận chênh lệch (S16) | `sales.shift.view_others` |
+| GET | `/api/v1/sales/sellers` | nhân viên chi nhánh — chọn người bán khác trên máy bán (S16) | `sales.invoice.create` |
 | GET/POST/PUT | `/api/v1/sales/surcharge-types` (`?activeOnly`), `/sale-channels` | GET: mọi người đã đăng nhập (lọc theo chi nhánh đang làm) | `sales.settings.manage` (ghi) |
 
 DTO:

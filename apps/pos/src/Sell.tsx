@@ -19,6 +19,8 @@ import {
   formatMoney,
   formatQty,
   useHotkeys,
+  cashDrawerSupported,
+  openCashDrawer,
   useToast,
 } from '@kiot/ui'
 import { api } from './api'
@@ -114,6 +116,8 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
     lsGet('mode', 'QUICK') === 'NORMAL' ? 'NORMAL' : 'QUICK',
   )
   const [autoPrint, setAutoPrint] = useState(lsGet('autoPrint', '1') === '1')
+  // Mở ngăn kéo tiền khi thu tiền mặt (máy in nối cổng USB-Serial, Chrome / Edge — S16).
+  const [drawer, setDrawer] = useState(lsGet('drawer', '0') === '1')
   const [pinned, setPinned] = useState<string[]>(() => JSON.parse(lsGet('pinned', '[]')) as string[])
   const [lastBook, setLastBook] = useState<string | null>(null)
   const [category, setCategory] = useState('')
@@ -406,6 +410,8 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
       })
       await closeTab(draft.id)
       if (autoPrint) void printInvoice(r.docId).catch(() => toast.error('In lỗi — bấm F10 để in lại'))
+      if (drawer && cashGiven.gt(0))
+        void openCashDrawer().catch(() => toast.error('Không mở được ngăn kéo tiền — kiểm tra cáp máy in'))
       void sync()
       focusSearch()
     } catch (e) {
@@ -1027,6 +1033,24 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
             </span>
             <span className="k-muted">{scanAdd1 ? 'Quét: thêm 1' : 'Quét: nhập SL'} (F6)</span>
           </label>
+          {cashDrawerSupported() && (
+            <label className="p-row p-small">
+              <span>
+                <input
+                  type="checkbox"
+                  checked={drawer}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    setDrawer(on)
+                    lsSet('drawer', on ? '1' : '0')
+                    // Lần đầu: trình duyệt hỏi chọn cổng máy in (cần thao tác của người dùng) + mở thử.
+                    if (on) void openCashDrawer(true).catch(() => toast.error('Chưa chọn được cổng máy in'))
+                  }}
+                />{' '}
+                Mở ngăn kéo khi thu tiền mặt
+              </span>
+            </label>
+          )}
           <label className="p-row p-small">
             <span>Khổ in</span>
             <select

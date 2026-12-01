@@ -19,7 +19,8 @@
 | S13          | Trả hàng, đổi hàng, trả hàng nhập                         | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S13.md`, CR-009                                 |
 | S14          | Kho: tồn, thẻ kho, kiểm kho, xuất hủy, xuất nội bộ        | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S14.md`, CR-010                                 |
 | S15          | Chuyển hàng & báo lệch                                    | 2   | 🔵 PR chờ duyệt (câu hỏi #7 chưa trả lời) | `docs/ban-giao/S15.md`, CR-011                                 |
-| S16–S17      | Lát 2: kết ca, mẫu in, báo cáo                            | 2   | ⬜                                        |                                                                |
+| S16          | Kết ca, mẫu in, in ấn                                     | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S16.md`, CR-012, `docs/huong-dan/in-an.md`      |
+| S17          | Báo cáo lát 2                                             | 2   | ⬜                                        |                                                                |
 | KT2          | Kiểm tích hợp lát 2                                       | 2   | ⬜                                        |                                                                |
 | S18–S19      | Lát 3: tính lại giá vốn, bán offline                      | 3   | ⬜                                        |                                                                |
 | KT3, S20–S23 | Kiểm tích hợp, thử tải, hạ tầng, chuyển dữ liệu, chạy thử | 3   | ⬜                                        |                                                                |
