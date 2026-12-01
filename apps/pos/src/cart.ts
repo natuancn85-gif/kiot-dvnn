@@ -29,6 +29,8 @@ export interface CartLineView {
   /** Tồn kho hiện có (đơn vị của dòng, theo đệm) — chỉ để hiện. */
   onHand: string
   outsideBook: boolean
+  /** Thuế suất dòng đã dùng (%) — hóa đơn offline gửi kèm (S19). */
+  vatRate: string
 }
 export interface CartSurcharge {
   surchargeTypeId: string
@@ -38,6 +40,8 @@ export interface CartSurcharge {
 }
 export interface CartView {
   taxMode: TaxMode
+  /** Làm tròn tiền mặt đã áp — hóa đơn offline gửi kèm (S19). */
+  cashRounding: CashRounding
   bookId: string
   lines: CartLineView[]
   surcharges: CartSurcharge[]
@@ -151,9 +155,10 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
       grossAmount: q.grossAmount.toString(),
       onHand: r.p ? onHandBase.div(r.p.conversionValue).toDecimalPlaces(4).toString() : '0',
       outsideBook: r.outsideBook,
+      vatRate: r.vatRate.toString(),
     }
   })
-  return { taxMode, bookId: x.bookId, lines, surcharges, quote, errors, warnings }
+  return { taxMode, cashRounding, bookId: x.bookId, lines, surcharges, quote, errors, warnings }
 }
 
 export interface PaymentInput {

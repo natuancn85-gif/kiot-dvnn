@@ -25,6 +25,7 @@ import { SalesReportPage } from './reports/SalesReportPage'
 import { InvoicesPage } from './sales/InvoicesPage'
 import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
 import { ShiftsPage } from './sales/ShiftsPage'
+import { NegativeAlertsPage, OfflineIssuesPage } from './sync/OfflinePages'
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
@@ -37,6 +38,9 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/reports/sales': <SalesReportPage key="sales" />,
   '/reports/profit': <SalesReportPage key="profit" profit />,
   '/reports/cancelled': <CancelledDocsPage />,
+  '/reports/negative-stock': <NegativeAlertsPage />,
+  '/reports/offline-review': <OfflineIssuesPage key="review" />,
+  '/reports/offline-errors': <OfflineIssuesPage key="errors" errors />,
   '/cashbook': <CashbookPage />,
   '/purchase-receipts': <PurchaseReceiptsPage />,
   '/purchase-receipts/new': <ReceiptEditorPage />,

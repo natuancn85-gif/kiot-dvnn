@@ -11,7 +11,13 @@ export interface ClockSample {
   monoMs: number
   /** Date.now() lúc đo. */
   deviceMs: number
+  /** Trang đo (performance.now chỉ so được trong cùng 1 lần tải trang). */
+  pageId?: string
 }
+
+/** Mã lần tải trang này — mốc đồng hồ đơn điệu của trang khác không dùng được. */
+export const PAGE_ID =
+  typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random())
 
 const KEY = 'kiot.pos.clock'
 let last: ClockSample | null = load()
@@ -36,7 +42,12 @@ export function recordClock(
   const server = Date.parse(serverDate)
   if (Number.isNaN(server)) return
   // Header Date làm tròn xuống giây → cộng nửa giây cho cân.
-  const s: ClockSample = { offsetMs: server + 500 - (sentMs + receivedMs) / 2, monoMs, deviceMs: receivedMs }
+  const s: ClockSample = {
+    offsetMs: Math.trunc(server + 500 - (sentMs + receivedMs) / 2),
+    monoMs,
+    deviceMs: receivedMs,
+    pageId: PAGE_ID,
+  }
   last = s
   try {
     localStorage.setItem(KEY, JSON.stringify(s))
@@ -50,6 +61,20 @@ export const lastClock = (): ClockSample | null => last
 export function onClock(f: (s: ClockSample) => void): () => void {
   listeners.add(f)
   return () => listeners.delete(f)
+}
+
+/**
+ * Dấu giờ của hóa đơn offline (12 §6.3): giờ máy lúc bán + độ lệch đo gần nhất + thời gian đơn điệu từ lúc đo
+ * (máy chủ so 2 khoảng → biết đồng hồ máy bị chỉnh). Trang đã tải lại → không có thời gian đơn điệu.
+ */
+export function clockStamp(now = Date.now(), mono = performance.now()) {
+  const s = last
+  return {
+    deviceSoldAt: new Date(now).toISOString(),
+    clockOffsetMs: s ? Math.trunc(s.offsetMs) : null,
+    clockSampledAt: s ? new Date(s.deviceMs).toISOString() : null,
+    monotonicElapsedMs: s && s.pageId === PAGE_ID ? Math.max(0, Math.trunc(mono - s.monoMs)) : null,
+  }
 }
 
 /** Giờ máy chủ ước tính bây giờ = giờ máy + lệch đo gần nhất. */

@@ -2,7 +2,7 @@
  * Kho dữ liệu trên máy bán (IndexedDB qua Dexie):
  * - `rows`: danh mục đệm — nguyên dòng các bảng đồng bộ (12 §6.5), khóa `<bảng>|<khóa chính>`; số giữ dạng CHUỖI,
  * - `drafts`: hóa đơn dở (tab giữ khi tải lại trang — 04 C1),
- * - `queue`: hàng đợi hóa đơn offline (S19 — QĐ-03, QĐ-08; S12 chưa bật),
+ * - `queue`: hàng đợi hóa đơn offline (S19 — QĐ-03, QĐ-08): gửi theo `deviceSeq` tăng dần, giữ cả bản in + số trừ tồn đệm,
  * - `meta`: mốc đồng bộ, độ lệch đồng hồ, bảng giá vừa dùng…
  */
 import Dexie, { type EntityTable } from 'dexie'
@@ -50,10 +50,23 @@ export interface QueuedInvoice {
   /** HDO-<mã máy>-<số> */
   code: string
   deviceSeq: number
+  /** Hóa đơn offline gửi lên `POST /sync/offline-invoices` (02-api §8). */
   body: Record<string, unknown>
   createdAt: string
+  /** PENDING = chờ gửi; SENT = máy chủ đã nhận; ERROR = máy chủ từ chối (đã vào "Hóa đơn offline lỗi" cho quản lý). */
   status: 'PENDING' | 'SENDING' | 'SENT' | 'ERROR'
   lastError?: string
+  userId?: string
+  branchId?: string
+  /** Bản in (in lại khi chưa đồng bộ — chỉ xem / in lại). */
+  print?: Record<string, unknown>
+  /** Số trừ tồn đệm (đơn vị cơ bản) cho tới khi máy chủ nhận. */
+  stock?: { warehouseId: string; productId: string; qty: string }[]
+  /** Khi máy chủ đã nhận. */
+  invoiceId?: string
+  sentAt?: string
+  warnings?: string[]
+  attempts?: number
 }
 export interface MetaRow {
   key: string
@@ -83,6 +96,8 @@ export class PosDb extends Dexie {
       customers: null,
       rows: 'k, entity',
     })
+    // S19: gửi theo số thứ tự máy.
+    this.version(3).stores({ queue: 'id, &code, status, createdAt, deviceSeq' })
   }
 }
 

@@ -1,12 +1,31 @@
 /**
- * Màn hình bán hàng (PWA): đăng nhập kèm mã máy → bán hàng online (S12). Bán offline ở S19.
+ * Màn hình bán hàng (PWA): đăng nhập kèm mã máy → bán hàng (S12). Mở lại trang lúc mất mạng (S19) → dùng thông tin
+ * đăng nhập đã nhớ để bán offline tiếp.
  */
 import { useCallback, useEffect, useState } from 'react'
-import type { LoginResult, MeDto } from '@kiot/api-client'
+import { ApiError, type LoginResult, type MeDto } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField, ToastProvider } from '@kiot/ui'
 import { api, saveDeviceCode, savedDeviceCode } from './api'
 import { Sell } from './Sell'
 import './pos.css'
+
+const ME_KEY = 'kiot.pos.me'
+const rememberMe = (m: MeDto | null) => {
+  try {
+    if (m) localStorage.setItem(ME_KEY, JSON.stringify(m))
+    else localStorage.removeItem(ME_KEY)
+  } catch {
+    /* bỏ qua */
+  }
+}
+const rememberedMe = (): MeDto | null => {
+  try {
+    const v = localStorage.getItem(ME_KEY)
+    return v ? (JSON.parse(v) as MeDto) : null
+  } catch {
+    return null
+  }
+}
 
 function Login({ onDone }: { onDone: (r: LoginResult) => void }) {
   const [u, setU] = useState('')
@@ -60,13 +79,17 @@ export function App() {
   const load = useCallback(async () => {
     if (!api.isLoggedIn) return setLoading(false)
     try {
-      const m = await api.me()
+      let m = await api.me()
       if (!api.branchId && m.branches[0]) {
         api.setBranch(m.branches[0].id)
-        setMe(await api.me())
-      } else setMe(m)
+        m = await api.me()
+      }
+      rememberMe(m)
+      setMe(m)
     } catch (e) {
-      setErr(e)
+      const cached = rememberedMe()
+      if (e instanceof ApiError && e.code === 'NETWORK_ERROR' && cached) setMe(cached)
+      else setErr(e)
     } finally {
       setLoading(false)
     }
@@ -87,6 +110,7 @@ export function App() {
             <Button
               onClick={async () => {
                 await api.logout()
+                rememberMe(null)
                 setMe(null)
               }}
             >
@@ -100,6 +124,7 @@ export function App() {
           me={me}
           onLogout={async () => {
             await api.logout()
+            rememberMe(null)
             setMe(null)
           }}
         />

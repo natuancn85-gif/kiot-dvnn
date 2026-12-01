@@ -5,6 +5,7 @@
  */
 import { api } from './api'
 import { type CatalogRow, db, getMeta, setMeta } from './db'
+import { bumpSeq } from './offline'
 
 interface SessionDto {
   sessionId: string
@@ -12,6 +13,8 @@ interface SessionDto {
   lowerTxid: string
   upperTxid: string
   entities: string[]
+  deviceCode?: string
+  lastDeviceSeq?: number
 }
 interface ChangesDto {
   entity: string
@@ -51,6 +54,9 @@ async function run(branchId: string): Promise<SyncResult> {
   }
   const from = await getMeta(MARK)
   const s = await api.post<SessionDto>('/api/v1/sync/sessions', from ? { fromTxid: from } : {})
+  // S19: mã máy + số hóa đơn offline lớn nhất máy chủ đã nhận → đánh số HDO tiếp, không trùng.
+  if (s.deviceCode) await setMeta('deviceCode', s.deviceCode)
+  if (s.lastDeviceSeq !== undefined) await bumpSeq(s.lastDeviceSeq)
   let changed = 0
   for (const entity of s.entities) {
     let cursor: string | null = null

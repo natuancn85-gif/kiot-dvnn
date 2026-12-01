@@ -4,7 +4,13 @@
  * Mọi số giữ dạng CHUỖI; tính toán qua domain-core.
  */
 import { SETTING_DEFS, type SettingKey } from '@kiot/contracts'
-import { GENERAL_PRICE_BOOK, type PriceBookMeta, isPriceBookApplicable, toD } from '@kiot/domain-core'
+import {
+  type Decimal,
+  GENERAL_PRICE_BOOK,
+  type PriceBookMeta,
+  isPriceBookApplicable,
+  toD,
+} from '@kiot/domain-core'
 import { db } from './db'
 
 type Row = Record<string, unknown>
@@ -47,6 +53,8 @@ export interface PosCustomer {
   oldestOpenDebtAt: string | null
   groupIds: string[]
   search: string
+  /** Khách tạo trên máy lúc mất mạng (S19) — máy chủ tạo thật / gộp theo SĐT khi đồng bộ. */
+  temp?: boolean
 }
 export interface PosPriceBook extends PriceBookMeta {
   name: string
@@ -105,7 +113,23 @@ export class Catalog {
       list.push(r.data)
       by.set(r.entity, list)
     }
-    return Catalog.fromRows(branchId, by)
+    const c = Catalog.fromRows(branchId, by)
+    // Hóa đơn offline chưa được máy chủ nhận: trừ vào tồn đệm (S19) — tồn tải về chưa tính các hóa đơn này.
+    const pending = await db.queue.where('status').anyOf('PENDING', 'SENDING').toArray()
+    for (const q of pending)
+      for (const s of q.stock ?? []) c.adjustStock(s.warehouseId, s.productId, toD(s.qty).neg())
+    return c
+  }
+
+  /** Cộng / trừ tồn đệm (đơn vị cơ bản). */
+  adjustStock(warehouseId: string, baseProductId: string, delta: Decimal): void {
+    const k = `${warehouseId}:${baseProductId}`
+    this.stock.set(
+      k,
+      toD(this.stock.get(k) ?? '0')
+        .plus(delta)
+        .toString(),
+    )
   }
 
   /** Dựng từ dòng các bảng đồng bộ (dùng cả trong test). */
@@ -214,6 +238,7 @@ export class Catalog {
         oldestOpenDebtAt: st ? strOrNull(st.oldest_open_debt_at) : null,
         groupIds: groups.get(str(c.id)) ?? [],
         search: fold(`${str(c.code)} ${str(c.name)} ${str(c.phone)} ${str(c.sub_phone)}`),
+        ...(c.temp === true ? { temp: true } : {}),
       })
     }
     const fundBranches = new Set(

@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog'
 import { PartnersModule } from '../partners'
 import { PlatformModule } from '../platform'
 import { InvoicesService } from './invoices.service'
+import { OfflineInvoiceBuilder } from './offline-invoice.builder'
 import { ReturnsService } from './returns.service'
 import { SalesController } from './sales.controller'
 import { SalesSetupService } from './sales-setup.service'
@@ -13,7 +14,7 @@ import { ShiftsService } from './shifts.service'
 @Module({
   imports: [PlatformModule, CatalogModule, PartnersModule, CashbookModule],
   controllers: [SalesController],
-  providers: [InvoicesService, SalesSetupService, ReturnsService, ShiftsService],
-  exports: [InvoicesService, ReturnsService, ShiftsService],
+  providers: [InvoicesService, SalesSetupService, ReturnsService, ShiftsService, OfflineInvoiceBuilder],
+  exports: [InvoicesService, ReturnsService, ShiftsService, OfflineInvoiceBuilder],
 })
 export class SalesModule {}

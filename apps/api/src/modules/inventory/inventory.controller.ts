@@ -38,6 +38,7 @@ import {
   validationExceptionFactory,
 } from '../platform'
 import type { IssueKind } from './issue.handler'
+import { NegativeAlertsService } from './negative-alerts.service'
 import { IssuesService } from './issues.service'
 import { StockService } from './stock.service'
 import { StocktakesService } from './stocktakes.service'
@@ -331,6 +332,28 @@ const countsPipe = new ParseArrayPipe({
   exceptionFactory: validationExceptionFactory as never,
 })
 
+class NegAlertQuery {
+  @ApiPropertyOptional({ enum: ['NEW', 'RECOVERED', 'RESOLVED'] })
+  @IsOptional()
+  @IsIn(['NEW', 'RECOVERED', 'RESOLVED'])
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class NegAlertResolveBody {
+  @ApiProperty({ description: 'Cách xử lý (đã kiểm lại, nhập bổ sung…)' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  note!: string
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Loại chứng từ liên quan (PN, KK, CH…)' })
+  @IsOptional()
+  @Matches(/^[A-Z]{2,4}$/)
+  relatedDocType?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() relatedDocId?:
+    string | null
+}
+
 @ApiTags('inventory')
 @ApiBearerAuth()
 @Controller('api/v1/inventory')
@@ -340,7 +363,30 @@ export class InventoryController {
     private readonly stocktakes: StocktakesService,
     private readonly issues: IssuesService,
     private readonly transfers: TransfersService,
+    private readonly negAlerts: NegativeAlertsService,
   ) {}
+
+  // ───────────── Cảnh báo bán âm kho (S19) ─────────────
+  @Get('negative-alerts')
+  @RequirePermission('inventory.negative_alert.view')
+  negativeAlerts(@CurrentAuth() a: AuthContext, @Query() q: NegAlertQuery) {
+    return this.negAlerts.list(a, {
+      status: q.status,
+      cursor: q.cursor,
+      ...(q.limit ? { limit: Number.parseInt(q.limit, 10) } : {}),
+    })
+  }
+
+  @Post('negative-alerts/:id/resolve')
+  @RequirePermission('inventory.negative_alert.resolve')
+  @HttpCode(200)
+  resolveNegativeAlert(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: NegAlertResolveBody,
+  ) {
+    return this.negAlerts.resolve(a, id, b)
+  }
 
   // ───────────── Chuyển hàng ─────────────
   @Get('transfers')

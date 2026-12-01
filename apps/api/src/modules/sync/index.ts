@@ -6,3 +6,8 @@ export {
   type SyncEntity,
   type SyncSession,
 } from './catalog-sync.service'
+export {
+  OfflineInvoicesService,
+  type OfflineResultItem,
+  type OfflineIssueDto,
+} from './offline-invoices.service'

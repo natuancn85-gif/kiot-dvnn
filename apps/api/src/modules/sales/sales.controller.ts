@@ -36,7 +36,7 @@ import { ShiftsService } from './shifts.service'
 const MONEY = { maxScale: 0 }
 const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] as const
 
-class SaleLineDto {
+export class SaleLineDto {
   @ApiProperty() @IsUuidStr() productId!: string
   @ApiProperty({ example: '1', description: 'Hàng cân: tới 4 số lẻ (0.335)' })
   @IsDecimalString({ maxScale: 4 })
@@ -65,7 +65,7 @@ class SurchargeDto {
   @IsDecimalString(MONEY)
   amount?: string | null
 }
-class SalePaymentDto {
+export class SalePaymentDto {
   @ApiProperty({ enum: METHODS }) @IsIn(METHODS) method!: (typeof METHODS)[number]
   @ApiProperty({ example: '100000' }) @IsDecimalString(MONEY) amount!: string
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Tài khoản nhận (không phải tiền mặt)' })
@@ -75,7 +75,7 @@ class SalePaymentDto {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(100) bankRef?:
     string | null
 }
-class QuoteBody {
+export class QuoteBody {
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = kho mặc định của chi nhánh' })
   @IsOptional()
   @IsUuidStr()
@@ -120,7 +120,7 @@ class QuoteBody {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
     string | null
 }
-class InvoiceBody extends QuoteBody {
+export class InvoiceBody extends QuoteBody {
   @ApiProperty({ type: [SalePaymentDto] })
   @IsArray()
   @ArrayMaxSize(10)

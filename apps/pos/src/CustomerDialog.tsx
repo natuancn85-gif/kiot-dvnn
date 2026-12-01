@@ -1,5 +1,7 @@
 /**
- * F4 — chọn khách của chi nhánh đang làm (QĐ-09) trên danh mục đệm; "+" thêm nhanh (tên + SĐT, cần mạng).
+ * F4 — chọn khách của chi nhánh đang làm (QĐ-09) trên danh mục đệm; "+" thêm nhanh (tên + SĐT).
+ * Mất mạng (S19): tạo "khách tạm" trên máy (id do máy sinh) — khi gửi hóa đơn, máy chủ tạo khách thật cùng id
+ * hoặc gộp vào khách trùng SĐT trong chi nhánh.
  * Không chọn = Khách lẻ (QĐ-13: không nợ, không giữ tiền).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -8,6 +10,7 @@ import { Button, ErrorBanner, Modal, TextField, formatMoney } from '@kiot/ui'
 import { api } from './api'
 import type { Catalog, PosCustomer } from './catalog'
 import { fold } from './catalog'
+import { db } from './db'
 
 export function CustomerDialog({
   open,
@@ -15,12 +18,14 @@ export function CustomerDialog({
   onClose,
   onPick,
   canCreate,
+  online = true,
 }: {
   open: boolean
   catalog: Catalog
   onClose: () => void
   onPick: (c: PosCustomer | null) => void
   canCreate: boolean
+  online?: boolean
 }) {
   const [q, setQ] = useState('')
   const [idx, setIdx] = useState(0)
@@ -43,6 +48,39 @@ export function CustomerDialog({
     setBusy(true)
     setErr(null)
     try {
+      if (!online) {
+        const id = crypto.randomUUID()
+        const ph = phone.trim().replace(/[\s.-]/g, '') || null
+        if (ph && [...catalog.customers.values()].some((c) => c.phone === ph))
+          throw new Error(`SĐT ${ph} đã có khách — tìm và chọn khách đó`)
+        const row = {
+          id,
+          code: 'KH tạm',
+          branch_id: catalog.branchId,
+          name: name.trim(),
+          phone: ph,
+          status: 'ACTIVE',
+          temp: true,
+        }
+        await db.rows.put({ k: `customers|${id}`, entity: 'customers', data: row })
+        const pc: PosCustomer = {
+          id,
+          code: 'KH tạm',
+          name: row.name,
+          phone: ph,
+          subPhone: null,
+          debt: '0',
+          debtLimit: null,
+          debtDaysLimit: null,
+          oldestOpenDebtAt: null,
+          groupIds: [],
+          search: fold(`${row.name} ${ph ?? ''}`),
+          temp: true,
+        }
+        catalog.customers.set(id, pc)
+        onPick(pc)
+        return
+      }
       const c = await api.post<CustomerDto>('/api/v1/partners/customers', {
         name: name.trim(),
         phone: phone.trim() || null,

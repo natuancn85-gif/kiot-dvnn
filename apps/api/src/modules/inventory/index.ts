@@ -6,3 +6,8 @@ export { stocktakeHandler, type StocktakeDoc } from './stocktake.handler'
 export { disposalHandler, internalIssueHandler, type IssueDoc, type IssueKind } from './issue.handler'
 export { TransfersService } from './transfers.service'
 export { transferSendHandler, transferReceiveHandler, type TransferDoc } from './transfer.handler'
+export {
+  NegativeAlertsService,
+  type NegativeAlertDto,
+  type NegativeAlertStatus,
+} from './negative-alerts.service'

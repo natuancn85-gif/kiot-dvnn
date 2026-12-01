@@ -54,6 +54,13 @@ export const MAIN_MENU: MenuGroup[] = [
       { label: 'Công nợ', to: '/reports/debt', perm: 'report.debt.view' },
       { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.profit.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },
+      {
+        label: 'Bán âm kho khi đồng bộ',
+        to: '/reports/negative-stock',
+        perm: 'inventory.negative_alert.view',
+      },
+      { label: 'Hóa đơn offline cần xem', to: '/reports/offline-review', perm: 'sync.offline_issue.manage' },
+      { label: 'Hóa đơn offline lỗi', to: '/reports/offline-errors', perm: 'sync.offline_issue.manage' },
     ],
   },
 ]

@@ -261,12 +261,13 @@ export class CustomersService {
     a: AuthContext,
     branchId: string,
     b: CustomerInput,
-    o: { bulk?: boolean } = {},
+    o: { bulk?: boolean; id?: string } = {},
   ): Promise<string> {
     this.check(b)
     const phone = normPhone(b.phone)
     await this.checkPhone(tx, branchId, phone)
-    const id = newId()
+    // S19 (CR-015): khách tạm của máy bán offline giữ id = client_uuid máy đã sinh.
+    const id = o.id ?? newId()
     const code = b.code?.trim() || (await this.codes.next(tx, 'KH'))
     await tx.query(
       `INSERT INTO customers(id, code, branch_id, name, phone, sub_phone, email, birth_date, gender, type, organization, tax_code,

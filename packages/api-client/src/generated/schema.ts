@@ -2356,6 +2356,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/negative-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventoryController_negativeAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/negative-alerts/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventoryController_resolveNegativeAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/transfers": {
         parameters: {
             query?: never;
@@ -3054,6 +3086,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SyncController_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/offline-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/offline-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SyncController_issues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/offline-issues/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_resolve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3833,6 +3913,13 @@ export interface components {
             /** @description Bắt buộc khi chênh lệch vượt ngưỡng */
             differenceReason?: string | null;
         };
+        NegAlertResolveBody: {
+            /** @description Cách xử lý (đã kiểm lại, nhập bổ sung…) */
+            note: string;
+            /** @description Loại chứng từ liên quan (PN, KK, CH…) */
+            relatedDocType?: string | null;
+            relatedDocId?: string | null;
+        };
         TransferLineDto: {
             productId: string;
             /** @example 4 */
@@ -3969,6 +4056,100 @@ export interface components {
             deviceId?: string | null;
             /** @description Mốc cũ (xid8 dạng chuỗi số); trống = tải toàn bộ */
             fromTxid?: string | null;
+        };
+        TempCustomerDto: {
+            /** @description id khách tạm máy sinh */
+            clientUuid: string;
+            name: string;
+            phone?: string | null;
+        };
+        OfflineLineDto: {
+            productId: string;
+            /**
+             * @description Hàng cân: tới 4 số lẻ (0.335)
+             * @example 1
+             */
+            qty: string;
+            /** @description Giá bán máy đã dùng (sau sửa giá) */
+            unitPrice?: string | null;
+            lineDiscount?: string | null;
+            lineDiscountRatio?: string | null;
+            note?: string | null;
+            /** @description Giá theo bảng giá lúc bán (để so giá đổi) */
+            basePrice: string;
+            /** @description Thuế suất máy đã dùng (%) */
+            vatRate: string;
+        };
+        OfflineSurchargeDto: {
+            surchargeTypeId: string;
+            /** @description Số tiền máy đã tính */
+            amount: string;
+        };
+        OfflineComputedDto: {
+            payable: string;
+            total: string;
+            preTaxTotal: string;
+            vatTotal: string;
+        };
+        OfflineInvoiceBodyDto: {
+            /** @description Trống = kho mặc định của chi nhánh */
+            warehouseId?: string | null;
+            /** @description Trống = Khách lẻ */
+            customerId?: string | null;
+            /** @description Trống / 'GENERAL' = bảng giá chung */
+            priceBookId?: string | null;
+            soldBy?: string | null;
+            saleChannelId?: string | null;
+            lines: components["schemas"]["OfflineLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            surcharges?: components["schemas"]["OfflineSurchargeDto"][];
+            payments?: components["schemas"]["SalePaymentDto"][];
+            note?: string | null;
+            /**
+             * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
+             * @enum {string}
+             */
+            overpayHandling?: "CHANGE" | "CREDIT";
+            /** @description Thu thêm nợ cũ */
+            collectOldDebt?: string | null;
+            /** @description Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED */
+            expectedTotal?: string | null;
+            /** @enum {string} */
+            taxMode: "INCLUSIVE" | "EXCLUSIVE" | "NONE";
+            /** @enum {string} */
+            cashRounding: "NONE" | "HUNDRED" | "THOUSAND";
+            /** @description Số tiền máy đã tính — máy chủ giữ nguyên */
+            computed: components["schemas"]["OfflineComputedDto"];
+        };
+        OfflineInvoiceDto: {
+            /** @description client_uuid = id hóa đơn */
+            clientUuid: string;
+            /** @description Số thứ tự hóa đơn offline của máy (tăng dần) */
+            deviceSeq: number;
+            /** @example HDO-M017-000045 */
+            code: string;
+            /** @description Giờ trên máy lúc bán (ISO) */
+            deviceSoldAt: string;
+            /** @description Giờ máy chủ − giờ máy (ms) lần đo gần nhất */
+            clockOffsetMs?: number | null;
+            /** @description Giờ máy lúc đo độ lệch (ISO) */
+            clockSampledAt?: string | null;
+            /** @description Đồng hồ đơn điệu: ms từ lúc đo độ lệch đến lúc bán (trống = trang đã tải lại) */
+            monotonicElapsedMs?: number | null;
+            /** @description Mốc danh mục máy đang có (xid8) */
+            catalogTxid?: string | null;
+            /** @description Thu ngân lúc bán; trống = người gửi */
+            cashierId?: string | null;
+            tempCustomer?: components["schemas"]["TempCustomerDto"];
+            invoice: components["schemas"]["OfflineInvoiceBodyDto"];
+        };
+        OfflineBatchBody: {
+            /** @description Theo deviceSeq tăng dần; ≤ 50 hóa đơn / lần. Kiểm từng hóa đơn — hóa đơn hỏng không chặn hóa đơn sau. */
+            items: components["schemas"]["OfflineInvoiceDto"][];
+        };
+        OfflineIssueResolveBody: {
+            note: string;
         };
     };
     responses: never;
@@ -8693,6 +8874,56 @@ export interface operations {
             };
         };
     };
+    InventoryController_negativeAlerts: {
+        parameters: {
+            query?: {
+                status?: "NEW" | "RECOVERED" | "RESOLVED";
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InventoryController_resolveNegativeAlert: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NegAlertResolveBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     InventoryController_listTransfers: {
         parameters: {
             query?: {
@@ -10004,6 +10235,81 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_receive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineBatchBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_issues: {
+        parameters: {
+            query?: {
+                kind?: "ERROR" | "REVIEW" | "CLOCK_SUSPECT" | "CUSTOMER_MERGED";
+                status?: "OPEN" | "RESOLVED";
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_resolve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineIssueResolveBody"];
+            };
+        };
         responses: {
             200: {
                 headers: {

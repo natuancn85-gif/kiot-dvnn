@@ -98,12 +98,12 @@ export interface QuoteResult {
   warnings: { code: string; message: string }[]
 }
 
-const detId = (key: string, i: number | string) => {
+export const detId = (key: string, i: number | string) => {
   const h = createHash('sha256').update(`${key}:${i}`).digest('hex')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
-const s = (v: Decimal | string) => toD(v).toString()
-const nn = (v?: string | null) => (v === undefined || v === null || v === '' ? null : v)
+export const s = (v: Decimal | string) => toD(v).toString()
+export const nn = (v?: string | null) => (v === undefined || v === null || v === '' ? null : v)
 
 @Injectable()
 export class InvoicesService implements OnModuleInit {
@@ -126,13 +126,13 @@ export class InvoicesService implements OnModuleInit {
       throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền thực hiện thao tác này', { missing })
   }
 
-  private async taxMode(): Promise<'INCLUSIVE' | 'EXCLUSIVE' | 'NONE'> {
+  async taxMode(): Promise<'INCLUSIVE' | 'EXCLUSIVE' | 'NONE'> {
     if (!(await this.settings.get<boolean>('vat_enabled'))) return 'NONE'
     if ((await this.settings.get<string>('vat_method')) === 'DIRECT') return 'NONE'
     return (await this.settings.get<boolean>('price_includes_vat')) ? 'INCLUSIVE' : 'EXCLUSIVE'
   }
 
-  private async defaultWarehouse(branchId: string, id?: string | null): Promise<string> {
+  async defaultWarehouse(branchId: string, id?: string | null): Promise<string> {
     const r = await this.pool.query<{
       id: string
       branch_id: string
@@ -371,74 +371,12 @@ export class InvoicesService implements OnModuleInit {
 
     // Thanh toán.
     const payable = toD(quote.payable)
-    const collect = money(nn(b.collectOldDebt) ?? 0)
-    if (collect.gt(0) && !customer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
-    const need = payable.plus(collect)
-    let received = new D(0)
-    const cashFund = await this.funds.cashFund(this.pool, branchId)
-    const pays: {
-      method: PaymentMethod
-      amount: Decimal
-      fundId: string
-      fundIsCash: boolean
-      bankRef: string | null
-    }[] = []
-    for (const p of b.payments ?? []) {
-      const amt = money(p.amount)
-      if (!amt.gt(0)) continue
-      if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
-        throw new DomainError('VALIDATION_FAILED', `Phương thức ${p.method} chưa dùng ở GĐ1`)
-      let fundId: string
-      let isCash: boolean
-      if (p.method === 'CASH') {
-        fundId = cashFund
-        isCash = true
-      } else {
-        if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cho ${p.method}`)
-        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId)
-        fundId = f.id
-        isCash = f.type === 'CASH'
-      }
-      received = received.plus(amt)
-      const same = pays.find((x) => x.method === p.method && x.fundId === fundId)
-      if (same) same.amount = same.amount.plus(amt)
-      else
-        pays.push({ method: p.method, amount: amt, fundId, fundIsCash: isCash, bankRef: p.bankRef ?? null })
-    }
-    let change = new D(0)
-    if (received.gt(need)) {
-      const over = received.minus(need)
-      const cash = pays.filter((x) => x.method === 'CASH').reduce((t, x) => t.plus(x.amount), new D(0))
-      change = D.min(over, cash)
-      const rest = over.minus(change)
-      if (rest.gt(0)) {
-        if (!customer)
-          throw new DomainError(
-            'VALIDATION_FAILED',
-            'Khách lẻ chuyển khoản / quẹt thẻ thừa — trả lại tiền thừa bằng tiền mặt hoặc nhập đúng số (QĐ-13)',
-          )
-        if ((b.overpayHandling ?? 'CREDIT') !== 'CREDIT')
-          throw new DomainError(
-            'VALIDATION_FAILED',
-            'Chuyển khoản thừa: chọn ghi có cho khách hoặc nhập đúng số tiền',
-          )
-      }
-      let left = change
-      for (const x of pays)
-        if (x.method === 'CASH' && left.gt(0)) {
-          const t = D.min(left, x.amount)
-          x.amount = x.amount.minus(t)
-          left = left.minus(t)
-        }
-    } else if (collect.gt(0) && received.lt(need))
-      throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ: tiền khách đưa phải đủ hóa đơn + nợ cũ')
-    const paid = received.minus(change)
-    const debt = D.max(payable.minus(paid), new D(0))
-    const cashGiven = pays.some((x) => x.method === 'CASH')
-      ? (b.payments ?? [])
-          .filter((p) => p.method === 'CASH')
-          .reduce((t, p) => t.plus(money(p.amount)), new D(0))
-      : null
+    const { pays, collect, paid, debt, change, cashGiven } = await this.settlePayments(
+      branchId,
+      b,
+      payable,
+      !!customer,
+    )
 
     const doc: SaleDoc = {
       id: key,
@@ -503,6 +441,82 @@ export class InvoicesService implements OnModuleInit {
       }
     }
     return { doc, warn }
+  }
+
+  /**
+   * Thanh toán → phiếu thu theo quỹ, tiền thừa, nợ (dùng chung hóa đơn online và hóa đơn offline — S19).
+   * `hasCustomer` = có khách (khách lẻ không giữ tiền thừa chuyển khoản, không thu nợ cũ).
+   */
+  async settlePayments(branchId: string, b: InvoiceInput, payable: Decimal, hasCustomer: boolean) {
+    const collect = money(nn(b.collectOldDebt) ?? 0)
+    if (collect.gt(0) && !hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
+    const need = payable.plus(collect)
+    let received = new D(0)
+    const cashFund = await this.funds.cashFund(this.pool, branchId)
+    const pays: {
+      method: PaymentMethod
+      amount: Decimal
+      fundId: string
+      fundIsCash: boolean
+      bankRef: string | null
+    }[] = []
+    for (const p of b.payments ?? []) {
+      const amt = money(p.amount)
+      if (!amt.gt(0)) continue
+      if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
+        throw new DomainError('VALIDATION_FAILED', `Phương thức ${p.method} chưa dùng ở GĐ1`)
+      let fundId: string
+      let isCash: boolean
+      if (p.method === 'CASH') {
+        fundId = cashFund
+        isCash = true
+      } else {
+        if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cho ${p.method}`)
+        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId)
+        fundId = f.id
+        isCash = f.type === 'CASH'
+      }
+      received = received.plus(amt)
+      const same = pays.find((x) => x.method === p.method && x.fundId === fundId)
+      if (same) same.amount = same.amount.plus(amt)
+      else
+        pays.push({ method: p.method, amount: amt, fundId, fundIsCash: isCash, bankRef: p.bankRef ?? null })
+    }
+    let change = new D(0)
+    if (received.gt(need)) {
+      const over = received.minus(need)
+      const cash = pays.filter((x) => x.method === 'CASH').reduce((t, x) => t.plus(x.amount), new D(0))
+      change = D.min(over, cash)
+      const rest = over.minus(change)
+      if (rest.gt(0)) {
+        if (!hasCustomer)
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            'Khách lẻ chuyển khoản / quẹt thẻ thừa — trả lại tiền thừa bằng tiền mặt hoặc nhập đúng số (QĐ-13)',
+          )
+        if ((b.overpayHandling ?? 'CREDIT') !== 'CREDIT')
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            'Chuyển khoản thừa: chọn ghi có cho khách hoặc nhập đúng số tiền',
+          )
+      }
+      let left = change
+      for (const x of pays)
+        if (x.method === 'CASH' && left.gt(0)) {
+          const t = D.min(left, x.amount)
+          x.amount = x.amount.minus(t)
+          left = left.minus(t)
+        }
+    } else if (collect.gt(0) && received.lt(need))
+      throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ: tiền khách đưa phải đủ hóa đơn + nợ cũ')
+    const paid = received.minus(change)
+    const debt = D.max(payable.minus(paid), new D(0))
+    const cashGiven = pays.some((x) => x.method === 'CASH')
+      ? (b.payments ?? [])
+          .filter((p) => p.method === 'CASH')
+          .reduce((t, p) => t.plus(money(p.amount)), new D(0))
+      : null
+    return { pays, collect, paid, debt, change, cashGiven }
   }
 
   /** Gửi lại cùng Idempotency-Key (mất mạng lúc chờ trả lời) → trả kết quả cũ, không dựng lại chứng từ (giá có thể đã đổi). */

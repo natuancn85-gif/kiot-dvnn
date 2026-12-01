@@ -98,6 +98,15 @@ export interface SaleDoc {
   /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
   exchangeReturnId?: string | null
   clientUuid: string
+  /** S19: hóa đơn bán offline (mã HDO-<máy>-<số>, QĐ-08) — số tiền đóng băng từ máy bán. */
+  offline?: {
+    code: string
+    deviceSeq: number
+    deviceSoldAt: string
+    syncedAt: string
+    catalogTxid: string | null
+    clockSuspect: boolean
+  }
   createdBy: string
   source: DocSource
 }
@@ -135,6 +144,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
   docType: 'HD',
   replaceCodePolicy: 'SUFFIX',
   presetId: (d) => d.id,
+  presetCode: (d) => d.offline?.code,
 
   validateStatic(d) {
     if (!d.lines.length) throw new DomainError('VALIDATION_FAILED', 'Hóa đơn cần ít nhất 1 dòng hàng')
@@ -279,6 +289,19 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         a.shiftId ?? null,
       ],
     )
+    if (d.offline)
+      await tx.query(
+        `UPDATE invoices SET doc_type = 'HDO', device_seq = $2, device_sold_at = $3, synced_at = $4, catalog_txid = $5::xid8,
+           clock_suspect = $6 WHERE id = $1`,
+        [
+          a.id,
+          d.offline.deviceSeq,
+          d.offline.deviceSoldAt,
+          d.offline.syncedAt,
+          d.offline.catalogTxid,
+          d.offline.clockSuspect,
+        ],
+      )
     if (d.exchangeReturnId)
       await tx.query(`UPDATE sales_returns SET exchange_invoice_id = $2, updated_at = now() WHERE id = $1`, [
         d.exchangeReturnId,

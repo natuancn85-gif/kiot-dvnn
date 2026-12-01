@@ -40,6 +40,10 @@ export interface SyncSession {
   lowerTxid: string
   upperTxid: string
   entities: readonly SyncEntity[]
+  /** S19: mã máy (đặt mã HDO-<mã máy>-<số>) + số thứ tự hóa đơn offline lớn nhất máy chủ đã nhận
+   *  (máy bị xóa dữ liệu trình duyệt vẫn đánh số tiếp, không trùng). */
+  deviceCode: string
+  lastDeviceSeq: number
 }
 export interface ChangesPage {
   entity: SyncEntity
@@ -77,8 +81,14 @@ export class CatalogSyncService {
     if (!id) throw new DomainError('VALIDATION_FAILED', 'Chỉ máy bán đã đăng ký mới đồng bộ danh mục')
     if (a.deviceId && deviceId && deviceId !== a.deviceId)
       throw new DomainError('VALIDATION_FAILED', 'Mã máy không khớp phiên đăng nhập')
-    const r = await this.pool.query<{ id: string; branch_id: string; status: string }>(
-      `SELECT id, branch_id, status FROM devices WHERE id = $1`,
+    const r = await this.pool.query<{
+      id: string
+      branch_id: string
+      status: string
+      code: string
+      last_device_seq: string
+    }>(
+      `SELECT id, branch_id, status, code, last_device_seq::text AS last_device_seq FROM devices WHERE id = $1`,
       [id],
     )
     const d = r.rows[0]
@@ -114,6 +124,8 @@ export class CatalogSyncService {
       lowerTxid: x.lower,
       upperTxid: x.upper,
       entities: SYNC_TABLES,
+      deviceCode: d.code,
+      lastDeviceSeq: Number.parseInt(d.last_device_seq, 10),
     }
   }
 

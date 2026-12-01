@@ -2,7 +2,8 @@
  * Màn hình bán hàng online (S12, 04 C1): danh mục đệm trên máy (đồng bộ gia tăng), nhiều tab hóa đơn (giữ khi tải lại),
  * Bán nhanh / Bán thường, quét mã "thêm 1" ↔ nhập SL (F6), khách (F4), bảng giá theo QĐ-07, giảm giá theo quyền, thu khác,
  * thanh toán 1 hoặc nhiều phương thức, gợi ý mệnh giá, tiền thừa, xử lý PRICE_CHANGED, in K80 (F10 in lại).
- * Mất mạng → báo "Mất kết nối", chặn thanh toán (bán offline: S19).
+ * Mất mạng → tự chuyển Offline (S19): hóa đơn lưu trên máy với mã HDO-<mã máy>-<số>, trừ tồn đệm, tự gửi khi có mạng;
+ * tắt chức năng cần máy chủ (trả hàng, mở / kết ca, thu nợ cũ); hóa đơn chưa gửi chỉ xem / in lại; chờ gửi > 24 giờ → nhắc đỏ.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, type MeDto } from '@kiot/api-client'
@@ -14,6 +15,7 @@ import {
   PercentInput,
   PriceInput,
   QtyInput,
+  type InvoicePrintInput,
   errorText,
   formatDateTime,
   formatMoney,
@@ -26,7 +28,7 @@ import {
 import { api } from './api'
 import { type PaymentInput, invoiceBody, priceCart, suggestCash } from './cart'
 import { Catalog, type PosCustomer, type PosProduct } from './catalog'
-import { serverNow } from './clock'
+import { clockStamp, serverNow } from './clock'
 import { CustomerDialog } from './CustomerDialog'
 import {
   type DraftInvoice,
@@ -35,14 +37,16 @@ import {
   getMeta,
   loadDrafts,
   newDraft,
-  pendingCount,
+  type QueuedInvoice,
   setMeta,
 } from './db'
+import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, useOfflineQueue } from './offline'
 import { useOnline } from './online'
 import { METHOD_LABEL, PayDialog } from './PayDialog'
 import { type PaperChoice, paperSetting, printInvoiceDoc, setPaperSetting } from './print'
 import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './ShiftPanel'
 import { ProductBox } from './ProductBox'
+import { OfflineQueueDialog } from './OfflineQueueDialog'
 import { ReturnScreen } from './ReturnScreen'
 import { catalogMark, syncCatalog } from './sync'
 
@@ -110,7 +114,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   const [drafts, setDrafts] = useState<DraftInvoice[]>([])
   const [active, setActive] = useState('')
   const [wh, setWh] = useState('')
-  const [pending, setPending] = useState(0)
+  const [queueOpen, setQueueOpen] = useState(false)
   const [scanAdd1, setScanAdd1] = useState(lsGet('scanAdd1', '1') === '1')
   const [mode, setMode] = useState<'QUICK' | 'NORMAL'>(
     lsGet('mode', 'QUICK') === 'NORMAL' ? 'NORMAL' : 'QUICK',
@@ -181,9 +185,16 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
     const t = setInterval(() => setNow(serverNow()), 30_000)
     return () => clearInterval(t)
   }, [])
+  // ───────────── Hàng đợi hóa đơn offline (S19) ─────────────
+  const queue = useOfflineQueue(online, (r) => {
+    if (r.sent) toast.success(`Đã gửi ${r.sent} hóa đơn offline lên máy chủ`)
+    if (r.failed) toast.error(`${r.failed} hóa đơn offline bị máy chủ từ chối — đã báo quản lý`)
+    void sync()
+  })
+  const unsentTooLong =
+    !!queue.oldestPendingAt && now.getTime() - new Date(queue.oldestPendingAt).getTime() > UNSENT_REMIND_MS
   useEffect(() => {
     void getMeta(`lastBook:${me.user.id}`).then(setLastBook)
-    void pendingCount().then(setPending)
     void loadDrafts(me.user.id, branchId).then((d) => {
       setDrafts(d)
       setActive(d[0]!.id)
@@ -257,7 +268,9 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
     [catalog, draft, bookId, wh, cashPayment, perms],
   )
   const payable = view?.quote.payable.toString() ?? '0'
-  const collectDebt = draft && customer && collect[draft.id] && toD(customer.debt).gt(0) ? customer.debt : '0'
+  // Thu nợ cũ cần số nợ trên máy chủ → tắt khi offline.
+  const collectDebt =
+    online && draft && customer && collect[draft.id] && toD(customer.debt).gt(0) ? customer.debt : '0'
   const need = toD(payable).plus(collectDebt).toString()
   const payments: PaymentInput[] = useMemo(() => {
     if (!draft) return []
@@ -355,19 +368,25 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   }
   const printInvoice = useCallback(
     async (id: string, reprint = false) => {
-      const d = await api.get<InvoiceDetail>(`/api/v1/sales/invoices/${id}`)
+      // Hóa đơn offline chưa gửi (hoặc đang mất mạng) → in từ bản lưu trên máy.
+      const local = await db.queue.get(id)
+      if (local?.print && (local.status !== 'SENT' || !online)) {
+        await printInvoiceDoc(shop, local.print as unknown as InvoicePrintInput, reprint)
+        return
+      }
+      const d = await api.get<InvoiceDetail>(`/api/v1/sales/invoices/${local?.invoiceId ?? id}`)
       await printInvoiceDoc(shop, { ...d, cashierName: d.cashierName ?? me.user.displayName }, reprint)
     },
-    [catalog, me.user.displayName],
+    [catalog, me.user.displayName, online],
   )
 
   // ───────────── Thanh toán ─────────────
   const pay = async (expected?: string) => {
     if (!draft || !view || !catalog || busy) return
     if (!draft.lines.length) return toast.error('Giỏ hàng trống')
-    if (!online) return toast.error('Mất kết nối — chưa bán được khi mất mạng ở phiên bản này')
     if (view.errors.length) return toast.error(view.errors[0]!)
     if (!wh) return toast.error('Chưa chọn kho bán')
+    if (!online) return payOffline()
     if (needShift) {
       setOpenShift(true)
       return toast.error('Chưa mở ca — nhập tiền đầu ca để bắt đầu bán')
@@ -444,6 +463,142 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
         save({ ...draft, payKey: undefined })
         toast.error(errorText(e))
       }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /**
+   * Bán khi mất mạng (S19): giữ đúng số tiền màn hình đang hiện (máy chủ không tính lại), lưu hàng đợi, trừ tồn đệm.
+   * Vượt tồn trên máy → cảnh báo nhưng vẫn bán (QĐ-03 — máy chủ tạo "Cảnh báo bán âm kho").
+   */
+  const payOffline = async () => {
+    if (!draft || !view || !catalog) return
+    if (!customer && shortfall.gt(0))
+      return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
+    const missingFund = payments.some((p) => p.method !== 'CASH' && toD(p.amount || '0').gt(0) && !p.fundId)
+    if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
+    const deviceCode = await getMeta('deviceCode')
+    if (!deviceCode || !me.deviceId)
+      return toast.error('Máy chưa đồng bộ lần nào khi có mạng — chưa bán offline được')
+    setBusy(true)
+    try {
+      const key = draft.payKey ?? crypto.randomUUID()
+      const seqNo = await nextSeq()
+      const code = offlineCode(deviceCode, seqNo)
+      const base = invoiceBody(draft, view, {
+        warehouseId: wh,
+        payments,
+        ...(customer ? { overpayHandling: 'CREDIT' as const } : {}),
+        ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
+      })
+      const { expectedTotal: _e, ...inv } = base
+      const body = {
+        clientUuid: key,
+        deviceSeq: seqNo,
+        code,
+        ...clockStamp(),
+        catalogTxid: await catalogMark(),
+        cashierId: me.user.id,
+        ...(customer?.temp
+          ? { tempCustomer: { clientUuid: customer.id, name: customer.name, phone: customer.phone } }
+          : {}),
+        invoice: {
+          ...inv,
+          lines: inv.lines.map((l, i) => ({
+            ...l,
+            unitPrice: view.lines[i]!.unitPrice,
+            basePrice: view.lines[i]!.basePrice,
+            vatRate: view.lines[i]!.vatRate,
+          })),
+          surcharges: view.surcharges.map((s) => ({ surchargeTypeId: s.surchargeTypeId, amount: s.amount })),
+          taxMode: view.taxMode,
+          cashRounding: view.cashRounding,
+          computed: {
+            payable: view.quote.payable.toString(),
+            total: view.quote.total.toString(),
+            preTaxTotal: view.quote.preTaxTotal.toString(),
+            vatTotal: view.quote.vatTotal.toString(),
+          },
+        },
+      }
+      // Trừ tồn đệm theo đơn vị cơ bản; vượt tồn → cảnh báo, vẫn bán.
+      const stock: NonNullable<QueuedInvoice['stock']> = []
+      const over: string[] = []
+      for (const l of view.lines) {
+        const p = l.product
+        if (!p || p.type !== 'GOODS') continue
+        const q = toD(l.line.qty).times(p.conversionValue)
+        if (q.gt(catalog.onHand(wh, p.baseId))) over.push(p.code)
+        stock.push({ warehouseId: wh, productId: p.baseId, qty: q.toString() })
+      }
+      const cash = payments
+        .filter((p) => p.method === 'CASH')
+        .reduce((s, p) => s.plus(toD(p.amount || '0')), toD(0))
+      const paidAmt = received.minus(change)
+      const print: InvoicePrintInput = {
+        code,
+        txnTime: new Date().toISOString(),
+        note: draft.note ?? null,
+        taxMode: view.taxMode,
+        customer: customer ? { code: customer.code, name: customer.name, phone: customer.phone } : null,
+        cashierName: me.user.displayName,
+        soldByName: sellers.find((s) => s.id === draft.soldBy)?.name ?? null,
+        totals: {
+          totalGoods: view.quote.totalGoods.toString(),
+          lineDiscountTotal: view.quote.lineDiscountTotal.toString(),
+          discount: view.quote.docDiscount.toString(),
+          surchargeTotal: view.quote.surchargeTotal.toString(),
+          cashRounding: view.quote.cashRoundingDiff.toString(),
+          vatTotal: view.quote.vatTotal.toString(),
+          total: view.quote.payable.toString(),
+          paid: paidAmt.toString(),
+          debt: shortfall.toString(),
+          customerGiven: cash.gt(0) ? cash.toString() : null,
+          change: change.toString(),
+        },
+        lines: view.lines.map((l, i) => ({
+          productCode: l.product?.code ?? '',
+          productName: l.product?.name ?? '',
+          unitName: l.product?.unitName ?? '',
+          qty: l.line.qty,
+          unitPrice: l.unitPrice,
+          lineDiscount: view.quote.lines[i]!.lineDiscount.toString(),
+          grossAmount: l.grossAmount,
+        })),
+        payments: payments
+          .filter((p) => toD(p.amount || '0').gt(0))
+          .map((p) => ({ method: p.method, amount: p.amount })),
+      }
+      await enqueue({
+        id: key,
+        code,
+        deviceSeq: seqNo,
+        body,
+        userId: me.user.id,
+        branchId,
+        print: print as unknown as Record<string, unknown>,
+        stock,
+      })
+      for (const s of stock) catalog.adjustStock(s.warehouseId, s.productId, toD(s.qty).neg())
+      toast.success(`Đã lưu hóa đơn offline ${code} — tự gửi khi có mạng`)
+      if (over.length) toast.show(`Vượt tồn trên máy (${over.join(', ')}) — vẫn bán, máy chủ sẽ báo quản lý`)
+      setLastInvoice(key)
+      lsSet('lastInvoice', key)
+      setPaid((x) => ({ ...x, [draft.id]: '' }))
+      setMulti((x) => {
+        const n = { ...x }
+        delete n[draft.id]
+        return n
+      })
+      await closeTab(draft.id)
+      void queue.refresh()
+      if (autoPrint) void printInvoice(key).catch(() => toast.error('In lỗi — bấm F10 để in lại'))
+      if (drawer && cashGiven.gt(0))
+        void openCashDrawer().catch(() => toast.error('Không mở được ngăn kéo tiền — kiểm tra cáp máy in'))
+      focusSearch()
+    } catch (e) {
+      toast.error(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -575,7 +730,8 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           <button
             className="p-mode"
             onClick={() => catalog && setReturnOpen(true)}
-            title="Trả hàng / đổi hàng"
+            disabled={!online}
+            title={online ? 'Trả hàng / đổi hàng' : 'Trả hàng cần có mạng'}
           >
             Trả hàng
           </button>
@@ -584,7 +740,14 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           <button
             className={'p-mode' + (needShift ? ' p-mode--warn' : '')}
             onClick={() => (shift ? setClosing(shift) : setOpenShift(true))}
-            title={shift ? `Ca ${shift.code} — bấm để kết ca` : 'Mở ca làm việc'}
+            disabled={!online}
+            title={
+              !online
+                ? 'Mở / kết ca cần có mạng'
+                : shift
+                  ? `Ca ${shift.code} — bấm để kết ca`
+                  : 'Mở ca làm việc'
+            }
           >
             {shift ? `Kết ca (${shift.code})` : 'Mở ca'}
           </button>
@@ -606,8 +769,19 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           aria-label="Trạng thái mạng"
         >
           {online ? 'Online' : 'Offline'}
-          {pending > 0 ? ` · ${pending} chờ đồng bộ` : ''}
         </span>
+        {(queue.pending > 0 || queue.errors > 0) && (
+          <button
+            className={'p-mode' + (unsentTooLong || queue.errors ? ' p-mode--warn' : '')}
+            onClick={() => setQueueOpen(true)}
+            title="Hóa đơn offline trên máy"
+            data-testid="offline-queue"
+          >
+            {queue.pending > 0 ? `${queue.pending} chờ gửi` : ''}
+            {queue.pending > 0 && queue.errors > 0 ? ' · ' : ''}
+            {queue.errors > 0 ? `${queue.errors} lỗi` : ''}
+          </button>
+        )}
         <button
           className="p-sync"
           onClick={() => void sync()}
@@ -946,7 +1120,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
             <span>Khách cần trả</span>
             <span data-testid="payable">{formatMoney(payable)}</span>
           </div>
-          {customer && toD(customer.debt).gt(0) && (
+          {online && customer && toD(customer.debt).gt(0) && (
             <label className="p-row p-small">
               <span>
                 <input
@@ -1015,8 +1189,13 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           />
           {view?.errors.length ? <div className="k-alert k-alert--error">{view.errors[0]}</div> : null}
           {!online && (
+            <div className="k-alert" role="status">
+              Đang bán offline — hóa đơn lưu trên máy, tự gửi khi có mạng.
+            </div>
+          )}
+          {unsentTooLong && (
             <div className="k-alert k-alert--error" role="alert">
-              Mất kết nối — chưa bán được khi mất mạng ở phiên bản này.
+              Có hóa đơn chưa gửi quá 24 giờ — kết nối mạng để gửi hóa đơn.
             </div>
           )}
           <label className="p-row p-small">
@@ -1088,7 +1267,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           <Button
             variant="primary"
             className="p-pay__btn"
-            disabled={!online || busy || !draft.lines.length || !!view?.errors.length}
+            disabled={busy || !draft.lines.length || !!view?.errors.length}
             onClick={() => void pay()}
           >
             {busy ? 'Đang lập hóa đơn…' : 'Thanh toán (F9)'}
@@ -1129,6 +1308,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           open={custOpen}
           catalog={catalog}
           canCreate={perms.has('partners.customer.create')}
+          online={online}
           onClose={() => setCustOpen(false)}
           onPick={(c) => {
             save({ ...draft, customerId: c?.id ?? null })
@@ -1176,6 +1356,11 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           setClosing(null)
           void shiftState.refresh()
         }}
+      />
+      <OfflineQueueDialog
+        open={queueOpen}
+        onClose={() => setQueueOpen(false)}
+        onPrint={(id) => void printInvoice(id, true).catch((e) => toast.error(errorText(e)))}
       />
       <Modal
         open={!!changed}

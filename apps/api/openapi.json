@@ -8769,6 +8769,111 @@
         ]
       }
     },
+    "/api/v1/inventory/negative-alerts": {
+      "get": {
+        "operationId": "InventoryController_negativeAlerts",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "RECOVERED",
+                "RESOLVED"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/negative-alerts/{id}/resolve": {
+      "post": {
+        "operationId": "InventoryController_resolveNegativeAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NegAlertResolveBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/inventory/transfers": {
       "get": {
         "operationId": "InventoryController_listTransfers",
@@ -11379,6 +11484,163 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/offline-invoices": {
+      "post": {
+        "operationId": "SyncController_receive",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineBatchBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/offline-issues": {
+      "get": {
+        "operationId": "SyncController_issues",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ERROR",
+                "REVIEW",
+                "CLOCK_SUSPECT",
+                "CUSTOMER_MERGED"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "RESOLVED"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/offline-issues/{id}/resolve": {
+      "post": {
+        "operationId": "SyncController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineIssueResolveBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -14186,6 +14448,27 @@
           }
         }
       },
+      "NegAlertResolveBody": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Cách xử lý (đã kiểm lại, nhập bổ sung…)"
+          },
+          "relatedDocType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Loại chứng từ liên quan (PN, KK, CH…)"
+          },
+          "relatedDocId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
       "TransferLineDto": {
         "type": "object",
         "properties": {
@@ -14614,6 +14897,300 @@
             "description": "Mốc cũ (xid8 dạng chuỗi số); trống = tải toàn bộ"
           }
         }
+      },
+      "TempCustomerDto": {
+        "type": "object",
+        "properties": {
+          "clientUuid": {
+            "type": "string",
+            "description": "id khách tạm máy sinh"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "clientUuid",
+          "name"
+        ]
+      },
+      "OfflineLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "1",
+            "description": "Hàng cân: tới 4 số lẻ (0.335)"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giá bán máy đã dùng (sau sửa giá)"
+          },
+          "lineDiscount": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineDiscountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "basePrice": {
+            "type": "string",
+            "description": "Giá theo bảng giá lúc bán (để so giá đổi)"
+          },
+          "vatRate": {
+            "type": "string",
+            "description": "Thuế suất máy đã dùng (%)"
+          }
+        },
+        "required": [
+          "productId",
+          "qty",
+          "basePrice",
+          "vatRate"
+        ]
+      },
+      "OfflineSurchargeDto": {
+        "type": "object",
+        "properties": {
+          "surchargeTypeId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Số tiền máy đã tính"
+          }
+        },
+        "required": [
+          "surchargeTypeId",
+          "amount"
+        ]
+      },
+      "OfflineComputedDto": {
+        "type": "object",
+        "properties": {
+          "payable": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "preTaxTotal": {
+            "type": "string"
+          },
+          "vatTotal": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payable",
+          "total",
+          "preTaxTotal",
+          "vatTotal"
+        ]
+      },
+      "OfflineInvoiceBodyDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = kho mặc định của chi nhánh"
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = Khách lẻ"
+          },
+          "priceBookId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống / 'GENERAL' = bảng giá chung"
+          },
+          "soldBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "surcharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineSurchargeDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalePaymentDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "overpayHandling": {
+            "type": "string",
+            "enum": [
+              "CHANGE",
+              "CREDIT"
+            ],
+            "description": "Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)"
+          },
+          "collectOldDebt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Thu thêm nợ cũ"
+          },
+          "expectedTotal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED"
+          },
+          "taxMode": {
+            "type": "string",
+            "enum": [
+              "INCLUSIVE",
+              "EXCLUSIVE",
+              "NONE"
+            ]
+          },
+          "cashRounding": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "HUNDRED",
+              "THOUSAND"
+            ]
+          },
+          "computed": {
+            "description": "Số tiền máy đã tính — máy chủ giữ nguyên",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OfflineComputedDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lines",
+          "taxMode",
+          "cashRounding",
+          "computed"
+        ]
+      },
+      "OfflineInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "clientUuid": {
+            "type": "string",
+            "description": "client_uuid = id hóa đơn"
+          },
+          "deviceSeq": {
+            "type": "number",
+            "description": "Số thứ tự hóa đơn offline của máy (tăng dần)"
+          },
+          "code": {
+            "type": "string",
+            "example": "HDO-M017-000045"
+          },
+          "deviceSoldAt": {
+            "type": "string",
+            "description": "Giờ trên máy lúc bán (ISO)"
+          },
+          "clockOffsetMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "Giờ máy chủ − giờ máy (ms) lần đo gần nhất"
+          },
+          "clockSampledAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giờ máy lúc đo độ lệch (ISO)"
+          },
+          "monotonicElapsedMs": {
+            "type": "number",
+            "nullable": true,
+            "description": "Đồng hồ đơn điệu: ms từ lúc đo độ lệch đến lúc bán (trống = trang đã tải lại)"
+          },
+          "catalogTxid": {
+            "type": "string",
+            "nullable": true,
+            "description": "Mốc danh mục máy đang có (xid8)"
+          },
+          "cashierId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Thu ngân lúc bán; trống = người gửi"
+          },
+          "tempCustomer": {
+            "$ref": "#/components/schemas/TempCustomerDto"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/OfflineInvoiceBodyDto"
+          }
+        },
+        "required": [
+          "clientUuid",
+          "deviceSeq",
+          "code",
+          "deviceSoldAt",
+          "invoice"
+        ]
+      },
+      "OfflineBatchBody": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Theo deviceSeq tăng dần; ≤ 50 hóa đơn / lần. Kiểm từng hóa đơn — hóa đơn hỏng không chặn hóa đơn sau.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineInvoiceDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "OfflineIssueResolveBody": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ]
       }
     }
   }

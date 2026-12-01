@@ -7,6 +7,13 @@ export {
   type SaleLineInput,
   type PaymentInput,
 } from './invoices.service'
+export {
+  OfflineInvoiceBuilder,
+  type OfflineInvoiceBody,
+  type OfflineLineInput,
+  type ReviewReason,
+} from './offline-invoice.builder'
+export { OfflineInvoiceDto, OfflineInvoiceBodyDto, TempCustomerDto } from './offline-invoice.dto'
 export { SalesSetupService, type SurchargeTypeDto, type SaleChannelDto } from './sales-setup.service'
 export {
   invoiceHandler,
