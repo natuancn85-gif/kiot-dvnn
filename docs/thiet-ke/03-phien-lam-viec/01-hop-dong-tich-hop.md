@@ -121,6 +121,7 @@ interface DocumentHandler<TDoc> {
   presetId?(doc): string | undefined
   checkCancel?(saved: SavedDocRef, snap, ctx): Violation[]    // HĐĐT, tuổi chứng từ…
   onCancelled?(tx, saved, { at; reason; replacedByDocId? }): Promise<void>   // cập nhật trạng thái bảng chứng từ của module
+  onTimeChanged?(tx, saved, newTime: Date): Promise<void>     // CR-014 (S18): đổi txn_time trên bảng chứng từ (PN, THN, HD, TH, XH, XD)
 }
 type LockKeys = { stock: {branchId; warehouseId; productId}[]; lots?; serials?; partners?: {type:'CUSTOMER'|'SUPPLIER'; id}[]; cashLimitFunds? }
 type LedgerPlan = {
@@ -155,11 +156,15 @@ engine.post(handler, doc, meta: PostMeta): Promise<PostResult>
 engine.cancel(docType, docId, meta: CancelMeta): Promise<PostResult>
 engine.replace(handler, oldDocId, newDoc, meta: PostMeta): Promise<PostResult>
 engine.postMany([{ handler, doc }, …], meta: PostMeta): Promise<PostResult>   // CR-009: nhiều chứng từ, 1 giao dịch (đổi hàng); result.related
+engine.changeTxnTime(docType, docId, newTime: Date, meta: TimeChangeMeta): Promise<PostResult>   // CR-014 (S18): result.timeChange
+engine.previewTxnTime(docType, docId, newTime: Date, actorId): Promise<TimeChangeInfo>         // CR-014: chạy thử rồi ROLLBACK
+type TimeChangeMeta = { clientUuid; actorId; reason? }
+type TimeChangeInfo = { docType; docId; code; oldTime; newTime; rows /* dòng sổ kho cần tính lại */; background; changedDocs: { docType; docId; code }[]; propagatedBranches: string[] }
 type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */; requireShift? /* CR-012: máy bán bắt buộc có ca */ }
 // CR-012: sau khi khóa, bộ ghi sổ hỏi ShiftProvider ca của chứng từ → saveDocument nhận `shiftId`, phiếu thu/chi ghi `cash_vouchers.shift_id`;
 // hủy: phiếu đảo thuộc ca đang mở của NGƯỜI HỦY (không bắt buộc có ca).
 type CancelMeta = { clientUuid; actorId; reason /* bắt buộc */; cancelLinkedVouchers: boolean; deviceId? }
-type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTime /* ISO */; warnings }
+type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTime /* ISO */; warnings; timeChange? /* CR-014 */ }
 ```
 - Chống trùng: `processed_client_events` chèn **trong cùng giao dịch**; lệnh trùng song song chờ rồi nhận kết quả cũ; cùng khóa khác nội dung → `IDEMPOTENCY_KEY_REUSED`.
 - Thử lại tối đa 3 lần khi deadlock / lỗi tuần tự hóa / hết `lock_timeout`; hết lượt mà vẫn chờ khóa → `IDEMPOTENCY_IN_PROGRESS`.
@@ -168,7 +173,20 @@ type PostResult = { docId; code; status: 'POSTED' | 'CANCELLED'; version; txnTim
 - Sửa: 1 giao dịch, khóa gộp (bản cũ + bản mới) một lượt; bản mới dựng trên số dư **sau** khi đảo bản cũ; `SUFFIX` → id mới, mã `.01/.02`, bản cũ `CANCELLED` + `replaced_by_doc_id`; `KEEP_WITH_VERSION` → giữ id + mã, `version + 1` (`stock_movements.doc_version`). Phiếu thu/chi của bản cũ luôn đảo; bản mới tự lập phiếu mới.
 - Bộ ghi sổ tự kiểm: kỳ khóa sổ (ngày chứng từ gốc và ngày hủy/sửa), quyền hủy theo tuổi (`CancelPolicyProvider`), chi vượt tồn quỹ khi handler khai `cashLimitFunds` (`CASH_OVERDRAFT`). HĐĐT: handler bán hàng kiểm bằng **cập nhật có điều kiện trong `onCancelled`** (trong giao dịch, sau khi khóa — 12 §4.1; `checkCancel` thuần không đọc được CSDL).
 - Sửa kiểu `SUFFIX`: `onCancelled` của bản cũ chạy **trước** `saveDocument` bản mới → handler ghi `replaced_by_doc_id` của bản cũ trong `saveDocument` bản mới (khi có `replacesDocId`), không ghi trong `onCancelled` (khóa ngoại).
-- Hóa đơn offline ghi vào quá khứ → `enqueueCostRecalc` (worker ở S18).
+- Hóa đơn offline ghi vào quá khứ (CR-014): có dòng sổ sau giờ bán → tính lại giá vốn **ngay trong giao dịch** nếu ≤ `recalcInlineLimit` dòng
+  (mặc định `RECALC_INLINE_LIMIT = 500`, chủ dự án chốt 01/12/2026), nhiều hơn → `cost_recalc_queue` (chạy nền, `branch_costs.is_recalculating`).
+- Đổi thời gian giao dịch (QĐ-02, CR-014): chỉ `TIME_CHANGE_DOC_TYPES = PN, THN, HD, TH, XH, XD` (không CH, KK); quyền `platform.txn_time.change` kiểm ở API.
+  Khóa số dư kho của chứng từ → kiểm kỳ khóa (giờ cũ + giờ mới), không làm âm tồn ở thời điểm nào (`TIME_CHANGE_NEGATIVE_STOCK`), chuỗi lan truyền qua
+  phiếu chuyển không chạm kỳ khóa chi nhánh khác (`RECALC_CHAIN_LOCKED`) → dời giờ mọi dòng sổ của chứng từ (kho, công nợ, điểm, chỉ số mua, phiếu thu/chi,
+  `posted_doc_metrics.business_date`, tổng hợp ngày sang ngày mới) → handler `onTimeChanged(tx, saved, newTime)` đổi giờ trên bảng chứng từ → tính lại từ
+  min(giờ cũ, giờ mới) (ngay / chạy nền như trên). Nhật ký `TIME_CHANGE` có `before` / `after`. `balance_after` của sổ công nợ / điểm giữ theo thứ tự ghi sổ.
+- Bộ tính lại (`recalc.ts`, 12 §5): chạy lại `applyStockStep` từ mốc; bước **dẫn xuất** lấy lại từ nguồn (dòng đảo = `reversalStep(dòng gốc)`, nhận chuyển
+  `CHN` = |Σ dòng gửi| trừ phiếu `price_locked_mismatch`, trả hàng `TH` = SL × giá vốn dòng hóa đơn gốc); sửa giá vốn dòng (`writeLineCosts`), chỉ số giá vốn
+  của chứng từ (dòng đảo = − chỉ số dòng gốc), tổng hợp ngày; giá gửi đổi → tính lại chi nhánh nhận từ lúc nhận (chi nhánh nhận đã khóa sổ → gắn cờ
+  `transfers.price_locked_mismatch`, không lan). Loại chứng từ khác khai cách tính bằng `registerRecalcRule(docType, { lineCostTable?, costStat? })`.
+- `CostRecalcWorker({ pool, batch? = 500, staleMs? })` `.drain()/.runOnce()/.start(ms)/.stop()`: nhận yêu cầu (`claimed_at`, `SKIP LOCKED`, nhận lại khi quá
+  `staleMs`), khóa tư vấn theo (hàng, chi nhánh), mỗi lượt 1 giao dịch không giữ khóa `branch_costs`; lượt cuối khóa `branch_costs` rồi xóa đúng yêu cầu đã nhận
+  (yêu cầu mới đến trong lúc chạy không bị mất). API chạy worker trong tiến trình (`RECALC_WORKER=1/0`).
 
 ### 4.3 Hàm đọc công khai (module khác dùng, không đọc thẳng bảng sổ)
 ```ts
@@ -206,6 +224,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
 - `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 7c (số hóa đơn / doanh thu / trả hàng theo ngày ở `posted_doc_metrics` = đếm lại từ chứng từ: +1 ngày lập, −1 ngày hủy — CR-013), 10 (combo), 12 (giá trị dòng + tổng phiếu kiểm kho / xuất hủy / xuất dùng nội bộ = sổ kho — CR-010); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
+- CR-014: `defaultInvariants({ replaySample? })` thêm **9b** — bước dẫn xuất (dòng đảo, nhận chuyển) và chỉ số giá vốn của chứng từ (`cogs`, `return_cogs`, `disposal_value`, `internal_issue_value`, thừa − thiếu kiểm kho) = Σ sổ kho (dòng đảo tính bằng − dòng gốc); 9 / 9b bỏ qua cặp (hàng, chi nhánh) đang chờ tính lại. Bản lấy mẫu chạy hằng đêm ở API (`invariant_runs`).
 
 ---
 
@@ -328,6 +347,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 15 | 01/12/2026 | S18: mục 4.2 `changeTxnTime` / `previewTxnTime`, hóa đơn offline muộn tính lại ngay ≤ 500 dòng, bộ tính lại + `registerRecalcRule`, `CostRecalcWorker`; `DocumentHandler.onTimeChanged`; mục 4.5 bất biến 9b (CR-014) |
 | 14 | 01/12/2026 | S17: mục 4.5 bất biến 7c (CR-013) |
 | 13 | 01/12/2026 | S16: mục 4.2 `PostMeta.requireShift`, gắn ca; mục 4.3 `CashQuery.shiftVouchers`; mục 4.4 `ShiftProvider`, luật hủy trong ca; mục 6 mã lỗi `SHIFT_*` (CR-012) |
 | 12 | 30/11/2026 | S15: mục 4.1 `lineCostTable` thêm `transfer_lines`; mục 10 `DocType` thêm `CHN` (CR-011) |

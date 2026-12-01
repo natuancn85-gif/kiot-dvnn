@@ -44,6 +44,7 @@ export {
   type OwnDocRule,
 } from './engine/providers'
 export { POSTING_ENGINE } from './engine/engine.provider'
+export { InvariantsService, type InvariantRunDto } from './cost/invariants.service'
 // Tiện ích chung cho controller của module khác
 export { newId, isUuid } from './common/ids'
 export { decodeCursor, encodeCursor, pageLimit, toPage, type Page } from './common/pagination'

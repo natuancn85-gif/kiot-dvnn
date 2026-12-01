@@ -24,10 +24,11 @@ export interface AuditEntry {
   branchId: string
   deviceId?: string
   module: string
-  action: 'POST' | 'CANCEL' | 'REPLACE'
+  action: 'POST' | 'CANCEL' | 'REPLACE' | 'TIME_CHANGE'
   entityType: string
   entityId: string
   entityCode: string
+  before?: unknown
   after?: unknown
 }
 export interface AuditSink {
@@ -96,8 +97,8 @@ export const dbCodes: CodeProvider = {
 export const dbAudit: AuditSink = {
   async write(tx, e) {
     await tx.query(
-      `INSERT INTO audit_logs(user_id, branch_id, device_id, module, action, entity_type, entity_id, entity_code, after)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      `INSERT INTO audit_logs(user_id, branch_id, device_id, module, action, entity_type, entity_id, entity_code, after, before)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [
         e.userId,
         e.branchId,
@@ -108,6 +109,7 @@ export const dbAudit: AuditSink = {
         e.entityId,
         e.entityCode,
         e.after === undefined ? null : JSON.stringify(e.after),
+        e.before === undefined ? null : JSON.stringify(e.before),
       ],
     )
   },

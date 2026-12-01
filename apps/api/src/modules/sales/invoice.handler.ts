@@ -340,6 +340,11 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         )
   },
 
+  /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */
+  async onTimeChanged(tx: Tx, saved, at) {
+    await tx.query(`UPDATE invoices SET txn_time = $2, updated_at = now() WHERE id = $1`, [saved.docId, at])
+  },
+
   /**
    * Hủy / sửa: cập nhật có điều kiện trạng thái HĐĐT trong cùng giao dịch, sau khi khóa (12 §4.1) — tranh chấp với job phát hành
    * (cũng cập nhật có điều kiện) thì chỉ một bên thắng.

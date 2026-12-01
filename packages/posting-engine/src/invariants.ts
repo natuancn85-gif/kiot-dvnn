@@ -1,10 +1,19 @@
 /**
  * Kiểm thử bất biến (12 §8) — chạy hằng đêm và sau mỗi bộ test tích hợp.
  * Sai lệch → trả danh sách cho quản trị; KHÔNG tự sửa.
- * Có sẵn: 1 (tồn), 3 (giá trị kho), 4 (công nợ), 5 (quỹ), 7 (phần tổng hợp ngày), 9 (chạy lại applyStockStep).
+ * Có sẵn: 1 (tồn), 3 (giá trị kho), 4 (công nợ), 5 (quỹ), 7 (phần tổng hợp ngày), 9 (chạy lại applyStockStep),
+ * 9b (S18: giá trị bước dẫn xuất + chỉ số giá vốn của chứng từ khớp sổ kho — bảo đảm bộ tính lại không bỏ sót).
  * Module sau đăng ký thêm (2 lô, 6 hóa đơn, 8 serial, 10 combo…) qua InvariantRegistry.register().
  */
-import { applyStockStep, emptyStockState, qty, toD, type StockState } from '@kiot/domain-core'
+import {
+  applyStockStep,
+  emptyStockState,
+  qty,
+  reversalStep,
+  toD,
+  value4,
+  type StockState,
+} from '@kiot/domain-core'
 import type { StockStepKind } from '@kiot/contracts'
 import type { Queryable } from './queries'
 
@@ -284,9 +293,10 @@ export function invariant9Replay(opts: { sample?: number } = {}): InvariantCheck
     name: 'Chạy lại applyStockStep khớp cột dẫn xuất',
     async run(db) {
       const pairs = await db.query<{ product_id: string; branch_id: string }>(
-        `SELECT DISTINCT m.product_id, m.branch_id FROM stock_movements m
-         WHERE NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.product_id = m.product_id AND q.branch_id = m.branch_id)
-         ${opts.sample ? `ORDER BY random() LIMIT ${Math.trunc(opts.sample)}` : ''}`,
+        `SELECT product_id, branch_id FROM (
+           SELECT DISTINCT m.product_id, m.branch_id FROM stock_movements m
+           WHERE NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.product_id = m.product_id AND q.branch_id = m.branch_id)
+         ) x ${opts.sample ? `ORDER BY random() LIMIT ${Math.trunc(opts.sample)}` : ''}`,
       )
       const out: InvariantProblem[] = []
       for (const p of pairs.rows) {
@@ -343,6 +353,111 @@ export function invariant9Replay(opts: { sample?: number } = {}): InvariantCheck
   }
 }
 
+/** Chỉ số giá vốn theo chứng từ: Σ chỉ số (hàng, chứng từ) = dấu × Σ value_change sổ kho (S18). */
+const COST_METRIC_SIGNS: [string, string, number][] = [
+  ['HD', 'cogs', -1],
+  ['TEST_OUT', 'cogs', -1],
+  ['TH', 'return_cogs', 1],
+  ['XH', 'disposal_value', -1],
+  ['XD', 'internal_issue_value', -1],
+]
+
+/**
+ * 9b (S18). Bước có giá trị DẪN XUẤT phải khớp nguồn của nó (sau mọi lần tính lại):
+ * - dòng đảo: step_value = reversalStep(dòng gốc);
+ * - nhận chuyển (CHN): step_value = |Σ giá trị dòng gửi| (trừ phiếu gắn cờ giá chuyển lệch do khóa sổ);
+ * - chỉ số giá vốn của chứng từ (cogs, return_cogs, xuất hủy, xuất dùng, kiểm kho) = Σ giá trị sổ kho của chứng từ
+ *   (dòng đảo tính bằng − giá trị dòng gốc — như lúc hủy; phần chênh khi kho âm nằm ở cost_adjustment).
+ */
+export const invariant9bDerived: InvariantCheck = {
+  id: '9b',
+  name: 'Giá trị bước dẫn xuất và chỉ số giá vốn chứng từ khớp sổ kho',
+  async run(db) {
+    const out: InvariantProblem[] = []
+    const rev = await db.query<{
+      id: string
+      step_value: string | null
+      step_kind: StockStepKind
+      qty_change: string
+      value_change: string
+    }>(
+      `SELECT r.id, r.step_value::text, o.step_kind, o.qty_change::text, o.value_change::text
+       FROM stock_movements r JOIN stock_movements o ON o.id = r.reverses_movement_id
+       WHERE NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.product_id = r.product_id AND q.branch_id = r.branch_id)`,
+    )
+    for (const r of rev.rows) {
+      const want = reversalStep({ kind: r.step_kind, qty: r.qty_change, valueChange: r.value_change }).value
+      if (r.step_value === null || !toD(r.step_value).eq(want))
+        out.push({
+          invariant: '9b',
+          message: 'Dòng đảo có giá trị bước khác dòng gốc',
+          details: { movementId: r.id },
+        })
+    }
+    const chn = await db.query<{ id: string; step_value: string | null; v: string | null }>(
+      `SELECT m.id, m.step_value::text,
+              (SELECT SUM(s.value_change)::text FROM stock_movements s WHERE s.doc_type = 'CH' AND s.doc_id = m.doc_id
+                 AND s.doc_line_id = m.doc_line_id AND s.product_id = m.product_id AND s.reverses_movement_id IS NULL) AS v
+       FROM stock_movements m JOIN transfers t ON t.id = m.doc_id
+       WHERE m.doc_type = 'CHN' AND m.step_kind = 'IN_PRICED' AND m.reverses_movement_id IS NULL
+         AND NOT t.price_locked_mismatch
+         AND NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.branch_id IN (m.branch_id, t.branch_id)
+                           AND q.product_id = m.product_id)`,
+    )
+    for (const r of chn.rows)
+      if (r.v !== null && (r.step_value === null || !toD(r.step_value).eq(value4(toD(r.v).abs()))))
+        out.push({
+          invariant: '9b',
+          message: 'Nhận chuyển hàng có giá trị khác dòng gửi',
+          details: { movementId: r.id },
+        })
+    const values = COST_METRIC_SIGNS.map(([t, m, s]) => `('${t}', '${m}', ${s})`).join(', ')
+    out.push(
+      ...(await rows(
+        db,
+        '9b',
+        'Chỉ số giá vốn của chứng từ ≠ Σ sổ kho',
+        `WITH map(doc_type, metric, sign) AS (VALUES ${values}),
+         mv AS (SELECT m.doc_type, m.doc_id, m.branch_id, m.product_id,
+                       SUM(CASE WHEN m.reverses_movement_id IS NULL THEN m.value_change ELSE -o.value_change END) * map.sign AS v
+                FROM stock_movements m JOIN map ON map.doc_type = m.doc_type
+                  LEFT JOIN stock_movements o ON o.id = m.reverses_movement_id
+                GROUP BY 1, 2, 3, 4, map.sign),
+         mt AS (SELECT p.doc_type, p.doc_id, p.branch_id, p.product_id, SUM(p.amount) AS v
+                FROM posted_doc_metrics p JOIN map ON map.doc_type = p.doc_type AND map.metric = p.metric
+                WHERE p.target = 'PRODUCT' GROUP BY 1, 2, 3, 4)
+         SELECT COALESCE(mv.doc_type, mt.doc_type) AS doc_type, COALESCE(mv.doc_id, mt.doc_id) AS doc_id,
+                COALESCE(mv.product_id, mt.product_id) AS product_id, mv.v::text AS stock, mt.v::text AS metric
+         FROM mv FULL JOIN mt ON mt.doc_type = mv.doc_type AND mt.doc_id = mv.doc_id AND mt.branch_id = mv.branch_id
+                              AND mt.product_id = mv.product_id
+         WHERE COALESCE(mv.v, 0) <> COALESCE(mt.v, 0)
+           AND NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.product_id = COALESCE(mv.product_id, mt.product_id)
+                             AND q.branch_id = COALESCE(mv.branch_id, mt.branch_id))`,
+      )),
+      ...(await rows(
+        db,
+        '9b',
+        'Chỉ số kiểm kho (thừa − thiếu) ≠ Σ sổ kho',
+        `WITH mv AS (SELECT m.doc_id, m.branch_id, m.product_id,
+                            SUM(CASE WHEN m.reverses_movement_id IS NULL THEN m.value_change ELSE -o.value_change END) AS v
+                     FROM stock_movements m LEFT JOIN stock_movements o ON o.id = m.reverses_movement_id
+                     WHERE m.doc_type = 'KK' GROUP BY 1, 2, 3),
+         mt AS (SELECT doc_id, branch_id, product_id,
+                       SUM(CASE WHEN metric = 'stocktake_gain_value' THEN amount ELSE -amount END) AS v
+                FROM posted_doc_metrics WHERE doc_type = 'KK' AND target = 'PRODUCT'
+                  AND metric IN ('stocktake_gain_value', 'stocktake_loss_value') GROUP BY 1, 2, 3)
+         SELECT COALESCE(mv.doc_id, mt.doc_id) AS doc_id, COALESCE(mv.product_id, mt.product_id) AS product_id,
+                mv.v::text AS stock, mt.v::text AS metric
+         FROM mv FULL JOIN mt ON mt.doc_id = mv.doc_id AND mt.branch_id = mv.branch_id AND mt.product_id = mv.product_id
+         WHERE COALESCE(mv.v, 0) <> COALESCE(mt.v, 0)
+           AND NOT EXISTS (SELECT 1 FROM cost_recalc_queue q WHERE q.product_id = COALESCE(mv.product_id, mt.product_id)
+                             AND q.branch_id = COALESCE(mv.branch_id, mt.branch_id))`,
+      )),
+    )
+    return out
+  },
+}
+
 export const defaultInvariants = (opts: { replaySample?: number } = {}): InvariantRegistry =>
   new InvariantRegistry()
     .register(invariant1Stock)
@@ -353,3 +468,4 @@ export const defaultInvariants = (opts: { replaySample?: number } = {}): Invaria
     .register(invariant11LineReturns)
     .register(invariant7Daily)
     .register(invariant9Replay({ ...(opts.replaySample ? { sample: opts.replaySample } : {}) }))
+    .register(invariant9bDerived)

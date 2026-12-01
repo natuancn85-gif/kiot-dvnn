@@ -684,10 +684,13 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 `id bigint IDENTITY PK` · `event_type text NN` · `payload jsonb NN` · `dedupe_key text NULL UNIQUE` · `created_at` · `available_at timestamptz NN DEFAULT now()` · `attempts integer NN DEFAULT 0` · `last_error text NULL` · `sent_at timestamptz NULL`. Index (`available_at`) WHERE sent_at IS NULL.
 
 ### 9.15 `processed_client_events` (12 §2.3)
-`client_uuid uuid PK` · `device_id uuid NULL` · `device_seq bigint NULL` · `actor_id uuid NN` · `command text NN` (POST/CANCEL/REPLACE) · `doc_type text NN` · `doc_id uuid NULL` · `status text NN CHECK IN ('IN_PROGRESS','DONE','FAILED')` · `response jsonb NULL` · `request_hash text NN` (gửi lại cùng uuid nhưng nội dung khác → 409) · `created_at` · `processed_at timestamptz NULL`.
+`client_uuid uuid PK` · `device_id uuid NULL` · `device_seq bigint NULL` · `actor_id uuid NN` · `command text NN` (POST/CANCEL/REPLACE/TIME_CHANGE — CR-014) · `doc_type text NN` · `doc_id uuid NULL` · `status text NN CHECK IN ('IN_PROGRESS','DONE','FAILED')` · `response jsonb NULL` · `request_hash text NN` (gửi lại cùng uuid nhưng nội dung khác → 409) · `created_at` · `processed_at timestamptz NULL`.
 
 ### 9.16 `cost_recalc_queue` (12 §5.2 — worker ở S18)
-`id uuid PK` · `product_id uuid NN` · `branch_id uuid NN` · `from_time timestamptz NN` · `reason text NN` · `created_at` · `claimed_at timestamptz NULL` · `claimed_by text NULL`. UNIQUE (`product_id`, `branch_id`) WHERE claimed_at IS NULL.
+`id uuid PK` · `product_id uuid NN` · `branch_id uuid NN` · `from_time timestamptz NN` · `reason text NN` · `created_at` · `claimed_at timestamptz NULL` · `claimed_by text NULL`. UNIQUE (`product_id`, `branch_id`) WHERE claimed_at IS NULL. `reason`: `OFFLINE_BACKDATED` (hóa đơn offline muộn > 500 dòng), `TIME_CHANGE` (đổi giờ chứng từ > 500 dòng), `TRANSFER_PROPAGATION` (giá chuyển đổi → chi nhánh nhận). Có yêu cầu ⇒ `branch_costs.is_recalculating = true`; worker (S18) xử lý xong và không còn yêu cầu khác của cặp → `false`.
+
+### 9.16b `invariant_runs` — kết quả kiểm bất biến trên dữ liệu thật (CR-014, S18 — migration 0007)
+`id uuid PK` · `started_at timestamptz NN DEFAULT now()` · `finished_at timestamptz NULL` · `trigger text NN CHECK IN ('NIGHTLY','MANUAL')` · `replay_sample integer NULL` (bất biến 9 chạy trên mẫu bao nhiêu cặp hàng × chi nhánh; NULL = toàn bộ) · `status text NN CHECK IN ('RUNNING','OK','PROBLEMS','FAILED')` · `problem_count integer NN DEFAULT 0` · `problems jsonb NN DEFAULT '[]'` (tối đa 200 sai lệch đầu) · `error text NULL` · `started_by uuid NULL FK users`. Hằng đêm 02:00 (giờ VN) + Chủ cửa hàng bấm chạy. Chỉ báo, không tự sửa.
 
 ### 9.17 `sync_tombstones` (ghi bằng trigger — 12 §6.5)
 `id bigint IDENTITY PK` · `entity text NN` (tên bảng) · `entity_key jsonb NN` (khóa chính của dòng bị xóa) · `branch_id uuid NULL` · `txid xid8 NN DEFAULT pg_current_xact_id()` · `deleted_at timestamptz NN DEFAULT now()`. Index (`txid`, `id`).

@@ -15,6 +15,8 @@ export interface DashboardDto {
   date: string
   branchIds: string[]
   showCost: boolean
+  /** S18: còn tính lại giá vốn chạy nền → giá vốn / lợi nhuận chưa cuối cùng. */
+  costRecalculating: boolean
   today: PeriodSummary
   yesterday: PeriodSummary
   month: PeriodSummary
@@ -41,6 +43,7 @@ export interface DashboardDto {
   }
 }
 export interface EodSummaryDto {
+  costRecalculating: boolean
   date: string
   sales: PeriodSummary & { debtIncrease: string }
   payments: { method: string; amount: string }[]
@@ -145,3 +148,6 @@ export const DOC_NAMES: Record<string, string> = {
   CKTT: 'Chiết khấu thanh toán',
   DCN: 'Điều chỉnh công nợ',
 }
+
+/** S18: băng báo giá vốn đang được tính lại (sau khi đổi giờ chứng từ / hóa đơn offline đến muộn nhiều dòng). */
+export const RECALC_NOTE = 'Đang tính lại giá vốn — số giá vốn, lợi nhuận có thể còn thay đổi trong ít phút.'

@@ -342,7 +342,7 @@ Quy tắc chung (S17):
 - **Số liệu lấy từ bảng tổng hợp ngày** (`daily_branch_metrics`, `daily_product_stats`, `posted_doc_metrics`). Hủy ghi âm vào **ngày hủy**,
   ngày gốc giữ nguyên (QĐ-11 = B). Doanh thu = trước thuế; doanh thu thuần = doanh thu − giá trị trả hàng; giá vốn = giá vốn bán − giá vốn
   hàng trả.
-- `dashboard` → `{ date, branchIds, showCost, today, yesterday, month: PeriodSummary, hourly[24] { hour, revenue, netRevenue, invoiceCount },
+- `dashboard` → `{ date, branchIds, showCost, costRecalculating (S18), today, yesterday, month: PeriodSummary, hourly[24] { hour, revenue, netRevenue, invoiceCount },
   daily[] { date, netRevenue } (từ đầu tháng), topProducts (10 hàng doanh thu thuần cao nhất tháng), alerts { transferDiscrepancies (phiếu
   chuyển "Báo lệch" chưa xử lý), overLimitCustomers (nợ > hạn mức) } }`. `PeriodSummary = { revenue, returnValue, netRevenue, invoiceCount,
   returnCount, cancelledCount, discount, surcharge, cogs?, grossProfit? }`.
@@ -364,7 +364,21 @@ Quy tắc chung (S17):
 |---|---|---|
 | GET | `/health` | sống / CSDL / Redis |
 | GET | `/api/docs`, `/api/openapi.json` | OpenAPI (sinh `packages/api-client`) |
-| GET | `/api/v1/admin/invariants/last-run` · POST `/admin/invariants/run` | kết quả kiểm thử bất biến | (owner) |
+| GET | `/api/v1/admin/invariants/last-run` → `{ run: InvariantRun \| null }` | kết quả lần kiểm bất biến gần nhất (Chủ cửa hàng — S18) |
+| POST | `/api/v1/admin/invariants/run` `{ full? }` → 202 `{ run }` (RUNNING) | Chủ cửa hàng bấm kiểm (chạy nền; mặc định mẫu 200 cặp hàng × chi nhánh cho bất biến 9; đang chạy dở → trả lần đó) |
+| POST | `/api/v1/platform/txn-time/preview` `{ docType, docId, newTime, reason? }` → `TimeChangeInfo` | xem trước đổi thời gian (không ghi) — `platform.txn_time.change` (S18) |
+| POST | `/api/v1/platform/txn-time/change` (+ `Idempotency-Key`) cùng thân → `TimeChangeInfo` | đổi thời gian giao dịch (QĐ-02) — `platform.txn_time.change` (S18) |
+
+S18 — đổi thời gian giao dịch (CR-014):
+
+- `docType` ∈ `PN, THN, HD, TH, XH, XD` (chủ dự án chốt: không đổi giờ chuyển hàng, kiểm kho); chứng từ phải đang có hiệu lực; `newTime` ISO, không
+  ở tương lai, khác giờ cũ (`VALIDATION_FAILED`).
+- Chặn: `PERIOD_LOCKED` (ngày cũ hoặc ngày mới đã khóa sổ), `TIME_CHANGE_NEGATIVE_STOCK` (dời làm tồn âm ở một thời điểm nào đó mà trước đó không âm),
+  `RECALC_CHAIN_LOCKED` (hàng đã chuyển sang chi nhánh khác đã khóa sổ ở thời điểm nhận).
+- `TimeChangeInfo = { docType, docId, code, oldTime, newTime, rows, background, changedDocs[] { docType, docId, code }, propagatedBranches[] }`:
+  `rows` = số dòng sổ kho cần tính lại (mọi chi nhánh trong chuỗi); `rows ≤ 500` → tính lại ngay (`background = false`, `changedDocs` = chứng từ đổi giá vốn);
+  nhiều hơn → chạy nền (`background = true`; báo cáo hiện `costRecalculating`).
+- Báo cáo `dashboard`, `end-of-day?view=summary`, `sales`, `profit` thêm `costRecalculating: boolean` (còn yêu cầu tính lại ở chi nhánh trong phạm vi).
 
 ---
 

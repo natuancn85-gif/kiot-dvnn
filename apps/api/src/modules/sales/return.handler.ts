@@ -295,6 +295,14 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
       )
   },
 
+  /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */
+  async onTimeChanged(tx: Tx, saved, at) {
+    await tx.query(`UPDATE sales_returns SET txn_time = $2, updated_at = now() WHERE id = $1`, [
+      saved.docId,
+      at,
+    ])
+  },
+
   async onCancelled(tx: Tx, saved, info) {
     await tx.query(
       `UPDATE sales_returns SET status = 'CANCELLED', cancelled_at = $2, cancel_reason = $3, updated_at = now() WHERE id = $1`,

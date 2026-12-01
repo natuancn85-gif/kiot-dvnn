@@ -28,6 +28,7 @@ import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { INVOICE_STATUS, type InvoiceDetail, type InvoiceListItem, METHOD } from './types'
+import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
 function InvoiceDetailModal({
   id,
@@ -191,6 +192,18 @@ function InvoiceDetailModal({
             </tbody>
           </table>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+            {d.status === 'COMPLETED' && (
+              <ChangeTimeButton
+                docType="HD"
+                docId={d.id}
+                code={d.code}
+                txnTime={d.txnTime}
+                onChanged={() => {
+                  onChanged()
+                  void load().catch(setErr)
+                }}
+              />
+            )}
             {d.status === 'COMPLETED' && s.can('sales.invoice.cancel') && (
               <Button
                 variant="danger"

@@ -35,7 +35,21 @@ export {
   invariant5Fund,
   invariant7Daily,
   invariant9Replay,
+  invariant9bDerived,
   type InvariantCheck,
   type InvariantProblem,
 } from './invariants'
 export { enqueueCostRecalc } from './recalc-queue'
+export {
+  CostRecalcWorker,
+  type CostRecalcWorkerOptions,
+  RECALC_INLINE_LIMIT,
+  RECALC_BATCH,
+  type RecalcTarget,
+  type InlineRecalcResult,
+  recalcInline,
+  branchLockedAt,
+  registerRecalcRule,
+  type RecalcDocRule,
+} from './recalc'
+export { TIME_CHANGE_DOC_TYPES, type TimeChangeMeta, type TimeChangeInfo } from './time-change'

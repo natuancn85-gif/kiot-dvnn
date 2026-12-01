@@ -31,6 +31,7 @@ import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
 interface PrListItem {
   id: string
@@ -149,6 +150,18 @@ function Detail({
           </p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <PrintButton docType="THN" data={(shop) => supplierReturnPrintData(shop, d)} />
+            {d.status === 'COMPLETED' && (
+              <ChangeTimeButton
+                docType="THN"
+                docId={d.id}
+                code={d.code}
+                txnTime={d.txnTime}
+                onChanged={() => {
+                  onChanged()
+                  void load().catch(setErr)
+                }}
+              />
+            )}
             {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu

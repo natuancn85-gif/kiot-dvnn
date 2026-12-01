@@ -40,6 +40,7 @@ import {
   type ReturnQuote,
   type Returnable,
 } from './types'
+import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
 function ReturnDetailModal({
   id,
@@ -138,6 +139,18 @@ function ReturnDetailModal({
           </table>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
             <PrintButton docType="TH" data={(shop) => returnPrintData(shop, d)} />
+            {d.status === 'COMPLETED' && (
+              <ChangeTimeButton
+                docType="TH"
+                docId={d.id}
+                code={d.code}
+                txnTime={d.txnTime}
+                onChanged={() => {
+                  onChanged()
+                  void load().catch(setErr)
+                }}
+              />
+            )}
             {d.status === 'COMPLETED' && s.can('sales.return.cancel') && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu trả

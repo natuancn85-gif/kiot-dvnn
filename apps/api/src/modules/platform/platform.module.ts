@@ -9,6 +9,10 @@ import { BranchHooks } from './branches/branch-hooks'
 import { BranchesController } from './branches/branches.controller'
 import { BranchesService } from './branches/branches.service'
 import { ErrorFilter } from './common/error.filter'
+import { InvariantsController } from './cost/invariants.controller'
+import { InvariantsService } from './cost/invariants.service'
+import { RecalcRuntime } from './cost/recalc-runtime'
+import { TxnTimeController } from './cost/txn-time.controller'
 import { createValidationPipe } from './common/validation'
 import { POSTING_ENGINE, postingEngineProvider } from './engine/engine.provider'
 import { PlatformCancelPolicy, PlatformCodes, PlatformShiftProvider } from './engine/providers'
@@ -27,6 +31,7 @@ import { UsersService } from './users/users.service'
 
 /**
  * Nền tảng (S05): đăng nhập, quyền, chi nhánh/kho/máy bán, thiết lập, nhật ký, thông báo, mẫu in,
+ * đổi thời gian chứng từ + worker tính lại giá vốn + kiểm bất biến (S18),
  * và PostingEngine dùng chung (cài nhà cung cấp dịch vụ của platform). Guard/pipe/filter toàn cục đăng ký ở đây.
  */
 @Module({
@@ -39,6 +44,8 @@ import { UsersService } from './users/users.service'
     AuditController,
     NotificationsController,
     PrintTemplatesController,
+    TxnTimeController,
+    InvariantsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AccessGuard },
@@ -59,6 +66,8 @@ import { UsersService } from './users/users.service'
     PlatformCancelPolicy,
     PlatformShiftProvider,
     postingEngineProvider,
+    InvariantsService,
+    RecalcRuntime,
   ],
   exports: [
     AuditService,

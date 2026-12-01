@@ -23,6 +23,7 @@ import { useSession } from '../../lib/session'
 import {
   DOC_NAMES,
   METHOD_NAMES,
+  RECALC_NOTE,
   type EodCashRow,
   type EodProductRow,
   type EodSalesRow,
@@ -175,6 +176,11 @@ export function EndOfDayPage() {
         ]}
       />
       <ErrorBanner error={err} />
+      {showCost && sum?.costRecalculating && (
+        <div className="k-alert k-alert--info" data-testid="recalc-banner">
+          {RECALC_NOTE}
+        </div>
+      )}
       {view === 'summary' && sum && <SummaryTab x={sum} showCost={showCost} />}
       {view === 'sales' && (
         <DataTable

@@ -8,7 +8,7 @@ import { Card, DataTable, ErrorBanner, PageHeader, formatMoney, formatQty } from
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { BarChart } from './BarChart'
-import type { DashboardDto, PeriodSummary } from './types'
+import { type DashboardDto, type PeriodSummary, RECALC_NOTE } from './types'
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -97,6 +97,11 @@ export function DashboardPage() {
         }
       />
       <ErrorBanner error={err} />
+      {d?.showCost && d.costRecalculating && (
+        <div className="k-alert k-alert--info" data-testid="recalc-banner">
+          {RECALC_NOTE}
+        </div>
+      )}
       {d && (
         <>
           <Kpis d={d} showCost={d.showCost} />

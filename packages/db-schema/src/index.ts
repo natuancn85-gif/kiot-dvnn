@@ -83,6 +83,7 @@ export {
   deviceSyncCursors,
   userPermissionOverrides,
   customerGroupMembers,
+  invariantRuns,
 } from './generated/schema'
 export { auditLogs } from './audit-logs'
 export { xid8 } from './types'

@@ -18,8 +18,16 @@ import { DailyAccumulator, type DocInfo, executePlan, finalizeTransaction } from
 import { mergeLockKeys, orderLocks } from './lock-order'
 import { acquireLocks } from './locks'
 import { type EngineProviders, defaultProviders } from './providers'
-import { enqueueCostRecalc } from './recalc-queue'
+import {
+  RECALC_INLINE_LIMIT,
+  type RecalcTarget,
+  branchLockedAt,
+  countFrom,
+  enqueueTarget,
+  recalcInline,
+} from './recalc'
 import type { LockedSnapshot } from './snapshot'
+import { type TimeChangeInfo, type TimeChangeMeta, applyTimeChange } from './time-change'
 import type {
   CancelMeta,
   DocumentHandler,
@@ -39,6 +47,8 @@ export interface PostingEngineOptions {
   lockTimeoutMs?: number
   /** Số lần thử lại khi deadlock / lỗi tuần tự hóa / hết giờ chờ khóa (mặc định 3). */
   maxRetries?: number
+  /** S18: số dòng sổ tối đa tính lại ngay trong giao dịch (mặc định RECALC_INLINE_LIMIT = 500). */
+  recalcInlineLimit?: number
 }
 
 const RETRYABLE = new Set(['40P01', '40001', '55P03'])
@@ -93,11 +103,13 @@ export class PostingEngine {
   private readonly handlers = new Map<string, DocumentHandler<unknown>>()
   private readonly lockTimeoutMs: number
   private readonly maxRetries: number
+  readonly recalcInlineLimit: number
 
   constructor(private readonly opts: PostingEngineOptions) {
     this.providers = { ...defaultProviders(), ...opts.providers }
     this.lockTimeoutMs = opts.lockTimeoutMs ?? 3000
     this.maxRetries = opts.maxRetries ?? 3
+    this.recalcInlineLimit = opts.recalcInlineLimit ?? RECALC_INLINE_LIMIT
   }
 
   /** Đăng ký handler để hủy / sửa theo docType. */
@@ -149,10 +161,75 @@ export class PostingEngine {
     )
   }
 
+  /**
+   * Đổi thời gian giao dịch (S18 — QĐ-02; quyền platform.txn_time.change kiểm ở API). Dời mọi dòng sổ sang giờ mới,
+   * tính lại giá vốn từ min(giờ cũ, giờ mới): ≤ RECALC_INLINE_LIMIT dòng tính ngay, nhiều hơn chạy nền.
+   */
+  changeTxnTime(docType: string, docId: string, newTime: Date, meta: TimeChangeMeta): Promise<PostResult> {
+    return this.run(
+      'TIME_CHANGE',
+      docType,
+      meta,
+      { docId, newTime: newTime.toISOString() },
+      undefined,
+      async (tx) => {
+        const saved = await this.lockDocRow(tx, docType, docId)
+        const info = await applyTimeChange(
+          tx,
+          this.providers,
+          this.handlers.get(docType),
+          saved,
+          newTime,
+          meta,
+          {
+            dryRun: false,
+            inlineLimit: this.recalcInlineLimit,
+          },
+        )
+        return {
+          docId,
+          code: saved.code,
+          status: saved.status,
+          version: saved.version,
+          txnTime: info.newTime,
+          warnings: [],
+          timeChange: info,
+        }
+      },
+    )
+  }
+
+  /** Xem trước đổi thời gian (chạy thử trong giao dịch rồi hủy — không ghi gì). */
+  async previewTxnTime(
+    docType: string,
+    docId: string,
+    newTime: Date,
+    actorId: string,
+  ): Promise<TimeChangeInfo> {
+    const tx = await this.opts.pool.connect()
+    try {
+      await tx.query('BEGIN')
+      await tx.query(`SELECT set_config('lock_timeout', $1, true)`, [`${this.lockTimeoutMs}ms`])
+      const saved = await this.lockDocRow(tx, docType, docId)
+      return await applyTimeChange(
+        tx,
+        this.providers,
+        this.handlers.get(docType),
+        saved,
+        newTime,
+        { clientUuid: 'preview', actorId },
+        { dryRun: true, inlineLimit: this.recalcInlineLimit },
+      )
+    } finally {
+      await tx.query('ROLLBACK').catch(() => {})
+      tx.release()
+    }
+  }
+
   // ───────────── Giao dịch + chống trùng + thử lại ─────────────
 
   private async run(
-    command: 'POST' | 'CANCEL' | 'REPLACE',
+    command: 'POST' | 'CANCEL' | 'REPLACE' | 'TIME_CHANGE',
     docType: string,
     meta: { clientUuid: string; actorId: string; deviceId?: string; deviceSeq?: number },
     payload: unknown,
@@ -269,13 +346,17 @@ export class PostingEngine {
     return saved
   }
 
-  /** Hóa đơn offline ghi vào quá khứ → xếp yêu cầu tính lại giá vốn (worker ở S18). */
-  private async enqueueBackdated(
+  /**
+   * Hóa đơn offline ghi vào quá khứ (S18): có dòng sổ sau giờ bán → tính lại giá vốn từ giờ bán.
+   * ≤ RECALC_INLINE_LIMIT dòng → tính ngay trong giao dịch (đang giữ khóa branch_costs); nhiều hơn → xếp hàng đợi chạy nền.
+   */
+  private async recalcBackdated(
     tx: Tx,
     plan: LedgerPlan,
     snap: LockedSnapshot,
     docId: string,
   ): Promise<void> {
+    const targets: RecalcTarget[] = []
     const seen = new Set<string>()
     for (const l of plan.stock) {
       const { branchId } = snap.stock(l.warehouseId, l.productId)
@@ -286,14 +367,19 @@ export class PostingEngine {
         `SELECT 1 FROM stock_movements WHERE product_id = $1 AND branch_id = $2 AND txn_time > $3 AND doc_id <> $4 LIMIT 1`,
         [l.productId, branchId, snap.txnTime, docId],
       )
-      if (later.rowCount)
-        await enqueueCostRecalc(tx, {
-          productId: l.productId,
-          branchId,
-          fromTime: snap.txnTime,
-          reason: 'OFFLINE_BACKDATED',
-        })
+      if (later.rowCount) targets.push({ productId: l.productId, branchId, fromTime: snap.txnTime })
     }
+    if (!targets.length) return
+    let rows = 0
+    for (const t of targets) rows += await countFrom(tx, t)
+    if (rows > this.recalcInlineLimit) {
+      for (const t of targets) await enqueueTarget(tx, t, 'OFFLINE_BACKDATED')
+      return
+    }
+    await recalcInline(tx, targets, {
+      isLocked: (b, at) => branchLockedAt(tx, b, at),
+      budget: this.recalcInlineLimit,
+    })
   }
 
   // ───────────── POST ─────────────
@@ -310,7 +396,7 @@ export class PostingEngine {
     const acc = new DailyAccumulator()
     const { result, plan } = await this.postOne(tx, handler, doc, meta, snap, acc, shiftId)
     await finalizeTransaction(tx, snap, acc)
-    if (meta.source === 'offline') await this.enqueueBackdated(tx, plan, snap, result.docId)
+    if (meta.source === 'offline') await this.recalcBackdated(tx, plan, snap, result.docId)
     return result
   }
 

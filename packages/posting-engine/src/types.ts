@@ -348,6 +348,8 @@ export interface DocumentHandler<TDoc> {
   presetId?(doc: TDoc): string | undefined
   /** Điều kiện hủy riêng (HĐĐT, tuổi chứng từ…) — kiểm SAU khi khóa. */
   checkCancel?(saved: SavedDocRef, snap: Snapshot, ctx: HandlerCtx): Violation[]
+  /** S18: đổi thời gian giao dịch (QĐ-02) — cập nhật cột txn_time của bảng chứng từ module. */
+  onTimeChanged?(tx: Tx, saved: SavedDocRef, newTime: Date): Promise<void>
   /** Cập nhật trạng thái chứng từ của module khi bị hủy / bị thay. */
   onCancelled?(
     tx: Tx,
@@ -383,6 +385,8 @@ export interface PostResult {
   version: number
   txnTime: string
   warnings: Warning[]
+  /** S18: kết quả đổi thời gian giao dịch. */
+  timeChange?: import('./time-change').TimeChangeInfo
   /** postMany (CR-009): các chứng từ ghi kèm trong cùng giao dịch (vd. hóa đơn đổi hàng). */
   related?: { docType: string; docId: string; code: string }[]
 }

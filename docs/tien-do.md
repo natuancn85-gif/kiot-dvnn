@@ -22,7 +22,8 @@
 | S16          | Kết ca, mẫu in, in ấn                                     | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S16.md`, CR-012, `docs/huong-dan/in-an.md`      |
 | S17          | Báo cáo lát 2                                             | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S17.md`, CR-013                                 |
 | KT2          | Kiểm tích hợp lát 2                                       | 2   | 🔵 PR chờ duyệt (bản gọn)                 | `docs/kiem-tra/KT2.md`                                         |
-| S18–S19      | Lát 3: tính lại giá vốn, bán offline                      | 3   | ⬜                                        |                                                                |
+| S18          | Tính lại giá vốn, đổi thời gian giao dịch                 | 3   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S18.md`, CR-014                                 |
+| S19          | Bán offline                                               | 3   | ⬜                                        |                                                                |
 | KT3, S20–S23 | Kiểm tích hợp, thử tải, hạ tầng, chuyển dữ liệu, chạy thử | 3   | ⬜                                        |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
@@ -34,3 +35,4 @@ Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết địn
 - Hạ tầng (S21): máy chủ chạy thử trước trên **Mac mini M4**; chủ dự án tự vận hành; thời gian gián đoạn càng ít càng tốt.
 - Chuyển dữ liệu (S22): **có** — chuyển dữ liệu từ KiotViet sang.
 - KT2: làm bản gọn sau S17.
+- S18: đổi giờ được PN, THN, HD, TH, XH, XD (không CH, KK); ≤ 500 dòng sổ kho tính lại ngay, nhiều hơn chạy nền.

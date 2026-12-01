@@ -17,7 +17,7 @@ import {
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { BarChart } from './BarChart'
-import type { SalesReportRow } from './types'
+import { RECALC_NOTE, type SalesReportRow } from './types'
 
 type GroupBy = 'day' | 'branch' | 'product'
 interface SalesReportDto {
@@ -25,6 +25,7 @@ interface SalesReportDto {
   to: string
   groupBy: GroupBy
   showCost: boolean
+  costRecalculating: boolean
   items: SalesReportRow[]
 }
 
@@ -95,6 +96,11 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
         <DateRangePicker value={range} onChange={setRange} />
       </div>
       <ErrorBanner error={err} />
+      {d?.showCost && d.costRecalculating && (
+        <div className="k-alert k-alert--info" data-testid="recalc-banner">
+          {RECALC_NOTE}
+        </div>
+      )}
       {profit && d && !d.showCost && (
         <p className="k-muted">Bạn không có quyền xem giá vốn nên không xem được lợi nhuận.</p>
       )}

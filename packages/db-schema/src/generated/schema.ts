@@ -2981,35 +2981,6 @@ export const outboxEvents = pgTable("outbox_events", {
 	unique("outbox_events_dedupe_key_key").on(table.dedupeKey),
 ]);
 
-export const processedClientEvents = pgTable("processed_client_events", {
-	clientUuid: uuid("client_uuid").primaryKey().notNull(),
-	deviceId: uuid("device_id"),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	deviceSeq: bigint("device_seq", { mode: "number" }),
-	actorId: uuid("actor_id").notNull(),
-	command: text().notNull(),
-	docType: text("doc_type").notNull(),
-	docId: uuid("doc_id"),
-	status: text().notNull(),
-	response: jsonb(),
-	requestHash: text("request_hash").notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
-}, (table) => [
-	foreignKey({
-			columns: [table.actorId],
-			foreignColumns: [users.id],
-			name: "processed_client_events_actor_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.deviceId],
-			foreignColumns: [devices.id],
-			name: "processed_client_events_device_id_fkey"
-		}),
-	check("processed_client_events_command_check", sql`command = ANY (ARRAY['POST'::text, 'CANCEL'::text, 'REPLACE'::text])`),
-	check("processed_client_events_status_check", sql`status = ANY (ARRAY['IN_PROGRESS'::text, 'DONE'::text, 'FAILED'::text])`),
-]);
-
 export const costRecalcQueue = pgTable("cost_recalc_queue", {
 	id: uuid().primaryKey().notNull(),
 	productId: uuid("product_id").notNull(),
@@ -3043,6 +3014,35 @@ export const syncTombstones = pgTable("sync_tombstones", {
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("sync_tombstones_txid_idx").using("btree", table.txid.asc().nullsLast().op("int8_ops"), table.id.asc().nullsLast().op("int8_ops")),
+]);
+
+export const processedClientEvents = pgTable("processed_client_events", {
+	clientUuid: uuid("client_uuid").primaryKey().notNull(),
+	deviceId: uuid("device_id"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	deviceSeq: bigint("device_seq", { mode: "number" }),
+	actorId: uuid("actor_id").notNull(),
+	command: text().notNull(),
+	docType: text("doc_type").notNull(),
+	docId: uuid("doc_id"),
+	status: text().notNull(),
+	response: jsonb(),
+	requestHash: text("request_hash").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	foreignKey({
+			columns: [table.actorId],
+			foreignColumns: [users.id],
+			name: "processed_client_events_actor_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.deviceId],
+			foreignColumns: [devices.id],
+			name: "processed_client_events_device_id_fkey"
+		}),
+	check("processed_client_events_command_check", sql`command = ANY (ARRAY['POST'::text, 'CANCEL'::text, 'REPLACE'::text, 'TIME_CHANGE'::text])`),
+	check("processed_client_events_status_check", sql`status = ANY (ARRAY['IN_PROGRESS'::text, 'DONE'::text, 'FAILED'::text])`),
 ]);
 
 export const pointLedger = pgTable("point_ledger", {
@@ -3177,6 +3177,28 @@ export const lineReturnEntries = pgTable("line_return_entries", {
 	unique("line_return_entries_seq_key").on(table.seq),
 	unique("line_return_entries_reverses_entry_id_key").on(table.reversesEntryId),
 	check("line_return_entries_target_table_check", sql`target_table = ANY (ARRAY['invoice_lines'::text, 'invoice_line_components'::text, 'purchase_receipt_lines'::text])`),
+]);
+
+export const invariantRuns = pgTable("invariant_runs", {
+	id: uuid().primaryKey().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	trigger: text().notNull(),
+	replaySample: integer("replay_sample"),
+	status: text().default('RUNNING').notNull(),
+	problemCount: integer("problem_count").default(0).notNull(),
+	problems: jsonb().default([]).notNull(),
+	error: text(),
+	startedBy: uuid("started_by"),
+}, (table) => [
+	index("invariant_runs_started_idx").using("btree", table.startedAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.startedBy],
+			foreignColumns: [users.id],
+			name: "invariant_runs_started_by_fkey"
+		}),
+	check("invariant_runs_status_check", sql`status = ANY (ARRAY['RUNNING'::text, 'OK'::text, 'PROBLEMS'::text, 'FAILED'::text])`),
+	check("invariant_runs_trigger_check", sql`trigger = ANY (ARRAY['NIGHTLY'::text, 'MANUAL'::text])`),
 ]);
 
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {

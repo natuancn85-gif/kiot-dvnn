@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { seed } from '@kiot/db-schema/seed'
 import { createTestDb, type TestDb } from '@kiot/test-kit'
-import { MemoryAudit, PostingEngine, testCodes, type PostMeta } from '../src'
+import { MemoryAudit, PostingEngine, registerRecalcRule, testCodes, type PostMeta } from '../src'
 import { testIn, testOut, testPay } from './test-handlers'
 
 export interface World {
@@ -24,6 +24,9 @@ export interface World {
   cash2: string
   meta(extra?: Partial<PostMeta>): PostMeta
 }
+
+// Hóa đơn thử ghi chỉ số giá vốn 'cogs' như HD → bộ tính lại (S18) sửa cả chỉ số này.
+registerRecalcRule('TEST_OUT', { costStat: (_q, vc) => ['cogs', vc.neg()] })
 
 export async function setupWorld(): Promise<World> {
   const t = await createTestDb()

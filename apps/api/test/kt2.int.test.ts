@@ -112,9 +112,20 @@ describe('KT2 — kịch bản xuyên module, 2 chi nhánh, 2 ngày', () => {
     // ── Nhập: CN1 A 100 × 12.000, B 50 × 30.000; CN2 A 20 × 13.000.
     const pA = await product('Mì gói KT2', '20000')
     const pB = await product('Dầu ăn KT2', '50000')
-    await receive(A(), w11, pA, '100', '12000')
-    await receive(A(), w11, pB, '50', '30000')
+    const nA = await receive(A(), w11, pA, '100', '12000')
+    const nB = await receive(A(), w11, pB, '50', '30000')
     await receive(B(), w21, pA, '20', '13000')
+    // Phiếu nhập CN1 thực tế làm từ hôm qua (trước Y1): Chủ cửa hàng đổi thời gian (S18) — có hàng để Y1 bán đúng giá vốn.
+    for (const n of [nA, nB])
+      ok(
+        await cmd('POST', '/api/v1/platform/txn-time/change', {
+          docType: 'PN',
+          docId: n.docId,
+          newTime: new Date(yesterdayAt.getTime() - 3600_000).toISOString(),
+          reason: 'Nhập từ hôm qua',
+        }),
+        200,
+      )
 
     // ── Ngày 1 (hôm qua) CN1: Y1 = A × 5 = 100.000 tiền mặt.
     const y1 = await invoiceAt(T, {

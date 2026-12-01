@@ -32,6 +32,7 @@ import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import type { BranchUser, IssueDetail, IssueKind, IssueListItem, NamedItem } from './types'
+import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
 const CFG = {
   XH: {
@@ -192,6 +193,18 @@ function Detail({
             )}
             {d.status === 'DRAFT' && s.can(c.perm.create) && (
               <Button onClick={() => nav(`${c.path}/${d.id}/edit`)}>Sửa phiếu tạm</Button>
+            )}
+            {d.status === 'COMPLETED' && (
+              <ChangeTimeButton
+                docType={kind}
+                docId={d.id}
+                code={d.code}
+                txnTime={d.txnTime}
+                onChanged={() => {
+                  onChanged()
+                  void load().catch(setErr)
+                }}
+              />
             )}
             {d.status !== 'CANCELLED' && s.can(c.perm.cancel) && (
               <Button variant="danger" onClick={() => setCancel(true)}>

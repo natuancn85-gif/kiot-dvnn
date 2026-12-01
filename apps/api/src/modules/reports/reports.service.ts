@@ -58,6 +58,14 @@ export class ReportsService {
     return resolveScope(this.pool, this.perms, a, perm, branchIds)
   }
 
+  /** S18: còn yêu cầu tính lại giá vốn chạy nền ở chi nhánh trong phạm vi → giá vốn / lợi nhuận có thể chưa cuối cùng. */
+  private async recalculating(sc: ReportScope): Promise<boolean> {
+    const r = await this.pool.query(`SELECT 1 FROM cost_recalc_queue WHERE branch_id = ANY($1) LIMIT 1`, [
+      sc.branchIds,
+    ])
+    return !!r.rowCount
+  }
+
   // ───────────────────────── tổng hợp kỳ ─────────────────────────
   async summary(sc: ReportScope, from: string, to: string): Promise<PeriodSummary> {
     const r = await this.pool.query<{ metric: string; v: string }>(
@@ -170,6 +178,7 @@ export class ReportsService {
       date: d,
       branchIds: sc.branchIds,
       showCost: sc.cost,
+      costRecalculating: await this.recalculating(sc),
       today,
       yesterday,
       month,
@@ -237,6 +246,7 @@ export class ReportsService {
     const tot = (xs: { v: string }[]) => s(xs.reduce((t, x) => t.plus(x.v), new D(0)))
     return {
       date: d,
+      costRecalculating: await this.recalculating(sc),
       sales: { ...sum, debtIncrease: s(n(debt.rows[0]?.v)) },
       payments: pay.rows.map((x) => ({ method: x.method, amount: s(toD(x.v)) })),
       cash: {
@@ -545,6 +555,7 @@ export class ReportsService {
       to,
       groupBy,
       showCost: sc.cost,
+      costRecalculating: await this.recalculating(sc),
       items: r.rows.map((x) => {
         const net = n(x.rev).minus(n(x.ret))
         return {

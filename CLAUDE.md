@@ -67,6 +67,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Giao diện (từ S06): gọi API qua `@kiot/api-client` (`api.get/post/put/del`, lệnh chứng từ `api.command` tự gắn Idempotency-Key);
   ô tiền / SL / giá chỉ dùng `MoneyInput` / `QtyInput` / `PriceInput` của `@kiot/ui` (giá trị CHUỖI); lỗi hiện bằng `ErrorBanner` / `toast.error`;
   màn hình mới: thêm vào `apps/web/src/features/routes.tsx` (+ mục menu ở `lib/menu.ts` nếu cần).
+- Giá vốn (từ S18): chứng từ chen vào quá khứ (đổi giờ, hóa đơn offline muộn) → bộ tính lại của posting-engine (≤ 500 dòng tính ngay, nhiều hơn
+  `cost_recalc_queue` + `CostRecalcWorker`). Loại chứng từ mới có giá vốn dòng / chỉ số giá vốn → khai `RULES` trong `recalc.ts` (hoặc `registerRecalcRule`)
+  và `onTimeChanged` nếu được đổi giờ; bất biến 9b kiểm.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 

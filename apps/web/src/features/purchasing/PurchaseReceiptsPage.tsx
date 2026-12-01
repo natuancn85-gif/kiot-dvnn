@@ -33,6 +33,7 @@ import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { CostTypesDialog } from './CostTypesDialog'
+import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
 const STATUS_TEXT: Record<string, string> = {
   DRAFT: 'Phiếu tạm',
@@ -271,6 +272,18 @@ function ReceiptDetail({
           <div
             style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}
           >
+            {r.status === 'COMPLETED' && (
+              <ChangeTimeButton
+                docType="PN"
+                docId={r.id}
+                code={r.code}
+                txnTime={r.txnTime}
+                onChanged={() => {
+                  onChanged()
+                  void load().catch(setErr)
+                }}
+              />
+            )}
             {r.status !== 'CANCELLED' && s.can('purchasing.receipt.cancel') && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu

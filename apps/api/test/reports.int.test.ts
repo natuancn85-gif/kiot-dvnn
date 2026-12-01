@@ -50,6 +50,17 @@ const product = async (price: string, cost: string) => {
     lines: [{ productId: r.body.id, qty: '100', unitPrice: cost }],
   })
   expect(rc.status, JSON.stringify(rc.body)).toBe(201)
+  // Nhập từ trước hóa đơn "hôm qua" (Chủ cửa hàng đổi thời gian — S18) → hóa đơn hôm qua có hàng, giá vốn đúng.
+  const ch = await T.api('POST', '/api/v1/platform/txn-time/change', {
+    ...H(),
+    body: {
+      docType: 'PN',
+      docId: rc.body.docId,
+      newTime: new Date(yesterdayAt.getTime() - 3600_000).toISOString(),
+    },
+    headers: { 'idempotency-key': randomUUID() },
+  })
+  expect(ch.status, JSON.stringify(ch.body)).toBe(200)
   return r.body.id as string
 }
 const sell = async (lines: unknown[], payments: unknown[], extra: Record<string, unknown> = {}) => {

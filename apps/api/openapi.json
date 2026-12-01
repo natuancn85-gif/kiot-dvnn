@@ -2020,6 +2020,141 @@
         ]
       }
     },
+    "/api/v1/platform/txn-time/preview": {
+      "post": {
+        "operationId": "TxnTimeController_preview",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TxnTimeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "platform/txn-time"
+        ]
+      }
+    },
+    "/api/v1/platform/txn-time/change": {
+      "post": {
+        "operationId": "TxnTimeController_change",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TxnTimeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "platform/txn-time"
+        ]
+      }
+    },
+    "/api/v1/admin/invariants/last-run": {
+      "get": {
+        "operationId": "InvariantsController_lastRun",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin/invariants"
+        ]
+      }
+    },
+    "/api/v1/admin/invariants/run": {
+      "post": {
+        "operationId": "InvariantsController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunInvariantsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin/invariants"
+        ]
+      }
+    },
     "/api/v1/catalog/categories": {
       "get": {
         "operationId": "TaxonomyController_categories",
@@ -12084,6 +12219,46 @@
           },
           "isDefault": {
             "type": "boolean"
+          }
+        }
+      },
+      "TxnTimeBody": {
+        "type": "object",
+        "properties": {
+          "docType": {
+            "type": "string",
+            "enum": [
+              "PN",
+              "THN",
+              "HD",
+              "TH",
+              "XH",
+              "XD"
+            ]
+          },
+          "docId": {
+            "type": "string"
+          },
+          "newTime": {
+            "type": "string",
+            "description": "Giờ mới (ISO 8601, không ở tương lai)"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docType",
+          "docId",
+          "newTime"
+        ]
+      },
+      "RunInvariantsBody": {
+        "type": "object",
+        "properties": {
+          "full": {
+            "type": "boolean",
+            "description": "true: chạy lại toàn bộ sổ kho (chậm); mặc định lấy mẫu 200 cặp hàng × chi nhánh"
           }
         }
       },
