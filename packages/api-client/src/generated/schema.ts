@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/print-templates/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PrintTemplatesController_resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/print-templates/{id}": {
         parameters: {
             query?: never;
@@ -2164,6 +2180,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/shifts/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_currentShift"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/shifts/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_openShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/shifts/{id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_shiftSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/shifts/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_closeShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/shifts/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_confirmShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_listShifts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/sellers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_sellers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/transfers": {
         parameters: {
             query?: never;
@@ -2985,7 +3113,8 @@ export interface components {
             value: Record<string, never>;
         };
         TemplateDto: {
-            docType: string;
+            /** @enum {string} */
+            docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
             name: string;
             /** @enum {string} */
             paperSize: "K57" | "K80" | "A5" | "A4" | "LABEL";
@@ -3525,6 +3654,28 @@ export interface components {
         };
         ChannelBody: {
             name: string;
+        };
+        OpenShiftBody: {
+            /**
+             * @description Tiền mặt đầu ca
+             * @example 500000
+             */
+            openingCash: string;
+            note?: string | null;
+        };
+        CashCountDto: {
+            /** @example 500000 */
+            denomination: number;
+            /** @example 3 */
+            count: number;
+        };
+        CloseShiftBody: {
+            /** @description Tiền mặt thực tế; trống = tổng đếm theo mệnh giá */
+            actualCash?: string | null;
+            cashCounts?: components["schemas"]["CashCountDto"][];
+            note?: string | null;
+            /** @description Bắt buộc khi chênh lệch vượt ngưỡng */
+            differenceReason?: string | null;
         };
         TransferLineDto: {
             productId: string;
@@ -4764,6 +4915,29 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PrintTemplatesController_resolve: {
+        parameters: {
+            query: {
+                docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+                /** @description Mẫu chọn cụ thể; trống = mẫu mặc định của chi nhánh */
+                templateId?: string;
+                /** @description Khổ muốn in khi chưa có mẫu riêng (vd. máy in K57) */
+                paperSize?: "K57" | "K80" | "A5" | "A4" | "LABEL";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8105,6 +8279,169 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_currentShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_openShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenShiftBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_shiftSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_closeShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseShiftBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_confirmShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_listShifts: {
+        parameters: {
+            query?: {
+                userId?: string;
+                from?: string;
+                to?: string;
+                status?: "OPEN" | "CLOSED";
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_sellers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -128,7 +128,7 @@ describe('S16 — ca làm việc', () => {
     const r = await cmd('POST', `${SH}/open`, { openingCash: '500000' }, P(), key)
     expect(r.status, JSON.stringify(r.body)).toBe(201)
     shift = r.body
-    expect(shift).toMatchObject({ id: key, status: 'OPEN', openingCash: '500000.00', expectedCash: '500000' })
+    expect(shift).toMatchObject({ id: key, status: 'OPEN', openingCash: '500000', expectedCash: '500000' })
     expect(shift.code).toMatch(/^KC/)
     const again = await cmd('POST', `${SH}/open`, { openingCash: '500000' }, P(), key)
     expect(again.body.id).toBe(key)
@@ -222,8 +222,8 @@ describe('S16 — ca làm việc', () => {
     expect(r.body).toMatchObject({
       status: 'CLOSED',
       expectedCash: '513000',
-      actualCash: '510000.00',
-      difference: '-3000.00',
+      actualCash: '510000',
+      difference: '-3000',
       cashCounts: [
         { denomination: 500000, count: 1 },
         { denomination: 10000, count: 1 },

@@ -3,6 +3,7 @@
  */
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT, POS_PORT } from './env'
+import { ensureShiftOpen } from './pos-shift'
 
 const API = `http://localhost:${API_PORT}`
 const POS = `http://localhost:${POS_PORT}`
@@ -119,6 +120,7 @@ test('máy bán: trả hàng + F7 đổi hàng → khách trả thêm 200.000 �
   await page.getByLabel('Mã máy bán (vd. M001)').fill(device)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('combobox', { name: 'Tìm hàng' })).toBeEnabled({ timeout: 30_000 })
+  await ensureShiftOpen(page)
   await page.getByRole('button', { name: 'Trả hàng' }).click()
   await page.getByRole('textbox', { name: 'Tìm hóa đơn cần trả' }).fill(inv.code)
   await expect(page.getByRole('option', { name: new RegExp(inv.code) })).toBeVisible()

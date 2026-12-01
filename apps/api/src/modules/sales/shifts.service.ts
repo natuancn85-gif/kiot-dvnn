@@ -141,6 +141,8 @@ export function summarizeVouchers(vs: CashVoucherView[]): {
 }
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
+/** NUMERIC(18,2) đọc từ CSDL ('500000.00') → chuỗi tiền gọn như các API khác ('500000'). */
+const m = (v: unknown): string | null => (v == null ? null : money(toD(v as string)).toString())
 const fail = (code: ErrorCode, msg: string, details?: Record<string, unknown>): never => {
   throw new DomainError(code, msg, details)
 }
@@ -436,10 +438,10 @@ export class ShiftsService implements OnModuleInit {
         status: x.status as 'OPEN' | 'CLOSED',
         openedAt: (x.opened_at as Date).toISOString(),
         closedAt: iso(x.closed_at as Date | null),
-        openingCash: x.opening_cash as string,
-        expectedCash: (x.expected_cash as string) ?? null,
-        actualCash: (x.actual_cash as string) ?? null,
-        difference: (x.difference as string) ?? null,
+        openingCash: m(x.opening_cash)!,
+        expectedCash: m(x.expected_cash),
+        actualCash: m(x.actual_cash),
+        difference: m(x.difference),
         confirmed: !!x.confirmed_by,
       }),
       (x) => ({ t: (x.opened_at as Date).toISOString(), id: x.id }),
@@ -576,10 +578,10 @@ export class ShiftsService implements OnModuleInit {
       status: s.status as 'OPEN' | 'CLOSED',
       openedAt: (s.opened_at as Date).toISOString(),
       closedAt: iso(closedAt),
-      openingCash: s.opening_cash_t as string,
+      openingCash: m(s.opening_cash_t)!,
       expectedCash: money(expected).toString(),
-      actualCash: (s.actual_cash_t as string) ?? null,
-      difference: (s.difference_t as string) ?? null,
+      actualCash: m(s.actual_cash_t),
+      difference: m(s.difference_t),
       differenceReason: (s.difference_reason as string) ?? null,
       note: (s.note as string) ?? null,
       confirmedBy: (s.confirmed_by as string) ?? null,

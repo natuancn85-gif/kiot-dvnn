@@ -5,6 +5,7 @@
  */
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT, POS_PORT } from './env'
+import { ensureShiftOpen } from './pos-shift'
 
 const API = `http://localhost:${API_PORT}`
 const POS = `http://localhost:${POS_PORT}`
@@ -102,6 +103,8 @@ async function loginPos(page: Page) {
   await page.keyboard.type(device)
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeEnabled({ timeout: 30_000 })
+  await ensureShiftOpen(page)
+  await search(page).focus()
 }
 
 test('bán bằng bàn phím: quét 3 lần, hàng cân, giảm %, thuế, tab giữ khi tải lại, tiền thừa, F9', async ({
@@ -230,13 +233,76 @@ test('khách lẻ trả thiếu bị chặn → F4 thêm khách → ghi nợ; ch
   await expect(pd).toContainText('Đủ tiền')
   await pd.getByRole('button', { name: 'Xong' }).click()
   await page.keyboard.press('F9')
-  // Thông báo của hóa đơn trước có thể còn trên màn hình → chờ máy chủ có hóa đơn MỚI.
-  await expect
-    .poll(async () => (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0].id, { timeout: 15_000 })
-    .not.toBe(inv.id)
-  const inv2 = (await call('GET', '/api/v1/sales/invoices?limit=1')).items[0]
+  // Thông báo của hóa đơn trước có thể còn trên màn hình → chờ máy chủ có hóa đơn MỚI 160.000 (bỏ qua hóa đơn
+  // của file e2e khác chạy song song).
+  const fresh = async () => {
+    const items: { id: string; total: string }[] = (await call('GET', '/api/v1/sales/invoices?limit=10'))
+      .items
+    const newer = items.slice(
+      0,
+      Math.max(
+        0,
+        items.findIndex((x) => x.id === inv.id),
+      ),
+    )
+    return newer.find((x) => x.total === '160000')
+  }
+  await expect.poll(async () => !!(await fresh()), { timeout: 15_000 }).toBe(true)
+  const inv2 = await fresh()
   const d2 = await call('GET', `/api/v1/sales/invoices/${inv2.id}`)
   expect(
     d2.vouchers.map((v: { method: string; amount: string }) => `${v.method}:${v.amount}`).sort(),
   ).toEqual(['BANK_TRANSFER:60000', 'CASH:100000'])
+})
+
+test('kết ca (S16): tiền mặt dự kiến = đầu ca + thu − chi; nhập thực tế → ca đóng, có chênh lệch, in phiếu bàn giao', async ({
+  page,
+}) => {
+  // Ghi lại nội dung các lần in (in qua iframe ẩn) để kiểm phiếu bàn giao ca.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printed: string[] }
+    w.__printed = []
+    new MutationObserver((ms) =>
+      ms.forEach((m) =>
+        m.addedNodes.forEach((n) => {
+          if (n instanceof HTMLIFrameElement) w.__printed.push(n.contentDocument?.body?.textContent ?? '')
+        }),
+      ),
+    ).observe(document, { childList: true, subtree: true })
+  })
+  await loginPos(page)
+  // Bán 1 hóa đơn tiền mặt trong ca.
+  await page.keyboard.press('F3')
+  await page.keyboard.type(P.soda!.barcode)
+  await page.keyboard.press('Enter')
+  await expect(payable(page)).toHaveText('10.000')
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Đã lập hóa đơn HD/)).toBeVisible()
+
+  const open = (await call('GET', '/api/v1/sales/shifts?status=OPEN')).items.find(
+    (x: { userName: string }) => x.userName === 'Thu ngân CN1',
+  )
+  const sum = await call('GET', `/api/v1/sales/shifts/${open.id}/summary`)
+  expect(BigInt(sum.expectedCash)).toBe(BigInt(sum.openingCash) + BigInt(sum.cashIn) - BigInt(sum.cashOut))
+  expect(BigInt(sum.cashIn)).toBeGreaterThanOrEqual(10000n)
+
+  await page.getByRole('button', { name: /^Kết ca \(/ }).click()
+  const dlg = page.getByRole('dialog', { name: `Kết ca ${sum.code}` })
+  const fmt = (v: bigint) => v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  await expect(dlg.getByTestId('expected-cash')).toHaveText(fmt(BigInt(sum.expectedCash)))
+  const actual = BigInt(sum.expectedCash) - 1000n
+  await dlg.getByLabel('Tiền mặt thực tế').fill(actual.toString())
+  await expect(dlg.getByTestId('difference')).toHaveText('-1.000')
+  await dlg.getByRole('button', { name: 'Kết ca và in phiếu' }).click()
+  await expect(page.getByText(`Đã kết ca ${sum.code}`)).toBeVisible()
+
+  const closed = await call('GET', `/api/v1/sales/shifts/${open.id}/summary`)
+  expect(closed).toMatchObject({ status: 'CLOSED', actualCash: actual.toString(), difference: '-1000' })
+  await expect
+    .poll(async () =>
+      (await page.evaluate(() => (window as unknown as { __printed: string[] }).__printed)).join('\n'),
+    )
+    .toContain('PHIẾU BÀN GIAO CA')
+  // Ca đã đóng → máy bán đòi mở ca mới trước khi bán tiếp.
+  await expect(page.getByRole('dialog', { name: 'Mở ca làm việc' })).toBeVisible()
 })
