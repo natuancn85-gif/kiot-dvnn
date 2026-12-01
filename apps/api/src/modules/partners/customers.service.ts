@@ -1,0 +1,599 @@
+/**
+ * Khách hàng (06 D1): riêng từng chi nhánh (QĐ-09), SĐT không trùng trong chi nhánh, mã KH000001 duy nhất toàn hệ thống.
+ * Khách lẻ = không chọn khách (QĐ-13) — không có hồ sơ dùng chung. Công nợ / chỉ số đọc qua PartnerQuery (posting-engine).
+ */
+import { Inject, Injectable } from '@nestjs/common'
+import ExcelJS from 'exceljs'
+import { DomainError } from '@kiot/contracts'
+import { toD } from '@kiot/domain-core'
+import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
+import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import {
+  AuditService,
+  type AuthContext,
+  type Page,
+  PlatformCodes,
+  SettingsService,
+  decodeCursor,
+  encodeCursor,
+  newId,
+  pageLimit,
+} from '../platform'
+
+export interface CustomerInput {
+  code?: string
+  name: string
+  phone?: string | null
+  subPhone?: string | null
+  email?: string | null
+  birthDate?: string | null
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | null
+  type?: 'PERSON' | 'ORGANIZATION'
+  organization?: string | null
+  taxCode?: string | null
+  idNumber?: string | null
+  passport?: string | null
+  address?: string | null
+  area?: string | null
+  ward?: string | null
+  einvoiceInfo?: Record<string, string> | null
+  ownerUserId?: string | null
+  debtLimit?: string | null
+  debtDaysLimit?: number | null
+  groupIds?: string[]
+  note?: string | null
+}
+
+export interface CustomerDto {
+  id: string
+  code: string
+  branchId: string
+  branchName: string
+  name: string
+  phone: string | null
+  subPhone: string | null
+  email: string | null
+  birthDate: string | null
+  gender: 'MALE' | 'FEMALE' | 'OTHER' | null
+  type: 'PERSON' | 'ORGANIZATION'
+  organization: string | null
+  taxCode: string | null
+  idNumber: string | null
+  passport: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  einvoiceInfo: Record<string, string> | null
+  ownerUserId: string | null
+  ownerName: string | null
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  groupIds: string[]
+  groupNames: string[]
+  note: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  createdAt: string
+  /** Nợ hiện tại (âm = cửa hàng giữ tiền của khách). */
+  debt: string
+  unallocatedCredit: string
+  points: string
+  totalPoints: string
+  totalInvoiced: string
+  totalNet: string
+  invoiceCount: number
+  lastPurchaseAt: string | null
+  oldestOpenDebtAt: string | null
+}
+
+const SELECT = `SELECT c.*, b.name AS branch_name, u.display_name AS owner_name,
+  COALESCE((SELECT json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY g.name)
+            FROM customer_group_members m JOIN customer_groups g ON g.id = m.group_id
+            WHERE m.customer_id = c.id AND NOT m.removed AND g.deleted_at IS NULL), '[]'::json) AS groups
+  FROM customers c JOIN branches b ON b.id = c.branch_id LEFT JOIN users u ON u.id = c.owner_user_id`
+
+const toDto = (x: Record<string, unknown>, st: CustomerStatsView): CustomerDto => {
+  const groups = x.groups as { id: string; name: string }[]
+  return {
+    id: x.id as string,
+    code: x.code as string,
+    branchId: x.branch_id as string,
+    branchName: x.branch_name as string,
+    name: x.name as string,
+    phone: (x.phone as string) ?? null,
+    subPhone: (x.sub_phone as string) ?? null,
+    email: (x.email as string) ?? null,
+    birthDate: x.birth_date ? (x.birth_date as Date).toISOString().slice(0, 10) : null,
+    gender: (x.gender as CustomerDto['gender']) ?? null,
+    type: x.type as CustomerDto['type'],
+    organization: (x.organization as string) ?? null,
+    taxCode: (x.tax_code as string) ?? null,
+    idNumber: (x.id_number as string) ?? null,
+    passport: (x.passport as string) ?? null,
+    address: (x.address as string) ?? null,
+    area: (x.area as string) ?? null,
+    ward: (x.ward as string) ?? null,
+    einvoiceInfo: (x.einvoice_info as Record<string, string>) ?? null,
+    ownerUserId: (x.owner_user_id as string) ?? null,
+    ownerName: (x.owner_name as string) ?? null,
+    debtLimit: x.debt_limit === null ? null : toD(x.debt_limit as string).toString(),
+    debtDaysLimit: (x.debt_days_limit as number) ?? null,
+    groupIds: groups.map((g) => g.id),
+    groupNames: groups.map((g) => g.name),
+    note: (x.note as string) ?? null,
+    status: x.status as CustomerDto['status'],
+    deleted: x.deleted_at !== null,
+    createdAt: (x.created_at as Date).toISOString(),
+    debt: st.debt.toString(),
+    unallocatedCredit: st.unallocatedCredit.toString(),
+    points: st.points.toString(),
+    totalPoints: st.totalPoints.toString(),
+    totalInvoiced: st.totalInvoiced.toString(),
+    totalNet: st.totalNet.toString(),
+    invoiceCount: st.invoiceCount,
+    lastPurchaseAt: st.lastPurchaseAt?.toISOString() ?? null,
+    oldestOpenDebtAt: st.oldestOpenDebtAt?.toISOString() ?? null,
+  }
+}
+export const normPhone = (p?: string | null) => (p ? p.replace(/[\s.-]/g, '') : null) || null
+
+export interface CustomerListQuery {
+  q?: string
+  groupId?: string
+  ownerUserId?: string
+  status?: string
+  withDebt?: boolean
+  cursor?: string
+  limit?: string
+}
+
+@Injectable()
+export class CustomersService {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    private readonly audit: AuditService,
+    private readonly codes: PlatformCodes,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async withStats(
+    rows: Record<string, unknown>[],
+    db: DbPool | DbClient = this.pool,
+  ): Promise<CustomerDto[]> {
+    const st = await PartnerQuery.customerStats(
+      db,
+      rows.map((r) => r.id as string),
+    )
+    return rows.map((r) => toDto(r, st.get(r.id as string)!))
+  }
+
+  /**
+   * Danh sách theo chi nhánh (branchIds: 1 hoặc nhiều — người có quyền xem chi nhánh khác).
+   * Chế độ người phụ trách (owner_manager_mode): người không phải chủ chỉ thấy khách của mình / chưa có người phụ trách,
+   * riêng tìm ĐÚNG số điện thoại vẫn ra (để bán được).
+   */
+  async list(a: AuthContext, branchIds: string[], q: CustomerListQuery): Promise<Page<CustomerDto>> {
+    const limit = pageLimit(q.limit)
+    const cur = decodeCursor<{ code: string }>(q.cursor)
+    const ownerMode = !a.isOwner && (await this.settings.get<boolean>('owner_manager_mode'))
+    const r = await this.pool.query(
+      `${SELECT} WHERE c.branch_id = ANY($1::uuid[]) AND c.deleted_at IS NULL AND c.merged_into_id IS NULL
+         AND ($2::text IS NULL OR c.code ILIKE '%' || $2 || '%' OR c.name ILIKE '%' || $2 || '%' OR c.phone LIKE '%' || $2 || '%'
+              OR c.sub_phone LIKE '%' || $2 || '%')
+         AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = $3 AND NOT m.removed))
+         AND ($4::uuid IS NULL OR c.owner_user_id = $4)
+         AND ($5::text IS NULL OR $5 = 'ALL' OR c.status = $5)
+         AND ($6::text IS NULL OR c.code > $6)
+         AND (NOT $8::bool OR c.owner_user_id IS NULL OR c.owner_user_id = $9 OR c.phone = $2)
+       ORDER BY c.code LIMIT $7`,
+      [
+        branchIds,
+        q.q?.trim() || null,
+        q.groupId ?? null,
+        q.ownerUserId ?? null,
+        q.status ?? 'ACTIVE',
+        cur?.code ?? null,
+        limit + 1,
+        ownerMode,
+        a.userId,
+      ],
+    )
+    const rows = r.rows.slice(0, limit)
+    const items = await this.withStats(rows)
+    return {
+      items: q.withDebt ? items.filter((x) => x.debt !== '0') : items,
+      nextCursor:
+        r.rows.length > limit ? encodeCursor({ code: rows[rows.length - 1]!.code as string }) : null,
+    }
+  }
+
+  async get(id: string, db: DbPool | DbClient = this.pool): Promise<CustomerDto> {
+    const r = await db.query(`${SELECT} WHERE c.id = $1`, [id])
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy khách hàng')
+    return (await this.withStats(r.rows, db))[0]!
+  }
+
+  private async checkPhone(db: DbClient, branchId: string, phone: string | null, exceptId?: string) {
+    if (!phone) return
+    const r = await db.query(
+      `SELECT code, name FROM customers WHERE branch_id = $1 AND phone = $2 AND deleted_at IS NULL
+         AND id <> COALESCE($3::uuid, '00000000-0000-0000-0000-000000000000')`,
+      [branchId, phone, exceptId ?? null],
+    )
+    if (r.rows[0])
+      throw new DomainError(
+        'DUPLICATE_PHONE',
+        `SĐT ${phone} đã có ở khách ${r.rows[0].code} — ${r.rows[0].name} (cùng chi nhánh)`,
+        { code: r.rows[0].code },
+      )
+  }
+
+  private check(b: CustomerInput) {
+    if (b.debtLimit !== undefined && b.debtLimit !== null && toD(b.debtLimit).isNegative())
+      throw new DomainError('VALIDATION_FAILED', 'Hạn mức nợ không được âm')
+    if (b.birthDate && Number.isNaN(Date.parse(b.birthDate)))
+      throw new DomainError('VALIDATION_FAILED', 'Ngày sinh không hợp lệ')
+  }
+
+  private async setGroups(tx: DbClient, id: string, groupIds: string[]) {
+    // Thêm tay → luôn ở trong nhóm; gỡ tay → đánh dấu removed (không tự thêm lại).
+    const cur = await tx.query<{ group_id: string; removed: boolean }>(
+      `SELECT group_id, removed FROM customer_group_members WHERE customer_id = $1`,
+      [id],
+    )
+    const want = new Set(groupIds)
+    for (const g of groupIds)
+      await tx.query(
+        `INSERT INTO customer_group_members(group_id, customer_id, source) VALUES ($1,$2,'MANUAL')
+         ON CONFLICT (group_id, customer_id) DO UPDATE SET source = 'MANUAL', removed = false`,
+        [g, id],
+      )
+    for (const c of cur.rows)
+      if (!want.has(c.group_id) && !c.removed)
+        await tx.query(
+          `UPDATE customer_group_members SET removed = true, source = 'MANUAL' WHERE group_id = $1 AND customer_id = $2`,
+          [c.group_id, id],
+        )
+  }
+
+  async create(
+    tx: DbClient,
+    a: AuthContext,
+    branchId: string,
+    b: CustomerInput,
+    o: { bulk?: boolean; id?: string } = {},
+  ): Promise<string> {
+    this.check(b)
+    const phone = normPhone(b.phone)
+    await this.checkPhone(tx, branchId, phone)
+    // S19 (CR-015): khách tạm của máy bán offline giữ id = client_uuid máy đã sinh.
+    const id = o.id ?? newId()
+    const code = b.code?.trim() || (await this.codes.next(tx, 'KH'))
+    await tx.query(
+      `INSERT INTO customers(id, code, branch_id, name, phone, sub_phone, email, birth_date, gender, type, organization, tax_code,
+         id_number, passport, address, area, ward, einvoice_info, owner_user_id, debt_limit, debt_days_limit, note, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23)`,
+      [
+        id,
+        code,
+        branchId,
+        b.name.trim(),
+        phone,
+        normPhone(b.subPhone),
+        b.email ?? null,
+        b.birthDate || null,
+        b.gender ?? null,
+        b.type ?? 'PERSON',
+        b.organization ?? null,
+        b.taxCode ?? null,
+        b.idNumber ?? null,
+        b.passport ?? null,
+        b.address ?? null,
+        b.area ?? null,
+        b.ward ?? null,
+        b.einvoiceInfo ? JSON.stringify(b.einvoiceInfo) : null,
+        b.ownerUserId ?? null,
+        b.debtLimit || null,
+        b.debtDaysLimit ?? null,
+        b.note ?? null,
+        a.userId,
+      ],
+    )
+    if (b.groupIds?.length) await this.setGroups(tx, id, b.groupIds)
+    if (!o.bulk)
+      await this.audit.write(tx, a, {
+        module: 'partners',
+        action: 'CREATE',
+        entityType: 'customer',
+        entityId: id,
+        entityCode: code,
+        branchId,
+        after: b,
+      })
+    return id
+  }
+
+  async update(tx: DbClient, a: AuthContext, id: string, b: CustomerInput): Promise<void> {
+    this.check(b)
+    const before = await this.get(id, tx)
+    if (before.deleted) throw new DomainError('NOT_FOUND', 'Khách hàng đã bị xóa')
+    const phone = b.phone === undefined ? before.phone : normPhone(b.phone)
+    await this.checkPhone(tx, before.branchId, phone, id)
+    const v = <K extends keyof CustomerInput>(k: K, cur: unknown) => (b[k] === undefined ? cur : b[k])
+    await tx.query(
+      `UPDATE customers SET name = $2, phone = $3, sub_phone = $4, email = $5, birth_date = $6, gender = $7, type = $8,
+         organization = $9, tax_code = $10, id_number = $11, passport = $12, address = $13, area = $14, ward = $15,
+         einvoice_info = $16, owner_user_id = $17, debt_limit = $18, debt_days_limit = $19, note = $20, updated_by = $21,
+         updated_at = now() WHERE id = $1`,
+      [
+        id,
+        b.name.trim(),
+        phone,
+        b.subPhone === undefined ? before.subPhone : normPhone(b.subPhone),
+        v('email', before.email),
+        v('birthDate', before.birthDate) || null,
+        v('gender', before.gender),
+        v('type', before.type),
+        v('organization', before.organization),
+        v('taxCode', before.taxCode),
+        v('idNumber', before.idNumber),
+        v('passport', before.passport),
+        v('address', before.address),
+        v('area', before.area),
+        v('ward', before.ward),
+        b.einvoiceInfo === undefined
+          ? before.einvoiceInfo && JSON.stringify(before.einvoiceInfo)
+          : b.einvoiceInfo && JSON.stringify(b.einvoiceInfo),
+        v('ownerUserId', before.ownerUserId),
+        v('debtLimit', before.debtLimit) || null,
+        v('debtDaysLimit', before.debtDaysLimit),
+        v('note', before.note),
+        a.userId,
+      ],
+    )
+    if (b.groupIds) await this.setGroups(tx, id, b.groupIds)
+    await this.audit.write(tx, a, {
+      module: 'partners',
+      action: 'UPDATE',
+      entityType: 'customer',
+      entityId: id,
+      entityCode: before.code,
+      branchId: before.branchId,
+      before,
+      after: b,
+    })
+  }
+
+  async setStatus(tx: DbClient, a: AuthContext, id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<void> {
+    const c = await this.get(id, tx)
+    await tx.query(`UPDATE customers SET status = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [
+      id,
+      status,
+      a.userId,
+    ])
+    await this.audit.write(tx, a, {
+      module: 'partners',
+      action: status === 'ACTIVE' ? 'ACTIVATE' : 'DEACTIVATE',
+      entityType: 'customer',
+      entityId: id,
+      entityCode: c.code,
+      branchId: c.branchId,
+    })
+  }
+
+  /** Xóa = ẩn, giữ giao dịch; tên hiện "{DEL}". SĐT được giải phóng (chỉ kiểm SĐT trùng trên khách chưa xóa). */
+  async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
+    const c = await this.get(id, tx)
+    await tx.query(
+      `UPDATE customers SET deleted_at = now(), status = 'INACTIVE', name = name || ' {DEL}', updated_by = $2, updated_at = now()
+       WHERE id = $1`,
+      [id, a.userId],
+    )
+    await this.audit.write(tx, a, {
+      module: 'partners',
+      action: 'DELETE',
+      entityType: 'customer',
+      entityId: id,
+      entityCode: c.code,
+      branchId: c.branchId,
+      before: c,
+    })
+  }
+
+  // ───────────── Import / export ─────────────
+  static readonly COLUMNS = [
+    'Mã khách hàng',
+    'Tên khách hàng',
+    'Điện thoại',
+    'SĐT phụ',
+    'Email',
+    'Ngày sinh',
+    'Giới tính',
+    'Loại khách',
+    'Công ty',
+    'Mã số thuế',
+    'Địa chỉ',
+    'Khu vực',
+    'Phường/Xã',
+    'Nhóm khách',
+    'Hạn mức nợ',
+    'Ghi chú',
+  ] as const
+
+  async export(a: AuthContext, branchIds: string[], q: CustomerListQuery): Promise<Buffer> {
+    const items: CustomerDto[] = []
+    let cursor: string | undefined
+    do {
+      const p = await this.list(a, branchIds, { ...q, cursor, limit: '500' })
+      items.push(...p.items)
+      cursor = p.nextCursor ?? undefined
+    } while (cursor)
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('Khách hàng')
+    ws.addRow([...CustomersService.COLUMNS, 'Chi nhánh', 'Nợ hiện tại', 'Tổng bán', 'Điểm', 'Trạng thái'])
+    ws.getRow(1).font = { bold: true }
+    for (const c of items)
+      ws.addRow([
+        c.code,
+        c.name,
+        c.phone ?? '',
+        c.subPhone ?? '',
+        c.email ?? '',
+        c.birthDate ?? '',
+        c.gender === 'MALE' ? 'Nam' : c.gender === 'FEMALE' ? 'Nữ' : '',
+        c.type === 'ORGANIZATION' ? 'Tổ chức' : 'Cá nhân',
+        c.organization ?? '',
+        c.taxCode ?? '',
+        c.address ?? '',
+        c.area ?? '',
+        c.ward ?? '',
+        c.groupNames.join(', '),
+        c.debtLimit ?? '',
+        c.note ?? '',
+        c.branchName,
+        c.debt,
+        c.totalInvoiced,
+        c.points,
+        c.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng',
+      ])
+    ws.columns.forEach((c) => (c.width = 18))
+    return Buffer.from(await wb.xlsx.writeBuffer())
+  }
+
+  /** Import vào chi nhánh đang làm việc: có mã → cập nhật, chưa có → thêm. Lỗi bất kỳ → không ghi dòng nào. */
+  async import(a: AuthContext, branchId: string, buf: Buffer): Promise<{ created: number; updated: number }> {
+    const wb = new ExcelJS.Workbook()
+    try {
+      await wb.xlsx.load(buf as unknown as ArrayBuffer)
+    } catch {
+      throw new DomainError('VALIDATION_FAILED', 'File không đúng định dạng Excel (.xlsx)')
+    }
+    const ws = wb.worksheets[0]
+    if (!ws) throw new DomainError('VALIDATION_FAILED', 'File không có trang dữ liệu')
+    const cell = (v: ExcelJS.CellValue) =>
+      v === null || v === undefined
+        ? ''
+        : v instanceof Date
+          ? v.toISOString().slice(0, 10)
+          : typeof v === 'object' && 'text' in v
+            ? String(v.text)
+            : String(v).trim()
+    const header = (ws.getRow(1).values as ExcelJS.CellValue[]).slice(1).map(cell)
+    const col = (n: string) => header.indexOf(n) + 1
+    if (!col('Tên khách hàng'))
+      throw new DomainError('VALIDATION_FAILED', 'Thiếu cột "Tên khách hàng" — dùng file xuất ra làm mẫu')
+    const rows: { row: number; data: CustomerInput; groups: string[] }[] = []
+    const errors: { row: number; message: string }[] = []
+    ws.eachRow((r, n) => {
+      if (n === 1) return
+      const g = (name: string) => (col(name) ? cell(r.getCell(col(name)).value) : '')
+      if (!g('Tên khách hàng') && !g('Mã khách hàng')) return
+      if (!g('Tên khách hàng')) errors.push({ row: n, message: 'Thiếu tên khách hàng' })
+      const limit = g('Hạn mức nợ').replace(/\./g, '')
+      if (limit && !/^\d+$/.test(limit)) errors.push({ row: n, message: 'Hạn mức nợ phải là số nguyên đồng' })
+      const gt = g('Giới tính').toLowerCase()
+      rows.push({
+        row: n,
+        groups: g('Nhóm khách')
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+        data: {
+          code: g('Mã khách hàng') || undefined,
+          name: g('Tên khách hàng'),
+          phone: g('Điện thoại') || null,
+          subPhone: g('SĐT phụ') || null,
+          email: g('Email') || null,
+          birthDate: g('Ngày sinh') || null,
+          gender: gt === 'nam' ? 'MALE' : gt === 'nữ' || gt === 'nu' ? 'FEMALE' : null,
+          type: g('Loại khách').toLowerCase().startsWith('tổ chức') ? 'ORGANIZATION' : 'PERSON',
+          organization: g('Công ty') || null,
+          taxCode: g('Mã số thuế') || null,
+          address: g('Địa chỉ') || null,
+          area: g('Khu vực') || null,
+          ward: g('Phường/Xã') || null,
+          debtLimit: limit || null,
+          note: g('Ghi chú') || null,
+        },
+      })
+    })
+    const c = await this.pool.connect()
+    try {
+      await c.query('BEGIN')
+      let created = 0
+      let updated = 0
+      for (const r of rows) {
+        try {
+          await c.query('SAVEPOINT r')
+          const groupIds: string[] = []
+          for (const gname of r.groups) {
+            let gid = (
+              await c.query(
+                `SELECT id FROM customer_groups WHERE lower(name) = lower($1) AND deleted_at IS NULL`,
+                [gname],
+              )
+            ).rows[0]?.id as string | undefined
+            if (!gid) {
+              gid = newId()
+              await c.query(
+                `INSERT INTO customer_groups(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`,
+                [gid, gname, a.userId],
+              )
+            }
+            groupIds.push(gid)
+          }
+          const ex = r.data.code
+            ? (
+                await c.query(
+                  `SELECT id, branch_id FROM customers WHERE lower(code) = lower($1) AND deleted_at IS NULL`,
+                  [r.data.code],
+                )
+              ).rows[0]
+            : undefined
+          const data = { ...r.data, ...(groupIds.length ? { groupIds } : {}) }
+          if (ex) {
+            if (ex.branch_id !== branchId)
+              throw new DomainError('BRANCH_SCOPE_DENIED', `Mã ${r.data.code} thuộc chi nhánh khác`)
+            await this.update(c, a, ex.id, data)
+            updated++
+          } else {
+            await this.create(c, a, branchId, data, { bulk: true })
+            created++
+          }
+          await c.query('RELEASE SAVEPOINT r')
+        } catch (e) {
+          await c.query('ROLLBACK TO SAVEPOINT r').catch(() => {})
+          errors.push({
+            row: r.row,
+            message:
+              e instanceof DomainError
+                ? e.message
+                : (e as { code?: string }).code === '23505'
+                  ? 'Trùng mã khách hàng'
+                  : 'Dữ liệu không hợp lệ',
+          })
+        }
+      }
+      if (errors.length) {
+        errors.sort((x, y) => x.row - y.row)
+        throw new DomainError('VALIDATION_FAILED', `File có ${errors.length} lỗi — chưa ghi dòng nào`, {
+          errors,
+        })
+      }
+      await this.audit.write(c, a, {
+        module: 'partners',
+        action: 'CREATE',
+        entityType: 'customer_import',
+        branchId,
+        after: { created, updated },
+      })
+      await c.query('COMMIT')
+      return { created, updated }
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => {})
+      throw e
+    } finally {
+      c.release()
+    }
+  }
+}

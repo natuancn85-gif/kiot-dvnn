@@ -1,0 +1,780 @@
+/** Khách hàng (S10): theo chi nhánh (QĐ-09), thêm/sửa (gồm thông tin HĐĐT, hạn mức nợ, nhóm), nhập/xuất Excel, công nợ, lịch sử. */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  CustomerDto,
+  CustomerGroupDto,
+  Page,
+  PartnerDebtDto,
+  PartnerHistoryRowDto,
+} from '@kiot/api-client'
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  DataTable,
+  ErrorBanner,
+  Field,
+  Modal,
+  MoneyInput,
+  PageHeader,
+  SelectField,
+  StatusBadge,
+  Tabs,
+  TextField,
+  formatDateTime,
+  formatMoney,
+  useToast,
+} from '@kiot/ui'
+import { toD } from '@kiot/domain-core'
+import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
+import { usePage } from '../../lib/use-page'
+import { DebtAdjustDialog, DebtPaymentDialog, type PartnerRef } from '../cashbook/DebtActions'
+import { saveBlob } from '../catalog/shared'
+
+const DOC_LABEL: Record<string, string> = {
+  HD: 'Hóa đơn',
+  TH: 'Trả hàng',
+  PT: 'Phiếu thu',
+  PC: 'Phiếu chi',
+  CKTT: 'Chiết khấu TT',
+  DCN: 'Điều chỉnh',
+}
+const EINV_FIELDS: [string, string][] = [
+  ['buyerName', 'Tên người mua'],
+  ['unitName', 'Tên đơn vị'],
+  ['address', 'Địa chỉ xuất HĐ'],
+  ['email', 'Email nhận HĐ'],
+  ['phone', 'SĐT'],
+  ['budgetCode', 'Mã ĐVQHNS'],
+  ['bankName', 'Ngân hàng'],
+  ['bankAccount', 'Số tài khoản'],
+]
+
+type Form = Record<
+  | 'code'
+  | 'name'
+  | 'phone'
+  | 'subPhone'
+  | 'email'
+  | 'birthDate'
+  | 'gender'
+  | 'type'
+  | 'organization'
+  | 'taxCode'
+  | 'idNumber'
+  | 'passport'
+  | 'address'
+  | 'area'
+  | 'ward'
+  | 'debtLimit'
+  | 'debtDaysLimit'
+  | 'note',
+  string
+> & { groupIds: string[]; einv: Record<string, string> }
+const EMPTY: Form = {
+  code: '',
+  name: '',
+  phone: '',
+  subPhone: '',
+  email: '',
+  birthDate: '',
+  gender: '',
+  type: 'PERSON',
+  organization: '',
+  taxCode: '',
+  idNumber: '',
+  passport: '',
+  address: '',
+  area: '',
+  ward: '',
+  debtLimit: '',
+  debtDaysLimit: '',
+  note: '',
+  groupIds: [],
+  einv: {},
+}
+const nul = (v: string) => (v.trim() ? v.trim() : null)
+
+export function CustomerForm({
+  open,
+  customer,
+  groups,
+  onClose,
+  onSaved,
+}: {
+  open: boolean
+  customer: CustomerDto | null
+  groups: CustomerGroupDto[]
+  onClose: () => void
+  onSaved: (c: CustomerDto) => void
+}) {
+  const [f, setF] = useState<Form>(EMPTY)
+  const [tab, setTab] = useState<'main' | 'more' | 'einv'>('main')
+  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    setErr(null)
+    setTab('main')
+    const c = customer
+    setF(
+      c
+        ? {
+            code: c.code,
+            name: c.name,
+            phone: c.phone ?? '',
+            subPhone: c.subPhone ?? '',
+            email: c.email ?? '',
+            birthDate: c.birthDate ?? '',
+            gender: c.gender ?? '',
+            type: c.type,
+            organization: c.organization ?? '',
+            taxCode: c.taxCode ?? '',
+            idNumber: c.idNumber ?? '',
+            passport: c.passport ?? '',
+            address: c.address ?? '',
+            area: c.area ?? '',
+            ward: c.ward ?? '',
+            debtLimit: c.debtLimit ?? '',
+            debtDaysLimit: c.debtDaysLimit === null ? '' : String(c.debtDaysLimit),
+            note: c.note ?? '',
+            groupIds: c.groupIds,
+            einv: c.einvoiceInfo ?? {},
+          }
+        : EMPTY,
+    )
+  }, [open, customer])
+  const set = (k: keyof Omit<Form, 'groupIds' | 'einv'>) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const save = async () => {
+    setBusy(true)
+    setErr(null)
+    const einv = Object.fromEntries(Object.entries(f.einv).filter(([, v]) => v.trim()))
+    const body = {
+      code: f.code.trim() || undefined,
+      name: f.name.trim(),
+      phone: nul(f.phone),
+      subPhone: nul(f.subPhone),
+      email: nul(f.email),
+      birthDate: nul(f.birthDate),
+      gender: f.gender || null,
+      type: f.type,
+      organization: nul(f.organization),
+      taxCode: nul(f.taxCode),
+      idNumber: nul(f.idNumber),
+      passport: nul(f.passport),
+      address: nul(f.address),
+      area: nul(f.area),
+      ward: nul(f.ward),
+      debtLimit: nul(f.debtLimit),
+      debtDaysLimit: /^\d+$/.test(f.debtDaysLimit) ? Number.parseInt(f.debtDaysLimit, 10) : null,
+      groupIds: f.groupIds,
+      einvoiceInfo: Object.keys(einv).length ? einv : null,
+      note: nul(f.note),
+    }
+    try {
+      onSaved(
+        customer
+          ? await api.put<CustomerDto>(`/api/v1/partners/customers/${customer.id}`, body)
+          : await api.post<CustomerDto>('/api/v1/partners/customers', body),
+      )
+    } catch (e) {
+      setErr(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      open={open}
+      wide
+      title={customer ? `Sửa ${customer.code}` : 'Thêm khách hàng'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Bỏ qua</Button>
+          <Button variant="primary" disabled={busy || !f.name.trim()} onClick={save}>
+            Lưu
+          </Button>
+        </>
+      }
+    >
+      <ErrorBanner error={err} />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'main', label: 'Thông tin' },
+          { key: 'more', label: 'Công nợ & nhóm' },
+          { key: 'einv', label: 'Xuất hóa đơn' },
+        ]}
+      />
+      {tab === 'main' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <TextField
+            label="Mã khách hàng"
+            placeholder="Tự sinh nếu bỏ trống"
+            value={f.code}
+            onChange={set('code')}
+          />
+          <TextField label="Tên khách hàng *" value={f.name} onChange={set('name')} />
+          <TextField label="Điện thoại" value={f.phone} onChange={set('phone')} />
+          <TextField label="SĐT phụ" value={f.subPhone} onChange={set('subPhone')} />
+          <TextField label="Ngày sinh" type="date" value={f.birthDate} onChange={set('birthDate')} />
+          <SelectField
+            label="Giới tính"
+            value={f.gender}
+            onChange={set('gender')}
+            placeholder="—"
+            options={[
+              { value: 'MALE', label: 'Nam' },
+              { value: 'FEMALE', label: 'Nữ' },
+              { value: 'OTHER', label: 'Khác' },
+            ]}
+          />
+          <TextField label="Email" value={f.email} onChange={set('email')} />
+          <SelectField
+            label="Loại khách"
+            value={f.type}
+            onChange={set('type')}
+            options={[
+              { value: 'PERSON', label: 'Cá nhân' },
+              { value: 'ORGANIZATION', label: 'Tổ chức / hộ kinh doanh' },
+            ]}
+          />
+          <TextField label="Địa chỉ" value={f.address} onChange={set('address')} />
+          <TextField label="Khu vực" value={f.area} onChange={set('area')} />
+          <TextField label="Phường/Xã" value={f.ward} onChange={set('ward')} />
+          <TextField label="Công ty" value={f.organization} onChange={set('organization')} />
+          <TextField label="Mã số thuế" value={f.taxCode} onChange={set('taxCode')} />
+          <TextField label="CCCD" value={f.idNumber} onChange={set('idNumber')} />
+          <TextField label="Hộ chiếu" value={f.passport} onChange={set('passport')} />
+          <TextField label="Ghi chú" value={f.note} onChange={set('note')} />
+        </div>
+      )}
+      {tab === 'more' && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+            <Field label="Hạn mức nợ (VNĐ)">
+              <MoneyInput aria-label="Hạn mức nợ" value={f.debtLimit} onChange={set('debtLimit')} />
+            </Field>
+            <TextField label="Số ngày nợ tối đa" value={f.debtDaysLimit} onChange={set('debtDaysLimit')} />
+          </div>
+          <Field label="Nhóm khách hàng">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+              {groups.map((g) => (
+                <Checkbox
+                  key={g.id}
+                  label={g.name}
+                  checked={f.groupIds.includes(g.id)}
+                  onChange={(on) =>
+                    setF((x) => ({
+                      ...x,
+                      groupIds: on ? [...x.groupIds, g.id] : x.groupIds.filter((y) => y !== g.id),
+                    }))
+                  }
+                />
+              ))}
+              {!groups.length && <span className="k-muted">Chưa có nhóm khách</span>}
+            </div>
+          </Field>
+        </>
+      )}
+      {tab === 'einv' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          {EINV_FIELDS.map(([k, label]) => (
+            <TextField
+              key={k}
+              label={label}
+              value={f.einv[k] ?? ''}
+              onChange={(v) => setF((x) => ({ ...x, einv: { ...x.einv, [k]: v } }))}
+            />
+          ))}
+          <p className="k-muted">Dùng khi xuất hóa đơn điện tử (giai đoạn 2).</p>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function CustomerDetail({
+  id,
+  groups,
+  onClose,
+  onChanged,
+}: {
+  id: string | null
+  groups: CustomerGroupDto[]
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const s = useSession()
+  const toast = useToast()
+  const [c, setC] = useState<CustomerDto | null>(null)
+  const [tab, setTab] = useState<'info' | 'debt' | 'history'>('info')
+  const [debt, setDebt] = useState<PartnerDebtDto | null>(null)
+  const [hist, setHist] = useState<PartnerHistoryRowDto[]>([])
+  const [edit, setEdit] = useState(false)
+  const [dlg, setDlg] = useState<'pay' | 'discount' | 'adjust' | null>(null)
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const load = async () => {
+    if (!id) return
+    setC(await api.get<CustomerDto>(`/api/v1/partners/customers/${id}`))
+    if (s.can('partners.customer.debt.view')) {
+      setDebt(await api.get<PartnerDebtDto>(`/api/v1/partners/customers/${id}/debt`))
+      setHist((await api.get<Page<PartnerHistoryRowDto>>(`/api/v1/partners/customers/${id}/history`)).items)
+    }
+  }
+  useEffect(() => {
+    setErr(null)
+    setTab('info')
+    setC(null)
+    void load().catch(setErr)
+  }, [id])
+  const ref: PartnerRef | null = useMemo(
+    () => (c ? { type: 'CUSTOMER', id: c.id, name: c.name, debt: c.debt } : null),
+    [c],
+  )
+  if (!id) return null
+  const mine = c?.branchId === s.branchId
+  const refresh = async () => {
+    setDlg(null)
+    await load().catch(setErr)
+    onChanged()
+  }
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    try {
+      await fn()
+      toast.success(msg)
+      await refresh()
+    } catch (e) {
+      setErr(e)
+    }
+  }
+  const over = !!c && c.debtLimit !== null && toD(c.debt).gt(c.debtLimit)
+  return (
+    <Modal open wide title={c ? `${c.code} — ${c.name}` : 'Khách hàng'} onClose={onClose}>
+      <ErrorBanner error={err} />
+      {c && (
+        <>
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: 'info', label: 'Thông tin' },
+              ...(s.can('partners.customer.debt.view')
+                ? [
+                    { key: 'debt' as const, label: 'Nợ cần thu' },
+                    { key: 'history' as const, label: 'Lịch sử công nợ' },
+                  ]
+                : []),
+            ]}
+          />
+          {tab === 'info' && (
+            <>
+              <table className="k-table">
+                <tbody>
+                  <tr>
+                    <th>Điện thoại</th>
+                    <td>{[c.phone, c.subPhone].filter(Boolean).join(' / ')}</td>
+                    <th>Chi nhánh</th>
+                    <td>{c.branchName}</td>
+                  </tr>
+                  <tr>
+                    <th>Ngày sinh</th>
+                    <td>{c.birthDate}</td>
+                    <th>Nhóm</th>
+                    <td>{c.groupNames.join(', ')}</td>
+                  </tr>
+                  <tr>
+                    <th>Địa chỉ</th>
+                    <td>{[c.address, c.ward, c.area].filter(Boolean).join(', ')}</td>
+                    <th>Mã số thuế</th>
+                    <td>{c.taxCode}</td>
+                  </tr>
+                  <tr>
+                    <th>Nợ hiện tại</th>
+                    <td>
+                      {formatMoney(c.debt)} {over && <Badge tone="danger">Vượt hạn mức</Badge>}
+                    </td>
+                    <th>Hạn mức</th>
+                    <td>
+                      {c.debtLimit ? formatMoney(c.debtLimit) : '—'}
+                      {c.debtDaysLimit !== null && ` · ${c.debtDaysLimit} ngày`}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Tổng bán</th>
+                    <td>{formatMoney(c.totalInvoiced)}</td>
+                    <th>Tổng bán trừ trả</th>
+                    <td>{formatMoney(c.totalNet)}</td>
+                  </tr>
+                  <tr>
+                    <th>Điểm</th>
+                    <td>{c.points}</td>
+                    <th>Lần mua cuối</th>
+                    <td>{c.lastPurchaseAt ? formatDateTime(c.lastPurchaseAt) : '—'}</td>
+                  </tr>
+                  <tr>
+                    <th>Trạng thái</th>
+                    <td>
+                      <StatusBadge status={c.status} />
+                    </td>
+                    <th>Người phụ trách</th>
+                    <td>{c.ownerName}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {mine && (
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+                  {s.can('partners.customer.delete') && (
+                    <Button variant="danger" onClick={() => setConfirmDel(true)}>
+                      Xóa
+                    </Button>
+                  )}
+                  {s.can('partners.customer.update') && (
+                    <>
+                      <Button
+                        onClick={() =>
+                          act(
+                            () =>
+                              api.post(
+                                `/api/v1/partners/customers/${c.id}/${c.status === 'ACTIVE' ? 'deactivate' : 'activate'}`,
+                                {},
+                              ),
+                            c.status === 'ACTIVE' ? 'Đã ngừng hoạt động' : 'Đã cho hoạt động',
+                          )
+                        }
+                      >
+                        {c.status === 'ACTIVE' ? 'Ngừng hoạt động' : 'Cho hoạt động'}
+                      </Button>
+                      <Button variant="primary" onClick={() => setEdit(true)}>
+                        Sửa
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+          {tab === 'debt' && debt && (
+            <>
+              <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 8 }}>
+                <span>
+                  Nợ cần thu: <b>{formatMoney(debt.debt)}</b>
+                </span>
+                {debt.unallocatedCredit !== '0' && (
+                  <span className="k-muted">
+                    Khoản có chưa phân bổ: {formatMoney(debt.unallocatedCredit)}
+                  </span>
+                )}
+                {mine && (
+                  <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+                    {s.can('partners.customer.debt.adjust') && (
+                      <>
+                        <Button onClick={() => setDlg('adjust')}>Điều chỉnh</Button>
+                        <Button onClick={() => setDlg('discount')}>Chiết khấu TT</Button>
+                      </>
+                    )}
+                    {s.can('partners.customer.debt.pay') && s.can('cashbook.receipt.create') && (
+                      <Button variant="primary" onClick={() => setDlg('pay')}>
+                        Thu nợ
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </div>
+              <table className="k-table">
+                <thead>
+                  <tr>
+                    <th>Chứng từ</th>
+                    <th>Thời gian</th>
+                    <th className="k-num">Giá trị</th>
+                    <th className="k-num">Còn nợ</th>
+                    <th className="k-num">Số ngày</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {debt.openDocuments
+                    .filter((d) => d.side === 'DEBIT')
+                    .map((d) => (
+                      <tr key={d.docType + d.docId}>
+                        <td>
+                          {d.code} <span className="k-muted">{DOC_LABEL[d.docType] ?? d.docType}</span>
+                        </td>
+                        <td>{formatDateTime(d.txnTime)}</td>
+                        <td className="k-num">{formatMoney(d.original)}</td>
+                        <td className="k-num">{formatMoney(d.remaining)}</td>
+                        <td className="k-num">{d.ageDays}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          {tab === 'history' && (
+            <table className="k-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Chứng từ</th>
+                  <th className="k-num">Giá trị</th>
+                  <th className="k-num">Nợ sau</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hist.map((h) => (
+                  <tr key={h.id}>
+                    <td>{formatDateTime(h.txnTime)}</td>
+                    <td>
+                      {h.docCode} <span className="k-muted">{DOC_LABEL[h.docType] ?? h.docType}</span>{' '}
+                      {h.isReversal && <Badge tone="danger">Hủy</Badge>}
+                    </td>
+                    <td className="k-num">{formatMoney(h.amountChange)}</td>
+                    <td className="k-num">{formatMoney(h.balanceAfter)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <CustomerForm
+            open={edit}
+            customer={c}
+            groups={groups}
+            onClose={() => setEdit(false)}
+            onSaved={(n) => {
+              setEdit(false)
+              setC(n)
+              onChanged()
+            }}
+          />
+          <DebtPaymentDialog
+            partner={dlg === 'pay' ? ref : null}
+            openDocs={debt?.openDocuments ?? []}
+            onClose={() => setDlg(null)}
+            onDone={refresh}
+          />
+          <DebtAdjustDialog
+            partner={dlg === 'discount' || dlg === 'adjust' ? ref : null}
+            kind={dlg === 'adjust' ? 'adjust' : 'discount'}
+            onClose={() => setDlg(null)}
+            onDone={refresh}
+          />
+          <ConfirmDialog
+            open={confirmDel}
+            danger
+            title="Xóa khách hàng"
+            message="Giao dịch cũ vẫn giữ, tên khách hiện kèm {DEL}."
+            onClose={() => setConfirmDel(false)}
+            onConfirm={async () => {
+              setConfirmDel(false)
+              try {
+                await api.del(`/api/v1/partners/customers/${c.id}`)
+                toast.success('Đã xóa')
+                onChanged()
+                onClose()
+              } catch (e) {
+                setErr(e)
+              }
+            }}
+          />
+        </>
+      )}
+    </Modal>
+  )
+}
+
+export function CustomersPage() {
+  const s = useSession()
+  const toast = useToast()
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState('ACTIVE')
+  const [groupId, setGroupId] = useState('')
+  const [branch, setBranch] = useState('')
+  const [withDebt, setWithDebt] = useState(false)
+  const [groups, setGroups] = useState<CustomerGroupDto[]>([])
+  const [creating, setCreating] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    void api
+      .get<{ items: CustomerGroupDto[] }>('/api/v1/partners/customer-groups')
+      .then((r) => setGroups(r.items))
+      .catch(() => setGroups([]))
+  }, [s.branchId])
+  const filter = { q, status, groupId, branchId: branch, withDebt: withDebt ? 'true' : '' }
+  const page = usePage<CustomerDto>(
+    (cursor) => api.get<Page<CustomerDto>>('/api/v1/partners/customers', { ...filter, cursor }),
+    [q, status, groupId, branch, withDebt, s.branchId],
+  )
+  const otherBranches = s.can('partners.other_branch.view') && (s.me?.branches.length ?? 0) > 1
+  return (
+    <div className="k-page">
+      <PageHeader
+        title="Khách hàng"
+        actions={
+          <>
+            {s.can('partners.customer.import') && (
+              <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".xlsx"
+                  hidden
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    try {
+                      const r = await api.upload<{ created: number; updated: number }>(
+                        '/api/v1/partners/customers/import',
+                        file,
+                        file.name,
+                      )
+                      toast.success(`Đã nhập: mới ${r.created}, cập nhật ${r.updated}`)
+                      void page.reload()
+                    } catch (err) {
+                      toast.error(err)
+                    }
+                  }}
+                />
+                <Button onClick={() => fileRef.current?.click()}>Nhập file</Button>
+              </>
+            )}
+            {s.can('partners.customer.export') && (
+              <Button
+                onClick={() => void saveBlob('/api/v1/partners/customers/export', 'khach-hang.xlsx', filter)}
+              >
+                Xuất Excel
+              </Button>
+            )}
+            {s.can('partners.customer.create') && (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                + Khách hàng
+              </Button>
+            )}
+          </>
+        }
+      />
+      <ErrorBanner error={page.error} />
+      <DataTable
+        id="customers"
+        rows={page.rows}
+        rowKey={(x) => x.id}
+        loading={page.loading}
+        hasMore={page.hasMore}
+        onLoadMore={page.loadMore}
+        onRowClick={(x) => setOpen(x.id)}
+        exportName="khach-hang"
+        toolbar={
+          <>
+            <input
+              className="k-input"
+              style={{ width: 260 }}
+              placeholder="Tìm mã, tên, điện thoại"
+              aria-label="Tìm khách hàng"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              className="k-select"
+              aria-label="Nhóm"
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+            >
+              <option value="">Mọi nhóm</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <select
+              className="k-select"
+              aria-label="Trạng thái"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="ALL">Tất cả</option>
+            </select>
+            {otherBranches && (
+              <select
+                className="k-select"
+                aria-label="Chi nhánh"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+              >
+                <option value="">Chi nhánh đang làm</option>
+                <option value="ALL">Tất cả chi nhánh</option>
+                {s.me!.branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Checkbox label="Đang nợ" checked={withDebt} onChange={setWithDebt} />
+          </>
+        }
+        columns={[
+          { key: 'code', title: 'Mã KH', width: 110 },
+          { key: 'name', title: 'Tên khách hàng' },
+          { key: 'phone', title: 'Điện thoại', width: 120 },
+          ...(branch ? [{ key: 'branchName', title: 'Chi nhánh', width: 140 }] : []),
+          {
+            key: 'groupNames',
+            title: 'Nhóm',
+            width: 140,
+            render: (x: CustomerDto) => x.groupNames.join(', '),
+            exportValue: (x: CustomerDto) => x.groupNames.join(', '),
+          },
+          ...(s.can('partners.customer.debt.view')
+            ? [
+                {
+                  key: 'debt',
+                  title: 'Nợ hiện tại',
+                  align: 'right' as const,
+                  width: 130,
+                  render: (x: CustomerDto) => formatMoney(x.debt),
+                },
+              ]
+            : []),
+          {
+            key: 'totalNet',
+            title: 'Tổng bán trừ trả',
+            align: 'right',
+            width: 140,
+            render: (x: CustomerDto) => formatMoney(x.totalNet),
+          },
+          {
+            key: 'status',
+            title: 'Trạng thái',
+            width: 130,
+            render: (x: CustomerDto) => <StatusBadge status={x.status} />,
+          },
+        ]}
+      />
+      <CustomerForm
+        open={creating}
+        customer={null}
+        groups={groups}
+        onClose={() => setCreating(false)}
+        onSaved={(n) => {
+          setCreating(false)
+          toast.success(`Đã thêm ${n.code}`)
+          void page.reload()
+        }}
+      />
+      <CustomerDetail
+        id={open}
+        groups={groups}
+        onClose={() => setOpen(null)}
+        onChanged={() => void page.reload()}
+      />
+    </div>
+  )
+}

@@ -1,0 +1,124 @@
+/**
+ * API báo cáo (S17 — 02-api-gd1 mục 9). Chỉ đọc. `branchIds`: trống = chi nhánh đang làm việc; `all` = mọi chi nhánh
+ * người dùng có quyền; hoặc danh sách id cách nhau dấu phẩy.
+ */
+import { Controller, Get, Query } from '@nestjs/common'
+import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
+import { IsIn, IsOptional, IsString, Matches } from 'class-validator'
+import { DOC_TYPES } from '@kiot/contracts'
+import { type AuthContext, BranchScope, CurrentAuth, IsUuidStr } from '../platform'
+import { ReportsService } from './reports.service'
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+class DashboardQuery {
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) date?: string
+}
+class EndOfDayQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) date?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc' })
+  @IsOptional()
+  @IsUuidStr()
+  branchId?: string
+  @ApiPropertyOptional({ description: 'Lọc danh sách chứng từ / phiếu thu chi theo người lập' })
+  @IsOptional()
+  @IsUuidStr()
+  userId?: string
+  @ApiPropertyOptional({ enum: ['summary', 'sales', 'products', 'cash'] })
+  @IsOptional()
+  @IsIn(['summary', 'sales', 'products', 'cash'])
+  view?: 'summary' | 'sales' | 'products' | 'cash'
+}
+class CancelledQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional({ enum: DOC_TYPES }) @IsOptional() @IsIn(DOC_TYPES) docType?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class SalesQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({ enum: ['day', 'branch', 'product'] })
+  @IsOptional()
+  @IsIn(['day', 'branch', 'product'])
+  groupBy?: 'day' | 'branch' | 'product'
+}
+
+@ApiTags('reports')
+@ApiBearerAuth()
+@Controller('api/v1/reports')
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  /** Tổng quan: hôm nay / hôm qua / tháng, theo giờ, theo ngày, top hàng, cảnh báo. */
+  @Get('dashboard')
+  @BranchScope()
+  async dashboard(@CurrentAuth() a: AuthContext, @Query() q: DashboardQuery) {
+    return this.reports.dashboard(await this.reports.scope(a, 'report.dashboard.view', q.branchIds), q.date)
+  }
+
+  /** Báo cáo cuối ngày (đọc bảng tổng hợp ngày): view = summary | sales | products | cash. */
+  @Get('end-of-day')
+  @BranchScope()
+  async endOfDay(@CurrentAuth() a: AuthContext, @Query() q: EndOfDayQuery) {
+    const sc = await this.reports.scope(a, 'report.end_of_day.view', q.branchId)
+    const d = this.reports.checkDay(q.date, 'date')
+    switch (q.view ?? 'summary') {
+      case 'sales':
+        return this.reports.endOfDaySales(sc, d, q.userId)
+      case 'products':
+        return this.reports.endOfDayProducts(sc, d)
+      case 'cash':
+        return this.reports.endOfDayCash(sc, d, q.userId)
+      default:
+        return this.reports.endOfDaySummary(sc, d)
+    }
+  }
+
+  /** Chứng từ đã hủy: ngày gốc, ngày hủy (ghi âm), người hủy, lý do. */
+  @Get('cancelled-docs')
+  @BranchScope()
+  async cancelled(@CurrentAuth() a: AuthContext, @Query() q: CancelledQuery) {
+    const sc = await this.reports.scope(a, 'report.cancelled.view', q.branchId)
+    return this.reports.cancelledDocs(sc, {
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.docType ? { docType: q.docType } : {}),
+      ...(q.cursor ? { cursor: q.cursor } : {}),
+      ...(q.limit ? { limit: Number.parseInt(q.limit, 10) } : {}),
+    })
+  }
+
+  /** Bán hàng (tối thiểu lát 2): theo ngày / chi nhánh / hàng. Lợi nhuận gộp chỉ khi có cost.view. */
+  @Get('sales')
+  @BranchScope()
+  async sales(@CurrentAuth() a: AuthContext, @Query() q: SalesQuery) {
+    const sc = await this.reports.scope(a, 'report.sales.view', q.branchIds)
+    return this.reports.sales(sc, {
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.groupBy ? { groupBy: q.groupBy } : {}),
+    })
+  }
+
+  /** Lợi nhuận: cùng số liệu với báo cáo bán hàng, theo quyền report.profit.view (giá vốn vẫn cần cost.view). */
+  @Get('profit')
+  @BranchScope()
+  async profit(@CurrentAuth() a: AuthContext, @Query() q: SalesQuery) {
+    const sc = await this.reports.scope(a, 'report.profit.view', q.branchIds)
+    return this.reports.sales(sc, {
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      groupBy: q.groupBy ?? 'product',
+    })
+  }
+}

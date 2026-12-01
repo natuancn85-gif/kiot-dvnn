@@ -1,0 +1,29 @@
+import { Module } from '@nestjs/common'
+import { DbModule } from './db.module'
+import { HealthController } from './health/health.controller'
+import { CashbookModule } from './modules/cashbook'
+import { CatalogModule } from './modules/catalog'
+import { InventoryModule } from './modules/inventory'
+import { PartnersModule } from './modules/partners'
+import { PurchasingModule } from './modules/purchasing'
+import { PlatformModule } from './modules/platform'
+import { ReportsModule } from './modules/reports'
+import { SalesModule } from './modules/sales'
+import { SyncModule } from './modules/sync'
+
+@Module({
+  imports: [
+    DbModule,
+    PlatformModule,
+    CatalogModule,
+    PartnersModule,
+    CashbookModule,
+    PurchasingModule,
+    SalesModule,
+    InventoryModule,
+    SyncModule,
+    ReportsModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

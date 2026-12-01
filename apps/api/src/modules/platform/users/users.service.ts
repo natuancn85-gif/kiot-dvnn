@@ -1,0 +1,419 @@
+/**
+ * Người dùng (01 A1): mỗi chi nhánh đúng 1 vai trò + quyền lẻ; đổi quyền / ngừng / xóa → đăng xuất người đó.
+ * Người không phải Chủ cửa hàng chỉ quản lý được người dùng ở chi nhánh mình có quyền, và không đụng tới Chủ cửa hàng.
+ */
+import { Inject, Injectable } from '@nestjs/common'
+import { DomainError, type PermissionKey } from '@kiot/contracts'
+import { DB_POOL, type DbClient, type DbPool } from '../../../db.provider'
+import { AuditService } from '../audit/audit.service'
+import { AuthService } from '../auth/auth.service'
+import type { AuthContext } from '../auth/context'
+import { hashPassword } from '../auth/password'
+import { newId } from '../common/ids'
+import { decodeCursor, type Page, pageLimit, toPage } from '../common/pagination'
+import { PermissionService } from '../permissions/permission.service'
+import { assertAssignable } from '../roles/roles.service'
+
+export interface BranchRoleInput {
+  branchId: string
+  roleId: string
+  overrides?: { key: string; granted: boolean }[]
+}
+export interface BranchRoleDto {
+  branchId: string
+  branchName: string
+  roleId: string
+  roleName: string
+  overrides: { key: string; granted: boolean }[]
+}
+export interface UserDto {
+  id: string
+  username: string
+  displayName: string
+  phone: string | null
+  email: string | null
+  status: string
+  isOwner: boolean
+  twoFactorEnabled: boolean
+  branchRoles: BranchRoleDto[]
+}
+export interface UserDetailDto extends UserDto {
+  accessWindows: { weekday: number; startTime: string; endTime: string }[]
+  productGroupIds: string[]
+}
+
+const USER_SELECT = `
+  SELECT u.id, u.username, u.display_name, u.phone, u.email, u.status, u.is_owner,
+    (u.two_factor_secret IS NOT NULL AND u.two_factor_secret NOT LIKE 'pending:%') AS tfa,
+    COALESCE((SELECT json_agg(json_build_object(
+        'branchId', ubr.branch_id, 'branchName', b.name, 'roleId', ubr.role_id, 'roleName', r.name,
+        'overrides', COALESCE((SELECT json_agg(json_build_object('key', o.permission_key, 'granted', o.granted) ORDER BY o.permission_key)
+                      FROM user_permission_overrides o WHERE o.user_id = u.id AND o.branch_id = ubr.branch_id), '[]'::json))
+        ORDER BY b.code)
+      FROM user_branch_roles ubr JOIN branches b ON b.id = ubr.branch_id JOIN roles r ON r.id = ubr.role_id
+      WHERE ubr.user_id = u.id), '[]'::json) AS branch_roles
+  FROM users u`
+
+const toDto = (x: Record<string, unknown>): UserDto => ({
+  id: x.id as string,
+  username: x.username as string,
+  displayName: x.display_name as string,
+  phone: (x.phone as string) ?? null,
+  email: (x.email as string) ?? null,
+  status: x.status as string,
+  isOwner: x.is_owner as boolean,
+  twoFactorEnabled: x.tfa as boolean,
+  branchRoles: x.branch_roles as BranchRoleDto[],
+})
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    private readonly audit: AuditService,
+    private readonly perms: PermissionService,
+  ) {}
+
+  /** Chi nhánh người thao tác có quyền `perm` (Chủ cửa hàng: null = tất cả). */
+  private async managedBranches(
+    db: DbClient | DbPool,
+    a: AuthContext,
+    perm: PermissionKey,
+  ): Promise<Set<string> | null> {
+    if (a.isOwner) return null
+    const r = await db.query<{ branch_id: string }>(
+      `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
+      [a.userId],
+    )
+    const out = new Set<string>()
+    for (const { branch_id } of r.rows) {
+      const acc = await this.perms.branchAccess(db, a.userId, branch_id, false)
+      if (acc.permissions.has(perm)) out.add(branch_id)
+    }
+    return out
+  }
+
+  private async assertCanEdit(tx: DbClient, a: AuthContext, userId: string, perm: PermissionKey) {
+    const t = (await tx.query(`SELECT is_owner, deleted_at FROM users WHERE id = $1`, [userId])).rows[0]
+    if (!t || t.deleted_at) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+    if (a.isOwner) return t
+    if (t.is_owner)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng sửa được tài khoản Chủ cửa hàng')
+    const managed = (await this.managedBranches(tx, a, perm))!
+    const tb = await tx.query<{ branch_id: string }>(
+      `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
+      [userId],
+    )
+    if (tb.rows.length && !tb.rows.some((x) => managed.has(x.branch_id)))
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Người dùng này không thuộc chi nhánh bạn quản lý')
+    return t
+  }
+
+  async list(
+    a: AuthContext,
+    q: { q?: string; branchId?: string; roleId?: string; status?: string; cursor?: string; limit?: string },
+  ): Promise<Page<UserDto>> {
+    const limit = pageLimit(q.limit)
+    const cur = decodeCursor<{ u: string; id: string }>(q.cursor)
+    // Không phải Chủ cửa hàng: chỉ thấy người dùng ở chi nhánh đang làm việc.
+    const scopeBranch = a.isOwner ? (q.branchId ?? null) : a.branchId!
+    const r = await this.pool.query(
+      `${USER_SELECT}
+       WHERE u.deleted_at IS NULL
+         AND ($1::text IS NULL OR u.username ILIKE '%' || $1 || '%' OR u.display_name ILIKE '%' || $1 || '%'
+              OR u.phone ILIKE '%' || $1 || '%' OR u.email ILIKE '%' || $1 || '%')
+         AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM user_branch_roles x WHERE x.user_id = u.id AND x.branch_id = $2))
+         AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM user_branch_roles x WHERE x.user_id = u.id AND x.role_id = $3))
+         AND ($4::text IS NULL OR u.status = $4)
+         AND ($5::text IS NULL OR (lower(u.username), u.id) > ($5, $6::uuid))
+       ORDER BY lower(u.username), u.id LIMIT $7`,
+      [
+        q.q || null,
+        scopeBranch,
+        q.roleId ?? null,
+        q.status ?? null,
+        cur?.u ?? null,
+        cur?.id ?? null,
+        limit + 1,
+      ],
+    )
+    return toPage(r.rows, limit, toDto, (x) => ({ u: String(x.username).toLowerCase(), id: x.id }))
+  }
+
+  async get(id: string): Promise<UserDetailDto> {
+    const r = await this.pool.query(`${USER_SELECT} WHERE u.id = $1 AND u.deleted_at IS NULL`, [id])
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+    const w = await this.pool.query(
+      `SELECT weekday, to_char(start_time, 'HH24:MI') AS s, to_char(end_time, 'HH24:MI') AS e
+       FROM user_access_windows WHERE user_id = $1 ORDER BY weekday, start_time`,
+      [id],
+    )
+    const g = await this.pool.query<{ category_id: string }>(
+      `SELECT category_id FROM user_product_group_scopes WHERE user_id = $1 ORDER BY category_id`,
+      [id],
+    )
+    return {
+      ...toDto(r.rows[0]),
+      accessWindows: w.rows.map((x) => ({ weekday: x.weekday, startTime: x.s, endTime: x.e })),
+      productGroupIds: g.rows.map((x) => x.category_id),
+    }
+  }
+
+  async create(
+    tx: DbClient,
+    a: AuthContext,
+    b: {
+      username: string
+      password: string
+      displayName: string
+      phone?: string
+      email?: string
+      branchRoles: BranchRoleInput[]
+    },
+  ): Promise<string> {
+    if (!b.branchRoles.length)
+      throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 chi nhánh làm việc và vai trò')
+    const id = newId()
+    await tx.query(
+      `INSERT INTO users(id, username, password_hash, display_name, phone, email, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
+      [
+        id,
+        b.username.trim(),
+        await hashPassword(b.password),
+        b.displayName.trim(),
+        b.phone ?? null,
+        b.email ?? null,
+        a.userId,
+      ],
+    )
+    await this.writeBranchRoles(tx, a, id, b.branchRoles, true)
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'CREATE',
+      entityType: 'user',
+      entityId: id,
+      entityCode: b.username,
+      after: {
+        username: b.username,
+        displayName: b.displayName,
+        phone: b.phone,
+        email: b.email,
+        branchRoles: b.branchRoles,
+      },
+    })
+    return id
+  }
+
+  async update(
+    tx: DbClient,
+    a: AuthContext,
+    id: string,
+    b: { displayName?: string; phone?: string | null; email?: string | null; password?: string },
+  ): Promise<void> {
+    await this.assertCanEdit(tx, a, id, 'platform.user.update')
+    const before = await this.get(id)
+    await tx.query(
+      `UPDATE users SET display_name = COALESCE($2, display_name),
+         phone = CASE WHEN $3::bool THEN $4 ELSE phone END, email = CASE WHEN $5::bool THEN $6 ELSE email END,
+         password_hash = COALESCE($7, password_hash), updated_by = $8, updated_at = now() WHERE id = $1`,
+      [
+        id,
+        b.displayName?.trim() ?? null,
+        b.phone !== undefined,
+        b.phone ?? null,
+        b.email !== undefined,
+        b.email ?? null,
+        b.password ? await hashPassword(b.password) : null,
+        a.userId,
+      ],
+    )
+    if (b.password && id !== a.userId) await AuthService.revokeAll(tx, id)
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'UPDATE',
+      entityType: 'user',
+      entityId: id,
+      entityCode: before.username,
+      before: { displayName: before.displayName, phone: before.phone, email: before.email },
+      after: { displayName: b.displayName, phone: b.phone, email: b.email, passwordChanged: !!b.password },
+    })
+  }
+
+  /**
+   * Ghi vai trò theo chi nhánh. Chủ cửa hàng: thay toàn bộ. Người khác: chỉ thêm/sửa/bỏ được chi nhánh mình có
+   * quyền `platform.user.permission`; dòng của chi nhánh khác giữ nguyên.
+   */
+  private async writeBranchRoles(
+    tx: DbClient,
+    a: AuthContext,
+    userId: string,
+    items: BranchRoleInput[],
+    isNew: boolean,
+  ) {
+    const seen = new Set<string>()
+    for (const it of items) {
+      if (seen.has(it.branchId)) throw new DomainError('VALIDATION_FAILED', 'Mỗi chi nhánh chỉ 1 vai trò')
+      seen.add(it.branchId)
+      assertAssignable((it.overrides ?? []).map((o) => o.key))
+    }
+    const managed = await this.managedBranches(tx, a, 'platform.user.permission')
+    const outside = items.filter((it) => managed && !managed.has(it.branchId))
+    if (outside.length)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền phân quyền ở chi nhánh này', {
+        branchIds: outside.map((x) => x.branchId),
+      })
+    if (!isNew) {
+      const keep = managed ? [...managed] : null
+      // Bỏ dòng của chi nhánh được quản lý mà không còn trong danh sách.
+      await tx.query(
+        `DELETE FROM user_permission_overrides WHERE user_id = $1 AND ($2::uuid[] IS NULL OR branch_id = ANY($2))`,
+        [userId, keep],
+      )
+      await tx.query(
+        `DELETE FROM user_branch_roles WHERE user_id = $1 AND ($2::uuid[] IS NULL OR branch_id = ANY($2))
+           AND NOT (branch_id = ANY($3::uuid[]))`,
+        [userId, keep, items.map((i) => i.branchId)],
+      )
+    }
+    for (const it of items) {
+      await tx.query(
+        `INSERT INTO user_branch_roles(user_id, branch_id, role_id) VALUES ($1,$2,$3)
+         ON CONFLICT (user_id, branch_id) DO UPDATE SET role_id = EXCLUDED.role_id
+         WHERE user_branch_roles.role_id IS DISTINCT FROM EXCLUDED.role_id`,
+        [userId, it.branchId, it.roleId],
+      )
+      for (const o of it.overrides ?? [])
+        await tx.query(
+          `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,$3,$4)`,
+          [userId, it.branchId, o.key, o.granted],
+        )
+    }
+  }
+
+  async setBranchRoles(tx: DbClient, a: AuthContext, id: string, items: BranchRoleInput[]): Promise<void> {
+    const t = await this.assertCanEdit(tx, a, id, 'platform.user.permission')
+    if (t.is_owner)
+      throw new DomainError('VALIDATION_FAILED', 'Chủ cửa hàng có mọi quyền ở mọi chi nhánh, không cần gán')
+    const before = await this.get(id)
+    await this.writeBranchRoles(tx, a, id, items, false)
+    const left = await tx.query(`SELECT 1 FROM user_branch_roles WHERE user_id = $1 LIMIT 1`, [id])
+    if (!left.rowCount)
+      throw new DomainError('VALIDATION_FAILED', 'Người dùng phải làm việc ở ít nhất 1 chi nhánh')
+    const n = await AuthService.revokeAll(tx, id)
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'PERMISSION',
+      entityType: 'user',
+      entityId: id,
+      entityCode: before.username,
+      before: before.branchRoles,
+      after: { branchRoles: items, sessionsRevoked: n },
+    })
+  }
+
+  async setAccessWindows(
+    tx: DbClient,
+    a: AuthContext,
+    id: string,
+    windows: { weekday: number; startTime: string; endTime: string }[],
+  ): Promise<void> {
+    await this.assertCanEdit(tx, a, id, 'platform.user.permission')
+    const before = (await this.get(id)).accessWindows
+    await tx.query(`DELETE FROM user_access_windows WHERE user_id = $1`, [id])
+    for (const w of windows)
+      await tx.query(
+        `INSERT INTO user_access_windows(id, user_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4,$5)`,
+        [newId(), id, w.weekday, w.startTime, w.endTime],
+      )
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'PERMISSION',
+      entityType: 'user_access_window',
+      entityId: id,
+      before,
+      after: windows,
+    })
+  }
+
+  async setProductGroups(tx: DbClient, a: AuthContext, id: string, categoryIds: string[]): Promise<void> {
+    await this.assertCanEdit(tx, a, id, 'platform.user.permission')
+    const before = (await this.get(id)).productGroupIds
+    await tx.query(`DELETE FROM user_product_group_scopes WHERE user_id = $1`, [id])
+    if (categoryIds.length)
+      await tx.query(
+        `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
+        [id, categoryIds],
+      )
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'PERMISSION',
+      entityType: 'user_product_group',
+      entityId: id,
+      before,
+      after: categoryIds,
+    })
+  }
+
+  async copy(
+    tx: DbClient,
+    a: AuthContext,
+    srcId: string,
+    b: { username: string; password: string; displayName: string },
+  ): Promise<string> {
+    const src = await this.get(srcId)
+    if (src.isOwner) throw new DomainError('VALIDATION_FAILED', 'Không sao chép tài khoản Chủ cửa hàng')
+    const id = await this.create(tx, a, {
+      ...b,
+      branchRoles: src.branchRoles.map((x) => ({
+        branchId: x.branchId,
+        roleId: x.roleId,
+        overrides: x.overrides,
+      })),
+    })
+    for (const w of src.accessWindows)
+      await tx.query(
+        `INSERT INTO user_access_windows(id, user_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4,$5)`,
+        [newId(), id, w.weekday, w.startTime, w.endTime],
+      )
+    if (src.productGroupIds.length)
+      await tx.query(
+        `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[])`,
+        [id, src.productGroupIds],
+      )
+    return id
+  }
+
+  async setStatus(tx: DbClient, a: AuthContext, id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<void> {
+    const t = await this.assertCanEdit(tx, a, id, 'platform.user.update')
+    if (t.is_owner && status === 'INACTIVE')
+      throw new DomainError('VALIDATION_FAILED', 'Không thể khóa Chủ cửa hàng')
+    if (id === a.userId && status === 'INACTIVE')
+      throw new DomainError('VALIDATION_FAILED', 'Không tự khóa tài khoản của mình')
+    await tx.query(`UPDATE users SET status = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [
+      id,
+      status,
+      a.userId,
+    ])
+    if (status === 'INACTIVE') await AuthService.revokeAll(tx, id)
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: status === 'ACTIVE' ? 'ACTIVATE' : 'DEACTIVATE',
+      entityType: 'user',
+      entityId: id,
+    })
+  }
+
+  /** Xóa = ẩn (giữ lịch sử giao dịch). */
+  async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
+    const t = await this.assertCanEdit(tx, a, id, 'platform.user.delete')
+    if (t.is_owner) throw new DomainError('VALIDATION_FAILED', 'Không thể xóa Chủ cửa hàng')
+    if (id === a.userId) throw new DomainError('VALIDATION_FAILED', 'Không tự xóa tài khoản của mình')
+    await tx.query(
+      `UPDATE users SET deleted_at = now(), status = 'INACTIVE', updated_by = $2, updated_at = now() WHERE id = $1`,
+      [id, a.userId],
+    )
+    await AuthService.revokeAll(tx, id)
+    await this.audit.write(tx, a, { module: 'platform', action: 'DELETE', entityType: 'user', entityId: id })
+  }
+}

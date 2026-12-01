@@ -1,0 +1,83 @@
+/** Menu màn hình quản lý (tài liệu 00 §0 — bố cục quen thuộc). Mục ẩn khi không có quyền ở chi nhánh đang chọn. */
+export interface MenuItem {
+  label: string
+  to: string
+  perm?: string
+}
+export interface MenuGroup {
+  label: string
+  to?: string
+  perm?: string
+  items?: MenuItem[]
+}
+
+export const MAIN_MENU: MenuGroup[] = [
+  { label: 'Tổng quan', to: '/', perm: 'report.dashboard.view' },
+  {
+    label: 'Hàng hóa',
+    items: [
+      { label: 'Danh sách hàng hóa', to: '/products', perm: 'catalog.product.view' },
+      { label: 'Thiết lập giá', to: '/price-books', perm: 'catalog.price_book.view' },
+      { label: 'Tồn kho', to: '/inventory/stock', perm: 'catalog.product.view' },
+      { label: 'Thẻ kho', to: '/inventory/stock-card', perm: 'catalog.product.view' },
+      { label: 'Kiểm kho', to: '/stocktakes', perm: 'inventory.stocktake.view' },
+      { label: 'Xuất hủy', to: '/disposals', perm: 'inventory.disposal.view' },
+      { label: 'Xuất dùng nội bộ', to: '/internal-issues', perm: 'inventory.internal_issue.view' },
+    ],
+  },
+  {
+    label: 'Giao dịch',
+    items: [
+      { label: 'Hóa đơn', to: '/invoices', perm: 'sales.invoice.view' },
+      { label: 'Trả hàng', to: '/returns', perm: 'sales.return.view' },
+      { label: 'Bàn giao ca', to: '/shifts', perm: 'sales.invoice.view' },
+      { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
+      { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
+      { label: 'Chuyển hàng', to: '/transfers', perm: 'inventory.transfer.view' },
+    ],
+  },
+  {
+    label: 'Đối tác',
+    items: [
+      { label: 'Khách hàng', to: '/customers', perm: 'partners.customer.view' },
+      { label: 'Nhóm khách hàng', to: '/customer-groups', perm: 'partners.customer.view' },
+      { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
+    ],
+  },
+  { label: 'Sổ quỹ', to: '/cashbook', perm: 'cashbook.fund.view' },
+  {
+    label: 'Báo cáo',
+    items: [
+      { label: 'Cuối ngày', to: '/reports/end-of-day', perm: 'report.end_of_day.view' },
+      { label: 'Bán hàng', to: '/reports/sales', perm: 'report.sales.view' },
+      { label: 'Hàng hóa', to: '/reports/inventory', perm: 'report.inventory.view' },
+      { label: 'Công nợ', to: '/reports/debt', perm: 'report.debt.view' },
+      { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.profit.view' },
+      { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },
+      {
+        label: 'Bán âm kho khi đồng bộ',
+        to: '/reports/negative-stock',
+        perm: 'inventory.negative_alert.view',
+      },
+      { label: 'Hóa đơn offline cần xem', to: '/reports/offline-review', perm: 'sync.offline_issue.manage' },
+      { label: 'Hóa đơn offline lỗi', to: '/reports/offline-errors', perm: 'sync.offline_issue.manage' },
+    ],
+  },
+]
+
+export const SETTINGS_MENU: MenuItem[] = [
+  { label: 'Thiết lập cửa hàng', to: '/settings/store', perm: 'platform.settings.update' },
+  { label: 'Người dùng', to: '/settings/users', perm: 'platform.user.view' },
+  { label: 'Vai trò & quyền', to: '/settings/roles', perm: 'platform.role.view' },
+  { label: 'Chi nhánh', to: '/settings/branches', perm: 'platform.branch.view' },
+  { label: 'Kho hàng', to: '/settings/warehouses', perm: 'platform.warehouse.view' },
+  { label: 'Máy bán hàng', to: '/settings/devices', perm: 'platform.device.manage' },
+  { label: 'Mẫu in', to: '/settings/print-templates', perm: 'platform.print_template.manage' },
+  { label: 'Lịch sử thao tác', to: '/settings/audit-logs', perm: 'platform.audit.view' },
+]
+
+export function visibleMenu(can: (p: string) => boolean): MenuGroup[] {
+  return MAIN_MENU.map((g) => ({ ...g, items: g.items?.filter((i) => !i.perm || can(i.perm)) })).filter(
+    (g) => (g.items ? g.items.length > 0 : !g.perm || can(g.perm)),
+  )
+}

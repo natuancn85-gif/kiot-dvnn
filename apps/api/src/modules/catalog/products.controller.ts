@@ -1,0 +1,389 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common'
+import { FileInterceptor } from '@nestjs/platform-express'
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger'
+import { Type } from 'class-transformer'
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator'
+import { DomainError } from '@kiot/contracts'
+import { StockQuery } from '@kiot/posting-engine'
+import { DB_POOL, type DbPool, withTx } from '../../db.provider'
+import {
+  type AuthContext,
+  CurrentAuth,
+  IsDecimalString,
+  IsUuidStr,
+  PermissionService,
+  RequirePermission,
+  UuidPipe,
+} from '../platform'
+import { CatalogQuery } from './catalog.query'
+import { ProductImportExportService } from './import-export.service'
+import { PriceBookUpdater } from './price-updater'
+import { ProductsService } from './products.service'
+
+class AttributeDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) value!: string
+}
+class UnitDtoIn {
+  @ApiPropertyOptional({ description: 'Có = sửa đơn vị cũ' }) @IsOptional() @IsUuidStr() id?: string
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(30) unitName!: string
+  @ApiProperty({ example: '24' }) @IsDecimalString() conversionValue!: string
+  @ApiProperty({ example: '110000' }) @IsDecimalString() basePrice!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
+    string | null
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) code?: string
+}
+class ProductDtoIn {
+  @ApiPropertyOptional({ description: 'Để trống = tự sinh SP000001' })
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9._-]{1,40}$/)
+  code?: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
+    string | null
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
+  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
+  @IsOptional()
+  @IsIn(['GOODS', 'SERVICE', 'COMBO'])
+  type?: 'GOODS' | 'SERVICE' | 'COMBO'
+  @ApiProperty() @IsUuidStr() categoryId!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() brandId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Hàng cùng loại (biến thể)' })
+  @IsOptional()
+  @IsUuidStr()
+  masterProductId?: string | null
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) unitName?: string
+  @ApiProperty({ example: '5000' }) @IsDecimalString() basePrice!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() weight?:
+    string | null
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() allowsSale?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isRewardPoint?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isLotTracked?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() lotRequired?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isSerialTracked?: boolean
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() serialRequired?: boolean
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() vatRateSale?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() vatRatePurchase?:
+    string | null
+  @ApiPropertyOptional({ enum: ['RATE', 'KCT', 'KKKNT'], nullable: true })
+  @IsOptional()
+  @IsIn(['RATE', 'KCT', 'KKKNT'])
+  vatCategorySale?: 'RATE' | 'KCT' | 'KKKNT' | null
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() applyTaxReduction?: boolean
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() minQty?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() maxQty?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  description?: string | null
+  @ApiPropertyOptional({ type: [AttributeDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => AttributeDto)
+  attributes?: AttributeDto[]
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  barcodes?: string[]
+  @ApiPropertyOptional({ type: [UnitDtoIn] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => UnitDtoIn)
+  units?: UnitDtoIn[]
+  @ApiPropertyOptional({ type: [String], description: 'Vị trí ở chi nhánh đang làm việc' })
+  @IsOptional()
+  @IsArray()
+  @IsUuidStr({ each: true })
+  shelfIds?: string[]
+}
+class BranchIdsDto {
+  @ApiPropertyOptional({ type: [String], description: 'Bỏ trống = toàn hệ thống' })
+  @IsOptional()
+  @IsArray()
+  @IsUuidStr({ each: true })
+  branchIds?: string[]
+}
+class ProductQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() brandId?: string
+  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
+  @IsOptional()
+  @IsIn(['GOODS', 'SERVICE', 'COMBO'])
+  type?: string
+  @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE', 'ALL'] })
+  @IsOptional()
+  @IsIn(['ACTIVE', 'INACTIVE', 'ALL'])
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() warehouseId?: string
+  @ApiPropertyOptional({ enum: ['in', 'out', 'below_min', 'above_max'] })
+  @IsOptional()
+  @IsIn(['in', 'out', 'below_min', 'above_max'])
+  stock?: 'in' | 'out' | 'below_min' | 'above_max'
+  @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) includeUnits?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class StockCardQuery {
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() warehouseId?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() from?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() to?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class LookupQuery {
+  @ApiPropertyOptional() @IsOptional() @IsString() code?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() barcode?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+}
+class ImportQuery {
+  @ApiPropertyOptional({ enum: ['STOP', 'REPLACE_NAME'] })
+  @IsOptional()
+  @IsIn(['STOP', 'REPLACE_NAME'])
+  duplicate?: 'STOP' | 'REPLACE_NAME'
+}
+class ExportQuery {
+  @ApiPropertyOptional({ description: 'id cách nhau bởi dấu phẩy; trống = tất cả' })
+  @IsOptional()
+  @IsString()
+  ids?: string
+}
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+@ApiTags('catalog/products')
+@ApiBearerAuth()
+@Controller('api/v1/catalog')
+export class ProductsController {
+  constructor(
+    private readonly products: ProductsService,
+    private readonly io: ProductImportExportService,
+    private readonly updater: PriceBookUpdater,
+    private readonly perms: PermissionService,
+    @Inject(DB_POOL) private readonly pool: DbPool,
+  ) {}
+
+  @Get('products')
+  @RequirePermission('catalog.product.view')
+  list(@CurrentAuth() a: AuthContext, @Query() q: ProductQuery) {
+    return this.products.list(a, { ...q, includeUnits: q.includeUnits === 'true' })
+  }
+
+  @Get('products/import-template')
+  @RequirePermission('catalog.product.import')
+  async template() {
+    return new StreamableFile(await this.io.template(), {
+      type: XLSX,
+      disposition: 'attachment; filename="mau-hang-hoa.xlsx"',
+    })
+  }
+
+  @Get('products/export')
+  @RequirePermission('catalog.product.export')
+  async export(@Query() q: ExportQuery) {
+    const ids = q.ids?.split(',').filter(Boolean)
+    return new StreamableFile(await this.io.export(ids), {
+      type: XLSX,
+      disposition: 'attachment; filename="hang-hoa.xlsx"',
+    })
+  }
+
+  /** Import Excel (1 giao dịch — có lỗi thì không ghi dòng nào). */
+  @Post('products/import')
+  @RequirePermission('catalog.product.import')
+  @HttpCode(200)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }))
+  importFile(
+    @CurrentAuth() a: AuthContext,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Query() q: ImportQuery,
+  ) {
+    if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn file')
+    return this.io.import(a, file.buffer, q.duplicate ?? 'STOP')
+  }
+
+  @Get('products/:id')
+  @RequirePermission('catalog.product.view')
+  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.products.get(id, a)
+  }
+
+  @Post('products')
+  @RequirePermission('catalog.product.create')
+  async create(@CurrentAuth() a: AuthContext, @Body() b: ProductDtoIn) {
+    const id = await withTx(this.pool, (tx) => this.products.create(tx, a, b))
+    this.updater.kick()
+    return this.products.get(id, a)
+  }
+
+  @Put('products/:id')
+  @RequirePermission('catalog.product.update')
+  async update(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: ProductDtoIn) {
+    await withTx(this.pool, (tx) => this.products.update(tx, a, id, b))
+    this.updater.kick()
+    return this.products.get(id, a)
+  }
+
+  private async assertBranches(a: AuthContext, ids?: string[]) {
+    if (a.isOwner || !ids) return
+    for (const b of ids) {
+      const acc = await this.perms.branchAccess(this.pool, a.userId, b, false)
+      if (!acc.permissions.has('catalog.product.update'))
+        throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền ở chi nhánh này', { branchId: b })
+    }
+  }
+
+  @Post('products/:id/deactivate')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  async deactivate(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: BranchIdsDto,
+  ) {
+    await this.assertBranches(a, b.branchIds)
+    await withTx(this.pool, (tx) => this.products.setActive(tx, a, id, false, b.branchIds))
+    return this.products.get(id, a)
+  }
+
+  @Post('products/:id/activate')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  async activate(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: BranchIdsDto) {
+    await this.assertBranches(a, b.branchIds)
+    await withTx(this.pool, (tx) => this.products.setActive(tx, a, id, true, b.branchIds))
+    return this.products.get(id, a)
+  }
+
+  @Delete('products/:id')
+  @RequirePermission('catalog.product.delete')
+  @HttpCode(204)
+  async remove(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await withTx(this.pool, (tx) => this.products.remove(tx, a, id))
+  }
+
+  /** Tồn theo kho của các chi nhánh người dùng được làm việc (đơn vị cơ bản). */
+  @Get('products/:id/stock')
+  @RequirePermission('catalog.product.view')
+  async stock(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const p = await this.products.get(id)
+    const rows = await StockQuery.onHand(this.pool, { productIds: [p.masterUnitId ?? p.id] })
+    const allowed = a.isOwner
+      ? null
+      : new Set(
+          (
+            await this.pool.query(`SELECT branch_id FROM user_branch_roles WHERE user_id = $1`, [a.userId])
+          ).rows.map((x) => x.branch_id),
+        )
+    const wh = await this.pool.query(
+      `SELECT w.id, w.name, w.branch_id, b.name AS branch_name FROM warehouses w JOIN branches b ON b.id = w.branch_id`,
+    )
+    const names = new Map(wh.rows.map((x) => [x.id, x]))
+    return {
+      unitName: p.masterUnitId ? (await this.products.get(p.masterUnitId)).unitName : p.unitName,
+      items: rows
+        .filter((r) => !allowed || allowed.has(r.branchId))
+        .map((r) => ({
+          branchId: r.branchId,
+          branchName: names.get(r.warehouseId)?.branch_name,
+          warehouseId: r.warehouseId,
+          warehouseName: names.get(r.warehouseId)?.name,
+          onHand: r.onHand.toString(),
+          reserved: r.reserved.toString(),
+        })),
+    }
+  }
+
+  /** Thẻ kho (đơn vị cơ bản) của chi nhánh đang làm việc. Giá vốn chỉ trả khi có quyền cost.view. */
+  @Get('products/:id/stock-card')
+  @RequirePermission('catalog.product.view')
+  async stockCard(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Query() q: StockCardQuery,
+  ) {
+    const p = await this.products.get(id)
+    const page = await StockQuery.stockCard(this.pool, {
+      productId: p.masterUnitId ?? p.id,
+      warehouseId: q.warehouseId,
+      branchId: q.warehouseId ? undefined : a.branchId,
+      from: new Date(q.from ?? '2000-01-01T00:00:00Z'),
+      to: new Date(q.to ?? '2100-01-01T00:00:00Z'),
+      cursor: q.cursor,
+      limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
+    })
+    const showCost = a.permissions.has('cost.view')
+    return {
+      items: page.items.map((m) => ({
+        id: m.id,
+        txnTime: m.txnTime.toISOString(),
+        docType: m.docType,
+        docId: m.docId,
+        docCode: m.docCode,
+        warehouseId: m.warehouseId,
+        qtyChange: m.qtyChange.toString(),
+        onHandAfter: m.onHandAfter.toString(),
+        isReversal: m.isReversal,
+        partnerType: m.partnerType,
+        partnerId: m.partnerId,
+        ...(showCost ? { unitCost: m.unitCost.toString(), valueChange: m.valueChange.toString() } : {}),
+      })),
+      nextCursor: page.nextCursor,
+    }
+  }
+
+  /** Tìm nhanh khi quét mã / gõ tìm (màn hình bán, lập phiếu). */
+  @Get('lookup')
+  @RequirePermission('catalog.product.view')
+  async lookup(@CurrentAuth() a: AuthContext, @Query() q: LookupQuery) {
+    const show = (p: Awaited<ReturnType<typeof CatalogQuery.lookup>>) =>
+      p && { ...p, conversionValue: p.conversionValue.toString(), basePrice: p.basePrice.toString() }
+    if (q.code || q.barcode)
+      return { item: show(await CatalogQuery.lookup(this.pool, (q.code ?? q.barcode)!, a.branchId!)) }
+    const list = await CatalogQuery.searchProducts(this.pool, q.q ?? '', a.branchId!, { limit: 20 })
+    return { items: list.map((p) => show(p)) }
+  }
+}

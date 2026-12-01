@@ -1,0 +1,107 @@
+import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common'
+import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
+import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
+import { AuthService } from './auth.service'
+import { type ApiRequest, type AuthContext, header } from './context'
+import { CurrentAuth, Public } from './decorators'
+import { DB_POOL, type DbPool } from '../../../db.provider'
+
+class LoginDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) username!: string
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) password!: string
+  @ApiPropertyOptional({ description: 'Mã máy bán (POS) M001…' })
+  @IsOptional()
+  @Matches(/^M[0-9]{3,5}$/)
+  deviceCode?: string
+  @ApiPropertyOptional({ description: 'Mã 2FA 6 số' }) @IsOptional() @Matches(/^\d{6}$/) otp?: string
+}
+class RefreshDto {
+  @ApiProperty() @IsString() @IsNotEmpty() refreshToken!: string
+}
+class ChangePasswordDto {
+  @ApiProperty() @IsString() @IsNotEmpty() currentPassword!: string
+  @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) newPassword!: string
+}
+class OtpDto {
+  @ApiProperty() @Matches(/^\d{6}$/) code!: string
+}
+
+@ApiTags('platform/auth')
+@Controller()
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    @Inject(DB_POOL) private readonly pool: DbPool,
+  ) {}
+
+  @Public()
+  @Post('api/v1/auth/login')
+  @HttpCode(200)
+  login(@Body() b: LoginDto, @Req() req: ApiRequest) {
+    return this.auth.login(b, { ip: req.ip, userAgent: header(req, 'user-agent') })
+  }
+
+  @Public()
+  @Post('api/v1/auth/refresh')
+  @HttpCode(200)
+  refresh(@Body() b: RefreshDto) {
+    return this.auth.refresh(b.refreshToken)
+  }
+
+  @ApiBearerAuth()
+  @Post('api/v1/auth/logout')
+  @HttpCode(204)
+  async logout(@CurrentAuth() a: AuthContext) {
+    await this.auth.logout(a)
+  }
+
+  /** Người dùng + chi nhánh làm việc + quyền ở chi nhánh đang chọn (X-Branch-Id, nếu có). */
+  @ApiBearerAuth()
+  @Get('api/v1/auth/me')
+  async me(@CurrentAuth() a: AuthContext) {
+    const u = (
+      await this.pool.query(
+        `SELECT id, username, display_name, phone, email, is_owner, two_factor_secret FROM users WHERE id = $1`,
+        [a.userId],
+      )
+    ).rows[0]
+    const secret: string | null = u.two_factor_secret
+    return {
+      user: {
+        id: u.id,
+        username: u.username,
+        displayName: u.display_name,
+        phone: u.phone,
+        email: u.email,
+        isOwner: u.is_owner,
+        twoFactorEnabled: !!secret && !secret.startsWith('pending:'),
+      },
+      branches: await this.auth.branchesOf(a.userId, a.isOwner),
+      branchId: a.branchId ?? null,
+      deviceId: a.deviceId ?? null,
+      permissions: [...a.permissions].sort(),
+    }
+  }
+
+  @ApiBearerAuth()
+  @Post('api/v1/auth/2fa/setup')
+  @HttpCode(200)
+  setup2fa(@CurrentAuth() a: AuthContext) {
+    return this.auth.setup2fa(a)
+  }
+
+  @ApiBearerAuth()
+  @Post('api/v1/auth/2fa/verify')
+  @HttpCode(200)
+  verify2fa(@CurrentAuth() a: AuthContext, @Body() b: OtpDto) {
+    return this.auth.verify2fa(a, b.code)
+  }
+
+  /** Tự đổi mật khẩu (mọi người đã đăng nhập). */
+  @ApiBearerAuth()
+  @Post('api/v1/auth/password')
+  @HttpCode(204)
+  async changePassword(@CurrentAuth() a: AuthContext, @Body() b: ChangePasswordDto) {
+    await this.auth.changePassword(a, b.currentPassword, b.newPassword)
+  }
+}

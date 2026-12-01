@@ -1,0 +1,78 @@
+/** S16 — bộ điền mẫu in, đọc số thành chữ, mẫu gốc đủ loại. */
+import { describe, expect, it } from 'vitest'
+import {
+  BUILTIN_TEMPLATES,
+  PRINT_DOC_TYPES,
+  PRINT_VARIABLES,
+  builtinTemplate,
+  moneyToWords,
+  renderTemplate,
+  samplePrintData,
+} from '../src'
+
+describe('renderTemplate', () => {
+  it('điền biến, thoát HTML, biến thiếu → rỗng', () => {
+    expect(renderTemplate('<b>{A}</b>{Thieu}', { vars: { A: '<x>&' } })).toBe('<b>&lt;x&gt;&amp;</b>')
+  })
+  it('lặp dòng có STT, biến chung dùng được trong dòng', () => {
+    const html = '{Lap_Dong}<tr><td>{STT}</td><td>{Ten}</td><td>{Ma_Chung_Tu}</td></tr>{Het_Lap_Dong}'
+    expect(
+      renderTemplate(html, { vars: { Ma_Chung_Tu: 'HD1' }, lists: { Dong: [{ Ten: 'A' }, { Ten: 'B' }] } }),
+    ).toBe('<tr><td>1</td><td>A</td><td>HD1</td></tr><tr><td>2</td><td>B</td><td>HD1</td></tr>')
+  })
+  it('khối điều kiện: ẩn khi trống hoặc bằng 0; lồng được', () => {
+    const html = '{Neu_No}Nợ {No}{Neu_Ghi_Chu} ({Ghi_Chu}){Het_Neu_Ghi_Chu}{Het_Neu_No}|'
+    expect(renderTemplate(html, { vars: { No: '0' } })).toBe('|')
+    expect(renderTemplate(html, { vars: { No: '' } })).toBe('|')
+    expect(renderTemplate(html, { vars: { No: '10.000', Ghi_Chu: '' } })).toBe('Nợ 10.000|')
+    expect(renderTemplate(html, { vars: { No: '10.000', Ghi_Chu: 'x' } })).toBe('Nợ 10.000 (x)|')
+  })
+  it('biến đuôi _SVG và raw không thoát HTML', () => {
+    expect(renderTemplate('{Ma_Vach_SVG}{R}', { vars: { Ma_Vach_SVG: '<svg/>' }, raw: { R: '<i/>' } })).toBe(
+      '<svg/><i/>',
+    )
+  })
+})
+
+describe('moneyToWords', () => {
+  it.each([
+    ['0', 'Không đồng'],
+    ['15', 'Mười lăm đồng'],
+    ['21', 'Hai mươi mốt đồng'],
+    ['105', 'Một trăm linh năm đồng'],
+    ['29000', 'Hai mươi chín nghìn đồng'],
+    ['1005000', 'Một triệu không trăm linh năm nghìn đồng'],
+    ['120000', 'Một trăm hai mươi nghìn đồng'],
+    ['1000000000', 'Một tỷ đồng'],
+    ['2500000000000', 'Hai nghìn năm trăm tỷ đồng'],
+    ['-54000', 'Âm năm mươi tư nghìn đồng'],
+    ['450000.00', 'Bốn trăm năm mươi nghìn đồng'],
+  ])('%s → %s', (n, w) => expect(moneyToWords(n)).toBe(w))
+})
+
+describe('mẫu gốc', () => {
+  it('mỗi loại có mẫu; hóa đơn có K80, K57, A4; khổ lạ → khổ mặc định', () => {
+    for (const t of PRINT_DOC_TYPES) expect(builtinTemplate(t).html).toContain('<html')
+    expect(['K80', 'K57', 'A4'].map((p) => builtinTemplate('HD', p).paperSize)).toEqual(['K80', 'K57', 'A4'])
+    expect(builtinTemplate('PN', 'K57').paperSize).toBe('A4')
+  })
+  it('mọi biến trong mẫu gốc đều có trong danh sách biến (để người sửa mẫu biết)', () => {
+    for (const t of BUILTIN_TEMPLATES) {
+      const known = new Set(['STT', ...PRINT_VARIABLES[t.docType].map((v) => v.key)])
+      const used = [...t.html.matchAll(/\{([A-Za-z0-9_]+)\}/g)]
+        .map((m) => m[1]!)
+        .filter((k) => !/^(Lap|Het_Lap|Neu|Het_Neu)_/.test(k))
+      const extra = ['So_Menh_Gia', 'Nguoi_Ban_Khac', 'Tieu_De']
+      expect(
+        used.filter((k) => !known.has(k) && !extra.includes(k)),
+        `${t.docType} ${t.paperSize}`,
+      ).toEqual([])
+    }
+  })
+  it('xem trước bằng dữ liệu mẫu không còn sót cú pháp {…}', () => {
+    for (const t of BUILTIN_TEMPLATES) {
+      const out = renderTemplate(t.html, samplePrintData(t.docType))
+      expect(out, `${t.docType} ${t.paperSize}`).not.toMatch(/\{[A-Za-z0-9_]+\}/)
+    }
+  })
+})

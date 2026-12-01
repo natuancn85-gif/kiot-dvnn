@@ -1,0 +1,74 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ApiError } from '@kiot/api-client'
+import { Button, Card, ErrorBanner, TextField } from '@kiot/ui'
+import { useSession } from '../lib/session'
+
+export function LoginPage() {
+  const s = useSession()
+  const nav = useNavigate()
+  const [username, setU] = useState('')
+  const [password, setP] = useState('')
+  const [otp, setOtp] = useState('')
+  const [needOtp, setNeedOtp] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="w-login">
+      <Card>
+        <h1>Đăng nhập</h1>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            setBusy(true)
+            setErr(null)
+            try {
+              const r = await s.login({ username, password, otp: needOtp ? otp : undefined })
+              nav(r.branches.length > 1 ? '/choose-branch' : '/', { replace: true })
+            } catch (x) {
+              if (x instanceof ApiError && x.code === 'TWO_FACTOR_REQUIRED') setNeedOtp(true)
+              else setErr(x)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          <ErrorBanner error={err} />
+          <TextField
+            label="Tên đăng nhập"
+            value={username}
+            onChange={setU}
+            autoFocus
+            autoComplete="username"
+            name="username"
+          />
+          <TextField
+            label="Mật khẩu"
+            type="password"
+            value={password}
+            onChange={setP}
+            autoComplete="current-password"
+            name="password"
+          />
+          {needOtp && (
+            <TextField
+              label="Mã xác thực 2 lớp (6 số)"
+              value={otp}
+              onChange={setOtp}
+              inputMode="numeric"
+              autoFocus
+            />
+          )}
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={busy || !username || !password}
+            style={{ width: '100%', justifyContent: 'center' }}
+          >
+            Đăng nhập
+          </Button>
+        </form>
+      </Card>
+    </div>
+  )
+}

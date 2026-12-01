@@ -1,0 +1,676 @@
+/**
+ * Kiểu dữ liệu TRẢ VỀ của API. Phần gửi lên (body, query) sinh tự động trong generated/schema.ts;
+ * phần trả về khai tay ở đây cho tới khi API khai @ApiOkResponse (nợ kỹ thuật ghi ở bàn giao S06).
+ * Tiền / SL / giá luôn là chuỗi.
+ */
+export interface Page<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+export interface BranchOfUser {
+  id: string
+  code: string
+  name: string
+  status: 'ACTIVE' | 'INACTIVE'
+  roleId: string | null
+  roleName: string | null
+}
+export interface LoginResult {
+  accessToken: string
+  refreshToken: string
+  expiresIn: number
+  user: { id: string; username: string; displayName: string; isOwner: boolean; twoFactorEnabled: boolean }
+  branches: BranchOfUser[]
+  device: { id: string; code: string; branchId: string; name: string } | null
+}
+export interface TokenPair {
+  accessToken: string
+  refreshToken: string
+  expiresIn: number
+}
+export interface MeDto {
+  user: {
+    id: string
+    username: string
+    displayName: string
+    phone: string | null
+    email: string | null
+    isOwner: boolean
+    twoFactorEnabled: boolean
+  }
+  branches: BranchOfUser[]
+  branchId: string | null
+  deviceId: string | null
+  permissions: string[]
+}
+
+export interface BranchRoleDto {
+  branchId: string
+  branchName: string
+  roleId: string
+  roleName: string
+  overrides: { key: string; granted: boolean }[]
+}
+export interface UserDto {
+  id: string
+  username: string
+  displayName: string
+  phone: string | null
+  email: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  isOwner: boolean
+  twoFactorEnabled: boolean
+  branchRoles: BranchRoleDto[]
+}
+export interface UserDetailDto extends UserDto {
+  accessWindows: { weekday: number; startTime: string; endTime: string }[]
+  productGroupIds: string[]
+}
+export interface RoleDto {
+  id: string
+  name: string
+  isSystem: boolean
+  permissions: string[]
+  userCount: number
+}
+export interface PermissionGroup {
+  group: string
+  label: string
+  permissions: { key: string; label: string; ownerOnly: boolean }[]
+}
+export interface BranchDto {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  pickupAddress: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  lockDate: string | null
+}
+export interface WarehouseDto {
+  id: string
+  branchId: string
+  code: string
+  name: string
+  allowsDirectSale: boolean
+  isDefault: boolean
+  status: 'ACTIVE' | 'INACTIVE'
+}
+export interface DeviceDto {
+  id: string
+  code: string
+  branchId: string
+  name: string
+  status: 'ACTIVE' | 'REVOKED'
+  lastSeenAt: string | null
+  lastClockOffsetMs: string | null
+  lastDeviceSeq: string
+}
+export interface SettingDto {
+  key: string
+  scope: 'SYSTEM' | 'BRANCH'
+  branchId: string | null
+  value: unknown
+  isDefault: boolean
+}
+export interface AuditLogDto {
+  id: string
+  at: string
+  userId: string | null
+  branchId: string | null
+  deviceId: string | null
+  ip: string | null
+  module: string
+  action: string
+  entityType: string
+  entityId: string | null
+  entityCode: string | null
+  before: unknown
+  after: unknown
+}
+export interface NotificationDto {
+  id: string
+  template: string
+  data: Record<string, unknown>
+  branchId: string | null
+  createdAt: string
+  readAt: string | null
+}
+export interface PrintTemplateDto {
+  id: string
+  docType: string
+  name: string
+  paperSize: string
+  html: string
+  isDefault: boolean
+  branchId: string | null
+}
+
+// ───────────── catalog (S07) ─────────────
+export interface CategoryNode {
+  id: string
+  name: string
+  parentId: string | null
+  level: number
+  sortOrder: number
+  productCount: number
+  children: CategoryNode[]
+}
+export interface NamedDto {
+  id: string
+  name: string
+}
+export interface UnitDto {
+  id: string
+  code: string
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  barcode: string | null
+  status: string
+}
+export interface ProductDto {
+  id: string
+  code: string
+  barcode: string | null
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  categoryId: string
+  categoryName: string
+  brandId: string | null
+  brandName: string | null
+  masterProductId: string | null
+  masterUnitId: string | null
+  unitName: string
+  conversionValue: string
+  basePrice: string
+  weight: string | null
+  allowsSale: boolean
+  isRewardPoint: boolean
+  isLotTracked: boolean
+  lotRequired: boolean
+  isSerialTracked: boolean
+  serialRequired: boolean
+  vatRateSale: string | null
+  vatRatePurchase: string | null
+  vatCategorySale: string | null
+  applyTaxReduction: boolean
+  minQty: string | null
+  maxQty: string | null
+  description: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  units: UnitDto[]
+  attributes: { name: string; value: string }[]
+  barcodes: string[]
+  inactiveBranchIds: string[]
+  shelfIds: string[]
+  onHand?: string
+  cost?: string
+}
+export interface ProductLookupDto {
+  id: string
+  code: string
+  name: string
+  fullName: string
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
+  unitName: string
+  conversionValue: string
+  baseProductId: string
+  basePrice: string
+  vatRateSale: string | null
+  vatRatePurchase: string | null
+  activeInBranch: boolean
+  allowsSale: boolean
+}
+export interface StockRowDto {
+  branchId: string
+  branchName: string
+  warehouseId: string
+  warehouseName: string
+  onHand: string
+  reserved: string
+}
+export interface StockCardRowDto {
+  id: string
+  txnTime: string
+  docType: string
+  docId: string
+  docCode: string
+  warehouseId: string
+  qtyChange: string
+  onHandAfter: string
+  isReversal: boolean
+  partnerType: string | null
+  partnerId: string | null
+  unitCost?: string
+  valueChange?: string
+}
+export interface PriceBookDto {
+  id: string
+  name: string
+  startAt: string | null
+  endAt: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  effective: boolean
+  baseSource: 'GENERAL' | 'PRICEBOOK' | 'COST' | 'LAST_PURCHASE' | null
+  basePriceBookId: string | null
+  formulaLevel: number
+  formulaType: 'PERCENT' | 'AMOUNT' | null
+  formulaValue: string | null
+  rounding: 'NONE' | 'UNIT' | 'TEN' | 'HUNDRED' | 'THOUSAND' | 'TEN_THOUSAND'
+  autoUpdate: boolean
+  autoAddProducts: boolean
+  outsideRule: 'ALLOW_WARN' | 'DENY'
+  isUpdating: boolean
+  scopes: { type: 'BRANCH' | 'CUSTOMER_GROUP' | 'USER'; id: string }[]
+  itemCount: number
+}
+export interface PriceItemDto {
+  productId: string
+  code: string
+  name: string
+  unitName: string
+  generalPrice: string
+  price: string | null
+  cost?: string
+}
+export interface ImportResultDto {
+  created: number
+  updated: number
+  rows: number
+}
+
+// ───────────── S08: nhà cung cấp, sổ quỹ, công nợ ─────────────
+export interface SupplierDto {
+  id: string
+  code: string
+  branchId: string
+  name: string
+  phone: string | null
+  email: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  organization: string | null
+  taxCode: string | null
+  contactName: string | null
+  groupId: string | null
+  groupName: string | null
+  paymentTermsDays: number | null
+  note: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  /** Số còn nợ NCC (chuỗi, VNĐ). */
+  debt: string
+  /** Tiền đã trả chưa phân bổ vào phiếu nhập nào. */
+  unallocatedCredit: string
+}
+export interface SupplierGroupDto {
+  id: string
+  name: string
+}
+export interface OpenDebtDocDto {
+  docType: string
+  docId: string
+  code: string
+  txnTime: string
+  side: 'DEBIT' | 'CREDIT'
+  original: string
+  remaining: string
+  ageDays: number
+}
+export interface PartnerDebtDto {
+  debt: string
+  unallocatedCredit: string
+  openDocuments: OpenDebtDocDto[]
+}
+export interface PartnerHistoryRowDto {
+  id: string
+  txnTime: string
+  docType: string
+  docId: string
+  docCode: string
+  amountChange: string
+  balanceAfter: string
+  isReversal: boolean
+}
+export interface FundDto {
+  id: string
+  type: 'CASH' | 'BANK' | 'WALLET'
+  branchId: string | null
+  name: string
+  bankName: string | null
+  accountNumber: string | null
+  accountName: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  branchIds: string[]
+}
+export interface VoucherTypeDto {
+  id: string
+  name: string
+  direction: 'IN' | 'OUT'
+  systemCode: string | null
+  defaultBusinessResult: boolean
+  status: 'ACTIVE' | 'INACTIVE'
+}
+export interface CashVoucherDto {
+  id: string
+  code: string
+  direction: 'IN' | 'OUT'
+  fundId: string
+  branchId: string
+  voucherTypeId: string
+  voucherTypeName: string
+  method: string
+  amount: string
+  txnTime: string
+  partnerType: string | null
+  partnerId: string | null
+  payerPayeeName: string | null
+  businessResult: boolean
+  status: string
+  sourceDoc: { type: string; id: string; code: string }
+  /** Phiếu đảo khi hủy chứng từ: tính số âm trong chiều của phiếu gốc. */
+  isReversal: boolean
+  reversesVoucherId: string | null
+  createdBy: string
+  note: string | null
+}
+export interface CashSummaryDto {
+  from: string
+  to: string
+  opening: string
+  totalIn: string
+  totalOut: string
+  closing: string
+}
+export interface CashDocDetailDto {
+  id: string
+  code: string
+  docType: 'PT' | 'PC'
+  branchId: string
+  status: string
+  txnTime: string
+  fundId: string
+  fundName: string
+  voucherTypeId: string
+  voucherTypeName: string
+  method: string
+  amount: string
+  partnerType: string | null
+  partnerId: string | null
+  payerPayeeName: string | null
+  businessResult: boolean
+  allocationMode: string
+  allocations: { docType: string; docId: string; amount: string }[]
+  note: string | null
+  relatedDocType: string | null
+  version: number
+  replacesDocId: string | null
+  replacedByDocId: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+  createdBy: string
+}
+export interface PostResultDto {
+  docId: string
+  code: string
+  status: string
+  version: number
+  txnTime: string
+  warnings: { code: string; message: string }[]
+}
+export interface AllocationPreviewDto {
+  allocations: { docType: string; docId: string; code: string; remainingBefore: string; amount: string }[]
+  unallocated: string
+}
+
+// ───────────── S09: nhập hàng ─────────────
+export interface ReceiptTotalsDto {
+  totalGoods: string
+  discount: string
+  supplierCosts: string
+  otherCosts: string
+  /** Cần trả NCC. */
+  totalPayable: string
+  paid: string
+  /** Tính vào công nợ. */
+  debt: string
+}
+export interface PurchaseReceiptListItemDto {
+  id: string
+  code: string
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED'
+  txnTime: string
+  versionNo: number
+  warehouseId: string
+  warehouseName: string
+  supplier: { id: string; code: string; name: string } | null
+  totalGoods: string
+  discount: string
+  totalPayable: string
+  paid: string
+  debt: string
+  createdByName: string | null
+  note: string | null
+}
+export interface PurchaseReceiptLineDto {
+  id: string
+  lineNo: number
+  productId: string
+  productCode: string
+  productName: string
+  unitName: string
+  conversionValue: string
+  qty: string
+  baseQty: string
+  unitPrice: string
+  lineAmount: string
+  lineDiscount: string
+  lineDiscountRatio: string | null
+  allocatedDiscount: string
+  allocatedCost: string
+  note: string | null
+  /** Chỉ khi có quyền xem giá vốn. */
+  stockValue?: string
+  unitCostIn?: string
+}
+export interface PurchaseReceiptDto {
+  id: string
+  code: string
+  versionNo: number
+  status: 'DRAFT' | 'COMPLETED' | 'CANCELLED'
+  txnTime: string
+  branchId: string
+  warehouseId: string
+  warehouseName: string | null
+  supplier: { id: string; code: string; name: string } | null
+  note: string | null
+  receivedBy: string | null
+  receivedByName: string | null
+  createdBy: string
+  createdByName: string | null
+  cancelledAt: string | null
+  cancelledByName: string | null
+  cancelReason: string | null
+  discountRatio: string | null
+  paidFundId: string | null
+  paidMethod: string | null
+  totals: ReceiptTotalsDto
+  lines: PurchaseReceiptLineDto[]
+  costs: {
+    costTypeId: string
+    code: string
+    name: string
+    value: string
+    valueRatio: string | null
+    isSupplierExpense: boolean
+    refundable: boolean
+  }[]
+  payments: {
+    id: string
+    code: string
+    direction: 'IN' | 'OUT'
+    fundId: string
+    method: string
+    amount: string
+    txnTime: string
+    status: string
+    isReversal: boolean
+  }[]
+}
+export interface ReceiptPreviewDto {
+  totals: ReceiptTotalsDto
+  lines: {
+    productId: string
+    qty: string
+    baseQty: string
+    unitPrice: string
+    lineAmount: string
+    lineDiscount: string
+    allocatedDiscount: string
+    allocatedCost: string
+    stockValue: string
+    unitCostIn: string
+    currentCost?: string
+    expectedCost?: string
+  }[]
+  costs: { costTypeId: string; value: string; isSupplierExpense: boolean }[]
+}
+export interface PurchaseCostTypeDto {
+  id: string
+  code: string
+  name: string
+  kind: 'SUPPLIER' | 'OTHER'
+  value: string | null
+  valueRatio: string | null
+  autoApply: boolean
+  refundable: boolean
+  status: 'ACTIVE' | 'INACTIVE'
+  sortOrder: number
+  branchIds: string[]
+}
+export interface ReceiptVersionsDto {
+  current: number
+  items: {
+    versionNo: number
+    txnTime: string
+    replacedAt: string
+    replacedByName: string | null
+    totalPayable: string
+    lineCount: number
+  }[]
+}
+
+// ───────────── S10: khách hàng ─────────────
+export interface CustomerDto {
+  id: string
+  code: string
+  branchId: string
+  branchName: string
+  name: string
+  phone: string | null
+  subPhone: string | null
+  email: string | null
+  birthDate: string | null
+  gender: 'MALE' | 'FEMALE' | 'OTHER' | null
+  type: 'PERSON' | 'ORGANIZATION'
+  organization: string | null
+  taxCode: string | null
+  idNumber: string | null
+  passport: string | null
+  address: string | null
+  area: string | null
+  ward: string | null
+  einvoiceInfo: Record<string, string> | null
+  ownerUserId: string | null
+  ownerName: string | null
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  groupIds: string[]
+  groupNames: string[]
+  note: string | null
+  status: 'ACTIVE' | 'INACTIVE'
+  deleted: boolean
+  createdAt: string
+  debt: string
+  unallocatedCredit: string
+  points: string
+  totalPoints: string
+  totalInvoiced: string
+  totalNet: string
+  invoiceCount: number
+  lastPurchaseAt: string | null
+  oldestOpenDebtAt: string | null
+}
+export interface CustomerForSaleDto {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  branchId: string
+  status: 'ACTIVE' | 'INACTIVE'
+  debt: string
+  unallocatedCredit: string
+  points: string
+  debtLimit: string | null
+  debtDaysLimit: number | null
+  debtDays: number | null
+  overDebtLimit: boolean
+  overDebtDays: boolean
+  groups: { id: string; name: string; discount: string | null; discountRatio: string | null }[]
+}
+export interface GroupConditionDto {
+  field:
+    | 'invoiceCount'
+    | 'totalNet'
+    | 'totalInvoiced'
+    | 'debt'
+    | 'points'
+    | 'totalPoints'
+    | 'age'
+    | 'birthMonth'
+    | 'gender'
+    | 'area'
+    | 'type'
+  op: '>=' | '<=' | '>' | '<' | '=' | '!='
+  value: string
+}
+export interface CustomerGroupDto {
+  id: string
+  name: string
+  discount: string | null
+  discountRatio: string | null
+  ownerUserId: string | null
+  autoUpdate: boolean
+  conditions: GroupConditionDto[]
+  branchScope: string[] | null
+  note: string | null
+  memberCount: number
+}
+export interface GroupMemberDto {
+  customerId: string
+  code: string
+  name: string
+  phone: string | null
+  branchId: string
+  source: 'AUTO' | 'MANUAL'
+  removed: boolean
+}
+export interface DebtAgingRowDto {
+  partnerId: string
+  code: string
+  name: string
+  d0_30: string
+  d31_60: string
+  d61_90: string
+  d90p: string
+  unallocatedCredit: string
+  total: string
+}

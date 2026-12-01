@@ -1,0 +1,452 @@
+/**
+ * Trả hàng nhập (S13, 05 C4b): theo phiếu nhập (giá trả mặc định = đơn giá nhập sau giảm giá dòng; SL ≤ đã nhập − đã trả;
+ * chi phí nhập có cờ hoàn gợi ý theo tỷ lệ giá trị trả) hoặc trả nhanh (giá trả mặc định = giá vốn hiện tại).
+ * Hủy = ghi đảo tại lúc hủy (QĐ-11 = B).
+ */
+import { createHash } from 'node:crypto'
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
+import { DomainError, type PaymentMethod, type PermissionKey } from '@kiot/contracts'
+import { D, type Decimal, allocate, money, qty, toD } from '@kiot/domain-core'
+import { CashQuery, type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
+import { DB_POOL, type DbPool } from '../../db.provider'
+import { FundsService } from '../cashbook'
+import { CatalogQuery } from '../catalog'
+import { PartnerDirectory } from '../partners'
+import { type AuthContext, POSTING_ENGINE } from '../platform'
+import { type PurchaseReturnDoc, purchaseReturnDebtChange, purchaseReturnHandler } from './return.handler'
+
+export interface PurchaseReturnInput {
+  purchaseReceiptId?: string | null
+  supplierId?: string | null
+  warehouseId?: string | null
+  lines: {
+    purchaseReceiptLineId?: string | null
+    productId?: string | null
+    qty: string
+    returnPrice?: string | null
+    note?: string | null
+  }[]
+  /** Chi phí nhập NCC hoàn lại; trống = gợi ý theo tỷ lệ (theo phiếu nhập) / 0 (trả nhanh). */
+  refundableCosts?: string | null
+  /** NCC trả tiền ngay. */
+  supplierPaid?: { amount: string; fundId: string; method?: PaymentMethod } | null
+  note?: string | null
+}
+
+const detId = (key: string, i: number | string) => {
+  const h = createHash('sha256').update(`${key}:${i}`).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+const s = (v: Decimal | string) => toD(v).toString()
+const nn = (v?: string | null) => (v === undefined || v === null || v === '' ? null : v)
+
+@Injectable()
+export class PurchaseReturnsService implements OnModuleInit {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
+    private readonly funds: FundsService,
+  ) {}
+
+  onModuleInit(): void {
+    this.engine.register(purchaseReturnHandler)
+  }
+
+  private need(a: AuthContext, ...keys: PermissionKey[]) {
+    const missing = keys.filter((k) => !a.permissions.has(k))
+    if (missing.length)
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền thực hiện thao tác này', { missing })
+  }
+
+  private async receipt(id: string) {
+    const r = await this.pool.query(
+      `SELECT id, code, branch_id, status, supplier_id, warehouse_id, total_goods::text, discount::text FROM purchase_receipts WHERE id = $1`,
+      [id],
+    )
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu nhập')
+    return r.rows[0] as {
+      id: string
+      code: string
+      branch_id: string
+      status: string
+      supplier_id: string | null
+      warehouse_id: string
+      total_goods: string
+      discount: string
+    }
+  }
+
+  private async receiptLines(id: string) {
+    return (
+      await this.pool.query<{
+        id: string
+        product_id: string
+        base_product_id: string
+        conversion_value: string
+        qty: string
+        qty_returned: string
+        line_amount: string
+        line_discount: string
+        code: string
+        name: string
+        unit_name: string
+      }>(
+        `SELECT l.id, l.product_id, l.base_product_id, l.conversion_value::text, l.qty::text, l.qty_returned::text,
+           l.line_amount::text, l.line_discount::text, p.code, p.full_name AS name, p.unit_name
+         FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id WHERE l.receipt_id = $1 ORDER BY l.line_no`,
+        [id],
+      )
+    ).rows
+  }
+
+  /** Đơn giá nhập sau giảm giá dòng (giá trả mặc định). */
+  private static netPrice(l: { line_amount: string; line_discount: string; qty: string }): Decimal {
+    return toD(l.line_amount).minus(l.line_discount).div(l.qty).toDecimalPlaces(4)
+  }
+
+  /** Phiếu nhập + SL còn trả được + giá trả gợi ý + chi phí hoàn. */
+  async returnable(a: AuthContext, receiptId: string) {
+    const r = await this.receipt(receiptId)
+    if (r.branch_id !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu nhập thuộc chi nhánh khác')
+    const costs = await this.refundableCostTotal(receiptId)
+    return {
+      receipt: {
+        id: r.id,
+        code: r.code,
+        status: r.status,
+        supplierId: r.supplier_id,
+        warehouseId: r.warehouse_id,
+      },
+      refundableCostTotal: s(costs),
+      lines: (await this.receiptLines(receiptId)).map((l) => ({
+        purchaseReceiptLineId: l.id,
+        productId: l.product_id,
+        code: l.code,
+        name: l.name,
+        unitName: l.unit_name,
+        qty: s(l.qty),
+        qtyReturned: s(l.qty_returned),
+        remaining: s(toD(l.qty).minus(l.qty_returned)),
+        returnPrice: s(PurchaseReturnsService.netPrice(l)),
+      })),
+    }
+  }
+
+  private async refundableCostTotal(receiptId: string): Promise<Decimal> {
+    const r = await this.pool.query<{ v: string }>(
+      `SELECT COALESCE(SUM(value), 0)::text AS v FROM purchase_receipt_costs WHERE receipt_id = $1 AND refundable AND is_supplier_expense`,
+      [receiptId],
+    )
+    return toD(r.rows[0]!.v)
+  }
+
+  private async buildDoc(a: AuthContext, key: string, b: PurchaseReturnInput): Promise<PurchaseReturnDoc> {
+    this.need(a, 'purchasing.return.create')
+    const branchId = a.branchId!
+    if (!b.lines?.length) throw new DomainError('VALIDATION_FAILED', 'Chọn hàng trả')
+    const rec = b.purchaseReceiptId ? await this.receipt(b.purchaseReceiptId) : null
+    if (rec) {
+      if (rec.branch_id !== branchId)
+        throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu nhập thuộc chi nhánh khác')
+      if (rec.status !== 'COMPLETED')
+        throw new DomainError('DOC_STATUS_INVALID', `Phiếu nhập ${rec.code} chưa nhập hàng / đã hủy`)
+    }
+    const supplierId = rec ? rec.supplier_id : (b.supplierId ?? null)
+    if (!supplierId) throw new DomainError('VALIDATION_FAILED', 'Chọn nhà cung cấp')
+    const supplier = await PartnerDirectory.requireForDocument(this.pool, 'SUPPLIER', supplierId, branchId)
+    const warehouseId = b.warehouseId ?? rec?.warehouse_id
+    if (!warehouseId) throw new DomainError('VALIDATION_FAILED', 'Chọn kho trả')
+    const wh = await this.pool.query(`SELECT branch_id, status FROM warehouses WHERE id = $1`, [warehouseId])
+    if (wh.rows[0]?.branch_id !== branchId || wh.rows[0]?.status !== 'ACTIVE')
+      throw new DomainError('VALIDATION_FAILED', 'Kho trả không hợp lệ')
+    const recLines = rec ? await this.receiptLines(rec.id) : []
+    const products = rec
+      ? null
+      : await CatalogQuery.getProductsForDocument(
+          this.pool,
+          b.lines.map((x) => x.productId ?? ''),
+          branchId,
+        )
+    const costs = rec
+      ? null
+      : new Map(
+          (
+            await StockQuery.branchCost(this.pool, {
+              branchId,
+              productIds: [...products!.values()].map((p) => p.baseProductId),
+            })
+          ).map((c) => [c.productId, c.avgCost]),
+        )
+    const seen = new Set<string>()
+    const raw = b.lines.map((x, i) => {
+      const q = qty(x.qty)
+      if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng phải > 0`)
+      if (rec) {
+        const l = recLines.find((y) => y.id === x.purchaseReceiptLineId)
+        if (!l)
+          throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: không thuộc phiếu nhập ${rec.code}`)
+        if (seen.has(l.id)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: trùng dòng phiếu nhập`)
+        seen.add(l.id)
+        const rem = toD(l.qty).minus(l.qty_returned)
+        if (q.gt(rem))
+          throw new DomainError(
+            'RETURN_EXCEEDS_SOLD',
+            `${l.code}: chỉ còn trả được ${rem.toString()} ${l.unit_name}`,
+            {
+              purchaseReceiptLineId: l.id,
+              remaining: rem.toString(),
+            },
+          )
+        const price = toD(nn(x.returnPrice) ?? PurchaseReturnsService.netPrice(l))
+        return {
+          productId: l.product_id,
+          baseProductId: l.base_product_id,
+          conversionValue: l.conversion_value,
+          q,
+          price,
+          receiptLineId: l.id as string | null,
+          expect: l.qty_returned as string | null,
+          note: x.note ?? null,
+        }
+      }
+      const p = products!.get(x.productId ?? '')!
+      if (p.type !== 'GOODS') throw new DomainError('VALIDATION_FAILED', `${p.code}: chỉ trả được hàng hóa`)
+      const avg = costs!.get(p.baseProductId) ?? toD(0)
+      const price = toD(nn(x.returnPrice) ?? avg.times(p.conversionValue).toDecimalPlaces(4))
+      return {
+        productId: p.id,
+        baseProductId: p.baseProductId,
+        conversionValue: s(p.conversionValue),
+        q,
+        price,
+        receiptLineId: null,
+        expect: null,
+        note: x.note ?? null,
+      }
+    })
+    if (raw.some((r) => r.price.isNegative()))
+      throw new DomainError('VALIDATION_FAILED', 'Giá trả không được âm')
+    const values = raw.map((r) => money(r.q.times(r.price)))
+    const totalReturn = values.reduce<Decimal>((t, v) => t.plus(v), new D(0))
+    // Chi phí nhập (trả NCC, có cờ hoàn) gợi ý theo tỷ lệ giá trị trả / giá trị hàng của phiếu nhập.
+    let refundable = money(nn(b.refundableCosts) ?? 0)
+    if (rec && nn(b.refundableCosts) === null) {
+      const base = toD(rec.total_goods).minus(rec.discount)
+      const total = await this.refundableCostTotal(rec.id)
+      refundable = base.gt(0) ? money(total.times(totalReturn).div(base)) : money(0)
+    }
+    if (refundable.isNegative()) throw new DomainError('VALIDATION_FAILED', 'Chi phí hoàn không được âm')
+    const allocCost = allocate(refundable, values)
+    let payment: PurchaseReturnDoc['payment'] = null
+    const paid = money(b.supplierPaid?.amount ?? 0)
+    if (paid.gt(0)) {
+      const f = await this.funds.assertUsable(this.pool, b.supplierPaid!.fundId, branchId)
+      payment = {
+        fundId: f.id,
+        method: b.supplierPaid!.method ?? (f.type === 'CASH' ? 'CASH' : 'BANK_TRANSFER'),
+        voucherTypeId: await this.funds.systemType(
+          this.pool,
+          'SUPPLIER_REFUND',
+          'Thu tiền NCC trả hàng',
+          'IN',
+        ),
+      }
+    }
+    return {
+      id: key,
+      branchId,
+      warehouseId,
+      receiptId: rec?.id ?? null,
+      supplierId,
+      supplierName: supplier.name,
+      lines: raw.map((r, i) => ({
+        lineId: detId(key, i),
+        productId: r.productId,
+        baseProductId: r.baseProductId,
+        conversionValue: s(r.conversionValue),
+        qty: s(r.q),
+        baseQty: s(qty(r.q.times(r.conversionValue))),
+        receiptLineId: r.receiptLineId,
+        expectQtyReturned: r.expect === null ? null : s(r.expect),
+        returnPrice: s(r.price),
+        returnValue: s(values[i]!),
+        stockValue: s(values[i]!.plus(allocCost[i]!)),
+        note: r.note,
+      })),
+      totalReturn: s(totalReturn),
+      refundableCosts: s(refundable),
+      supplierPaid: s(paid),
+      payment,
+      note: b.note ?? null,
+      returnedBy: a.userId,
+      clientUuid: key,
+      createdBy: a.userId,
+      source: a.deviceId ? 'pos' : 'web',
+    }
+  }
+
+  async preview(a: AuthContext, b: PurchaseReturnInput) {
+    const d = await this.buildDoc(a, '00000000-0000-4000-8000-000000000000', b)
+    return {
+      lines: d.lines.map((l) => ({
+        productId: l.productId,
+        qty: l.qty,
+        returnPrice: l.returnPrice,
+        returnValue: l.returnValue,
+      })),
+      totalReturn: d.totalReturn,
+      refundableCosts: d.refundableCosts,
+      supplierPaid: d.supplierPaid,
+      debtChange: purchaseReturnDebtChange(d).toString(),
+    }
+  }
+
+  async create(a: AuthContext, key: string, b: PurchaseReturnInput): Promise<PostResult> {
+    const done = await this.pool.query<{ response: PostResult | null }>(
+      `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND status = 'DONE'`,
+      [key],
+    )
+    if (done.rows[0]?.response) return done.rows[0].response
+    const doc = await this.buildDoc(a, key, b)
+    return this.engine.post(purchaseReturnHandler, doc, {
+      clientUuid: key,
+      actorId: a.userId,
+      branchId: a.branchId!,
+      source: a.deviceId ? 'pos' : 'web',
+      ...(a.deviceId ? { deviceId: a.deviceId } : {}),
+    })
+  }
+
+  async cancel(a: AuthContext, key: string, id: string, reason: string, cancelLinkedVouchers = true) {
+    this.need(a, 'purchasing.return.cancel')
+    const r = await this.pool.query(`SELECT branch_id FROM purchase_returns WHERE id = $1`, [id])
+    if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
+    if (r.rows[0].branch_id !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    return this.engine.cancel('THN', id, { clientUuid: key, actorId: a.userId, reason, cancelLinkedVouchers })
+  }
+
+  async list(
+    a: AuthContext,
+    q: {
+      from?: string
+      to?: string
+      status?: string
+      q?: string
+      supplierId?: string
+      cursor?: string
+      limit?: number
+    },
+  ) {
+    const limit = Math.min(q.limit ?? 50, 200)
+    const r = await this.pool.query(
+      `SELECT r.id, r.code, r.status, r.txn_time, r.purchase_receipt_id, pr.code AS receipt_code, r.supplier_id, s.code AS supplier_code,
+         s.name AS supplier_name, r.total_return::text, r.refundable_costs::text, r.supplier_paid::text, r.debt_change::text
+       FROM purchase_returns r LEFT JOIN purchase_receipts pr ON pr.id = r.purchase_receipt_id LEFT JOIN suppliers s ON s.id = r.supplier_id
+       WHERE r.branch_id = $1
+         AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
+         AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
+         AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
+         AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR pr.code ILIKE '%' || $5 || '%')
+         AND ($6::uuid IS NULL OR r.supplier_id = $6)
+         AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
+       ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
+      [
+        a.branchId,
+        q.from ?? null,
+        q.to ?? null,
+        q.status || null,
+        q.q || null,
+        q.supplierId ?? null,
+        q.cursor ?? null,
+        limit + 1,
+      ],
+    )
+    const rows = r.rows.slice(0, limit)
+    const last = rows[rows.length - 1]
+    return {
+      items: rows.map((x) => ({
+        id: x.id as string,
+        code: x.code as string,
+        status: x.status as string,
+        txnTime: (x.txn_time as Date).toISOString(),
+        receipt: x.purchase_receipt_id
+          ? { id: x.purchase_receipt_id as string, code: x.receipt_code as string }
+          : null,
+        supplier: x.supplier_id
+          ? { id: x.supplier_id as string, code: x.supplier_code as string, name: x.supplier_name as string }
+          : null,
+        totalReturn: s(x.total_return),
+        refundableCosts: s(x.refundable_costs),
+        supplierPaid: s(x.supplier_paid),
+        debtChange: s(x.debt_change),
+      })),
+      nextCursor:
+        r.rows.length > limit && last ? `${(last.txn_time as Date).toISOString()}|${last.id}` : null,
+    }
+  }
+
+  async get(a: AuthContext, id: string) {
+    const r = await this.pool.query(
+      `SELECT r.*, pr.code AS receipt_code, s.code AS supplier_code, s.name AS supplier_name
+       FROM purchase_returns r LEFT JOIN purchase_receipts pr ON pr.id = r.purchase_receipt_id LEFT JOIN suppliers s ON s.id = r.supplier_id
+       WHERE r.id = $1`,
+      [id],
+    )
+    const x = r.rows[0]
+    if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
+    if (x.branch_id !== a.branchId && !a.isOwner)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    const showCost = a.permissions.has('cost.view')
+    const lines = await this.pool.query(
+      `SELECT l.*, p.code AS pcode, p.full_name, p.unit_name FROM purchase_return_lines l JOIN products p ON p.id = l.product_id
+       WHERE l.return_id = $1 ORDER BY l.line_no`,
+      [id],
+    )
+    const vouchers = await CashQuery.docVouchers(this.pool, { docType: 'THN', docId: id })
+    return {
+      id,
+      code: x.code as string,
+      status: x.status as string,
+      txnTime: (x.txn_time as Date).toISOString(),
+      warehouseId: x.warehouse_id as string,
+      receipt: x.purchase_receipt_id
+        ? { id: x.purchase_receipt_id as string, code: x.receipt_code as string }
+        : null,
+      supplier: x.supplier_id
+        ? { id: x.supplier_id as string, code: x.supplier_code as string, name: x.supplier_name as string }
+        : null,
+      totalReturn: s(x.total_return),
+      refundableCosts: s(x.refundable_costs),
+      supplierPaid: s(x.supplier_paid),
+      debtChange: s(x.debt_change),
+      note: (x.note as string) ?? null,
+      cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,
+      cancelReason: (x.cancel_reason as string) ?? null,
+      lines: lines.rows.map((l) => ({
+        id: l.id as string,
+        lineNo: l.line_no as number,
+        purchaseReceiptLineId: (l.purchase_receipt_line_id as string) ?? null,
+        productId: l.product_id as string,
+        productCode: l.pcode as string,
+        productName: l.full_name as string,
+        unitName: l.unit_name as string,
+        qty: s(l.qty),
+        returnPrice: s(l.return_price),
+        returnValue: s(l.return_value),
+        ...(showCost
+          ? { unitCost: s(l.unit_cost), valueChange: s(l.value_change), costAdjustment: s(l.cost_adjustment) }
+          : {}),
+      })),
+      vouchers: vouchers.map((v) => ({
+        id: v.id,
+        code: v.code,
+        direction: v.direction,
+        amount: v.amount.toString(),
+        txnTime: v.txnTime.toISOString(),
+        isReversal: !!v.reversesVoucherId,
+      })),
+    }
+  }
+}
