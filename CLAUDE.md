@@ -73,6 +73,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Hóa đơn offline (từ S19): máy bán gửi `POST /sync/offline-invoices`; số tiền máy đã tính **giữ nguyên** (`OfflineInvoiceBuilder` chỉ kiểm phép tính và
   gắn cờ "cần xem"); hóa đơn hỏng → `offline_invoice_issues` kind `ERROR`, không chặn hóa đơn sau. Máy bán: tiền / tồn đệm vẫn tính bằng `domain-core`,
   hàng đợi `db.queue` gửi theo `deviceSeq`. Cảnh báo bán âm kho do `inventory` tạo từ sự kiện outbox (cần worker sự kiện).
+- Thử tải / sự cố (từ S20): đổi phần ghi sổ, tính lại giá vốn, đồng bộ → chạy `pnpm tai` (nhỏ: `--chi-nhanh 3 --ma-hang 300 --phut 0.3`),
+  bất biến cuối phải 0 lỗi. Tính ngay (`recalcInline`) giữ khóa tư vấn `recalc:<hàng>:<chi nhánh>` chung với `CostRecalcWorker`; worker đang giữ
+  → xếp hàng, không tính ngay. Thân lệnh tối đa 10 MB (`BODY_LIMIT`); phiếu tối đa 1.000 dòng. Pool CSDL có người nghe `error` cho cả kết nối đang dùng.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 
@@ -115,6 +118,7 @@ packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất bi
 | `pnpm openapi`                      | sinh lại `apps/api/openapi.json` (CI bắt phải commit)                                                      |
 | `pnpm gen:api`                      | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit)            |
 | `pnpm e2e`                          | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`) |
+| `pnpm tai`                          | thử tải: CSDL `kiot_tai`, API thật, 50 chi nhánh × 3 máy, báo p95 / chờ khóa / deadlock / bất biến (S20)   |
 | `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate)                                       |
 
 ## 7. Thêm thay đổi CSDL
