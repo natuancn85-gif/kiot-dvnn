@@ -171,6 +171,7 @@ export function invoiceBody(
     payments: PaymentInput[]
     collectOldDebt?: string
     overpayHandling?: 'CHANGE' | 'CREDIT'
+    soldBy?: string
   },
 ) {
   const docDisc = toD(d.discount || '0')
@@ -199,6 +200,7 @@ export function invoiceBody(
       .map((p) => ({ method: p.method, amount: p.amount, ...(p.fundId ? { fundId: p.fundId } : {}) })),
     ...(x.collectOldDebt && toD(x.collectOldDebt).gt(0) ? { collectOldDebt: x.collectOldDebt } : {}),
     ...(x.overpayHandling ? { overpayHandling: x.overpayHandling } : {}),
+    ...(x.soldBy ? { soldBy: x.soldBy } : {}),
     expectedTotal: v.quote.payable.toString(),
     ...(d.note ? { note: d.note } : {}),
   }

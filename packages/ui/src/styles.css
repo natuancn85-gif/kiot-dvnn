@@ -422,3 +422,22 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+/* S16: sửa mẫu in — HTML bên trái, xem trước bên phải */
+.k-print-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+.k-print-edit .k-textarea {
+  min-height: 420px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.k-print-preview {
+  width: 100%;
+  min-height: 420px;
+  border: 1px solid var(--k-border);
+  background: #fff;
+}

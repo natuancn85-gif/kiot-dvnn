@@ -1,6 +1,6 @@
 /**
  * Hóa đơn (S13, 04 C2): danh sách lọc thời gian / trạng thái / tìm; chi tiết (dòng, thu khác, phiếu thu, bản sửa),
- * Hủy (QĐ-11 = B, có lý do, hủy kèm / giữ phiếu thu), Trả hàng, In lại.
+ * Hủy (QĐ-11 = B, có lý do, hủy kèm / giữ phiếu thu), Trả hàng, In lại (mẫu in của chi nhánh — S16).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -20,27 +20,14 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  invoicePrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { INVOICE_STATUS, type InvoiceDetail, type InvoiceListItem, METHOD } from './types'
-
-function printInvoice(d: InvoiceDetail) {
-  const w = window.open('', '_blank', 'width=420,height=800')
-  if (!w) return
-  const esc = (x: string | null | undefined) =>
-    String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.code)}</title>
-  <style>body{font:12px Arial;width:74mm;margin:0 auto}td{padding:1px 0}.r{text-align:right}table{width:100%}</style></head><body>
-  <h3 style="text-align:center">HÓA ĐƠN BÁN HÀNG (IN LẠI)</h3><div>Số: ${esc(d.code)} — ${esc(formatDateTime(d.txnTime))}</div>
-  <div>Khách: ${esc(d.customer?.name ?? 'Khách lẻ')}</div><hr><table>
-  ${d.lines.map((l) => `<tr><td>${esc(l.productName)}<br>${formatQty(l.qty)} × ${formatMoney(l.unitPrice)}</td><td class="r">${formatMoney(l.grossAmount)}</td></tr>`).join('')}
-  </table><hr><table><tr><td><b>Khách cần trả</b></td><td class="r"><b>${formatMoney(d.totals.total)}</b></td></tr>
-  <tr><td>Đã trả</td><td class="r">${formatMoney(d.totals.paid)}</td></tr></table><script>window.print()</script></body></html>`)
-  w.document.close()
-}
 
 function InvoiceDetailModal({
   id,
@@ -217,7 +204,11 @@ function InvoiceDetailModal({
             {d.status === 'COMPLETED' && s.can('sales.return.create') && (
               <Button onClick={() => nav(`/returns/new?invoiceId=${d.id}`)}>Trả hàng</Button>
             )}
-            <Button onClick={() => printInvoice(d)}>In lại</Button>
+            <PrintButton
+              docType="HD"
+              label="In lại"
+              data={(shop) => invoicePrintData(shop, d, { reprint: true })}
+            />
           </div>
           <ConfirmDialog
             open={cancel}

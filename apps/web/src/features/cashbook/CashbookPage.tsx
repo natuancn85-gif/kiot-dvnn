@@ -27,11 +27,13 @@ import {
   StatusBadge,
   TextField,
   formatDateTime,
+  cashDocPrintData,
   formatMoney,
   useToast,
 } from '@kiot/ui'
 import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { FundsDialog } from './FundsDialog'
@@ -400,22 +402,34 @@ function VoucherDetail({
       {!manual && !v.isReversal && (
         <p className="k-muted">Phiếu tự động từ {v.sourceDoc.code} — hủy chứng từ gốc để hủy phiếu này.</p>
       )}
-      {doc && doc.status !== 'CANCELLED' && (
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-          {s.can('cashbook.voucher.cancel') && (
-            <Button variant="danger" onClick={() => setCancel(true)}>
-              Hủy phiếu
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+        <PrintButton
+          docType={v.direction === 'IN' ? 'PT' : 'PC'}
+          data={(shop) =>
+            cashDocPrintData(shop, {
+              ...v,
+              amount: v.isReversal ? `-${v.amount}` : v.amount,
+              note: doc?.note ?? v.note,
+              fundName: funds.find((f) => f.id === v.fundId)?.name ?? '',
+              sourceDocCode: manual ? null : v.sourceDoc.code,
+            })
+          }
+        />
+        {doc && doc.status !== 'CANCELLED' && s.can('cashbook.voucher.cancel') && (
+          <Button variant="danger" onClick={() => setCancel(true)}>
+            Hủy phiếu
+          </Button>
+        )}
+        {doc &&
+          doc.status !== 'CANCELLED' &&
+          s.can('cashbook.voucher.update') &&
+          doc.relatedDocType !== 'FUND_TRANSFER' &&
+          doc.allocationMode === 'NONE' && (
+            <Button variant="primary" onClick={() => setEdit(true)}>
+              Sửa
             </Button>
           )}
-          {s.can('cashbook.voucher.update') &&
-            doc.relatedDocType !== 'FUND_TRANSFER' &&
-            doc.allocationMode === 'NONE' && (
-              <Button variant="primary" onClick={() => setEdit(true)}>
-                Sửa
-              </Button>
-            )}
-        </div>
-      )}
+      </div>
       <ConfirmDialog
         open={cancel}
         danger

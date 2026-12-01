@@ -62,6 +62,7 @@ export interface InvoiceDetail {
     components: { code: string; name: string; qtyBase: string }[]
   }[]
   surcharges: { name: string; amount: string }[]
+  payments: { method: string; amount: string }[]
   vouchers: {
     id: string
     code: string
@@ -181,4 +182,58 @@ export const METHOD: Record<string, string> = {
   CARD: 'Thẻ',
   WALLET: 'Ví',
   QR: 'QR',
+}
+
+/** Phiếu bàn giao ca (S16) — GET /api/v1/sales/shifts. */
+export interface ShiftListItem {
+  id: string
+  code: string
+  userId: string
+  userName: string
+  status: 'OPEN' | 'CLOSED'
+  openedAt: string
+  closedAt: string | null
+  openingCash: string
+  expectedCash: string | null
+  actualCash: string | null
+  difference: string | null
+  confirmed: boolean
+}
+/** GET /api/v1/sales/shifts/:id/summary */
+export interface ShiftDetail {
+  id: string
+  code: string
+  branchName: string
+  userId: string
+  userName: string
+  deviceId: string | null
+  status: 'OPEN' | 'CLOSED'
+  openedAt: string
+  closedAt: string | null
+  openingCash: string
+  expectedCash: string
+  actualCash: string | null
+  difference: string | null
+  differenceReason: string | null
+  note: string | null
+  confirmedBy: string | null
+  confirmedByName: string | null
+  totals: { kind: string; method: string; amount: string }[]
+  cashIn: string
+  cashOut: string
+  invoiceCount: number
+  invoiceTotal: string
+  invoiceDebt: string
+  returnCount: number
+  returnTotal: string
+  cashCounts: { denomination: number; count: number }[]
+  cancelledAfterClose: { docType: string; code: string; at: string }[]
+  arrivedAfterClose: { docType: string; code: string; at: string }[]
+  diffThreshold: string
+}
+export const SHIFT_KIND: Record<string, string> = {
+  SALE: 'Bán hàng',
+  RETURN: 'Trả hàng',
+  RECEIPT: 'Thu khác',
+  PAYMENT: 'Chi',
 }

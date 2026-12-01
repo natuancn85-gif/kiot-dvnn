@@ -24,9 +24,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  supplierReturnPrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 
@@ -145,13 +147,14 @@ function Detail({
             Giá trị trả {formatMoney(d.totalReturn)} · Chi phí hoàn {formatMoney(d.refundableCosts)} · NCC trả
             tiền {formatMoney(d.supplierPaid)} · Công nợ NCC {formatMoney(d.debtChange)}
           </p>
-          {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <PrintButton docType="THN" data={(shop) => supplierReturnPrintData(shop, d)} />
+            {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           <ConfirmDialog
             open={cancel}
             danger

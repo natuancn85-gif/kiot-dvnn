@@ -38,7 +38,8 @@ import {
 } from './db'
 import { useOnline } from './online'
 import { METHOD_LABEL, PayDialog } from './PayDialog'
-import { type ReceiptData, printReceipt } from './print'
+import { type PaperChoice, paperSetting, printInvoiceDoc, setPaperSetting } from './print'
+import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './ShiftPanel'
 import { ProductBox } from './ProductBox'
 import { ReturnScreen } from './ReturnScreen'
 import { catalogMark, syncCatalog } from './sync'
@@ -47,10 +48,23 @@ interface InvoiceDetail {
   id: string
   code: string
   txnTime: string
-  customer: { name: string; phone: string | null } | null
+  customer: { code: string; name: string; phone: string | null } | null
   cashierName: string | null
+  soldByName: string | null
   taxMode: string
-  totals: ReceiptData['totals']
+  totals: {
+    totalGoods: string
+    lineDiscountTotal: string
+    discount: string
+    surchargeTotal: string
+    cashRounding: string
+    total: string
+    paid: string
+    debt: string
+    customerGiven: string | null
+    change: string
+    vatTotal: string
+  }
   lines: {
     productName: string
     unitName: string
@@ -115,6 +129,22 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   const [lastInvoice, setLastInvoice] = useState<string | null>(lsGet('lastInvoice', '') || null)
   const [now, setNow] = useState(serverNow())
   const payInput = useRef<HTMLDivElement>(null)
+  // ───────────── Ca (S16), người bán khác, khổ in ─────────────
+  const shiftState = useShift(perms.has('sales.invoice.create'))
+  const shift = shiftState.cur?.shift ?? null
+  const [openShift, setOpenShift] = useState(false)
+  const [closing, setClosing] = useState<ShiftDto | null>(null)
+  const needShift = !!shiftState.cur?.required && !shift
+  const [sellers, setSellers] = useState<{ id: string; name: string }[]>([])
+  const canChangeSeller = perms.has('sales.seller.change')
+  useEffect(() => {
+    if (canChangeSeller)
+      void api
+        .get<{ id: string; name: string }[]>('/api/v1/sales/sellers')
+        .then(setSellers)
+        .catch(() => {})
+  }, [canChangeSeller, branchId])
+  const [paper, setPaper] = useState<PaperChoice>(paperSetting())
 
   // ───────────── Danh mục đệm ─────────────
   const reload = useCallback(async () => setCatalog(await Catalog.load(branchId)), [branchId])
@@ -314,23 +344,15 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   }, [catalog, draft, save])
 
   // ───────────── In ─────────────
+  const shop = {
+    branchName: catalog?.branch.name ?? '',
+    address: catalog?.branch.address ?? null,
+    phone: catalog?.branch.phone ?? null,
+  }
   const printInvoice = useCallback(
     async (id: string, reprint = false) => {
       const d = await api.get<InvoiceDetail>(`/api/v1/sales/invoices/${id}`)
-      printReceipt({
-        code: d.code,
-        txnTime: d.txnTime,
-        branchName: catalog?.branch.name ?? '',
-        branchAddress: catalog?.branch.address,
-        branchPhone: catalog?.branch.phone,
-        cashierName: d.cashierName ?? me.user.displayName,
-        customer: d.customer,
-        lines: d.lines,
-        totals: d.totals,
-        taxMode: d.taxMode,
-        payments: d.payments,
-        reprint,
-      })
+      await printInvoiceDoc(shop, { ...d, cashierName: d.cashierName ?? me.user.displayName }, reprint)
     },
     [catalog, me.user.displayName],
   )
@@ -342,6 +364,10 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
     if (!online) return toast.error('Mất kết nối — chưa bán được khi mất mạng ở phiên bản này')
     if (view.errors.length) return toast.error(view.errors[0]!)
     if (!wh) return toast.error('Chưa chọn kho bán')
+    if (needShift) {
+      setOpenShift(true)
+      return toast.error('Chưa mở ca — nhập tiền đầu ca để bắt đầu bán')
+    }
     if (!customer && shortfall.gt(0))
       return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
     const missingFund = payments.some((p) => p.method !== 'CASH' && toD(p.amount || '0').gt(0) && !p.fundId)
@@ -358,6 +384,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
       ),
       collectOldDebt: collectDebt,
       ...(customer ? { overpayHandling: 'CREDIT' as const } : {}),
+      ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
     })
     if (expected) body.expectedTotal = expected
     setBusy(true)
@@ -399,6 +426,11 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           retry: (np) => void pay(np),
         })
         void sync()
+      } else if (e instanceof ApiError && e.code === 'SHIFT_NOT_OPEN') {
+        save({ ...draft, payKey: undefined })
+        void shiftState.refresh()
+        setOpenShift(true)
+        toast.error(errorText(e))
       } else if (e instanceof ApiError && e.code === 'NETWORK_ERROR') {
         toast.error('Mất kết nối khi đang gửi — bấm Thanh toán lại (không bị lập trùng)')
       } else {
@@ -412,39 +444,42 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
   }
 
   // ───────────── Phím tắt (04 C1) ─────────────
-  useHotkeys({
-    F1: () => void addTab(),
-    'Ctrl+Tab': () => {
-      const i = drafts.findIndex((d) => d.id === active)
-      if (drafts.length) setActive(drafts[(i + 1) % drafts.length]!.id)
+  useHotkeys(
+    {
+      F1: () => void addTab(),
+      'Ctrl+Tab': () => {
+        const i = drafts.findIndex((d) => d.id === active)
+        if (drafts.length) setActive(drafts[(i + 1) % drafts.length]!.id)
+      },
+      F3: () => focusSearch(),
+      F4: () => catalog && setCustOpen(true),
+      F6: () => {
+        setScanAdd1((v) => {
+          lsSet('scanAdd1', v ? '0' : '1')
+          toast.show(v ? 'Quét mã → nhập số lượng' : 'Quét mã → thêm 1')
+          return !v
+        })
+        const last = draft?.lines[draft.lines.length - 1]
+        if (last && scanAdd1)
+          setTimeout(() => {
+            const el = document.querySelector<HTMLInputElement>(`[data-qty="${last.lineId}"]`)
+            el?.focus()
+            el?.select()
+          }, 0)
+      },
+      F8: () => {
+        const el = payInput.current?.querySelector('input')
+        el?.focus()
+        el?.select()
+      },
+      F9: () => void pay(),
+      F10: () => {
+        if (lastInvoice) void printInvoice(lastInvoice, true).catch((e) => toast.error(errorText(e)))
+        else toast.show('Chưa có hóa đơn vừa bán')
+      },
     },
-    F3: () => focusSearch(),
-    F4: () => catalog && setCustOpen(true),
-    F6: () => {
-      setScanAdd1((v) => {
-        lsSet('scanAdd1', v ? '0' : '1')
-        toast.show(v ? 'Quét mã → nhập số lượng' : 'Quét mã → thêm 1')
-        return !v
-      })
-      const last = draft?.lines[draft.lines.length - 1]
-      if (last && scanAdd1)
-        setTimeout(() => {
-          const el = document.querySelector<HTMLInputElement>(`[data-qty="${last.lineId}"]`)
-          el?.focus()
-          el?.select()
-        }, 0)
-    },
-    F8: () => {
-      const el = payInput.current?.querySelector('input')
-      el?.focus()
-      el?.select()
-    },
-    F9: () => void pay(),
-    F10: () => {
-      if (lastInvoice) void printInvoice(lastInvoice, true).catch((e) => toast.error(errorText(e)))
-      else toast.show('Chưa có hóa đơn vừa bán')
-    },
-  }, !returnOpen)
+    !returnOpen,
+  )
 
   if (!draft) return <div className="k-empty">Đang tải…</div>
   const branch = me.branches.find((b) => b.id === branchId)
@@ -537,6 +572,15 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
             title="Trả hàng / đổi hàng"
           >
             Trả hàng
+          </button>
+        )}
+        {shiftState.cur && (
+          <button
+            className={'p-mode' + (needShift ? ' p-mode--warn' : '')}
+            onClick={() => (shift ? setClosing(shift) : setOpenShift(true))}
+            title={shift ? `Ca ${shift.code} — bấm để kết ca` : 'Mở ca làm việc'}
+          >
+            {shift ? `Kết ca (${shift.code})` : 'Mở ca'}
           </button>
         )}
         <button
@@ -983,6 +1027,40 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
             </span>
             <span className="k-muted">{scanAdd1 ? 'Quét: thêm 1' : 'Quét: nhập SL'} (F6)</span>
           </label>
+          <label className="p-row p-small">
+            <span>Khổ in</span>
+            <select
+              className="k-input p-small"
+              aria-label="Khổ giấy in hóa đơn"
+              value={paper}
+              onChange={(e) => {
+                const v = e.target.value as PaperChoice
+                setPaper(v)
+                setPaperSetting(v)
+              }}
+            >
+              <option value="K80">K80</option>
+              <option value="K57">K57</option>
+              <option value="A4">A4</option>
+            </select>
+          </label>
+          {canChangeSeller && sellers.length > 1 && (
+            <label className="p-row p-small">
+              <span>Người bán</span>
+              <select
+                className="k-input p-small"
+                aria-label="Người bán"
+                value={draft.soldBy ?? me.user.id}
+                onChange={(e) => save({ ...draft, soldBy: e.target.value })}
+              >
+                {sellers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Button
             variant="primary"
             className="p-pay__btn"
@@ -1055,6 +1133,26 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           }}
         />
       )}
+      <OpenShiftDialog
+        open={openShift || (needShift && !!catalog)}
+        required={needShift}
+        onClose={() => setOpenShift(false)}
+        onOpened={(s) => {
+          setOpenShift(false)
+          toast.success(`Đã mở ca ${s.code}`)
+          void shiftState.refresh()
+          focusSearch()
+        }}
+      />
+      <CloseShiftDialog
+        shift={closing}
+        shop={shop}
+        onClose={() => setClosing(null)}
+        onClosed={() => {
+          setClosing(null)
+          void shiftState.refresh()
+        }}
+      />
       <Modal
         open={!!changed}
         title="Giá đã thay đổi"

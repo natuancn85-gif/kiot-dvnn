@@ -38,6 +38,8 @@ export interface DraftInvoice {
   /** Thu khác đang áp (loại id → số tiền nhập tay nếu loại nhập tay). */
   surcharges?: { surchargeTypeId: string; amount?: string }[]
   note?: string
+  /** Người bán khác thu ngân (S16 — cần quyền sales.seller.change); trống = người đăng nhập. */
+  soldBy?: string
   /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
   payKey?: string
   updatedAt: string

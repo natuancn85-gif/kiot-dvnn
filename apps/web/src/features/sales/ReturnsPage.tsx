@@ -24,9 +24,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  returnPrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import {
@@ -134,13 +136,14 @@ function ReturnDetailModal({
               ))}
             </tbody>
           </table>
-          {d.status === 'COMPLETED' && s.can('sales.return.cancel') && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+            <PrintButton docType="TH" data={(shop) => returnPrintData(shop, d)} />
+            {d.status === 'COMPLETED' && s.can('sales.return.cancel') && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu trả
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           <ConfirmDialog
             open={cancel}
             danger

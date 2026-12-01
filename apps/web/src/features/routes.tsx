@@ -21,6 +21,7 @@ import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
 import { DebtAgingPage } from './reports/DebtAgingPage'
 import { InvoicesPage } from './sales/InvoicesPage'
 import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
+import { ShiftsPage } from './sales/ShiftsPage'
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
@@ -35,6 +36,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/purchase-receipts/:id/edit': <ReceiptEditorPage />,
   '/invoices': <InvoicesPage />,
   '/returns': <ReturnsPage />,
+  '/shifts': <ShiftsPage />,
   '/returns/new': <ReturnEditorPage />,
   '/purchase-returns': <PurchaseReturnsPage />,
   '/purchase-returns/new': <PurchaseReturnEditorPage />,

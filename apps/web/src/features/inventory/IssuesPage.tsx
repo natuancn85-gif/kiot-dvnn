@@ -24,9 +24,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  issuePrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import type { BranchUser, IssueDetail, IssueKind, IssueListItem, NamedItem } from './types'
@@ -172,6 +174,10 @@ function Detail({
             />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <PrintButton
+              docType={kind}
+              data={(shop) => issuePrintData(shop, showCost ? d : { ...d, totalValue: undefined })}
+            />
             {s.can(c.perm.create) && (
               <Button
                 onClick={() =>

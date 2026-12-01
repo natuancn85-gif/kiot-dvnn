@@ -23,9 +23,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  stocktakePrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { flattenCategories, loadCategories } from '../catalog/shared'
 import { stocktakeStatus } from './StocktakesPage'
@@ -293,6 +295,7 @@ export function StocktakeEditorPage() {
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <Button onClick={() => nav('/stocktakes')}>Danh sách</Button>
+            <PrintButton docType="KK" data={(shop) => stocktakePrintData(shop, d)} />
             {s.can('inventory.stocktake.create') && (
               <Button
                 onClick={async () => {

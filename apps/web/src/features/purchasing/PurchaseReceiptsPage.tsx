@@ -24,10 +24,12 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  purchasePrintData,
   useToast,
 } from '@kiot/ui'
 import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { CostTypesDialog } from './CostTypesDialog'
@@ -36,37 +38,6 @@ const STATUS_TEXT: Record<string, string> = {
   DRAFT: 'Phiếu tạm',
   COMPLETED: 'Đã nhập hàng',
   CANCELLED: 'Đã hủy',
-}
-
-/** In phiếu (mẫu tạm — mẫu in chuẩn ở S16): mở cửa sổ in với nội dung phiếu. */
-function printReceipt(r: PurchaseReceiptDto) {
-  const w = window.open('', '_blank', 'width=800,height=900')
-  if (!w) return
-  const esc = (x: string | null | undefined) =>
-    String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.code)}</title>
-  <style>body{font-family:sans-serif;font-size:13px;margin:24px}table{width:100%;border-collapse:collapse}
-  td,th{border:1px solid #999;padding:4px 6px}th{background:#eee}.n{text-align:right}</style></head><body>
-  <h2 style="text-align:center">PHIẾU NHẬP HÀNG</h2>
-  <p>Mã: <b>${esc(r.code)}</b>${r.versionNo > 1 ? ` (phiên bản ${r.versionNo})` : ''} · Ngày: ${esc(formatDateTime(r.txnTime))}<br>
-  Nhà cung cấp: ${esc(r.supplier ? `${r.supplier.code} — ${r.supplier.name}` : '—')} · Kho: ${esc(r.warehouseName)}</p>
-  <table><thead><tr><th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th class="n">SL</th><th class="n">Đơn giá</th>
-  <th class="n">Giảm giá</th><th class="n">Thành tiền</th></tr></thead><tbody>
-  ${r.lines
-    .map(
-      (
-        l,
-      ) => `<tr><td>${l.lineNo}</td><td>${esc(l.productCode)}</td><td>${esc(l.productName)}</td><td>${esc(l.unitName)}</td>
-      <td class="n">${formatQty(l.qty)}</td><td class="n">${formatMoney(l.unitPrice)}</td><td class="n">${formatMoney(l.lineDiscount)}</td>
-      <td class="n">${formatMoney(l.lineAmount)}</td></tr>`,
-    )
-    .join('')}
-  </tbody></table>
-  <p class="n">Tổng tiền hàng: ${formatMoney(r.totals.totalGoods)} · Giảm giá: ${formatMoney(r.totals.discount)} ·
-  Chi phí nhập: ${formatMoney(r.totals.supplierCosts)}<br><b>Cần trả NCC: ${formatMoney(r.totals.totalPayable)}</b> ·
-  Đã trả: ${formatMoney(r.totals.paid)} · Còn nợ: ${formatMoney(r.totals.debt)}</p>
-  <p>Ghi chú: ${esc(r.note)}</p><script>window.print()</script></body></html>`)
-  w.document.close()
 }
 
 function ReceiptDetail({
@@ -323,7 +294,7 @@ function ReceiptDetail({
                 Sao chép
               </Button>
             )}
-            {r.status !== 'DRAFT' && <Button onClick={() => printReceipt(r)}>In</Button>}
+            {r.status !== 'DRAFT' && <PrintButton docType="PN" data={(shop) => purchasePrintData(shop, r)} />}
             {r.status === 'COMPLETED' && s.can('purchasing.return.create') && (
               <Button onClick={() => nav(`/purchase-returns/new?receiptId=${r.id}`)}>Trả hàng nhập</Button>
             )}

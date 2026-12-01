@@ -25,6 +25,7 @@ import {
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { LabelPrintDialog } from './LabelPrintDialog'
 import { ProductForm } from './ProductForm'
 import { loadCategories, saveBlob } from './shared'
 
@@ -525,6 +526,7 @@ export function ProductsPage() {
   const [importing, setImporting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [selected, setSelected] = useState<string[]>([])
+  const [labels, setLabels] = useState<ProductDto[] | null>(null)
   const page = usePage<ProductDto>(
     (cursor) =>
       api.get<Page<ProductDto>>('/api/v1/catalog/products', { q, categoryId: cat, status, stock, cursor }),
@@ -549,6 +551,15 @@ export function ProductsPage() {
                 }
               >
                 Xuất Excel{selected.length ? ` (${selected.length})` : ''}
+              </Button>
+            )}
+            {s.can('catalog.product.print_label') && (
+              <Button
+                disabled={!selected.length}
+                title={selected.length ? undefined : 'Chọn hàng cần in tem trong bảng'}
+                onClick={() => setLabels(page.rows.filter((p) => selected.includes(p.id)))}
+              >
+                In tem mã{selected.length ? ` (${selected.length})` : ''}
               </Button>
             )}
             {s.can('catalog.product.create') && (
@@ -657,6 +668,7 @@ export function ProductsPage() {
           void page.reload()
         }}
       />
+      {labels && <LabelPrintDialog products={labels} onClose={() => setLabels(null)} />}
       <ImportModal open={importing} onClose={() => setImporting(false)} onDone={() => void page.reload()} />
       <ProductDetail id={open} onClose={() => setOpen(null)} onChanged={() => void page.reload()} />
     </div>

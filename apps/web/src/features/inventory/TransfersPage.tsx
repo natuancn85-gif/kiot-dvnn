@@ -27,9 +27,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  transferPrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 
@@ -245,6 +247,7 @@ function Detail({
             </p>
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <PrintButton docType="CH" data={(shop) => transferPrintData(shop, d)} />
             {d.direction === 'out' && s.can('inventory.transfer.create') && (
               <Button
                 onClick={() =>

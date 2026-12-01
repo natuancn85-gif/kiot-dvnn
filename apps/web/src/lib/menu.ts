@@ -30,6 +30,7 @@ export const MAIN_MENU: MenuGroup[] = [
     items: [
       { label: 'Hóa đơn', to: '/invoices', perm: 'sales.invoice.view' },
       { label: 'Trả hàng', to: '/returns', perm: 'sales.return.view' },
+      { label: 'Bàn giao ca', to: '/shifts', perm: 'sales.invoice.view' },
       { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
       { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
       { label: 'Chuyển hàng', to: '/transfers', perm: 'inventory.transfer.view' },
