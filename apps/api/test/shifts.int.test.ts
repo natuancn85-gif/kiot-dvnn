@@ -68,9 +68,9 @@ const expectedByHand = async (shiftId: string) => {
     `SELECT direction, amount::numeric AS amount, reverses_voucher_id FROM cash_vouchers WHERE shift_id = $1 AND method = 'CASH'`,
     [shiftId],
   )
-  let t = BigInt(s.opening_cash.split('.')[0])
+  let t = BigInt(s.opening_cash.split('.')[0]!)
   for (const x of v) {
-    const a = BigInt(String(x.amount).split('.')[0]) * (x.reverses_voucher_id ? -1n : 1n)
+    const a = BigInt(String(x.amount).split('.')[0]!) * (x.reverses_voucher_id ? -1n : 1n)
     t += x.direction === 'IN' ? a : -a
   }
   return t.toString()

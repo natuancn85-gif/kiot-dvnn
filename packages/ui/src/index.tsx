@@ -11,6 +11,7 @@ export * from './date-range'
 export * from './search'
 export * from './document'
 export * from './hotkeys'
+export * from './print'
 
 /** @deprecated S02 — giữ cho trang cũ. */
 export function AppTitle({ text }: { text: string }) {

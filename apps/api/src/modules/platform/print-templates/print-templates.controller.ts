@@ -1,11 +1,12 @@
 /**
- * Mẫu in (01 A5): HTML + biến {Ten_Bien}, render ở trình duyệt. S05: lưu/sửa/đặt lại; mẫu chuẩn từng loại ở S16.
+ * Mẫu in (01 A5): HTML + biến {Ten_Bien}, điền ở trình duyệt (@kiot/contracts renderTemplate). S05: lưu/sửa/đặt lại;
+ * S16: mẫu chuẩn từng loại + khổ (BUILTIN_TEMPLATES), mẫu đang dùng theo chi nhánh (`/resolve`).
  * Tối đa 5 mẫu mỗi loại chứng từ (theo chi nhánh hoặc dùng chung).
  */
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
-import { DomainError } from '@kiot/contracts'
+import { DomainError, PAPER_SIZES, PRINT_DOC_TYPES, builtinTemplate as builtinOf } from '@kiot/contracts'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../../db.provider'
 import { AuditService } from '../audit/audit.service'
 import type { AuthContext } from '../auth/context'
@@ -13,23 +14,16 @@ import { CurrentAuth, RequirePermission } from '../auth/decorators'
 import { newId } from '../common/ids'
 import { IsUuidStr, UuidPipe } from '../common/validation'
 
-const PAPER = ['K57', 'K80', 'A5', 'A4', 'LABEL'] as const
+const PAPER = PAPER_SIZES
 export const MAX_TEMPLATES_PER_TYPE = 5
 
-/** Mẫu gốc tạm (S16 thay bằng mẫu chuẩn từng loại). */
-export function builtinTemplate(docType: string): string {
-  return `<div class="phieu">
-  <h3>{Ten_Cua_Hang}</h3>
-  <div>{Ten_Chi_Nhanh} — {Dia_Chi_Chi_Nhanh}</div>
-  <h2>${docType === 'HD' ? 'HÓA ĐƠN BÁN HÀNG' : 'PHIẾU {Ten_Loai_Chung_Tu}'}</h2>
-  <div>Mã: {Ma_Chung_Tu} · {Ngay_Thang_Nam}</div>
-  <table>{Bang_Hang_Hoa}</table>
-  <div>Tổng cộng: {Tong_Tien_Hang}</div>
-</div>`
+/** Mẫu gốc (S16): mẫu chuẩn theo loại + khổ giấy. */
+export function builtinTemplate(docType: string, paperSize?: string): string {
+  return builtinOf(docType, paperSize).html
 }
 
 class TemplateDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(20) docType!: string
+  @ApiProperty({ enum: PRINT_DOC_TYPES }) @IsIn(PRINT_DOC_TYPES) docType!: string
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({ enum: PAPER }) @IsIn(PAPER) paperSize!: (typeof PAPER)[number]
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200_000) html?: string
@@ -48,6 +42,17 @@ class UpdateTemplateDto {
 class TemplateQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() docType?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+}
+class ResolveQuery {
+  @ApiProperty({ enum: PRINT_DOC_TYPES }) @IsIn(PRINT_DOC_TYPES) docType!: string
+  @ApiPropertyOptional({ description: 'Mẫu chọn cụ thể; trống = mẫu mặc định của chi nhánh' })
+  @IsOptional()
+  @IsUuidStr()
+  templateId?: string
+  @ApiPropertyOptional({ enum: PAPER, description: 'Khổ muốn in khi chưa có mẫu riêng (vd. máy in K57)' })
+  @IsOptional()
+  @IsIn(PAPER)
+  paperSize?: string
 }
 
 const toDto = (x: Record<string, unknown>) => ({
@@ -95,6 +100,37 @@ export class PrintTemplatesController {
     return { items: r.rows.map(toDto), nextCursor: null }
   }
 
+  /**
+   * Mẫu dùng để in: mẫu chọn → mẫu mặc định của chi nhánh → mẫu mặc định dùng chung → mẫu gốc (theo khổ).
+   * id = null khi là mẫu gốc.
+   */
+  @Get('resolve')
+  async resolve(@CurrentAuth() a: AuthContext, @Query() q: ResolveQuery) {
+    if (q.templateId) {
+      const t = await this.get(this.pool, q.templateId)
+      if (t.docType !== q.docType)
+        throw new DomainError('VALIDATION_FAILED', 'Mẫu không thuộc loại chứng từ này')
+      return t
+    }
+    const r = await this.pool.query(
+      `SELECT * FROM print_templates WHERE doc_type = $1 AND is_default AND (branch_id IS NULL OR branch_id = $2)
+         AND ($3::text IS NULL OR paper_size = $3)
+       ORDER BY branch_id NULLS LAST LIMIT 1`,
+      [q.docType, a.branchId ?? null, q.paperSize ?? null],
+    )
+    if (r.rows[0]) return toDto(r.rows[0])
+    const b = builtinOf(q.docType, q.paperSize)
+    return {
+      id: null,
+      docType: q.docType,
+      name: b.name,
+      paperSize: b.paperSize,
+      html: b.html,
+      isDefault: true,
+      branchId: null,
+    }
+  }
+
   @Get(':id')
   getOne(@Param('id', UuidPipe) id: string) {
     return this.get(this.pool, id)
@@ -122,7 +158,7 @@ export class PrintTemplatesController {
           b.docType,
           b.name,
           b.paperSize,
-          b.html ?? builtinTemplate(b.docType),
+          b.html ?? builtinTemplate(b.docType, b.paperSize),
           false,
           b.branchId ?? null,
           a.userId,
@@ -180,7 +216,7 @@ export class PrintTemplatesController {
       const t = await this.get(tx, id)
       await tx.query(
         `UPDATE print_templates SET html = $2, updated_by = $3, updated_at = now() WHERE id = $1`,
-        [id, builtinTemplate(t.docType), a.userId],
+        [id, builtinTemplate(t.docType, t.paperSize), a.userId],
       )
       await this.audit.write(tx, a, {
         module: 'platform',

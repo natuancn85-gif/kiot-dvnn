@@ -37,6 +37,9 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
   WAREHOUSE_HAS_STOCK: 'Kho còn tồn, chưa xóa được',
   DUPLICATE_VALUE: 'Giá trị đã tồn tại',
   ENTITY_IN_USE: 'Dữ liệu đang được sử dụng',
+  SHIFT_NOT_OPEN: 'Chưa mở ca làm việc',
+  SHIFT_ALREADY_OPEN: 'Bạn đang có ca chưa kết',
+  SHIFT_CLOSED: 'Ca đã kết',
   INTERNAL_ERROR: 'Lỗi hệ thống — vui lòng thử lại hoặc báo quản trị',
   NETWORK_ERROR: 'Không kết nối được máy chủ',
 }
