@@ -254,7 +254,7 @@ PurchaseReturnInput  { action; warehouseId; purchaseReceiptId?; supplierId?;
 | POST | `/transfers/:id/discrepancies/:did/resolve` `{ resolutionNote, relatedDocCode? }` | gỡ / đóng báo lệch | `inventory.transfer_discrepancy.resolve`, hoặc chi nhánh nhận có `.receive` |
 | GET | `/api/v1/inventory/transfers/pending` | số phiếu Đang chuyển: chờ nhận, có báo lệch, quá 3 ngày | `inventory.transfer.view` |
 | GET | `/api/v1/inventory/transfers/targets` | chi nhánh + kho nhận đang hoạt động (chọn khi lập phiếu) | `inventory.transfer.view` |
-| GET | `/api/v1/inventory/negative-alerts?status` | Cảnh báo bán âm kho (lát 3) | `inventory.negative_alert.view` |
+| GET | `/api/v1/inventory/negative-alerts?status&cursor&limit` → trang + `counts { NEW, RECOVERED, RESOLVED }` | Cảnh báo bán âm kho (S19): Mới → Đã bù tồn (sự kiện `stock.recovered`) → Đã xử lý; `onHandNow` = tồn hiện tại | `inventory.negative_alert.view` |
 | POST | `/negative-alerts/:id/resolve` `{ note, relatedDocType?, relatedDocId? }` | | `inventory.negative_alert.resolve` |
 
 ---
@@ -306,18 +306,27 @@ ReturnInput    { action: 'complete'; type: 'BY_INVOICE'|'QUICK'|'EXCHANGE'; invo
 
 | Method | Đường dẫn | Mô tả | Quyền |
 |---|---|---|---|
-| POST | `/api/v1/sync/sessions` `{ deviceId?, fromTxid? }` → `{ sessionId, deviceId, branchId, lowerTxid, upperTxid, entities[] }` | chốt mốc trên = `pg_snapshot_xmin(pg_current_snapshot())` 1 lần; `fromTxid` trống = tải toàn bộ | — (phiên đăng nhập kèm máy bán) |
+| POST | `/api/v1/sync/sessions` `{ deviceId?, fromTxid? }` → `{ sessionId, deviceId, branchId, lowerTxid, upperTxid, entities[], deviceCode, lastDeviceSeq }` (S19: máy đánh số HDO tiếp từ `lastDeviceSeq`) | chốt mốc trên = `pg_snapshot_xmin(pg_current_snapshot())` 1 lần; `fromTxid` trống = tải toàn bộ | — (phiên đăng nhập kèm máy bán) |
 | GET | `/api/v1/sync/sessions/:id/changes?entity&cursor&limit≤1000` → `{ entity, keyColumns, items, tombstones, nextCursor }` | `entity` = 1 bảng trong `SYNC_TABLES`; dòng `lowerTxid ≤ txid < upperTxid` theo (`txid`, khóa chính) tăng dần, lọc theo chi nhánh của máy (kho, khách, chỉ số khách, tồn, thiết lập chi nhánh, quyền…; bảng giá + dòng giá gửi cả chuỗi, máy tự lọc phạm vi); `tombstones` (khóa dòng bị xóa cứng) chỉ ở trang đầu — áp trước `items`; số giữ dạng chuỗi | — |
 | POST | `/api/v1/sync/sessions/:id/finish` → `{ upperTxid }` | gọi khi đã tải hết mọi bảng → lưu mốc mới (`device_sync_cursors`) | — |
-| POST | `/api/v1/sync/offline-invoices` `{ items: OfflineInvoice[] }` (theo `deviceSeq` tăng dần) → `[{ clientUuid, status: 'ACCEPTED'|'DUPLICATE'|'ERROR', invoiceId?, code, warnings[] }]` | lát 3 | `sales.invoice.create` |
-| GET | `/api/v1/sync/offline-issues?kind&status` · `POST /offline-issues/:id/resolve` | "lỗi / cần xem / nghi sai giờ" | `sync.offline_issue.manage` |
+| POST | `/api/v1/sync/offline-invoices` `{ items: OfflineInvoice[] ≤ 50 }` (theo `deviceSeq` tăng dần; HTTP 200) → `[{ clientUuid, status: 'ACCEPTED'|'DUPLICATE'|'ERROR', invoiceId?, code, txnTime?, clockSuspect?, warnings[], error? }]` | S19: kiểm **từng** hóa đơn — hỏng → `ERROR` + "Hóa đơn offline lỗi", hóa đơn sau vẫn nhận; lỗi hệ thống → 5xx (máy gửi lại cả lô); chỉ phiên gắn máy bán | `sales.invoice.create` |
+| GET | `/api/v1/sync/offline-issues?kind&status&cursor&limit` · `POST /offline-issues/:id/resolve { note }` | `kind` = `ERROR` (lỗi) · `REVIEW` (cần xem) · `CLOCK_SUSPECT` (nghi sai giờ máy) · `CUSTOMER_MERGED` (gộp khách tạm) | `sync.offline_issue.manage` |
 
 ```ts
-OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 */; deviceSoldAt: Time;
-                 clockOffsetMs: number; monotonicElapsedMs: number; catalogTxid: string;
-                 tempCustomer?: { clientUuid; name; phone }; invoice: InvoiceInput & { computed: QuoteResult;
-                 lines: (SaleLineInput & { conversionValue: Qty; components?: { productId; qtyPerCombo: Qty }[] })[] } }
+OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 — phải đúng mã máy */; deviceSoldAt: Time;
+                 clockOffsetMs: number | null /* giờ máy chủ − giờ máy lần đo gần nhất */; clockSampledAt: Time | null /* giờ máy lúc đo */;
+                 monotonicElapsedMs: number | null /* đồng hồ đơn điệu từ lúc đo; null = trang đã tải lại */; catalogTxid: string | null;
+                 cashierId?: Id /* thu ngân lúc bán; trống = người gửi */; tempCustomer?: { clientUuid; name; phone };
+                 invoice: InvoiceInput & { taxMode; cashRounding: 'NONE'|'HUNDRED'|'THOUSAND';
+                   computed: { payable; total; preTaxTotal; vatTotal } /* số máy đã thu — máy chủ giữ nguyên */;
+                   lines: (SaleLineInput & { unitPrice: Money /* bắt buộc */; basePrice: Money /* giá bảng giá lúc bán */; vatRate })[];
+                   surcharges: { surchargeTypeId; amount /* bắt buộc */ }[] } }
 ```
+
+Giờ bán (12 §6.3): `deviceSoldAt + clockOffsetMs`. **Nghi sai giờ máy** (dùng giờ nhận + cờ `clock_suspect` + dòng `CLOCK_SUSPECT`) khi: chưa đo độ lệch,
+|độ lệch| > 15 phút, đồng hồ máy bị chỉnh (giờ máy trôi khác đồng hồ đơn điệu > 5 phút), giờ ở tương lai, hoặc sớm hơn hóa đơn offline trước của cùng máy.
+Ngày bán đã khóa sổ → ghi vào lúc nhận + "cần xem" `PERIOD_LOCKED`. Khách tạm: id đã có → dùng; trùng SĐT trong chi nhánh → gộp (`CUSTOMER_MERGED`);
+còn lại tạo khách mới id = `tempCustomer.clientUuid`. Ghi nợ offline được; vượt hạn mức → "cần xem" (không chặn).
 
 ---
 

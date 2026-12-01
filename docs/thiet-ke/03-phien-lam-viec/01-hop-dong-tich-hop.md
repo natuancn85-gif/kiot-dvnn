@@ -54,6 +54,9 @@ Tên module trong code (thư mục `apps/api/src/modules/<tên>`). Tên bảng *
 - Đọc chéo: module B cần dữ liệu của A → gọi **hàm truy vấn công khai** của A (ví dụ `CatalogQuery.getProductsForDocument`). Báo cáo (`reports`) được đọc thẳng mọi bảng nhưng không ghi.
 - **Cột dẫn xuất** (đánh dấu ⚙ trong `01-csdl-gd1.md`) trên bảng của module khác — ví dụ `invoice_lines.unit_cost`, `*_lines.qty_returned`, `invoice_lines.refunded_*`, `transfer_lines.transfer_price`, `invoice_payments.cash_voucher_id`, `debt_adjustments.delta` — chỉ bộ ghi sổ và bộ tính lại cập nhật, module sở hữu bảng không tự sửa.
 - Phiếu thu/chi tay: `cash_docs` là chứng từ của `cashbook`; dòng tiền thật vào `cash_vouchers` do bộ ghi sổ ghi (cùng mã PT/PC).
+- Hóa đơn offline (CR-015, S19): `sync` nhận và chống trùng, ước tính giờ bán, ghi `offline_invoice_issues`; chứng từ dựng bằng
+  `OfflineInvoiceBuilder` của `sales` (giữ nguyên tiền máy đã tính, chỉ kiểm + gắn cờ), khách tạm qua `CustomersService.create(…, { id })` của
+  `partners`; ghi sổ `source = 'offline'`, `txnTime` = giờ bán ước tính. `inventory` nhận sự kiện âm kho / bù tồn → `negative_stock_alerts`.
 
 ---
 
@@ -347,6 +350,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 16 | 01/12/2026 | S19: mục 2 luồng hóa đơn offline giữa sync / sales / partners / inventory (CR-015) |
 | 15 | 01/12/2026 | S18: mục 4.2 `changeTxnTime` / `previewTxnTime`, hóa đơn offline muộn tính lại ngay ≤ 500 dòng, bộ tính lại + `registerRecalcRule`, `CostRecalcWorker`; `DocumentHandler.onTimeChanged`; mục 4.5 bất biến 9b (CR-014) |
 | 14 | 01/12/2026 | S17: mục 4.5 bất biến 7c (CR-013) |
 | 13 | 01/12/2026 | S16: mục 4.2 `PostMeta.requireShift`, gắn ca; mục 4.3 `CashQuery.shiftVouchers`; mục 4.4 `ShiftProvider`, luật hủy trong ca; mục 6 mã lỗi `SHIFT_*` (CR-012) |

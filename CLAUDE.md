@@ -70,6 +70,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Giá vốn (từ S18): chứng từ chen vào quá khứ (đổi giờ, hóa đơn offline muộn) → bộ tính lại của posting-engine (≤ 500 dòng tính ngay, nhiều hơn
   `cost_recalc_queue` + `CostRecalcWorker`). Loại chứng từ mới có giá vốn dòng / chỉ số giá vốn → khai `RULES` trong `recalc.ts` (hoặc `registerRecalcRule`)
   và `onTimeChanged` nếu được đổi giờ; bất biến 9b kiểm.
+- Hóa đơn offline (từ S19): máy bán gửi `POST /sync/offline-invoices`; số tiền máy đã tính **giữ nguyên** (`OfflineInvoiceBuilder` chỉ kiểm phép tính và
+  gắn cờ "cần xem"); hóa đơn hỏng → `offline_invoice_issues` kind `ERROR`, không chặn hóa đơn sau. Máy bán: tiền / tồn đệm vẫn tính bằng `domain-core`,
+  hàng đợi `db.queue` gửi theo `deviceSeq`. Cảnh báo bán âm kho do `inventory` tạo từ sự kiện outbox (cần worker sự kiện).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 
