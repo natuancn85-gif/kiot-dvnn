@@ -20,11 +20,13 @@
     "db:seed": "pnpm --filter @kiot/db-schema seed",
     "openapi": "pnpm --filter @kiot/api openapi",
     "gen:api": "pnpm openapi && openapi-typescript apps/api/openapi.json -o packages/api-client/src/generated/schema.ts",
-    "e2e": "tsx tooling/e2e/prepare.ts && playwright test -c tooling/e2e/playwright.config.ts"
+    "e2e": "tsx tooling/e2e/prepare.ts && playwright test -c tooling/e2e/playwright.config.ts",
+    "tai": "tsx tooling/tai/tai.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@kiot/db-schema": "workspace:*",
+    "@kiot/test-kit": "workspace:*",
     "@playwright/test": "^1.65.1",
     "@swc/core": "^1.16.22",
     "@testing-library/dom": "^10.4.2",
@@ -39,6 +41,7 @@
     "dependency-cruiser": "^18.9.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
+    "exceljs": "^4.4.0",
     "fast-check": "^4.11.0",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",

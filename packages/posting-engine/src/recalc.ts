@@ -273,6 +273,9 @@ export async function flushEffects(tx: Tx, branchId: string, fx: RecalcEffects):
   )) {
     const rule = RULES.get(d.docType)
     const table = rule?.lineCostTable
+    // Chứng từ không có cột dẫn xuất từ giá vốn (vd. phiếu nhập) → không cần đọc dòng sổ (S20: phiếu 1.000 dòng bị đọc lại
+    // cho từng hàng được tính lại).
+    if (!table && !rule?.costStat) continue
     const rows = await tx.query<{
       product_id: string
       doc_line_id: string | null
@@ -291,8 +294,13 @@ export async function flushEffects(tx: Tx, branchId: string, fx: RecalcEffects):
        FROM stock_movements m LEFT JOIN posted_documents p ON p.doc_type = m.doc_type AND p.doc_id = m.doc_id
          LEFT JOIN stock_movements o ON o.id = m.reverses_movement_id
        WHERE m.doc_type = $1 AND m.doc_id = $2
+         AND (m.product_id = ANY($3::uuid[]) OR m.doc_line_id IN (
+               SELECT x.doc_line_id FROM stock_movements x
+               WHERE x.doc_type = $1 AND x.doc_id = $2 AND x.product_id = ANY($3::uuid[])))
        ORDER BY m.seq`,
-      [d.docType, d.docId],
+      // S20: chỉ các dòng chứng từ có hàng vừa tính lại (giữ nguyên dòng — gồm mọi thành phần combo); dòng khác không đổi.
+      // Trước đây đọc + ghi lại MỌI dòng của chứng từ cho từng hàng → hóa đơn nhiều dòng chen vào quá khứ chậm theo bình phương.
+      [d.docType, d.docId, [...d.products]],
     )
     if (table) {
       const stock = rows.rows
@@ -485,6 +493,18 @@ export async function recalcInline(
       ])
       locked.add(k)
     }
+    // S20: worker nền đang chạy dở đúng cặp này (giữ khóa tư vấn) → con trỏ của nó đã đi qua giờ chứng từ mới; tính ngay ở đây
+    // rồi worker chạy tiếp bằng con trỏ cũ sẽ ghi đè sai các dòng sau + branch_costs. → Xếp hàng: worker xong lượt hiện tại,
+    // thấy còn yêu cầu (cờ "đang tính lại" giữ nguyên) và chạy lại từ giờ chứng từ mới.
+    const free = await tx.query<{ ok: boolean }>(
+      `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 18)) AS ok`,
+      [recalcLockKey(t)],
+    )
+    if (!free.rows[0]!.ok) {
+      await enqueueTarget(tx, t, 'WORKER_BUSY')
+      res.queued.push(t)
+      continue
+    }
     const n = await countFrom(tx, t)
     if (n > budget) {
       await enqueueTarget(tx, t, 'PROPAGATION')
@@ -518,6 +538,10 @@ export async function recalcInline(
   res.docs = [...docs.values()]
   return res
 }
+
+/** Khóa tư vấn (hàng × chi nhánh) chung của worker nền (cấp phiên) và tính ngay (cấp giao dịch). */
+const recalcLockKey = (t: Pick<RecalcTarget, 'productId' | 'branchId'>) =>
+  `recalc:${t.productId}:${t.branchId}`
 
 /** Xếp yêu cầu + bật cờ "đang tính lại giá vốn" (báo cáo hiện cảnh báo). */
 export async function enqueueTarget(tx: Tx, t: RecalcTarget, reason: string): Promise<void> {
@@ -593,7 +617,7 @@ export class CostRecalcWorker {
       )
       const q = claim.rows[0]
       if (!q) return false
-      const key = `recalc:${q.product_id}:${q.branch_id}`
+      const key = recalcLockKey({ productId: q.product_id, branchId: q.branch_id })
       const got = await c.query<{ ok: boolean }>(
         `SELECT pg_try_advisory_lock(hashtextextended($1, 18)) AS ok`,
         [key],

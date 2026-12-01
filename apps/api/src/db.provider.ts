@@ -14,6 +14,11 @@ export const dbPoolProvider = {
     })
     // Kết nối rảnh bị CSDL cắt (khởi động lại, xóa CSDL test…) không được làm sập tiến trình.
     pool.on('error', (e) => console.warn('[db] kết nối rảnh bị đóng:', e.message))
+    // S20: kết nối ĐANG DÙNG bị cắt (CSDL khởi động lại / chuyển máy…) → pg phát 'error' trên client; không có người nghe thì cả
+    // tiến trình API sập. Lệnh đang chạy vẫn nhận lỗi qua promise (giao dịch tự rollback), máy bán gửi lại cùng khóa.
+    pool.on('connect', (c) => {
+      c.on('error', (e) => console.warn('[db] kết nối đang dùng bị đóng:', e.message))
+    })
     return pool
   },
 }
