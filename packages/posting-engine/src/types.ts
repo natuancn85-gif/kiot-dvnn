@@ -332,7 +332,15 @@ export interface DocumentHandler<TDoc> {
   saveDocument(
     tx: Tx,
     doc: TDoc,
-    assigned: { id: string; code: string; version: number; txnTime: Date; replacesDocId?: string },
+    assigned: {
+      id: string
+      code: string
+      version: number
+      txnTime: Date
+      replacesDocId?: string
+      /** S16 (CR-012): ca chứa chứng từ (null = không gắn ca). */
+      shiftId?: string | null
+    },
   ): Promise<void>
   /** Mã có sẵn (hóa đơn offline HDO-<máy>-<số>); không có → lấy từ CodeProvider. */
   presetCode?(doc: TDoc): string | undefined
@@ -357,6 +365,8 @@ export interface PostMeta {
   source: DocSource
   /** Chỉ hóa đơn offline: giờ bán ước tính (12 §6.3). */
   txnTime?: Date
+  /** S16 (CR-012): bắt buộc có ca đang mở (máy bán + thiết lập shift_required). */
+  requireShift?: boolean
 }
 export interface CancelMeta {
   clientUuid: string

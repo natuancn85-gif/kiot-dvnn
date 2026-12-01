@@ -25,6 +25,7 @@ import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
+import { ShiftsService } from './shifts.service'
 
 export interface SaleLineInput {
   productId: string
@@ -112,6 +113,7 @@ export class InvoicesService implements OnModuleInit {
     private readonly settings: SettingsService,
     private readonly funds: FundsService,
     private readonly priceBooks: PriceBooksService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   onModuleInit(): void {
@@ -512,13 +514,14 @@ export class InvoicesService implements OnModuleInit {
     return r.rows[0]?.response ?? null
   }
 
-  private meta(a: AuthContext, key: string) {
+  private async meta(a: AuthContext, key: string) {
     return {
       clientUuid: key,
       actorId: a.userId,
       branchId: a.branchId!,
       ...(a.deviceId ? { deviceId: a.deviceId } : {}),
       source: (a.deviceId ? 'pos' : 'web') as 'pos' | 'web',
+      requireShift: await this.shifts.isRequired(a),
     }
   }
 
@@ -526,7 +529,7 @@ export class InvoicesService implements OnModuleInit {
     const done = await this.prior(key)
     if (done) return done
     const { doc, warn } = await this.buildDoc(a, key, b)
-    const r = await this.engine.post(invoiceHandler, doc, this.meta(a, key))
+    const r = await this.engine.post(invoiceHandler, doc, await this.meta(a, key))
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
 
@@ -542,7 +545,7 @@ export class InvoicesService implements OnModuleInit {
       throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
     this.einvoiceGuard(old)
     const { doc, warn } = await this.buildDoc(a, key, b, old.code as string)
-    const r = await this.engine.replace(invoiceHandler, oldId, doc, this.meta(a, key))
+    const r = await this.engine.replace(invoiceHandler, oldId, doc, await this.meta(a, key))
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
 

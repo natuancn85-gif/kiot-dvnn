@@ -306,8 +306,9 @@ export class PostingEngine {
       ...(meta.source === 'offline' && meta.txnTime ? { txnTimeOverride: meta.txnTime } : {}),
     })
     await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
+    const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const acc = new DailyAccumulator()
-    const { result, plan } = await this.postOne(tx, handler, doc, meta, snap, acc)
+    const { result, plan } = await this.postOne(tx, handler, doc, meta, snap, acc, shiftId)
     await finalizeTransaction(tx, snap, acc)
     if (meta.source === 'offline') await this.enqueueBackdated(tx, plan, snap, result.docId)
     return result
@@ -330,9 +331,11 @@ export class PostingEngine {
     const keys = items.map((it) => it.handler.lockKeys(it.doc)).reduce((a, b) => mergeLockKeys(a, b))
     const snap = await acquireLocks(tx, orderLocks(keys))
     await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
+    const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const acc = new DailyAccumulator()
     const results: PostResult[] = []
-    for (const it of items) results.push((await this.postOne(tx, it.handler, it.doc, meta, snap, acc)).result)
+    for (const it of items)
+      results.push((await this.postOne(tx, it.handler, it.doc, meta, snap, acc, shiftId)).result)
     await finalizeTransaction(tx, snap, acc)
     const [first, ...others] = results
     return {
@@ -354,6 +357,7 @@ export class PostingEngine {
     meta: PostMeta,
     snap: LockedSnapshot,
     acc: DailyAccumulator,
+    shiftId: string | null,
   ): Promise<{ result: PostResult; plan: LedgerPlan }> {
     const ctx = this.ctxOf(meta)
     const plan = handler.buildLedgerPlan(doc, snap, ctx)
@@ -370,7 +374,7 @@ export class PostingEngine {
        VALUES ($1,$2,$3,1,$4,$5,'POSTED',$6,$7,$8)`,
       [handler.docType, id, code, meta.branchId, snap.txnTime, meta.source, meta.clientUuid, meta.actorId],
     )
-    await handler.saveDocument(tx, doc, { id, code, version: 1, txnTime: snap.txnTime })
+    await handler.saveDocument(tx, doc, { id, code, version: 1, txnTime: snap.txnTime, shiftId })
 
     const info: DocInfo = {
       docType: handler.docType,
@@ -381,6 +385,7 @@ export class PostingEngine {
       txnTime: snap.txnTime,
       actorId: meta.actorId,
       source: meta.source,
+      shiftId,
       ...(meta.deviceId ? { deviceId: meta.deviceId } : {}),
     }
     plan.outbox.push({
@@ -436,6 +441,14 @@ export class PostingEngine {
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
     await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)
+    // Phiếu đảo thuộc ca đang mở của NGƯỜI HỦY (ca cũ đã đóng giữ nguyên).
+    const shiftId = await this.providers.shift.resolve(tx, {
+      actorId: meta.actorId,
+      branchId: saved.branchId,
+      at: snap.txnTime,
+      source: 'web',
+      required: false,
+    })
     const rev = buildReversalPlan(orig, snap, saved, meta)
     this.throwIf([...(handler.checkCancel?.(saved, snap, ctx) ?? []), ...rev.violations])
 
@@ -457,6 +470,7 @@ export class PostingEngine {
       txnTime: snap.txnTime,
       actorId: meta.actorId,
       source: 'web',
+      shiftId,
     }
     const warnings = await executePlan(tx, snap, rev.plan, info, this.providers, acc)
     if (meta.cancelLinkedVouchers)
@@ -493,6 +507,17 @@ export class PostingEngine {
     }
   }
 
+  /** Ca chứa chứng từ (S16, CR-012) — gọi sau khi khóa. */
+  private shiftOf(tx: Tx, meta: PostMeta, at: Date): Promise<string | null> {
+    return this.providers.shift.resolve(tx, {
+      actorId: meta.actorId,
+      branchId: meta.branchId,
+      at,
+      source: meta.source,
+      required: meta.requireShift ?? false,
+    })
+  }
+
   private infoOf(saved: SavedDocRef): Omit<DocInfo, 'txnTime' | 'actorId' | 'source'> {
     return {
       docType: saved.docType,
@@ -526,6 +551,7 @@ export class PostingEngine {
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
     await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)
+    const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const rev = buildReversalPlan(
       orig,
       snap,
@@ -552,6 +578,7 @@ export class PostingEngine {
       txnTime: snap.txnTime,
       actorId: meta.actorId,
       source: meta.source,
+      shiftId,
     }
     const warnings = await executePlan(tx, snap, rev.plan, oldInfo, this.providers, acc)
     await markVouchersCancelled(
@@ -606,6 +633,7 @@ export class PostingEngine {
       version: newVersion,
       txnTime: snap.txnTime,
       replacesDocId: oldDocId,
+      shiftId,
     })
     plan.outbox.push(
       {
@@ -633,6 +661,7 @@ export class PostingEngine {
       txnTime: snap.txnTime,
       actorId: meta.actorId,
       source: meta.source,
+      shiftId,
     }
     warnings.push(...(await executePlan(tx, snap, plan, newInfo, this.providers, acc)))
     // Kiểm tồn của cả gói sau khi đảo bản cũ + ghi bản mới.

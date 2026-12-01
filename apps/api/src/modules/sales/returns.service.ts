@@ -25,6 +25,7 @@ import { CustomerQuery } from '../partners'
 import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { invoiceHandler } from './invoice.handler'
 import { type InvoiceInput, InvoicesService } from './invoices.service'
+import { ShiftsService } from './shifts.service'
 import { type ReturnDoc, type ReturnLine, returnHandler } from './return.handler'
 
 export interface ReturnLineInput {
@@ -111,6 +112,7 @@ export class ReturnsService implements OnModuleInit {
     private readonly settings: SettingsService,
     private readonly funds: FundsService,
     private readonly invoices: InvoicesService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   onModuleInit(): void {
@@ -529,6 +531,7 @@ export class ReturnsService implements OnModuleInit {
       branchId: a.branchId!,
       ...(a.deviceId ? { deviceId: a.deviceId } : {}),
       source: (a.deviceId ? 'pos' : 'web') as 'pos' | 'web',
+      requireShift: await this.shifts.isRequired(a),
     }
     if (!b.exchange) {
       const refunds = b.refunds?.length ? b.refunds : [{ method: 'CASH' as const, amount: s(payable) }]

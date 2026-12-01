@@ -18,3 +18,12 @@ export {
 } from './invoice.handler'
 export { ReturnsService, type ReturnInput, type ReturnLineInput } from './returns.service'
 export { returnHandler, type ReturnDoc, type ReturnLine } from './return.handler'
+export {
+  ShiftsService,
+  summarizeVouchers,
+  type ShiftDto,
+  type ShiftTotalDto,
+  type ShiftKind,
+  type OpenShiftInput,
+  type CloseShiftInput,
+} from './shifts.service'

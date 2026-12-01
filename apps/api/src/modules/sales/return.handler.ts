@@ -229,8 +229,8 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
     await tx.query(
       `INSERT INTO sales_returns(id, code, branch_id, status, txn_time, posted_at, created_by, note, source, client_uuid, version,
          warehouse_id, invoice_id, type, customer_id, received_by, total_return, return_fee, discount, surcharge_refund,
-         refund_amount, debt_change, tax_mode)
-       VALUES ($1,$2,$3,'COMPLETED',$4,now(),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+         refund_amount, debt_change, tax_mode, shift_id)
+       VALUES ($1,$2,$3,'COMPLETED',$4,now(),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
       [
         a.id,
         a.code,
@@ -253,6 +253,7 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
         t.paid,
         d.customerId ? money(returnCredit(d).neg()).toString() : '0',
         d.taxMode,
+        a.shiftId ?? null,
       ],
     )
     for (const [i, l] of d.lines.entries()) {

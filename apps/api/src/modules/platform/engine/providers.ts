@@ -15,9 +15,12 @@ import {
   type CodeProvider,
   type PeriodLockProvider,
   type SavedDocRef,
+  type ShiftProvider,
+  type ShiftQuery,
   type Tx,
   dbAudit,
   dbPeriodLock,
+  noShift,
 } from '@kiot/posting-engine'
 import { PermissionService } from '../permissions/permission.service'
 
@@ -131,3 +134,20 @@ export class PlatformCancelPolicy implements CancelPolicyProvider {
 
 export const platformPeriodLock: PeriodLockProvider = dbPeriodLock
 export const platformAuditSink: AuditSink = dbAudit
+
+/**
+ * Ca làm việc cho bộ ghi sổ (S16, CR-012). Platform không biết bảng ca (thuộc sales) → module sales cài bản thật
+ * qua setResolver khi khởi động; chưa cài = không gắn ca.
+ */
+@Injectable()
+export class PlatformShiftProvider implements ShiftProvider {
+  private impl: ShiftProvider = noShift
+
+  setResolver(impl: ShiftProvider): void {
+    this.impl = impl
+  }
+
+  resolve(tx: Tx, q: ShiftQuery): Promise<string | null> {
+    return this.impl.resolve(tx, q)
+  }
+}

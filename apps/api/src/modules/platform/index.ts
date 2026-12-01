@@ -33,6 +33,7 @@ export {
 export {
   PlatformCancelPolicy,
   PlatformCodes,
+  PlatformShiftProvider,
   formatDocCode,
   formatDeviceCode,
   MANAGER_CANCEL_DAYS,

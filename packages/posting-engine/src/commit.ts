@@ -32,6 +32,8 @@ export interface DocInfo {
   actorId: string
   deviceId?: string
   source: DocSource
+  /** S16 (CR-012): ca chứa chứng từ → cash_vouchers.shift_id. */
+  shiftId?: string | null
 }
 
 /** Tích lũy cộng dồn cho các bảng tổng hợp ngày — ghi 1 lần ở cuối theo khóa tăng dần. */
@@ -297,8 +299,8 @@ export async function executePlan(
     await tx.query(
       `INSERT INTO cash_vouchers(id, code, direction, fund_id, branch_id, voucher_type_id, method, amount, txn_time,
          business_date, partner_type, partner_id, payer_payee_name, business_result, status, source_doc_type,
-         source_doc_id, source_doc_code, reverses_voucher_id, created_by, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'COMPLETED',$15,$16,$17,$18,$19,$20)`,
+         source_doc_id, source_doc_code, reverses_voucher_id, created_by, note, shift_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'COMPLETED',$15,$16,$17,$18,$19,$20,$21)`,
       [
         id,
         code,
@@ -320,6 +322,7 @@ export async function executePlan(
         c.reversesVoucherId ?? null,
         doc.actorId,
         c.note ?? null,
+        doc.shiftId ?? null,
       ],
     )
     // Phiếu đảo: cùng chiều với phiếu gốc, trừ vào cột của chiều đó ở NGÀY HỦY.

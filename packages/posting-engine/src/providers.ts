@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import { CODE_SEQUENCES, DomainError, formatCode } from '@kiot/contracts'
 import { businessDate } from '@kiot/domain-core'
+import type { DocSource } from '@kiot/contracts'
 import type { SavedDocRef, Tx } from './types'
 
 export interface PeriodLockProvider {
@@ -37,11 +38,29 @@ export interface FundResolver {
   fundFor(tx: Tx, method: string, accountId: string | undefined, branchId: string): Promise<string>
 }
 
+/**
+ * Ca làm việc (S16, CR-012): ca chứa chứng từ — gắn vào phiếu thu/chi (cash_vouchers.shift_id) và bảng chứng từ của module.
+ * Gọi SAU khi khóa sổ, trong cùng giao dịch. Bản thật (sales) khóa dòng ca FOR SHARE để lệnh đóng ca chờ chứng từ đang ghi.
+ */
+export interface ShiftQuery {
+  actorId: string
+  branchId: string
+  /** Giờ ghi sổ (snap.txnTime) — hóa đơn offline gắn ca theo giờ bán. */
+  at: Date
+  source: DocSource
+  /** true: không có ca đang mở → ném DomainError('SHIFT_NOT_OPEN'). */
+  required: boolean
+}
+export interface ShiftProvider {
+  resolve(tx: Tx, q: ShiftQuery): Promise<string | null>
+}
+
 export interface EngineProviders {
   periodLock: PeriodLockProvider
   cancelPolicy: CancelPolicyProvider
   codes: CodeProvider
   audit: AuditSink
+  shift: ShiftProvider
 }
 
 // ───────────── Bản dùng CSDL (mặc định) ─────────────
@@ -96,11 +115,20 @@ export const dbAudit: AuditSink = {
 
 export const allowAllCancelPolicy: CancelPolicyProvider = { async check() {} }
 
+/** Mặc định: không gắn ca (module bán hàng cài bản thật). */
+export const noShift: ShiftProvider = {
+  async resolve(_tx, q) {
+    if (q.required) throw new DomainError('SHIFT_NOT_OPEN', 'Chưa mở ca làm việc')
+    return null
+  },
+}
+
 export const defaultProviders = (): EngineProviders => ({
   periodLock: dbPeriodLock,
   cancelPolicy: allowAllCancelPolicy,
   codes: dbCodes,
   audit: dbAudit,
+  shift: noShift,
 })
 
 // ───────────── Bản giả cho test ─────────────

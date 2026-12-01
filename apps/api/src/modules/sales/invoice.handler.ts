@@ -238,9 +238,9 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
       `INSERT INTO invoices(id, code, branch_id, status, txn_time, posted_at, created_by, note, source, client_uuid, version,
          replaces_doc_id, doc_type, warehouse_id, customer_id, sold_by, cashier_id, price_book_id, sale_channel_id, device_id,
          tax_mode, is_tax_inclusive, total_goods, line_discount_total, discount, discount_ratio, pre_tax_total, vat_total,
-         gross_total, surcharge_total, total, paid, debt, customer_given, change_amount, cash_rounding, edited_from_code)
+         gross_total, surcharge_total, total, paid, debt, customer_given, change_amount, cash_rounding, edited_from_code, shift_id)
        VALUES ($1,$2,$3,'COMPLETED',$4,now(),$5,$6,$7,$8,$9,$10,'HD',$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,
-         $26,$27,$28,$29,$30,$31,$32,$33,$34)`,
+         $26,$27,$28,$29,$30,$31,$32,$33,$34,$35)`,
       [
         a.id,
         a.code,
@@ -276,6 +276,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         t.change,
         t.cashRounding,
         d.editedFromCode,
+        a.shiftId ?? null,
       ],
     )
     if (d.exchangeReturnId)

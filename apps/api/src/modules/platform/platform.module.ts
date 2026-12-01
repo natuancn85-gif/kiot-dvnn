@@ -11,7 +11,7 @@ import { BranchesService } from './branches/branches.service'
 import { ErrorFilter } from './common/error.filter'
 import { createValidationPipe } from './common/validation'
 import { POSTING_ENGINE, postingEngineProvider } from './engine/engine.provider'
-import { PlatformCancelPolicy, PlatformCodes } from './engine/providers'
+import { PlatformCancelPolicy, PlatformCodes, PlatformShiftProvider } from './engine/providers'
 import { EventBus } from './notifications/event-bus'
 import { NotificationService } from './notifications/notification.service'
 import { NotificationsController } from './notifications/notifications.controller'
@@ -57,6 +57,7 @@ import { UsersService } from './users/users.service'
     OutboxRuntime,
     PlatformCodes,
     PlatformCancelPolicy,
+    PlatformShiftProvider,
     postingEngineProvider,
   ],
   exports: [
@@ -69,6 +70,7 @@ import { UsersService } from './users/users.service'
     NotificationService,
     PlatformCodes,
     PlatformCancelPolicy,
+    PlatformShiftProvider,
     POSTING_ENGINE,
   ],
 })

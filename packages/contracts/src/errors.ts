@@ -35,6 +35,10 @@ export const ERROR_CODES = {
   WAREHOUSE_HAS_STOCK: 422,
   DUPLICATE_VALUE: 422,
   ENTITY_IN_USE: 422,
+  // S16 (CR-012, thêm vào): ca làm việc
+  SHIFT_NOT_OPEN: 422,
+  SHIFT_ALREADY_OPEN: 422,
+  SHIFT_CLOSED: 422,
   INTERNAL_ERROR: 500,
 } as const
 export type ErrorCode = keyof typeof ERROR_CODES

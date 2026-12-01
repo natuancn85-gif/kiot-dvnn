@@ -7,16 +7,20 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator'
 import {
   ApiIdempotency,
   type AuthContext,
+  BranchScope,
   CurrentAuth,
   IdempotencyKey,
   IsDecimalString,
@@ -27,6 +31,7 @@ import {
 import { InvoicesService } from './invoices.service'
 import { ReturnsService } from './returns.service'
 import { SalesSetupService } from './sales-setup.service'
+import { ShiftsService } from './shifts.service'
 
 const MONEY = { maxScale: 0 }
 const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] as const
@@ -304,6 +309,51 @@ class ChannelBody {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
 }
 
+// ───────────── Ca (S16) ─────────────
+class OpenShiftBody {
+  @ApiProperty({ example: '500000', description: 'Tiền mặt đầu ca' })
+  @IsDecimalString(MONEY)
+  openingCash!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class CashCountDto {
+  @ApiProperty({ example: 500000 }) @IsInt() @Min(1) @Max(10_000_000) denomination!: number
+  @ApiProperty({ example: 3 }) @IsInt() @Min(0) @Max(1_000_000) count!: number
+}
+class CloseShiftBody {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Tiền mặt thực tế; trống = tổng đếm theo mệnh giá',
+  })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  actualCash?: string | null
+  @ApiPropertyOptional({ type: [CashCountDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => CashCountDto)
+  cashCounts?: CashCountDto[]
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Bắt buộc khi chênh lệch vượt ngưỡng' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  differenceReason?: string | null
+}
+class ShiftListQuery {
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() userId?: string
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string
+  @ApiPropertyOptional({ enum: ['OPEN', 'CLOSED'] }) @IsOptional() @IsIn(['OPEN', 'CLOSED']) status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+
 @ApiTags('sales')
 @ApiBearerAuth()
 @Controller('api/v1/sales')
@@ -312,6 +362,7 @@ export class SalesController {
     private readonly invoices: InvoicesService,
     private readonly setup: SalesSetupService,
     private readonly returns: ReturnsService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   /** Tính giỏ hàng (không ghi): giá theo bảng giá, giảm giá, thuế, thu khác, làm tròn tiền mặt. */
@@ -456,5 +507,58 @@ export class SalesController {
   @RequirePermission('sales.settings.manage')
   createChannel(@CurrentAuth() a: AuthContext, @Body() b: ChannelBody) {
     return this.setup.createChannel(a, b.name)
+  }
+
+  // ───────────── Ca làm việc / phiếu bàn giao ca KC (S16) ─────────────
+  /** Ca đang mở của tôi ở chi nhánh này (+ máy bán có bắt buộc mở ca không). */
+  @Get('shifts/current')
+  @RequirePermission('sales.invoice.create')
+  currentShift(@CurrentAuth() a: AuthContext) {
+    return this.shifts.current(a)
+  }
+
+  /** Mở ca: tiền đầu ca (cần mạng). id ca = Idempotency-Key. */
+  @Post('shifts/open')
+  @RequirePermission('sales.invoice.create')
+  @ApiIdempotency()
+  openShift(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: OpenShiftBody) {
+    return this.shifts.open(a, key, b)
+  }
+
+  /** Tổng ca: thu / chi theo phương thức, tiền mặt dự kiến (ca đã đóng → số đã chốt). */
+  @Get('shifts/:id/summary')
+  @BranchScope()
+  shiftSummary(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.shifts.get(a, id)
+  }
+
+  /** Kết ca → phiếu bàn giao ca bất biến (không mở lại). */
+  @Post('shifts/:id/close')
+  @RequirePermission('sales.invoice.create')
+  @HttpCode(200)
+  closeShift(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: CloseShiftBody) {
+    return this.shifts.close(a, id, b)
+  }
+
+  /** Quản lý xác nhận chênh lệch tiền của ca đã kết. */
+  @Post('shifts/:id/confirm')
+  @RequirePermission('sales.shift.view_others')
+  @HttpCode(200)
+  confirmShift(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.shifts.confirm(a, id)
+  }
+
+  /** Danh sách phiếu bàn giao ca (thiếu quyền xem ca người khác → chỉ ca của mình). */
+  @Get('shifts')
+  @BranchScope()
+  listShifts(@CurrentAuth() a: AuthContext, @Query() q: ShiftListQuery) {
+    return this.shifts.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  }
+
+  /** Nhân viên chi nhánh — chọn người bán khác trên máy bán. */
+  @Get('sellers')
+  @RequirePermission('sales.invoice.create')
+  sellers(@CurrentAuth() a: AuthContext) {
+    return this.shifts.sellers(a)
   }
 }

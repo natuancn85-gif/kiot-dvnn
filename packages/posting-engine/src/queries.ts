@@ -466,7 +466,8 @@ export async function partnerLedger(
 
 const VOUCHER_SELECT = `SELECT v.id, v.seq::text, v.code, v.direction, v.fund_id, v.branch_id, v.voucher_type_id, t.name AS type_name,
          v.method, v.amount::text, v.txn_time, v.partner_type, v.partner_id, v.payer_payee_name, v.business_result,
-         v.status, v.source_doc_type, v.source_doc_id, v.source_doc_code, v.reverses_voucher_id, v.created_by, v.note
+         v.status, v.source_doc_type, v.source_doc_id, v.source_doc_code, v.reverses_voucher_id, v.created_by, v.note,
+         v.cancelled_at, v.created_at
        FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id`
 const toVoucherView = (x: Record<string, unknown>): CashVoucherView => ({
   id: x.id as string,
@@ -492,6 +493,8 @@ const toVoucherView = (x: Record<string, unknown>): CashVoucherView => ({
   reversesVoucherId: (x.reverses_voucher_id as string) ?? null,
   createdBy: x.created_by as string,
   note: (x.note as string) ?? null,
+  cancelledAt: (x.cancelled_at as Date) ?? null,
+  createdAt: x.created_at as Date,
 })
 
 export const CashQuery = {
@@ -530,6 +533,15 @@ export const CashQuery = {
     const r = await db.query<Record<string, unknown>>(
       `${VOUCHER_SELECT} WHERE v.source_doc_type = $1 AND v.source_doc_id = $2 ORDER BY v.seq`,
       [q.docType, q.docId],
+    )
+    return r.rows.map(toVoucherView)
+  },
+
+  /** Phiếu thu/chi thuộc 1 ca (S16, CR-012) — kể cả phiếu gốc đã hủy và phiếu đảo; cũ trước. */
+  async shiftVouchers(db: Queryable, shiftId: string): Promise<CashVoucherView[]> {
+    const r = await db.query<Record<string, unknown>>(
+      `${VOUCHER_SELECT} WHERE v.shift_id = $1 ORDER BY v.seq`,
+      [shiftId],
     )
     return r.rows.map(toVoucherView)
   },
@@ -599,4 +611,8 @@ export interface CashVoucherView {
   reversesVoucherId: string | null
   createdBy: string
   note: string | null
+  /** Hủy kèm chứng từ gốc lúc nào (phiếu gốc giữ nguyên, phiếu đảo mang ngày hủy). */
+  cancelledAt: Date | null
+  /** Giờ ghi vào máy chủ (hóa đơn offline có thể đến sau giờ bán). */
+  createdAt: Date
 }
