@@ -7,11 +7,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { PostingEngine } from '@kiot/posting-engine'
 import { assertInvariants } from '@kiot/test-kit'
-import { POSTING_ENGINE } from '../src/modules/platform'
-import { invoiceHandler } from '../src/modules/sales'
-import { bootApp, type Call, type TestApp } from './helpers'
+import { bootApp, invoiceAt, type Call, type TestApp } from './helpers'
 
 let T: TestApp
 let admin: string
@@ -63,80 +60,8 @@ const sell = async (lines: unknown[], payments: unknown[], extra: Record<string,
 const cash = (amount: string) => ({ method: 'CASH', amount })
 
 /** Hóa đơn "hôm qua" (ghi qua bộ ghi sổ với giờ bán = hôm qua, như hóa đơn offline đến muộn). */
-async function invoiceYesterday(productId: string, qty: string, price: string) {
-  const engine = T.app.get<PostingEngine>(POSTING_ENGINE)
-  const key = randomUUID()
-  const amt = (BigInt(price) * BigInt(qty)).toString()
-  const r = await engine.post(
-    invoiceHandler,
-    {
-      id: key,
-      branchId: T.ids.b1,
-      warehouseId: wh,
-      customerId: null,
-      customerName: null,
-      priceBookId: null,
-      soldBy: T.ids.admin,
-      cashierId: T.ids.admin,
-      deviceId: null,
-      saleChannelId: null,
-      taxMode: 'NONE',
-      isTaxInclusive: false,
-      lines: [
-        {
-          lineId: randomUUID(),
-          productId,
-          baseProductId: productId,
-          isService: false,
-          conversionValue: '1',
-          qty,
-          baseQty: qty,
-          basePrice: price,
-          unitPrice: price,
-          lineAmount: amt,
-          lineDiscount: '0',
-          lineDiscountRatio: null,
-          allocatedDocDiscount: '0',
-          netAmount: amt,
-          vatRate: '0',
-          preTaxAmount: amt,
-          vatAmount: '0',
-          grossAmount: amt,
-          netUnitPrice: price,
-          note: null,
-          components: [],
-        },
-      ],
-      surcharges: [],
-      totals: {
-        totalGoods: amt,
-        lineDiscountTotal: '0',
-        discount: '0',
-        discountRatio: null,
-        preTaxTotal: amt,
-        vatTotal: '0',
-        grossTotal: amt,
-        surchargeTotal: '0',
-        total: amt,
-        cashRounding: '0',
-        payable: amt,
-        paid: amt,
-        debt: '0',
-        customerGiven: null,
-        change: '0',
-      },
-      payments: [{ method: 'CASH', fundId: cashFund, fundIsCash: true, amount: amt, bankRef: null }],
-      collectOldDebt: '0',
-      note: null,
-      editedFromCode: null,
-      clientUuid: key,
-      createdBy: T.ids.admin,
-      source: 'offline',
-    } as any,
-    { clientUuid: key, actorId: T.ids.admin, branchId: T.ids.b1, source: 'offline', txnTime: yesterdayAt },
-  )
-  return r
-}
+const invoiceYesterday = (productId: string, qty: string, price: string) =>
+  invoiceAt(T, { branchId: T.ids.b1, warehouseId: wh, productId, qty, price, cashFund, at: yesterdayAt })
 
 /** Tính tay từ bảng chứng từ: doanh thu chưa thuế của ngày d (ngày gốc +, ngày hủy −). */
 async function byHand(d: string) {

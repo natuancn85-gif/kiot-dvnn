@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test đọc JSON trả về */
 /** Dựng app thật trên CSDL test đã seed (admin / quanly / thungan — mật khẩu 123456). */
 import type { INestApplication } from '@nestjs/common'
+import { randomUUID } from 'node:crypto'
+import type { PostingEngine } from '@kiot/posting-engine'
 import { createTestDb, type TestDb } from '@kiot/test-kit'
 import { seed, DEMO_PASSWORD } from '@kiot/db-schema/seed'
 
@@ -78,4 +80,98 @@ export async function bootApp(env: Record<string, string> = {}): Promise<TestApp
       await t.drop()
     },
   }
+}
+
+/**
+ * Hóa đơn khách lẻ trả tiền mặt với giờ bán `at` trong quá khứ — ghi thẳng qua bộ ghi sổ như hóa đơn offline đến muộn
+ * (API online luôn lấy giờ máy chủ). Dùng để giả lập "ngày hôm trước" trong test.
+ */
+export async function invoiceAt(
+  T: TestApp,
+  o: {
+    branchId: string
+    warehouseId: string
+    productId: string
+    qty: string
+    price: string
+    cashFund: string
+    at: Date
+  },
+) {
+  const { productId, qty, price, cashFund } = o
+  // Nạp động: module của app chỉ được nạp sau khi bootApp đặt biến môi trường.
+  const { POSTING_ENGINE } = await import('../src/modules/platform')
+  const { invoiceHandler } = await import('../src/modules/sales')
+  const engine = T.app.get<PostingEngine>(POSTING_ENGINE)
+  const key = randomUUID()
+  const amt = (BigInt(price) * BigInt(qty)).toString()
+  const r = await engine.post(
+    invoiceHandler,
+    {
+      id: key,
+      branchId: o.branchId,
+      warehouseId: o.warehouseId,
+      customerId: null,
+      customerName: null,
+      priceBookId: null,
+      soldBy: T.ids.admin,
+      cashierId: T.ids.admin,
+      deviceId: null,
+      saleChannelId: null,
+      taxMode: 'NONE',
+      isTaxInclusive: false,
+      lines: [
+        {
+          lineId: randomUUID(),
+          productId,
+          baseProductId: productId,
+          isService: false,
+          conversionValue: '1',
+          qty,
+          baseQty: qty,
+          basePrice: price,
+          unitPrice: price,
+          lineAmount: amt,
+          lineDiscount: '0',
+          lineDiscountRatio: null,
+          allocatedDocDiscount: '0',
+          netAmount: amt,
+          vatRate: '0',
+          preTaxAmount: amt,
+          vatAmount: '0',
+          grossAmount: amt,
+          netUnitPrice: price,
+          note: null,
+          components: [],
+        },
+      ],
+      surcharges: [],
+      totals: {
+        totalGoods: amt,
+        lineDiscountTotal: '0',
+        discount: '0',
+        discountRatio: null,
+        preTaxTotal: amt,
+        vatTotal: '0',
+        grossTotal: amt,
+        surchargeTotal: '0',
+        total: amt,
+        cashRounding: '0',
+        payable: amt,
+        paid: amt,
+        debt: '0',
+        customerGiven: null,
+        change: '0',
+      },
+      payments: [{ method: 'CASH', fundId: cashFund, fundIsCash: true, amount: amt, bankRef: null }],
+      collectOldDebt: '0',
+      note: null,
+      editedFromCode: null,
+      clientUuid: key,
+      createdBy: T.ids.admin,
+      source: 'offline',
+    } as any,
+    { clientUuid: key, actorId: T.ids.admin, branchId: o.branchId, source: 'offline', txnTime: o.at },
+  )
+  return r
 }
