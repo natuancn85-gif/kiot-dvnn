@@ -27,7 +27,8 @@ const INV = '/api/v1/sales/invoices'
 const R = '/api/v1/reports'
 const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
 const today = day(new Date())
-const yesterdayAt = new Date(Date.now() - 26 * 3600_000)
+// 12:00 hôm qua giờ VN (không dùng "now − 26 giờ": từ 0h–2h sáng VN sẽ rơi vào hôm kia → test hỏng theo giờ chạy).
+const yesterdayAt = new Date(Date.parse(`${today}T12:00:00+07:00`) - 24 * 3600_000)
 const yesterday = day(yesterdayAt)
 /** Cộng chuỗi số (có thể có phần lẻ ".0000") → chuỗi gọn như API trả. */
 const add = (...xs: (string | number)[]) => {
