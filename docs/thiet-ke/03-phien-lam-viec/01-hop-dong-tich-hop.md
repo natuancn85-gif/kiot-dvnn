@@ -204,7 +204,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 
 ### 4.5 Outbox, bất biến, hàng đợi tính lại
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
-- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 10 (combo), 12 (giá trị dòng + tổng phiếu kiểm kho / xuất hủy / xuất dùng nội bộ = sổ kho — CR-010); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 7c (số hóa đơn / doanh thu / trả hàng theo ngày ở `posted_doc_metrics` = đếm lại từ chứng từ: +1 ngày lập, −1 ngày hủy — CR-013), 10 (combo), 12 (giá trị dòng + tổng phiếu kiểm kho / xuất hủy / xuất dùng nội bộ = sổ kho — CR-010); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 
 ---
@@ -328,6 +328,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 14 | 01/12/2026 | S17: mục 4.5 bất biến 7c (CR-013) |
 | 13 | 01/12/2026 | S16: mục 4.2 `PostMeta.requireShift`, gắn ca; mục 4.3 `CashQuery.shiftVouchers`; mục 4.4 `ShiftProvider`, luật hủy trong ca; mục 6 mã lỗi `SHIFT_*` (CR-012) |
 | 12 | 30/11/2026 | S15: mục 4.1 `lineCostTable` thêm `transfer_lines`; mục 10 `DocType` thêm `CHN` (CR-011) |
 | 11 | 30/11/2026 | S14: mục 4.1 `lineCostTable` thêm `stocktake_lines`, `disposal_lines`, `internal_issue_lines`; mục 4.3 `StockQuery.stockCard` lọc, `movementsAfter`, `nonZeroInWarehouse`; mục 4.5 bất biến 12 (CR-010) |

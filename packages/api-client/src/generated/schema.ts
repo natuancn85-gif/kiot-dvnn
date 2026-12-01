@@ -2996,6 +2996,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/end-of-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_endOfDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/cancelled-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_cancelled"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_sales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_profit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9757,6 +9837,136 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_dashboard: {
+        parameters: {
+            query?: {
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                date?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_endOfDay: {
+        parameters: {
+            query?: {
+                date?: string;
+                /** @description trống = chi nhánh đang làm việc */
+                branchId?: string;
+                /** @description Lọc danh sách chứng từ / phiếu thu chi theo người lập */
+                userId?: string;
+                view?: "summary" | "sales" | "products" | "cash";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_cancelled: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                branchId?: string;
+                docType?: "HD" | "HDO" | "TH" | "PN" | "THN" | "CH" | "CHN" | "KK" | "XH" | "XD" | "SX" | "PT" | "PC" | "CKTT" | "DCN" | "KC" | "DH" | "DHN";
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_sales: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                groupBy?: "day" | "branch" | "product";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_profit: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                groupBy?: "day" | "branch" | "product";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

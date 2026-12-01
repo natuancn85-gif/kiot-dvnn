@@ -171,6 +171,62 @@ export const invariant7bRevenue: InvariantCheck = {
   },
 }
 
+/**
+ * 7c (12 §8 mục 7, phần báo cáo chéo — S17): chỉ số ngày của hóa đơn / phiếu trả = số trên chính chứng từ, đúng ngày:
+ * +1 ở ngày gốc (txn_time), −1 ở ngày hủy (cancelled_at) — QĐ-11 = B. Cùng bất biến 7 (tổng hợp ngày = Σ chỉ số theo
+ * chứng từ) → báo cáo Cuối ngày / Tổng quan = cộng từ chứng từ.
+ */
+const TZ = `'Asia/Ho_Chi_Minh'`
+const crossCheck = (docSql: string, cnt: string, val: string) => `
+  WITH docs AS (${docSql}),
+  ev AS (
+    SELECT branch_id, (txn_time AT TIME ZONE ${TZ})::date AS d, 1 AS c, v FROM docs
+    UNION ALL
+    SELECT branch_id, (cancelled_at AT TIME ZONE ${TZ})::date, -1, -v FROM docs WHERE status = 'CANCELLED'),
+  e AS (SELECT branch_id, d, SUM(c) AS c, SUM(v) AS v FROM ev GROUP BY 1, 2),
+  b AS (SELECT m.branch_id, m.business_date AS d,
+               COALESCE(SUM(m.amount) FILTER (WHERE m.metric = '${cnt}'), 0) AS c,
+               COALESCE(SUM(m.amount) FILTER (WHERE m.metric = '${val}'), 0) AS v
+        FROM posted_doc_metrics m JOIN docs ON docs.doc_type = m.doc_type AND docs.id = m.doc_id
+        WHERE m.target = 'BRANCH' AND m.metric IN ('${cnt}', '${val}') GROUP BY 1, 2)
+  SELECT COALESCE(e.d, b.d)::text AS date, COALESCE(e.branch_id, b.branch_id) AS branch_id,
+         COALESCE(e.c, 0)::text AS docs_count, COALESCE(b.c, 0)::text AS daily_count,
+         COALESCE(e.v, 0)::text AS docs_value, COALESCE(b.v, 0)::text AS daily_value
+  FROM e FULL JOIN b ON b.branch_id = e.branch_id AND b.d = e.d
+  WHERE COALESCE(e.c, 0) <> COALESCE(b.c, 0) OR COALESCE(e.v, 0) <> COALESCE(b.v, 0)`
+
+export const invariant7cCrossReport: InvariantCheck = {
+  id: '7c',
+  name: 'Tổng hợp ngày chi nhánh = cộng từ hóa đơn / phiếu trả (ngày gốc +, ngày hủy −)',
+  async run(db) {
+    return [
+      ...(await rows(
+        db,
+        '7c',
+        'INVOICE_COUNT / REVENUE_PRE_TAX ≠ cộng từ hóa đơn',
+        crossCheck(
+          `SELECT i.id, p.doc_type, p.branch_id, p.txn_time, p.cancelled_at, p.status, i.pre_tax_total AS v
+           FROM invoices i JOIN posted_documents p ON p.doc_type = i.doc_type AND p.doc_id = i.id`,
+          'INVOICE_COUNT',
+          'REVENUE_PRE_TAX',
+        ),
+      )),
+      ...(await rows(
+        db,
+        '7c',
+        'RETURN_COUNT / RETURN_VALUE ≠ cộng từ phiếu trả hàng',
+        crossCheck(
+          `SELECT r.id, p.doc_type, p.branch_id, p.txn_time, p.cancelled_at, p.status,
+                  (SELECT COALESCE(SUM(l.refund_pre_tax), 0) FROM sales_return_lines l WHERE l.sales_return_id = r.id) AS v
+           FROM sales_returns r JOIN posted_documents p ON p.doc_type = 'TH' AND p.doc_id = r.id`,
+          'RETURN_COUNT',
+          'RETURN_VALUE',
+        ),
+      )),
+    ]
+  },
+}
+
 /** 10 (12 §8): SL thành phần trên sổ kho của dòng combo = SL combo × định mức đã đóng băng. */
 export const invariant10Combo: InvariantCheck = {
   id: '10',
@@ -245,6 +301,7 @@ export const docInvariants: InvariantCheck[] = [
   invariant6Invoice,
   invariant6aInvoiceLedger,
   invariant7bRevenue,
+  invariant7cCrossReport,
   invariant10Combo,
   invariant12InventoryDocs,
 ]

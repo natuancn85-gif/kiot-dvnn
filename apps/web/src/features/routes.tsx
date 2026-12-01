@@ -18,7 +18,10 @@ import { SuppliersPage } from './partners/SuppliersPage'
 import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
 import { PurchaseReturnEditorPage, PurchaseReturnsPage } from './purchasing/PurchaseReturnsPage'
 import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
+import { CancelledDocsPage } from './reports/CancelledDocsPage'
 import { DebtAgingPage } from './reports/DebtAgingPage'
+import { EndOfDayPage } from './reports/EndOfDayPage'
+import { SalesReportPage } from './reports/SalesReportPage'
 import { InvoicesPage } from './sales/InvoicesPage'
 import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
 import { ShiftsPage } from './sales/ShiftsPage'
@@ -30,6 +33,10 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/customers': <CustomersPage />,
   '/customer-groups': <CustomerGroupsPage />,
   '/reports/debt': <DebtAgingPage />,
+  '/reports/end-of-day': <EndOfDayPage />,
+  '/reports/sales': <SalesReportPage key="sales" />,
+  '/reports/profit': <SalesReportPage key="profit" profit />,
+  '/reports/cancelled': <CancelledDocsPage />,
   '/cashbook': <CashbookPage />,
   '/purchase-receipts': <PurchaseReceiptsPage />,
   '/purchase-receipts/new': <ReceiptEditorPage />,

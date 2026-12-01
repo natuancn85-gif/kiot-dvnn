@@ -7,6 +7,7 @@ import { InventoryModule } from './modules/inventory'
 import { PartnersModule } from './modules/partners'
 import { PurchasingModule } from './modules/purchasing'
 import { PlatformModule } from './modules/platform'
+import { ReportsModule } from './modules/reports'
 import { SalesModule } from './modules/sales'
 import { SyncModule } from './modules/sync'
 
@@ -21,6 +22,7 @@ import { SyncModule } from './modules/sync'
     SalesModule,
     InventoryModule,
     SyncModule,
+    ReportsModule,
   ],
   controllers: [HealthController],
 })

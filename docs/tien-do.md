@@ -20,9 +20,17 @@
 | S14          | Kho: tồn, thẻ kho, kiểm kho, xuất hủy, xuất nội bộ        | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S14.md`, CR-010                                 |
 | S15          | Chuyển hàng & báo lệch                                    | 2   | 🔵 PR chờ duyệt (câu hỏi #7 chưa trả lời) | `docs/ban-giao/S15.md`, CR-011                                 |
 | S16          | Kết ca, mẫu in, in ấn                                     | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S16.md`, CR-012, `docs/huong-dan/in-an.md`      |
-| S17          | Báo cáo lát 2                                             | 2   | ⬜                                        |                                                                |
+| S17          | Báo cáo lát 2                                             | 2   | 🔵 PR chờ duyệt                           | `docs/ban-giao/S17.md`, CR-013                                 |
 | KT2          | Kiểm tích hợp lát 2                                       | 2   | ⬜                                        |                                                                |
 | S18–S19      | Lát 3: tính lại giá vốn, bán offline                      | 3   | ⬜                                        |                                                                |
 | KT3, S20–S23 | Kiểm tích hợp, thử tải, hạ tầng, chuyển dữ liệu, chạy thử | 3   | ⬜                                        |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
+
+## Trả lời của chủ dự án (01/12/2026) — dùng cho lát 3
+
+- Quy mô (S20): mỗi chi nhánh thường 2 máy bán, nhiều nhất 3; khoảng 2.000 mã hàng; giờ cao điểm 1 chi nhánh tối đa ~70 hóa đơn;
+  thanh toán dưới 1 giây là rất tốt.
+- Hạ tầng (S21): máy chủ chạy thử trước trên **Mac mini M4**; chủ dự án tự vận hành; thời gian gián đoạn càng ít càng tốt.
+- Chuyển dữ liệu (S22): **có** — chuyển dữ liệu từ KiotViet sang.
+- KT2: làm bản gọn sau S17.

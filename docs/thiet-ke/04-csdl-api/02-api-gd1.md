@@ -326,10 +326,35 @@ OfflineInvoice { clientUuid; deviceSeq: number; code: string /* HDO-M017-000045 
 | Method | Đường dẫn | Quyền |
 |---|---|---|
 | GET | `/api/v1/reports/dashboard?branchIds&date` | `report.dashboard.view` |
-| GET | `/api/v1/reports/end-of-day?date&branchId&userId&view=sales|products|cash|summary` | `report.end_of_day.view` |
-| GET | `/api/v1/reports/cancelled-docs?from&to&branchId` | `report.cancelled.view` |
-| GET | `/api/v1/reports/sales?from&to&branchIds&groupBy` | `report.sales.view` (lát 2: tối thiểu; đầy đủ GĐ2) |
+| GET | `/api/v1/reports/end-of-day?date&branchId&userId&view=summary|sales|products|cash` | `report.end_of_day.view` |
+| GET | `/api/v1/reports/cancelled-docs?from&to&branchId&docType&cursor&limit` | `report.cancelled.view` |
+| GET | `/api/v1/reports/sales?from&to&branchIds&groupBy=day|branch|product` | `report.sales.view` (lát 2: tối thiểu; đầy đủ GĐ2) |
+| GET | `/api/v1/reports/profit?from&to&branchIds&groupBy` (mặc định `product`) | `report.profit.view` (S17 thêm — cùng số liệu `sales`) |
 | GET | `/api/v1/reports/inventory-movement?from&to&warehouseId` (xuất nhập tồn) | `report.inventory.view` (GĐ2) |
+
+Quy tắc chung (S17):
+
+- **Phạm vi chi nhánh**: `branchIds` / `branchId` trống = chi nhánh đang làm việc (`X-Branch-Id`); `all` = mọi chi nhánh người dùng là
+  thành viên **và** có quyền báo cáo đó (chủ cửa hàng: mọi chi nhánh); danh sách id cách dấu phẩy → chi nhánh không thuộc về
+  `BRANCH_SCOPE_DENIED`, thuộc về nhưng thiếu quyền → `PERMISSION_DENIED`.
+- **Giá vốn / lợi nhuận gộp** (`cogs`, `grossProfit`) chỉ có trong kết quả khi người xem có `cost.view` ở **mọi** chi nhánh trong phạm vi
+  (`showCost`). Không có quyền → không có trường (không trả 0).
+- **Số liệu lấy từ bảng tổng hợp ngày** (`daily_branch_metrics`, `daily_product_stats`, `posted_doc_metrics`). Hủy ghi âm vào **ngày hủy**,
+  ngày gốc giữ nguyên (QĐ-11 = B). Doanh thu = trước thuế; doanh thu thuần = doanh thu − giá trị trả hàng; giá vốn = giá vốn bán − giá vốn
+  hàng trả.
+- `dashboard` → `{ date, branchIds, showCost, today, yesterday, month: PeriodSummary, hourly[24] { hour, revenue, netRevenue, invoiceCount },
+  daily[] { date, netRevenue } (từ đầu tháng), topProducts (10 hàng doanh thu thuần cao nhất tháng), alerts { transferDiscrepancies (phiếu
+  chuyển "Báo lệch" chưa xử lý), overLimitCustomers (nợ > hạn mức) } }`. `PeriodSummary = { revenue, returnValue, netRevenue, invoiceCount,
+  returnCount, cancelledCount, discount, surcharge, cogs?, grossProfit? }`.
+- `end-of-day` (1 ngày, 1 chi nhánh): `summary` → `{ sales: PeriodSummary + debtIncrease, payments[] (thu bán hàng theo phương thức),
+  cash { in[], out[], totalIn, totalOut, net } (sổ quỹ, phiếu đảo ghi âm), products { productCount, qtySold, qtyReturned } }`;
+  `sales` → mỗi sự kiện chứng từ trong ngày 1 dòng `{ docType, code, kind: POSTED | CANCEL, at, userName, customerName, revenue,
+  returnValue, netRevenue, total }` + `totals` (Σ dòng = `summary`); `products` → theo hàng (SL bán / trả, doanh thu thuần, giá vốn?);
+  `cash` → phiếu thu / chi trong ngày + `totals`. `userId` lọc `sales` / `cash` theo người lập.
+- `cancelled-docs` (phân trang con trỏ, mới hủy trước): `{ docType, code, branchName, originalDate, cancelledAt, cancelDate,
+  cancelledByName, createdByName, reason, replacedByCode (sửa = hủy + lập mới), value }`.
+- `sales`: khoảng ngày ≤ 1 năm (mặc định đầu tháng → hôm nay), `{ from, to, groupBy, showCost, items[] { key, label, invoiceCount,
+  returnCount, revenue, returnValue, netRevenue, cogs?, grossProfit? } }`; `groupBy=product` thêm `unitName`, `qty` (SL thuần), tối đa 2000 dòng.
 
 ---
 

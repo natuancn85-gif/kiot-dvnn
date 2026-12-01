@@ -67,6 +67,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Giao diện (từ S06): gọi API qua `@kiot/api-client` (`api.get/post/put/del`, lệnh chứng từ `api.command` tự gắn Idempotency-Key);
   ô tiền / SL / giá chỉ dùng `MoneyInput` / `QtyInput` / `PriceInput` của `@kiot/ui` (giá trị CHUỖI); lỗi hiện bằng `ErrorBanner` / `toast.error`;
   màn hình mới: thêm vào `apps/web/src/features/routes.tsx` (+ mục menu ở `lib/menu.ts` nếu cần).
+- Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
+  `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

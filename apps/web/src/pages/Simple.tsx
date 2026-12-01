@@ -1,19 +1,5 @@
 import { Link } from 'react-router'
 import { Card, PageHeader } from '@kiot/ui'
-import { useSession } from '../lib/session'
-
-export function DashboardPage() {
-  const s = useSession()
-  return (
-    <div className="k-page">
-      <PageHeader title="Tổng quan" />
-      <Card>
-        Xin chào <b>{s.me?.user.displayName}</b>. Số liệu bán hàng hôm nay sẽ hiện ở đây khi có module Bán
-        hàng và Báo cáo.
-      </Card>
-    </div>
-  )
-}
 
 export function PlaceholderPage({ title }: { title: string }) {
   return (
