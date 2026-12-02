@@ -83,6 +83,8 @@ export interface InvoicePrintInput {
     unitPrice: string
     lineDiscount: string
     grossAmount: string
+    /** Ghi chú dòng (KV-009) — in sau tên hàng. */
+    note?: string | null
   }[]
   payments: { method: string; amount: string }[]
 }
@@ -90,14 +92,15 @@ export interface InvoicePrintInput {
 export function invoicePrintData(
   shop: ShopInfo,
   d: InvoicePrintInput,
-  opts: { reprint?: boolean } = {},
+  /** provisional: phiếu tạm tính cho khách xem trước khi trả tiền (KV-015). */
+  opts: { reprint?: boolean; provisional?: boolean } = {},
 ): PrintData {
   const t = d.totals
   const seller = d.soldByName ?? d.cashierName ?? ''
   return {
     vars: {
       ...common(shop, d, d.cashierName),
-      Tieu_De: `HÓA ĐƠN BÁN HÀNG${opts.reprint ? ' (IN LẠI)' : ''}`,
+      Tieu_De: opts.provisional ? 'PHIẾU TẠM TÍNH' : `HÓA ĐƠN BÁN HÀNG${opts.reprint ? ' (IN LẠI)' : ''}`,
       Khach_Hang: d.customer?.name ?? 'Khách lẻ',
       Ma_Khach_Hang: d.customer?.code ?? '',
       Dien_Thoai_Khach: d.customer?.phone ?? '',
@@ -121,7 +124,7 @@ export function invoicePrintData(
     lists: {
       Dong: d.lines.map((l) => ({
         Ma_Hang: l.productCode ?? '',
-        Ten_Hang: l.productName,
+        Ten_Hang: l.note?.trim() ? `${l.productName} (${l.note.trim()})` : l.productName,
         Don_Vi: l.unitName,
         So_Luong: formatQty(l.qty),
         Don_Gia: m(l.unitPrice),

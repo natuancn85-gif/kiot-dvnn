@@ -3,7 +3,8 @@
  * Enter: khớp đúng mã / mã vạch → thêm; không thì lấy dòng đang chọn trong gợi ý. Biến thể (cùng hàng cha) gom 1 ô.
  */
 import { useMemo, useRef, useState } from 'react'
-import { formatMoney } from '@kiot/ui'
+import { formatMoney, formatQty } from '@kiot/ui'
+import { toD } from '@kiot/domain-core'
 import type { Catalog, PosProduct } from './catalog'
 
 interface Hit {
@@ -20,10 +21,13 @@ export function ProductBox({
   onNotFound,
   pinned,
   onTogglePin,
+  stockOf,
   id = 'p-search',
 }: {
   catalog: Catalog | null
   priceOf: (p: PosProduct) => string
+  /** Tồn đệm theo đơn vị của hàng (KV-005); null = không quản lý tồn (dịch vụ, combo). */
+  stockOf?: (p: PosProduct) => string | null
   onPick: (p: PosProduct) => void
   onNotFound: (q: string) => void
   pinned: string[]
@@ -130,6 +134,15 @@ export function ProductBox({
                 <span className="p-hit__price">
                   {h.variants.length > 1 ? '' : formatMoney(priceOf(h.product))}
                 </span>
+                <HitStock
+                  qty={
+                    !stockOf
+                      ? null
+                      : h.variants.length > 1
+                        ? sumStock(h.variants.map(stockOf))
+                        : stockOf(h.product)
+                  }
+                />
                 <button
                   type="button"
                   className="p-pin"
@@ -178,6 +191,7 @@ export function ProductBox({
                   }}
                 >
                   {v.fullName} — {formatMoney(priceOf(v))}
+                  {stockOf && stockOf(v) !== null ? ` · Tồn: ${formatQty(stockOf(v)!)}` : ''}
                 </button>
               ))}
             </div>
@@ -185,5 +199,21 @@ export function ProductBox({
         </div>
       )}
     </div>
+  )
+}
+
+function sumStock(xs: (string | null)[]): string | null {
+  const v = xs.filter((x): x is string => x !== null)
+  return v.length ? v.reduce((t, x) => t.plus(x), toD(0)).toString() : null
+}
+
+/** "Tồn: x" trên gợi ý (KV-005) — hết hàng tô đỏ để thu ngân biết trước khi thêm. */
+function HitStock({ qty }: { qty: string | null }) {
+  if (qty === null) return <span className="p-hit__stock" />
+  const out = !toD(qty).gt(0)
+  return (
+    <span className={'p-hit__stock' + (out ? ' p-hit__stock--out' : '')} data-testid="hit-stock">
+      Tồn: {formatQty(qty)}
+    </span>
   )
 }

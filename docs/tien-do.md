@@ -28,6 +28,7 @@
 | S20     | Kiểm thử tổng hợp & thử tải                                                                    | 3   | ✅ Đã gộp vào main 02/12 (PR #24)                 | `docs/kiem-tra/S20.md`, `S20-bang-doi-chieu.md`                |
 | S21     | Hạ tầng chạy thật (Mac mini), sao lưu, bảo mật                                                 | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/S21.md`, CR-016, `docs/trien-khai/README.md`    |
 | KV01    | Giống KiotViet: F4 khách đầy đủ, vào bán không đăng nhập lại, đổi chi nhánh tại chỗ, bỏ mã máy | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/KV01.md`, CR-017                                |
+| G1      | Giống KiotViet: giỏ hàng + thanh toán máy bán (KV-005, 007, 008, 009, 010, 011, 013, 015)      | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/G1.md`                                          |
 | S22–S23 | Chuyển dữ liệu KiotViet, chạy thử                                                              | 3   | ⬜                                                |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
