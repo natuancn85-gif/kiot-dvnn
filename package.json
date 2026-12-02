@@ -21,7 +21,8 @@
     "openapi": "pnpm --filter @kiot/api openapi",
     "gen:api": "pnpm openapi && openapi-typescript apps/api/openapi.json -o packages/api-client/src/generated/schema.ts",
     "e2e": "tsx tooling/e2e/prepare.ts && playwright test -c tooling/e2e/playwright.config.ts",
-    "tai": "tsx tooling/tai/tai.ts"
+    "tai": "tsx tooling/tai/tai.ts",
+    "kiem-tra": "tsx tooling/kiem-tra/kiem-tra.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
