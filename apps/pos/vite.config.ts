@@ -29,8 +29,10 @@ export default defineConfig({
   server: {
     port: Number(process.env.POS_PORT ?? 5174),
     strictPort: true,
-    // Codespaces mở cổng qua tên miền *.app.github.dev
+    // Codespaces mở cổng qua tên miền *.app.github.dev. Trong Codespaces "localhost" có thể chỉ là IPv6 (::1)
+    // trong khi bộ chuyển cổng gọi 127.0.0.1 → HTTP 502; nghe mọi địa chỉ để chắc chắn vào được.
     allowedHosts: ['.app.github.dev'],
+    host: process.env.CODESPACES ? true : undefined,
     proxy: { '/api': api, '/health': api },
   },
   preview: { port: 4174, proxy: { '/api': api, '/health': api } },
