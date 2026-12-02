@@ -3,6 +3,36 @@
 Tài liệu cho người vận hành. Mỗi lệnh chạy trong Terminal, ở thư mục code (`cd ~/kiot-dvnn`).
 Có 2 môi trường chạy song song trên cùng máy: **chinh** (chính thức) và **thu** (thử nghiệm — thử bản mới trước khi đưa vào chính thức).
 
+## 0. Thử nhanh trên Mac (chưa có tên miền) — khoảng 20 phút
+
+1. Tải **Docker Desktop** cho Mac chip Apple: https://www.docker.com/products/docker-desktop/ → mở file `.dmg`, kéo vào Applications, mở Docker,
+   bấm đồng ý tới khi thấy biểu tượng cá voi đứng yên trên thanh menu. (Settings › Resources › Memory: 8 GB nếu máy 16 GB.)
+2. Mở **Terminal** (Cmd + Space, gõ Terminal), dán từng dòng rồi Enter:
+
+   ```bash
+   cd ~ && curl -L https://github.com/natuancn85-gif/kiot-dvnn/archive/refs/heads/main.tar.gz | tar xz && mv kiot-dvnn-main kiot-dvnn
+   cd ~/kiot-dvnn && DU_LIEU_DEMO=1 bash infra/scripts/cai-dat.sh thu
+   bash infra/scripts/mo-internet.sh thu
+   ```
+
+   Dòng 2 lần đầu mất 5–10 phút (tải và đóng gói). Dòng 3 in ra **2 địa chỉ** dạng `https://….trycloudflare.com`:
+   trang quản lý và màn hình bán hàng — mở được từ **điện thoại, máy tính ở bất cứ đâu** (có HTTPS, không cần tên miền, không mở cổng router).
+
+3. Đăng nhập dữ liệu mẫu: `admin` / `123456` (Chủ cửa hàng — app bắt bật xác thực 2 lớp trước: cài **Google Authenticator** trên điện thoại,
+   Tài khoản › Bật xác thực 2 lớp › nhập khóa hiện ra vào app › nhập mã 6 số). Tài khoản `quanly`, `thungan` cùng mật khẩu `123456`.
+   **Đổi mật khẩu cả 3 tài khoản ngay** (Tài khoản › Đổi mật khẩu) vì địa chỉ đã mở ra Internet.
+4. Máy bán: mở địa chỉ màn hình bán hàng trên máy tính / máy tính bảng ở quầy → đăng nhập `thungan` + mã máy (`M001`…) → trình duyệt hỏi
+   "Cài đặt app" thì bấm đồng ý (bán được cả khi mất mạng).
+
+Lưu ý khi thử:
+
+- Địa chỉ `trycloudflare.com` **đổi mỗi lần Mac / Docker khởi động lại** → chạy lại `bash infra/scripts/mo-internet.sh thu` để lấy địa chỉ mới
+  (điền Telegram trong `infra/.env.thu` thì địa chỉ tự nhắn về điện thoại). Dùng thật lâu dài → mua tên miền (mục 5), địa chỉ cố định.
+- Tắt địa chỉ Internet: `bash infra/scripts/mo-internet.sh thu tat`. Trong mạng nội bộ luôn vào được `http://<tên máy>.local:8090` (quản lý),
+  `:8091` (bán hàng) — tên máy xem ở Cài đặt › Chung › Chia sẻ.
+- Cài bằng file tải về (không qua git) thì cập nhật bản mới bằng cách tải lại (dòng 1, xóa thư mục cũ trước, **giữ lại** `infra/.env.thu`) rồi
+  `bash infra/scripts/trien-khai.sh thu`. Khi dùng thật nên cài git (`xcode-select --install`) và `git clone` như mục 2.
+
 ## 1. Gồm những gì
 
 ```
@@ -69,7 +99,8 @@ trong giờ bán (7h–22h); hóa đơn offline lỗi; sao lưu lỗi / trễ; �
 3. Trong tunnel › Public hostnames, thêm:
    - `quanly.<tên miền>` → Service `http://web:80`
    - `banhang.<tên miền>` → Service `http://web:81`
-4. Điền `CF_TUNNEL_TOKEN=<token>` và `COMPOSE_PROFILES=cloudflare` trong `infra/.env.chinh` → `bash infra/scripts/trien-khai.sh chinh`.
+4. Điền `CF_TUNNEL_TOKEN=<token>` và `COMPOSE_PROFILES=cloudflare` trong `infra/.env.chinh` → `bash infra/scripts/trien-khai.sh chinh`
+   → `bash infra/scripts/ghi-dia-chi-ban-hang.sh chinh https://banhang.<tên miền>` (nút "Bán hàng" trên trang quản lý mở đúng địa chỉ).
 5. Máy bán ở chi nhánh mở `https://banhang.<tên miền>` → "Cài đặt app" (PWA). Môi trường thử: tạo tunnel thứ 2 (`thu-quanly…`, `thu-banhang…`)
    với token riêng trong `infra/.env.thu`.
 
@@ -92,6 +123,7 @@ vào `COMPOSE_PROFILES` trong `infra/.env.chinh`, chạy `trien-khai.sh`. Phần
 
 | Việc                                     | Lệnh                                                                 | Ghi chú                                                                          |
 | ---------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Mở ra Internet bằng địa chỉ tạm (thử)    | `bash infra/scripts/mo-internet.sh thu` (tắt: thêm `tat`)            | địa chỉ đổi khi khởi động lại; dùng thật → tên miền (mục 5)                      |
 | Xem tình trạng                           | `bash infra/scripts/trang-thai.sh chinh`                             | dịch vụ, bản đang chạy, sao lưu, ổ đĩa, hóa đơn hôm nay                          |
 | **Cập nhật bản mới**                     | `git pull && bash infra/scripts/trien-khai.sh thu` → thử → `… chinh` | không gián đoạn: thay API từng bản, giao diện chép đè, CSDL không khởi động lại  |
 | Quay lại bản trước                       | `git checkout <mã bản cũ> && bash infra/scripts/trien-khai.sh chinh` | chỉ khi bản mới không thêm bảng / cột mà bản cũ không hiểu                       |

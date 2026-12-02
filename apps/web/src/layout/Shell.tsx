@@ -6,7 +6,33 @@ import { SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
 import './shell.css'
 
-const POS_URL = import.meta.env.VITE_POS_URL ?? 'http://localhost:5174'
+/**
+ * Địa chỉ màn hình bán hàng cho nút "Bán hàng": /cau-hinh.json (máy chủ ghi khi chạy thật — S21) → VITE_POS_URL (dev / Codespaces)
+ * → chạy thật trong mạng nội bộ: cùng máy, cổng bán hàng = cổng quản lý + 1 (8080 → 8081) → dev: localhost:5174.
+ */
+function guessPosUrl(): string {
+  if (import.meta.env.VITE_POS_URL) return import.meta.env.VITE_POS_URL
+  const { protocol, hostname, port } = window.location
+  if (port === '8080' || port === '8090') return `${protocol}//${hostname}:${Number.parseInt(port, 10) + 1}`
+  return 'http://localhost:5174'
+}
+
+function usePosUrl(): string {
+  const [url, setUrl] = useState(guessPosUrl)
+  useEffect(() => {
+    let stop = false
+    fetch('/cau-hinh.json', { cache: 'no-cache' })
+      .then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null))
+      .then((c: { posUrl?: string } | null) => {
+        if (!stop && c?.posUrl) setUrl(c.posUrl)
+      })
+      .catch(() => {})
+    return () => {
+      stop = true
+    }
+  }, [])
+  return url
+}
 
 function Bell() {
   const [n, setN] = useState(0)
@@ -43,6 +69,7 @@ export function Shell() {
   const s = useSession()
   const loc = useLocation()
   const nav = useNavigate()
+  const posUrl = usePosUrl()
   if (s.loading)
     return (
       <div className="k-empty">
@@ -84,7 +111,7 @@ export function Shell() {
         </nav>
         <div className="w-right">
           {s.can('sales.invoice.create') && (
-            <a className="w-sell" href={POS_URL} target="_blank" rel="noreferrer">
+            <a className="w-sell" href={posUrl} target="_blank" rel="noreferrer">
               Bán hàng
             </a>
           )}

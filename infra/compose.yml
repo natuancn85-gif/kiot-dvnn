@@ -197,6 +197,23 @@ services:
       TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
     depends_on: [web]
 
+  # Thử nhanh khi CHƯA có tên miền: 2 địa chỉ miễn phí https://<ngẫu nhiên>.trycloudflare.com (không cần tài khoản Cloudflare).
+  # Địa chỉ đổi mỗi lần khởi động lại → xem bằng: bash infra/scripts/mo-internet.sh <mt>
+  duong-ham-quan-ly:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [thu-nhanh]
+    logging: *log
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:80']
+    depends_on: [web]
+  duong-ham-ban-hang:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [thu-nhanh]
+    logging: *log
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:81']
+    depends_on: [web]
+
 volumes:
   pgdata:
   pgsock:
