@@ -4,15 +4,17 @@
   "service": "app",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "features": { "ghcr.io/devcontainers/features/node:1": { "version": "22" } },
-  "forwardPorts": [3000, 5173, 5174],
+  "forwardPorts": [5173, 5174, 3000],
   "portsAttributes": {
-    "3000": { "label": "API" },
-    "5173": { "label": "Quản lý (web)" },
-    "5174": { "label": "Màn hình bán hàng (POS)" }
+    "5173": { "label": "Quản lý (web)", "onAutoForward": "openBrowser" },
+    "5174": { "label": "Màn hình bán hàng (POS)", "onAutoForward": "notify" },
+    "3000": { "label": "API (máy chủ — không cần mở)", "onAutoForward": "silent" }
   },
-  "postCreateCommand": "corepack enable && pnpm install && pnpm db:migrate && pnpm db:seed",
+  "postCreateCommand": "corepack enable && pnpm install",
+  "postAttachCommand": "bash scripts/chay-app.sh",
   "remoteEnv": {
     "DATABASE_URL": "postgres://postgres:postgres@postgres:5432/kiot",
-    "TEST_DATABASE_URL": "postgres://postgres:postgres@postgres:5432/postgres"
+    "TEST_DATABASE_URL": "postgres://postgres:postgres@postgres:5432/postgres",
+    "REDIS_URL": "redis://redis:6379"
   }
 }

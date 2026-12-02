@@ -29,6 +29,8 @@ export default defineConfig({
   server: {
     port: Number(process.env.POS_PORT ?? 5174),
     strictPort: true,
+    // Codespaces mở cổng qua tên miền *.app.github.dev
+    allowedHosts: ['.app.github.dev'],
     proxy: { '/api': api, '/health': api },
   },
   preview: { port: 4174, proxy: { '/api': api, '/health': api } },

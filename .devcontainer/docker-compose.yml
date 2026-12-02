@@ -3,10 +3,17 @@ services:
     image: mcr.microsoft.com/devcontainers/base:ubuntu
     volumes: ['../..:/workspaces:cached']
     command: sleep infinity
+    depends_on: [postgres, redis]
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: kiot
+    volumes: ['pgdata:/var/lib/postgresql/data']
   redis:
     image: redis:7
+    restart: unless-stopped
+
+volumes:
+  pgdata:
