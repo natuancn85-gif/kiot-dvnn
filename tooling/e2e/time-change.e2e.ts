@@ -3,6 +3,7 @@
  */
 import { type APIRequestContext, expect, request, test } from '@playwright/test'
 import { API_PORT } from './env'
+import { pickBranch } from './web-branch'
 
 const API = `http://localhost:${API_PORT}`
 const RUN = Date.now().toString().slice(-6)
@@ -77,7 +78,7 @@ test('Chủ cửa hàng đổi thời gian hóa đơn: xem trước rồi đổi
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await page.goto('/invoices')
   await page.getByRole('textbox', { name: 'Tìm hóa đơn' }).fill(code)
   await page.getByRole('row', { name: new RegExp(code) }).click()

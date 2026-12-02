@@ -43,7 +43,11 @@ export default defineConfig({
       command: 'pnpm exec vite',
       cwd: `${root}apps/web`,
       url: `http://localhost:${WEB_PORT}`,
-      env: { WEB_PORT: String(WEB_PORT), API_URL: `http://localhost:${API_PORT}` },
+      env: {
+        WEB_PORT: String(WEB_PORT),
+        API_URL: `http://localhost:${API_PORT}`,
+        VITE_POS_URL: `http://localhost:${POS_PORT}`,
+      },
       reuseExistingServer: false,
       timeout: 60_000,
     },

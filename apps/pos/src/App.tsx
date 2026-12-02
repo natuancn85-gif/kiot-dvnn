@@ -1,11 +1,14 @@
 /**
- * Màn hình bán hàng (PWA): đăng nhập kèm mã máy → bán hàng (S12). Mở lại trang lúc mất mạng (S19) → dùng thông tin
- * đăng nhập đã nhớ để bán offline tiếp.
+ * Màn hình bán hàng (PWA).
+ * KV01 (giống KiotViet): không khai báo mã máy — máy tự đăng ký theo mã cài đặt; bấm "Bán hàng" ở trang quản lý → vào
+ * thẳng (vé chuyển phiên trong địa chỉ, không gõ lại mật khẩu); đổi chi nhánh tại chỗ trên thanh trên.
+ * S19: mở lại trang lúc mất mạng → dùng thông tin đăng nhập đã nhớ để bán offline tiếp.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, type LoginResult, type MeDto } from '@kiot/api-client'
+import { ApiError, type BranchOfUser, type MeDto } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField, ToastProvider } from '@kiot/ui'
-import { api, saveDeviceCode, savedDeviceCode } from './api'
+import { api, deviceName, installId } from './api'
+import { flushBeforeSwitch } from './offline'
 import { Sell } from './Sell'
 import './pos.css'
 
@@ -27,11 +30,30 @@ const rememberedMe = (): MeDto | null => {
   }
 }
 
-function Login({ onDone }: { onDone: (r: LoginResult) => void }) {
+/** Vé chuyển phiên từ trang quản lý: `#vao=<vé>&cn=<chi nhánh>` — đọc 1 lần rồi xóa khỏi địa chỉ. */
+function takeHandoff(): { token: string; branchId: string } | null {
+  if (typeof window === 'undefined' || !window.location.hash.startsWith('#vao=')) return null
+  const p = new URLSearchParams(window.location.hash.slice(1))
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  const token = p.get('vao')
+  const branchId = p.get('cn')
+  return token && branchId ? { token, branchId } : null
+}
+
+/** Chi nhánh mặc định: chi nhánh làm gần nhất (nếu còn quyền) → chi nhánh đầu tiên đang hoạt động. */
+const pickBranch = (branches: BranchOfUser[], prefer?: string | null): string | null =>
+  (prefer && branches.some((b) => b.id === prefer) ? prefer : null) ??
+  branches.find((b) => b.status === 'ACTIVE')?.id ??
+  branches[0]?.id ??
+  null
+
+function Login({ onDone }: { onDone: () => void }) {
   const [u, setU] = useState('')
   const [p, setP] = useState('')
-  const [device, setDevice] = useState(savedDeviceCode())
+  const [otp, setOtp] = useState('')
+  const [needOtp, setNeedOtp] = useState(false)
   const [err, setErr] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
   return (
     <div className="p-login">
       <Card>
@@ -40,28 +62,32 @@ function Login({ onDone }: { onDone: (r: LoginResult) => void }) {
           onSubmit={async (e) => {
             e.preventDefault()
             setErr(null)
+            setBusy(true)
             try {
-              const r = await api.login({ username: u, password: p, deviceCode: device || undefined })
-              if (device) saveDeviceCode(device)
-              if (r.device) api.setBranch(r.device.branchId)
-              onDone(r)
+              const prefer = api.branchId
+              const r = await api.login({ username: u, password: p, otp: needOtp ? otp : undefined })
+              const b = pickBranch(r.branches, prefer)
+              if (!b) throw new Error('Tài khoản chưa được phân quyền ở chi nhánh nào')
+              await api.posSession({ installId: installId(), branchId: b, deviceName: deviceName() })
+              onDone()
             } catch (x) {
-              setErr(x)
+              if (x instanceof ApiError && x.code === 'TWO_FACTOR_REQUIRED') setNeedOtp(true)
+              else setErr(x)
+            } finally {
+              setBusy(false)
             }
           }}
         >
           <ErrorBanner error={err} />
           <TextField label="Tên đăng nhập" value={u} onChange={setU} autoFocus name="username" />
           <TextField label="Mật khẩu" type="password" value={p} onChange={setP} name="password" />
-          <TextField
-            label="Mã máy bán (vd. M001)"
-            value={device}
-            onChange={(v) => setDevice(v.toUpperCase())}
-          />
+          {needOtp && (
+            <TextField label="Mã xác thực 2 lớp (6 số)" value={otp} onChange={setOtp} inputMode="numeric" />
+          )}
           <Button
             variant="primary"
             type="submit"
-            disabled={!u || !p}
+            disabled={!u || !p || busy}
             style={{ width: '100%', justifyContent: 'center' }}
           >
             Vào bán hàng
@@ -74,14 +100,35 @@ function Login({ onDone }: { onDone: (r: LoginResult) => void }) {
 
 export function App() {
   const [me, setMe] = useState<MeDto | null>(null)
-  const [loading, setLoading] = useState(api.isLoggedIn)
+  const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<unknown>(null)
+  const [switching, setSwitching] = useState(false)
+
   const load = useCallback(async () => {
-    if (!api.isLoggedIn) return setLoading(false)
+    setErr(null)
     try {
+      const h = takeHandoff()
+      if (h) {
+        // Còn hóa đơn offline của phiên cũ → gửi trước; không gửi được thì giữ chi nhánh của chúng.
+        let target = h.branchId
+        if (api.isLoggedIn) {
+          const q = await flushBeforeSwitch()
+          if (q.pending && q.branchId) target = q.branchId
+        }
+        await api.exchangeHandoff({
+          handoffToken: h.token,
+          installId: installId(),
+          branchId: target,
+          deviceName: deviceName(),
+        })
+      }
+      if (!api.isLoggedIn) return
       let m = await api.me()
-      if (!api.branchId && m.branches[0]) {
-        api.setBranch(m.branches[0].id)
+      if (!m.deviceId || !m.branchId) {
+        // Phiên cũ không gắn máy (trước KV01) → tự đăng ký máy, không hỏi mã máy.
+        const b = pickBranch(m.branches, api.branchId)
+        if (!b) throw new Error('Tài khoản chưa được phân quyền ở chi nhánh nào')
+        await api.posSession({ installId: installId(), branchId: b, deviceName: deviceName() })
         m = await api.me()
       }
       rememberMe(m)
@@ -97,31 +144,39 @@ export function App() {
   useEffect(() => {
     void load()
   }, [load])
+
+  /** Đổi chi nhánh tại chỗ: phiên mới ở chi nhánh kia (cùng máy), không đăng xuất. */
+  const switchBranch = useCallback(
+    async (branchId: string) => {
+      if (!me || branchId === me.branchId) return
+      setSwitching(true)
+      try {
+        const q = await flushBeforeSwitch()
+        if (q.pending)
+          throw new Error(
+            `Còn ${q.pending} hóa đơn offline chưa gửi — kết nối mạng để gửi xong rồi mới đổi chi nhánh`,
+          )
+        await api.posSession({ installId: installId(), branchId, deviceName: deviceName() })
+        const m = await api.me()
+        rememberMe(m)
+        setMe(m)
+      } finally {
+        setSwitching(false)
+      }
+    },
+    [me],
+  )
+
   return (
     <ToastProvider>
       {loading ? (
-        <div className="k-empty">Đang tải…</div>
-      ) : me && !me.deviceId ? (
-        <div className="p-login">
-          <Card>
-            <p>
-              Máy này chưa đăng nhập kèm <b>mã máy bán</b> — cần mã máy để tải danh mục và bán hàng.
-            </p>
-            <Button
-              onClick={async () => {
-                await api.logout()
-                rememberMe(null)
-                setMe(null)
-              }}
-            >
-              Đăng nhập lại
-            </Button>
-          </Card>
-        </div>
+        <div className="k-empty">Đang vào bán hàng…</div>
       ) : me ? (
         <Sell
           key={me.branchId ?? ''}
           me={me}
+          switching={switching}
+          onSwitchBranch={switchBranch}
           onLogout={async () => {
             await api.logout()
             rememberMe(null)
@@ -131,7 +186,12 @@ export function App() {
       ) : (
         <>
           <ErrorBanner error={err} />
-          <Login onDone={() => void load()} />
+          <Login
+            onDone={() => {
+              setLoading(true)
+              void load()
+            }}
+          />
         </>
       )}
     </ToastProvider>

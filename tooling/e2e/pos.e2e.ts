@@ -25,7 +25,6 @@ const call = async (method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown
   return body
 }
 
-let device = ''
 const P: Record<string, { id: string; barcode: string }> = {}
 // Chạy lại beforeAll (thử lại sau lỗi) không đụng tên / mã vạch đã có.
 const RUN = Date.now().toString().slice(-6)
@@ -83,7 +82,6 @@ test.beforeAll(async () => {
     { scope: 'SYSTEM', key: 'vat_enabled', value: true },
     { scope: 'SYSTEM', key: 'vat_default_rate', value: 8 },
   ])
-  device = (await call('POST', '/api/v1/platform/devices', { name: `Quầy E2E ${RUN}` })).code
 })
 test.afterAll(async () => {
   await call('PUT', '/api/v1/platform/settings', [{ scope: 'SYSTEM', key: 'vat_enabled', value: false }])
@@ -99,8 +97,6 @@ async function loginPos(page: Page) {
   await page.getByLabel('Tên đăng nhập').fill('thungan')
   await page.keyboard.press('Tab')
   await page.keyboard.type('123456')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type(device)
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeEnabled({ timeout: 30_000 })
   await ensureShiftOpen(page)

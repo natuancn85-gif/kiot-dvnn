@@ -7,6 +7,8 @@ export interface AccessClaims {
   sub: string
   sid: string
   did?: string
+  /** 'handoff' = vé chuyển phiên sang máy bán (60 giây), KHÔNG dùng làm token truy cập. */
+  typ?: 'handoff'
   iat: number
   exp: number
 }

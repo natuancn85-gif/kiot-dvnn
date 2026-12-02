@@ -279,6 +279,35 @@ export class ApiClient {
       this.store.set('branch', r.branches.length === 1 ? r.branches[0]!.id : null)
     return r
   }
+  /** Lưu phiên máy bán vừa nhận (KV01). */
+  private savePos(r: LoginResult): LoginResult {
+    this.store.set('access', r.accessToken)
+    this.store.set('refresh', r.refreshToken)
+    this.store.set('device', r.device?.id ?? null)
+    if (r.device) this.store.set('branch', r.device.branchId)
+    return r
+  }
+  /** Trang quản lý: xin vé 60 giây để mở màn hình bán hàng mà không đăng nhập lại (KV01). */
+  handoff(): Promise<{ token: string; expiresIn: number }> {
+    return this.post('/api/v1/auth/handoff', undefined, { branch: false })
+  }
+  /** Máy bán: đổi vé từ trang quản lý lấy phiên máy bán ở chi nhánh `branchId` (máy tự đăng ký, không cần mã máy). */
+  async exchangeHandoff(b: {
+    handoffToken: string
+    installId: string
+    branchId: string
+    deviceName?: string
+  }) {
+    return this.savePos(
+      await this.request<LoginResult>('POST', '/api/v1/auth/handoff/exchange', { body: b, branch: false }),
+    )
+  }
+  /** Máy bán: vào / đổi chi nhánh tại chỗ — phiên mới gắn máy tự đăng ký ở chi nhánh `branchId`. */
+  async posSession(b: { installId: string; branchId: string; deviceName?: string }) {
+    return this.savePos(
+      await this.request<LoginResult>('POST', '/api/v1/auth/pos-session', { body: b, branch: false }),
+    )
+  }
   me(): Promise<MeDto> {
     return this.get<MeDto>('/api/v1/auth/me')
   }

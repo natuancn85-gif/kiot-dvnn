@@ -1,12 +1,13 @@
 /** S10: thêm khách → nợ đầu kỳ 300.000 → thu nợ 100.000 → còn 200.000; SĐT trùng cùng chi nhánh bị chặn. */
 import { expect, test } from '@playwright/test'
+import { pickBranch } from './web-branch'
 
 test('khách hàng: thêm, nợ đầu kỳ, thu nợ; SĐT trùng bị chặn', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 
   await page.goto('/customers')

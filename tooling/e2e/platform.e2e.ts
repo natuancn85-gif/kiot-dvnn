@@ -1,5 +1,6 @@
 /** S06: đăng nhập → chọn chi nhánh → tạo người dùng → gán vai trò → đăng nhập bằng người đó thấy đúng menu. */
 import { expect, test } from '@playwright/test'
+import { pickBranch } from './web-branch'
 
 test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', async ({ page }) => {
   await page.goto('/')
@@ -8,9 +9,8 @@ test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', as
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
 
-  // Chủ cửa hàng có 2 chi nhánh → chọn chi nhánh.
-  await expect(page.getByRole('heading', { name: 'Chọn chi nhánh làm việc' })).toBeVisible()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  // Chủ cửa hàng có 2 chi nhánh → vào thẳng (KV01), đổi chi nhánh ở thanh trên.
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 
   // Thiết lập → Người dùng → Thêm người dùng.

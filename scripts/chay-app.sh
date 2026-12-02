@@ -33,6 +33,6 @@ pnpm -s db:seed || { echo "✘ Tạo dữ liệu demo lỗi. Chụp màn hình n
 
 echo ""
 echo "▶ Đang bật app. Khi thấy dòng 'API chạy tại http://localhost:3000':"
-echo "   mở thẻ Cổng (Ports) → 5173 = quản lý (admin / 123456), 5174 = bán hàng (thungan / 123456, mã máy M001)"
+echo "   mở thẻ Cổng (Ports) → 5173 = quản lý (admin / 123456), 5174 = bán hàng (thungan / 123456 — không cần mã máy)"
 echo ""
 exec pnpm dev

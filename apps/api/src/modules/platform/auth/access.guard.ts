@@ -43,7 +43,8 @@ export class AccessGuard implements CanActivate {
     const authz = header(req, 'authorization')
     const token = authz?.startsWith('Bearer ') ? authz.slice(7) : undefined
     const claims = token ? verifyJwt(token, jwtSecret(), Date.now() / 1000) : null
-    if (!claims) throw new DomainError('UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn')
+    if (!claims || claims.typ)
+      throw new DomainError('UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn')
 
     const s = (
       await this.pool.query<SessionRow>(

@@ -6,7 +6,8 @@
  */
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT, POS_PORT } from './env'
-import { ensureShiftOpen } from './pos-shift'
+import { ensureShiftOpen, posDeviceCode } from './pos-shift'
+import { pickBranch } from './web-branch'
 
 const API = `http://localhost:${API_PORT}`
 const POS = `http://localhost:${POS_PORT}`
@@ -61,7 +62,6 @@ test.beforeAll(async () => {
   P.id = p.id
   P.code = p.code
   await call('POST', '/api/v1/partners/suppliers', { name: SUP })
-  device = (await call('POST', '/api/v1/platform/devices', { name: `Quầy xuyên lát ${RUN}` })).code
 })
 test.afterAll(async () => ctx.dispose())
 
@@ -70,7 +70,7 @@ async function loginWeb(page: Page, branch: RegExp) {
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: branch }).click()
+  await pickBranch(page, branch)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 }
 const search = (page: Page) => page.getByRole('combobox', { name: 'Tìm hàng' })
@@ -80,10 +80,9 @@ async function loginPos(page: Page) {
   await page.getByLabel('Tên đăng nhập').fill('thungan')
   await page.keyboard.press('Tab')
   await page.keyboard.type('123456')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type(device)
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeEnabled({ timeout: 30_000 })
+  device = await posDeviceCode(page, call)
   await ensureShiftOpen(page)
 }
 async function scan(page: Page, times = 1) {

@@ -3,6 +3,7 @@
  */
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT } from './env'
+import { pickBranch } from './web-branch'
 
 const API = `http://localhost:${API_PORT}`
 const RUN = Date.now().toString().slice(-6)
@@ -76,7 +77,7 @@ async function loginWeb(page: Page, branch: RegExp) {
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: branch }).click()
+  await pickBranch(page, branch)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 }
 

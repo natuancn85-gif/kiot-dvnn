@@ -6,7 +6,7 @@ App web cho chuỗi cửa hàng (tạp hóa / siêu thị mini), học theo nghi
 
 **Cách 1 — trên GitHub (không cần cài gì):** trang repo → **Code** → **Codespaces** → **Create codespace on main**.
 Mỗi lần mở Codespaces, app **tự bật** (tạo bảng + dữ liệu demo nếu trống, rồi `pnpm dev`) và tự mở trang quản lý.
-Thẻ **Cổng (Ports)**: 5173 = quản lý (admin / 123456), 5174 = bán hàng (thungan / 123456, mã máy `M001`); 3000 là máy chủ, không cần mở.
+Thẻ **Cổng (Ports)**: 5173 = quản lý (admin / 123456), 5174 = bán hàng (thungan / 123456 — hoặc bấm "Bán hàng" ở trang quản lý, không cần đăng nhập lại); 3000 là máy chủ, không cần mở.
 Lỡ tắt Terminal → gõ `bash scripts/chay-app.sh`. Codespaces tạo trước 02/12/2026: `git pull` rồi bấm F1 → **Codespaces: Rebuild Container** (hoặc xóa, tạo lại).
 
 **Cách 2 — trên máy (cần Node 22, pnpm, Docker):**

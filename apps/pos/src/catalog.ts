@@ -52,6 +52,9 @@ export interface PosCustomer {
   debtDaysLimit: number | null
   oldestOpenDebtAt: string | null
   groupIds: string[]
+  /** Thông tin thêm hiện ở danh sách F4 (KV01). */
+  address?: string | null
+  birthDate?: string | null
   search: string
   /** Khách tạo trên máy lúc mất mạng (S19) — máy chủ tạo thật / gộp theo SĐT khi đồng bộ. */
   temp?: boolean
@@ -90,6 +93,8 @@ export class Catalog {
   private stock = new Map<string, string>()
   private settingRows = new Map<string, unknown>()
   customers = new Map<string, PosCustomer>()
+  /** Nhóm khách dùng được ở chi nhánh (chọn khi thêm khách ở F4 — KV01). */
+  customerGroups: { id: string; name: string }[] = []
   priceBooks: PosPriceBook[] = []
   funds: PosFund[] = []
   surchargeTypes: PosSurchargeType[] = []
@@ -220,6 +225,18 @@ export class Catalog {
       list.push(str(m.group_id))
       groups.set(str(m.customer_id), list)
     }
+    this.customerGroups = t('customer_groups')
+      .filter(
+        (g) =>
+          !g.deleted_at &&
+          (g.branch_scope === null ||
+            g.branch_scope === undefined ||
+            (Array.isArray(g.branch_scope)
+              ? (g.branch_scope as unknown[]).includes(this.branchId)
+              : String(g.branch_scope).includes(this.branchId))),
+      )
+      .map((g) => ({ id: str(g.id), name: str(g.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
     for (const c of t('customers')) {
       if (c.branch_id !== this.branchId || c.deleted_at || c.status !== 'ACTIVE' || c.merged_into_id) continue
       const st = stats.get(str(c.id))
@@ -237,6 +254,8 @@ export class Catalog {
             : (c.debt_days_limit as number),
         oldestOpenDebtAt: st ? strOrNull(st.oldest_open_debt_at) : null,
         groupIds: groups.get(str(c.id)) ?? [],
+        address: strOrNull(c.address),
+        birthDate: strOrNull(c.birth_date),
         search: fold(`${str(c.code)} ${str(c.name)} ${str(c.phone)} ${str(c.sub_phone)}`),
         ...(c.temp === true ? { temp: true } : {}),
       })

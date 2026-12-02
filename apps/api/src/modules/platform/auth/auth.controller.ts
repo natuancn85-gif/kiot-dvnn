@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common'
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
-import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
+import { IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator'
 import { AuthService } from './auth.service'
 import { type ApiRequest, type AuthContext, header } from './context'
 import { CurrentAuth, Public } from './decorators'
@@ -21,6 +21,24 @@ class RefreshDto {
 class ChangePasswordDto {
   @ApiProperty() @IsString() @IsNotEmpty() currentPassword!: string
   @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) newPassword!: string
+}
+class PosSessionDto {
+  @ApiProperty({ description: 'Mã cài đặt do máy bán tự sinh (uuid), lưu trên trình duyệt' })
+  @IsUUID()
+  installId!: string
+  @ApiProperty({ description: 'Chi nhánh muốn bán' }) @IsUUID() branchId!: string
+  @ApiPropertyOptional({ description: 'Tên máy khi tự đăng ký lần đầu' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  deviceName?: string
+}
+class HandoffExchangeDto extends PosSessionDto {
+  @ApiProperty({ description: 'Vé chuyển phiên từ trang quản lý (POST /auth/handoff)' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  handoffToken!: string
 }
 class OtpDto {
   @ApiProperty() @Matches(/^\d{6}$/) code!: string
@@ -46,6 +64,37 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() b: RefreshDto) {
     return this.auth.refresh(b.refreshToken)
+  }
+
+  /** Vé 60 giây để mở màn hình bán hàng mà không đăng nhập lại (KV01). */
+  @ApiBearerAuth()
+  @Post('api/v1/auth/handoff')
+  @HttpCode(200)
+  handoff(@CurrentAuth() a: AuthContext) {
+    return this.auth.handoff(a)
+  }
+
+  /**
+   * Phiên máy bán (KV01) cho người đang đăng nhập ở máy bán (vừa đăng nhập bằng mật khẩu, hoặc đổi chi nhánh tại chỗ):
+   * trả phiên mới gắn máy tự đăng ký ở chi nhánh được chọn; phiên hiện tại bị đóng.
+   */
+  @ApiBearerAuth()
+  @Post('api/v1/auth/pos-session')
+  @HttpCode(200)
+  posSession(@CurrentAuth() a: AuthContext, @Body() b: PosSessionDto, @Req() req: ApiRequest) {
+    return this.auth.posSession(
+      { installId: b.installId, branchId: b.branchId, deviceName: b.deviceName },
+      a,
+      { ip: req.ip, userAgent: header(req, 'user-agent') },
+    )
+  }
+
+  /** Đổi vé chuyển phiên (từ trang quản lý) lấy phiên máy bán — không cần mật khẩu, không cần mã máy (KV01). */
+  @Public()
+  @Post('api/v1/auth/handoff/exchange')
+  @HttpCode(200)
+  exchange(@Body() b: HandoffExchangeDto, @Req() req: ApiRequest) {
+    return this.auth.posSession(b, null, { ip: req.ip, userAgent: header(req, 'user-agent') })
   }
 
   @ApiBearerAuth()

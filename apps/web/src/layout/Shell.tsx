@@ -6,7 +6,32 @@ import { SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
 import './shell.css'
 
-const POS_URL = import.meta.env.VITE_POS_URL ?? 'http://localhost:5174'
+/**
+ * Địa chỉ màn hình bán hàng: VITE_POS_URL nếu có; không thì suy từ địa chỉ đang mở
+ * (cổng 5173 → 5174; Codespaces "…-5173.app.github.dev" → "…-5174…").
+ */
+export function posUrl(loc: Pick<Location, 'protocol' | 'hostname' | 'port'> = window.location): string {
+  if (import.meta.env.VITE_POS_URL) return import.meta.env.VITE_POS_URL
+  if (/-5173\./.test(loc.hostname)) return `${loc.protocol}//${loc.hostname.replace(/-5173\./, '-5174.')}`
+  return `${loc.protocol}//${loc.hostname}:5174`
+}
+
+/**
+ * Mở màn hình bán hàng ở thẻ mới, giữ nguyên tài khoản đang đăng nhập (KV01): xin vé 60 giây rồi gửi kèm địa chỉ
+ * (phần sau dấu #, không đi qua máy chủ). Máy bán đổi vé lấy phiên riêng — không gõ lại mật khẩu, không cần mã máy.
+ */
+async function openPos(branchId: string) {
+  const w = window.open('', '_blank')
+  let url = posUrl()
+  try {
+    const { token } = await api.handoff()
+    url += `/#vao=${encodeURIComponent(token)}&cn=${encodeURIComponent(branchId)}`
+  } catch {
+    /* lỗi mạng → mở trang bán hàng thường (đăng nhập tay) */
+  }
+  if (w) w.location.href = url
+  else window.location.href = url
+}
 
 function Bell() {
   const [n, setN] = useState(0)
@@ -82,7 +107,14 @@ export function Shell() {
         </nav>
         <div className="w-right">
           {s.can('sales.invoice.create') && (
-            <a className="w-sell" href={POS_URL} target="_blank" rel="noreferrer">
+            <a
+              className="w-sell"
+              href={posUrl()}
+              onClick={(e) => {
+                e.preventDefault()
+                void openPos(s.branchId!)
+              }}
+            >
               Bán hàng
             </a>
           )}

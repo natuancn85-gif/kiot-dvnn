@@ -4,6 +4,7 @@
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT, POS_PORT } from './env'
 import { ensureShiftOpen } from './pos-shift'
+import { pickBranch } from './web-branch'
 
 const API = `http://localhost:${API_PORT}`
 const POS = `http://localhost:${POS_PORT}`
@@ -28,7 +29,6 @@ const call = async (method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown
   return body
 }
 const P: Record<string, { id: string; barcode: string }> = {}
-let device = ''
 const sellOne = async (productId: string, qty: string, payable: string) =>
   call(
     'POST',
@@ -76,7 +76,6 @@ test.beforeAll(async () => {
     },
     crypto.randomUUID(),
   )
-  device = (await call('POST', '/api/v1/platform/devices', { name: `Quầy trả E2E ${RUN}` })).code
 })
 test.afterAll(async () => ctx.dispose())
 
@@ -85,7 +84,7 @@ async function loginWeb(page: Page) {
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 }
 
@@ -117,7 +116,6 @@ test('máy bán: trả hàng + F7 đổi hàng → khách trả thêm 200.000 �
   await page.goto(POS)
   await page.getByLabel('Tên đăng nhập').fill('thungan')
   await page.getByLabel('Mật khẩu').fill('123456')
-  await page.getByLabel('Mã máy bán (vd. M001)').fill(device)
   await page.keyboard.press('Enter')
   await expect(page.getByRole('combobox', { name: 'Tìm hàng' })).toBeEnabled({ timeout: 30_000 })
   await ensureShiftOpen(page)
