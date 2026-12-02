@@ -19,7 +19,7 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
   làm 1 hóa đơn tưởng tượng 3 hàng trên cả 2 bên, đếm bấm, xác nhận lại KV-001 → KV-011.
 - **Khác biệt mới:** 11 điểm — A: 0 · B: 9 (KV-001, 002, 004, 005, 006, 007, 008, 009, 011) · C: 2 (KV-003, 010).
 - **Cần chủ dự án:** gửi địa chỉ trang bán hàng của app (địa chỉ trycloudflare thứ 2) và đăng nhập nó trong trình duyệt của Claude;
-  quyết KV-003 (cho sửa giờ hóa đơn trên máy bán hay không).
+  KV-003 đã quyết: chủ dự án chọn "đổi" (cho sửa giờ hóa đơn trên máy bán theo quyền).
 - **Địa chỉ app:** quản lý `https://extension-driving-temp-evans.trycloudflare.com/` · bán hàng: _chưa có_.
 - **Vòng sau:** xác nhận P1–P3, P6 trên app thật → P5 thanh toán → P7 nhiều tab → P8 giảm giá hóa đơn / thu khác.
 
