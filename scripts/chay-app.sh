@@ -4,10 +4,18 @@
 set -u
 cd "$(dirname "$0")/.."
 
-# App đã chạy rồi (mở lại cửa sổ Codespaces) → không bật lần hai.
-if node -e "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"; then
+# Kiểm 3 cổng: đều chạy → không bật lần hai; chạy dở (vd. API có, web không) → tắt hết rồi bật lại.
+song() { node -e "fetch('http://127.0.0.1:$1$2').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"; }
+if song 3000 /health && song 5173 / && song 5174 /; then
   echo "✔ App đang chạy rồi. Mở thẻ Cổng (Ports): 5173 = quản lý, 5174 = bán hàng."
   exit 0
+fi
+if song 3000 /health || song 5173 / || song 5174 /; then
+  echo "… App chạy chưa đủ 3 phần → tắt bản cũ, bật lại"
+  pkill -f "pnpm -r --parallel" 2>/dev/null
+  pkill -f "src/main.ts" 2>/dev/null
+  pkill -f "vite" 2>/dev/null
+  sleep 2
 fi
 
 [ -d node_modules ] || { corepack enable >/dev/null 2>&1; pnpm install; }
