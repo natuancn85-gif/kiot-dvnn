@@ -1,0 +1,205 @@
+# App chạy thật (S21). Mỗi môi trường = 1 "project" riêng + 1 file .env riêng:
+#   Chính thức: docker compose -p kiot     --env-file infra/.env.chinh -f infra/compose.yml up -d
+#   Thử nghiệm: docker compose -p kiot-thu --env-file infra/.env.thu   -f infra/compose.yml up -d
+# Không gõ tay: dùng infra/scripts/*.sh (cai-dat, trien-khai, khoi-phuc, dien-tap-khoi-phuc, trang-thai).
+
+x-app: &app
+  image: kiot-app:${PHIEN_BAN:-moi}
+  restart: unless-stopped
+  stop_grace_period: 30s
+  logging: &log
+    driver: json-file
+    options: { max-size: 20m, max-file: '10' }
+  environment: &app-env
+    NODE_ENV: production
+    TZ: Asia/Ho_Chi_Minh
+    DATABASE_URL: postgres://kiot_app:${APP_DB_PASSWORD:?Thiếu APP_DB_PASSWORD}@db:5432/kiot
+    REDIS_URL: redis://redis:6379
+    JWT_SECRET: ${JWT_SECRET:?Thiếu JWT_SECRET}
+    SECRET_BOX_KEY: ${SECRET_BOX_KEY:?Thiếu SECRET_BOX_KEY}
+    OWNER_2FA_REQUIRED: ${OWNER_2FA_REQUIRED:-1}
+    DB_POOL_MAX: ${DB_POOL_MAX:-20}
+    # Bản API phục vụ yêu cầu: không chạy việc nền (việc nền ở dịch vụ "viec-nen", đúng 1 bản)
+    RECALC_WORKER: '0'
+    NIGHTLY_CHECK: '0'
+    OUTBOX_WORKER: '0'
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  db:
+    image: kiot-db:16 # build: infra/scripts/trien-khai.sh (docker build -f infra/postgres/Dockerfile)
+    restart: unless-stopped
+    stop_grace_period: 60s
+    shm_size: 256mb
+    logging: *log
+    environment:
+      POSTGRES_DB: kiot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=day-wal %p %f
+      - -c
+      - archive_timeout=60
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE:-3GB}
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=1s
+      - -c
+      - log_min_duration_statement=2000
+      - -c
+      - timezone=Asia/Ho_Chi_Minh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - pgsock:/var/run/postgresql
+      - ${THU_MUC_SAO_LUU:?Thiếu THU_MUC_SAO_LUU}:/sao-luu
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d kiot']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  sao-luu:
+    image: kiot-db:16
+    restart: unless-stopped
+    logging: *log
+    entrypoint: ['lich-sao-luu']
+    environment:
+      POSTGRES_DB: kiot
+      GIO_SAO_LUU: ${GIO_SAO_LUU:-1}
+      GIU_BAN_NEN: ${GIU_BAN_NEN:-7}
+      GIU_DUMP_NGAY: ${GIU_DUMP_NGAY:-14}
+    volumes:
+      - pgsock:/var/run/postgresql
+      - ${THU_MUC_SAO_LUU}:/sao-luu
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Đẩy bản sao lưu lên Backblaze B2 (mã hóa trước khi gửi) — bật khi có B2_* (COMPOSE_PROFILES có "b2").
+  len-mang:
+    image: rclone/rclone:1.76
+    restart: unless-stopped
+    profiles: [b2]
+    logging: *log
+    entrypoint: ['sh', '/day-len-mang.sh']
+    environment:
+      RCLONE_CONFIG_B2_TYPE: b2
+      RCLONE_CONFIG_B2_ACCOUNT: ${B2_KEY_ID:-}
+      RCLONE_CONFIG_B2_KEY: ${B2_KEY:-}
+      RCLONE_CONFIG_B2_HARD_DELETE: 'true'
+      RCLONE_CONFIG_MANG_TYPE: crypt
+      RCLONE_CONFIG_MANG_REMOTE: b2:${B2_BUCKET:-}/${MOI_TRUONG:-chinh}
+      RCLONE_CONFIG_MANG_PASSWORD: ${SAO_LUU_MAT_KHAU_RCLONE:-}
+      GIU_WAL_TREN_MANG_NGAY: ${GIU_WAL_TREN_MANG_NGAY:-35}
+    volumes:
+      - ${THU_MUC_SAO_LUU}:/sao-luu
+      - ./postgres/day-len-mang.sh:/day-len-mang.sh:ro
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    logging: *log
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: [redisdata:/data]
+
+  # Tạo / cập nhật bảng + quyền tài khoản ứng dụng. Chạy 1 lần mỗi lần cập nhật (trien-khai.sh).
+  migrate:
+    <<: *app
+    restart: 'no'
+    profiles: [cong-cu]
+    working_dir: /app
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/kiot
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    command:
+      ['sh', '-c', 'pnpm --filter @kiot/db-schema migrate && pnpm exec tsx tooling/van-hanh/sau-migrate.ts']
+
+  api-a: &api
+    <<: *app
+    hostname: api-a
+  api-b:
+    <<: *api
+    hostname: api-b
+
+  # Việc nền (đúng 1 bản): tính lại giá vốn, outbox (cảnh báo bán âm kho…), kiểm bất biến 02:00.
+  viec-nen:
+    <<: *app
+    environment:
+      <<: *app-env
+      RECALC_WORKER: '1'
+      NIGHTLY_CHECK: '1'
+      OUTBOX_WORKER: '1'
+      PORT: '3000'
+
+  # Chép giao diện bản mới vào ổ chung (chạy 1 lần mỗi lần cập nhật — trien-khai.sh).
+  giao-dien:
+    image: kiot-web:${PHIEN_BAN:-moi}
+    profiles: [cong-cu]
+    volumes:
+      - webroot:/www
+
+  # Cổng vào: trang quản lý (:80), màn hình bán hàng (:81), /api → 2 bản API, nén gzip/zstd.
+  # Không bao giờ khởi động lại khi cập nhật app: giao diện mới được chép vào ổ webroot, cấu hình đổi → `caddy reload`.
+  web:
+    image: caddy:2.11
+    restart: unless-stopped
+    logging: *log
+    volumes:
+      - ./web:/etc/caddy:ro
+      - webroot:/www:ro
+      - caddydata:/data
+    ports:
+      - '${CONG_QUAN_LY:-8080}:80'
+      - '${CONG_BAN_HANG:-8081}:81'
+    depends_on: [api-a, api-b]
+
+  # Cảnh báo Telegram: API chậm / lỗi, chờ khóa, hàng đợi kẹt, máy bán chưa gửi hóa đơn, sao lưu, ổ đĩa, kiểm bất biến đêm.
+  canh-bao:
+    <<: *app
+    working_dir: /app
+    healthcheck: { disable: true }
+    environment:
+      <<: *app-env
+      MOI_TRUONG: ${MOI_TRUONG:-chinh}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      B2_BUCKET: ${B2_BUCKET:-}
+      CADDY_METRICS_URL: http://web:9180/metrics
+    command: ['pnpm', 'exec', 'tsx', 'tooling/van-hanh/canh-bao.ts']
+    volumes:
+      - ${THU_MUC_SAO_LUU}:/sao-luu:ro
+
+  # Đường vào từ Internet (HTTPS) — bật khi có CF_TUNNEL_TOKEN (COMPOSE_PROFILES=cloudflare trong .env).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [cloudflare]
+    logging: *log
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:-}
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  pgsock:
+  redisdata:
+  webroot:
+  caddydata:

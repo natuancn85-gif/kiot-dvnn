@@ -41,9 +41,11 @@ import {
 import { DomainError } from '@kiot/contracts'
 import {
   ApiIdempotency,
+  ApiIfMatch,
   type AuthContext,
   CurrentAuth,
   IdempotencyKey,
+  IfMatch,
   IsDecimalString,
   IsUuidStr,
   RequirePermission,
@@ -367,8 +369,14 @@ export class PurchasingController {
   /** Sửa phiếu tạm. */
   @Put('purchase-receipts/:id')
   @RequirePermission('purchasing.receipt.create')
-  updateDraft(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: ReceiptBody) {
-    return this.receipts.updateDraft(a, id, b)
+  @ApiIfMatch()
+  updateDraft(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: ReceiptBody,
+    @IfMatch() ifMatch: string | null,
+  ) {
+    return this.receipts.updateDraft(a, id, b, ifMatch)
   }
 
   @Post('purchase-receipts/:id/complete')

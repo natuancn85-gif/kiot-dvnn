@@ -4169,7 +4169,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Trạng thái máy chủ và CSDL */
+            /** @description Trạng thái máy chủ và CSDL (503 khi đang dừng để cập nhật) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7975,6 +7975,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description updatedAt của phiếu lúc mở — người khác vừa lưu phiếu → 409 VERSION_CONFLICT */
+                "If-Match"?: string;
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;
             };
@@ -9045,6 +9047,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description updatedAt của phiếu lúc mở — người khác vừa lưu phiếu → 409 VERSION_CONFLICT */
+                "If-Match"?: string;
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;
             };
@@ -9692,6 +9696,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description updatedAt của phiếu lúc mở — người khác vừa lưu phiếu → 409 VERSION_CONFLICT */
+                "If-Match"?: string;
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;
             };
@@ -9896,6 +9902,8 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description updatedAt của phiếu lúc mở — người khác vừa lưu phiếu → 409 VERSION_CONFLICT */
+                "If-Match"?: string;
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;
             };

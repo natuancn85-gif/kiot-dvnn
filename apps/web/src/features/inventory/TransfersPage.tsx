@@ -4,7 +4,7 @@
  * **Báo lệch** (ghi chú bắt buộc), gỡ / đóng báo lệch (ghi cách xử lý + chứng từ liên quan), Hủy (khi Đang chuyển), Sao chép;
  * lập / sửa phiếu: kho chuyển (chi nhánh đang chọn) → chi nhánh + kho nhận. Giá chuyển = giá vốn bên chuyển lúc gửi (chỉ xem).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Page, PostResultDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
@@ -68,6 +68,7 @@ interface Discrepancy {
   relatedDoc: { type: string; id: string; code: string } | null
 }
 interface TransferDetail extends TransferListItem {
+  updatedAt: string
   fromBranchId: string
   fromWarehouseId: string
   toBranchId: string
@@ -571,6 +572,8 @@ export function TransferEditorPage() {
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const key = useMemo(() => crypto.randomUUID(), [])
+  /** S21: updatedAt lúc mở phiếu tạm — máy chủ báo khi người khác vừa lưu phiếu (VERSION_CONFLICT). */
+  const verRef = useRef<string | null>(null)
   useEffect(() => {
     void api.get<{ items: WarehouseDto[] }>('/api/v1/platform/warehouses').then((r) => {
       const ws = r.items.filter((w) => w.branchId === s.branchId && w.status === 'ACTIVE')
@@ -587,6 +590,7 @@ export function TransferEditorPage() {
     void api
       .get<TransferDetail>(`${API}/${id}`)
       .then((d) => {
+        verRef.current = d.updatedAt
         setFromWh(d.fromWarehouseId)
         setToBranch(d.toBranchId)
         setToWh(d.toWarehouseId)
@@ -624,7 +628,10 @@ export function TransferEditorPage() {
     try {
       let r: PostResultDto
       if (id) {
-        await api.put(`${API}/${id}`, body())
+        const u = await api.put<PostResultDto>(`${API}/${id}`, body(), {
+          headers: verRef.current ? { 'If-Match': verRef.current } : {},
+        })
+        verRef.current = u.updatedAt ?? verRef.current
         r = sendNow
           ? await api.command<PostResultDto>(`${API}/${id}/complete`, {}, key)
           : await api.get<PostResultDto>(`${API}/${id}`)

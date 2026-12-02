@@ -118,3 +118,37 @@ test('CN2: báo lệch (không nhận được) → gỡ báo lệch → Nhận 
   await expect(dlg.getByText('Đã nhận', { exact: true })).toBeVisible()
   expect(await onHand(b2)).toBe('4')
 })
+
+test('S21: 2 người cùng sửa 1 phiếu tạm → người lưu sau được báo, không ghi đè', async ({ page }) => {
+  const targets = (await call('GET', '/api/v1/inventory/transfers/targets')).items
+  const toWh = targets.find((t: { branchId: string }) => t.branchId === b2).warehouses[0].id
+  const body = (qty: string) => ({
+    fromWarehouseId: w1,
+    toWarehouseId: toWh,
+    lines: [{ productId: P.id, qty }],
+  })
+  const d = await call(
+    'POST',
+    '/api/v1/inventory/transfers',
+    { action: 'draft', ...body('1') },
+    crypto.randomUUID(),
+  )
+  // Người A mở phiếu trên web
+  await loginWeb(page, /CN1/)
+  await page.goto(`/transfers/${d.docId}/edit`)
+  const qty = page.getByRole('textbox', { name: `SL chuyển ${P.code}` })
+  await expect(qty).toHaveValue('1')
+  // Người B lưu phiếu trước (qua API)
+  const r = await ctx.fetch(`${API}/api/v1/inventory/transfers/${d.docId}`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}`, 'x-branch-id': b1 },
+    data: body('2'),
+  })
+  expect(r.status()).toBe(200)
+  // A lưu bản cũ → báo, phiếu giữ bản của B
+  await qty.fill('3')
+  await page.getByRole('button', { name: 'Lưu tạm' }).click()
+  await expect(page.getByRole('alert')).toContainText('người khác')
+  const now = await call('GET', `/api/v1/inventory/transfers/${d.docId}`)
+  expect(now.lines[0].qty).toBe('2')
+})

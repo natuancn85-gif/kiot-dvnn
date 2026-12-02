@@ -52,6 +52,8 @@ export function Shell() {
   if (!s.me) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (!s.branchId || !s.me.branches.some((b) => b.id === s.branchId))
     return <Navigate to="/choose-branch" replace />
+  // S21: Chủ cửa hàng phải bật xác thực 2 lớp trước (máy chủ chặn mọi việc khác)
+  if (s.me.twoFactorRequired && loc.pathname !== '/account') return <Navigate to="/account" replace />
   const menu = visibleMenu(s.can)
   const settings = SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm))
   return (

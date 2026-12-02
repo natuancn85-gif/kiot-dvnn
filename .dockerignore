@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+.git
+test-results
+playwright-report
+tooling/tai/ket-qua
+infra/.env*
+infra/sao-luu
+*.log
+dump.rdb

@@ -3,7 +3,7 @@
  * danh sách (?open=<id> mở chi tiết), chi tiết (hủy — ghi đảo tại lúc hủy, sao chép, sửa thông tin chung),
  * lập / sửa phiếu tạm → hoàn thành (giá trị = giá vốn hiện tại). Ô "Chứng từ liên quan" (vd. mã phiếu chuyển bị lệch).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Page, PostResultDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
@@ -398,6 +398,7 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
     void api
       .get<IssueDetail>(`${c.api}/${id}`)
       .then((d) => {
+        verRef.current = d.updatedAt
         setWarehouseId(d.warehouseId)
         setCategoryId(d.categoryId)
         setHandledBy(d.handledBy ?? '')
@@ -418,6 +419,8 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
       })
       .catch(setErr)
   }, [id, kind])
+  /** S21: updatedAt lúc mở phiếu tạm — máy chủ báo khi người khác vừa lưu phiếu (VERSION_CONFLICT). */
+  const verRef = useRef<string | null>(null)
   const body = () => ({
     warehouseId,
     categoryId,
@@ -435,7 +438,10 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
     try {
       let r: PostResultDto
       if (id) {
-        await api.put(`${c.api}/${id}`, body())
+        const u = await api.put<PostResultDto>(`${c.api}/${id}`, body(), {
+          headers: verRef.current ? { 'If-Match': verRef.current } : {},
+        })
+        verRef.current = u.updatedAt ?? verRef.current
         r = complete
           ? await api.command<PostResultDto>(`${c.api}/${id}/complete`, {}, key)
           : await api.get<PostResultDto>(`${c.api}/${id}`)
