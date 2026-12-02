@@ -116,12 +116,29 @@ export function taoDuLieuGia(soHang = 250) {
       address: `${i} Nguyễn Trãi`,
       locationName: 'Hồ Chí Minh - Quận 1',
       wardName: 'Phường Bến Nghé',
-      debt: i % 10 === 0 ? 150000 + i : 0,
+      debt: i % 10 === 0 ? 150000 + i : i % 13 === 0 ? -(50000 + i) : 0,
       totalPoint: i % 3 === 0 ? 12 : 0,
       branchId: i % 2 ? 101 : 102,
       groups: i % 5 === 0 ? 'Khách sỉ' : '',
     })
+  // Mã trùng với dữ liệu mẫu của app (KH000007, NCC000003 nằm ở CN2 của dữ liệu mẫu).
+  customers.push({
+    id: 5999,
+    code: 'KH000007',
+    name: 'Khách trùng mã mẫu',
+    contactNumber: '0911222333',
+    debt: 99000,
+    branchId: 101,
+  })
   const suppliers = [
+    {
+      id: 7009,
+      code: 'NCC000003',
+      name: 'NCC trùng mã mẫu',
+      contactNumber: '0286666666',
+      debt: -100000,
+      branchId: 101,
+    },
     {
       id: 7001,
       code: 'NCCKV01',

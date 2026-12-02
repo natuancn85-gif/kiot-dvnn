@@ -115,8 +115,6 @@ async function main() {
   )
 
   const ton = tonDauKy(nguon.hang)
-  const khach = chuyenKhach(nguon.khach)
-  const ncc = chuyenNcc(nguon.ncc)
 
   // ── App ──
   const app = new App(o.app!.replace(/\/$/, ''), log)
@@ -148,8 +146,47 @@ async function main() {
   } else if (ghi) throw new Error('Thiếu APP_MAT_KHAU (mật khẩu tài khoản Chủ cửa hàng của app)')
   else log('Không có APP_MAT_KHAU → chỉ đổi file, không đối chiếu với app')
 
+  // Mã khách / NCC của KiotViet đã có trong app ở chi nhánh KHÁC (thường là dữ liệu mẫu KH000001…, NCC000001…):
+  // app không cho một mã ở 2 chi nhánh → đổi mã nhập thành "<mã>-KV" (cố định, chạy lại vẫn ra cùng mã) và ghi chú lại.
+  const doiMa: string[] = []
+  if (matKhau && appCN[0]) {
+    const ghepTam = ghepChiNhanh(
+      nguon.chiNhanh,
+      appCN,
+      Object.fromEntries((o.ghep ?? []).map((x) => x.split('=').map((y) => y.trim()) as [string, string])),
+    )
+    for (const [ds, path, ten] of [
+      [nguon.khach, '/partners/customers', 'Khách'],
+      [nguon.ncc, '/partners/suppliers', 'NCC'],
+    ] as const) {
+      const coSan = new Map<string, string>()
+      for (const b of appCN)
+        for (const p of await app.tatCa(path, b.id, { status: 'ALL', branchId: b.id }))
+          coSan.set(String(p.code).toLowerCase(), String(p.branchId ?? b.id))
+      for (const x of ds) {
+        if (!x.ma) continue
+        const chu = coSan.get(x.ma.toLowerCase())
+        const dich = ghepTam.has(x.chiNhanh) ? ghepTam.get(x.chiNhanh) : ghepTam.get('')
+        if (chu && (!dich || chu !== dich.id)) {
+          const moi = `${x.ma}-KV`
+          doiMa.push(`${ten} ${x.ma} (${x.ten}): mã đã dùng ở chi nhánh khác trong app → nhập với mã ${moi}`)
+          x.ma = moi
+        }
+      }
+    }
+    if (doiMa.length) log(`${doiMa.length} mã khách / NCC trùng với dữ liệu sẵn có trong app → thêm đuôi -KV`)
+  }
+  const khach = chuyenKhach(nguon.khach)
+  const ncc = chuyenNcc(nguon.ncc)
   const hang = chuyenHang(nguon.hang, maVachApp)
-  const canhBao = [...nguon.canhBao, ...hang.canhBao, ...ton.canhBao, ...khach.canhBao, ...ncc.canhBao]
+  const canhBao = [
+    ...doiMa,
+    ...nguon.canhBao,
+    ...hang.canhBao,
+    ...ton.canhBao,
+    ...khach.canhBao,
+    ...ncc.canhBao,
+  ]
 
   md(`# Chuyển dữ liệu KiotViet → app (${ghi ? 'NHẬP THẬT' : 'chạy thử — chưa ghi gì vào app'})`)
   md()
@@ -319,7 +356,8 @@ async function main() {
             loi.push(`Nợ đầu: không thấy ${loai === 'SUPPLIER' ? 'NCC' : 'khách'} ${x.ma} trong app`)
             continue
           }
-          const hienTai = congSo([String(p.debt ?? '0'), `-${p.unallocatedCredit ?? '0'}`], 0)
+          // `debt` của app đã là số nợ ròng (âm = khách / NCC đang có tiền dư); `unallocatedCredit` chỉ là phần trong đó.
+          const hienTai = chuanSo(String(p.debt ?? '0'), 0) || '0'
           if (hienTai === x.no) continue
           try {
             await app.call('POST', '/cashbook/debt-adjustments', {
@@ -408,13 +446,27 @@ async function main() {
         md(`| ${ten} ${b.name} | ${xs.length} | ${co.length} | ${khop(co.length === xs.length)} |`)
         const noApp = co.map((x) => {
           const p = byMa.get(x.ma.toLowerCase())
-          return congSo([String(p.debt ?? '0'), `-${p.unallocatedCredit ?? '0'}`], 0)
+          return chuanSo(String(p.debt ?? '0'), 0) || '0'
         })
         const noNguon = congSo(
           xs.map((x) => x.no),
           0,
         )
         const tongApp = congSo(noApp, 0)
+        // Từng đối tác lệch nợ → ghi chú (tối đa 30 / chi nhánh) để dò nguyên nhân.
+        let nLech = 0
+        co.forEach((x, i) => {
+          if (ghi && noApp[i] !== x.no && nLech++ < 30)
+            canhBao.push(`Nợ ${ten.toLowerCase()} ${b.name} mã ${x.ma}: KiotViet ${x.no}, app ${noApp[i]}`)
+        })
+        const thieu = xs.filter((x) => !byMa.has(x.ma.toLowerCase()))
+        if (ghi && thieu.length)
+          canhBao.push(
+            `${ten} ${b.name} chưa có trong app: ${thieu
+              .slice(0, 30)
+              .map((x) => x.ma)
+              .join(', ')}${thieu.length > 30 ? '…' : ''}`,
+          )
         md(
           `| Tổng nợ ${ten.toLowerCase()} ${b.name} | ${noNguon} | ${tongApp} | ${khop(noNguon === tongApp)} |`,
         )
