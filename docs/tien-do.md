@@ -26,7 +26,7 @@
 | S19     | Bán offline                                        | 3   | ✅ Đã gộp vào main 01/12 (PR #23)                 | `docs/ban-giao/S19.md`, CR-015                                 |
 | KT3     | Kiểm tích hợp lát 3                                | 3   | ✅ Đã gộp vào main 01/12 (PR #23)                 | `docs/kiem-tra/KT3.md`                                         |
 | S20     | Kiểm thử tổng hợp & thử tải                        | 3   | 🔵 PR chờ duyệt                                   | `docs/kiem-tra/S20.md`, `S20-bang-doi-chieu.md`                |
-| S21–S23 | Hạ tầng, chuyển dữ liệu, chạy thử                  | 3   | ⬜                                                |                                                                |
+| S21–S23 | Hạ tầng, chuyển dữ liệu, chạy thử                  | 3   | S22 🔵 PR chờ duyệt                               | `docs/ban-giao/S22.md`                                         |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
 
