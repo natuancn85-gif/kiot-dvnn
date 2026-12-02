@@ -1,6 +1,6 @@
 # Danh sách đối chiếu
 
-Trạng thái: ⬜ chưa · 🔄 đang dở (xem `ban-giao.md`) · ✅ xong · 🔀 luồng khác đang làm (không đối chiếu ở đây).
+Trạng thái: ⬜ chưa · 🔄 đang dở (xem `ban-giao.md`) · ✅ xong · ⏭ không kiểm được an toàn · 🔀 luồng khác đang làm (không đối chiếu ở đây).
 Ưu tiên: **1** = thu ngân / quản lý dùng hằng ngày · **2** = dùng hằng tuần · **3** = ít dùng.
 
 Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp xếp · ③ nút, thao tác, menu chuột phải · ④ phím tắt ·
@@ -10,21 +10,21 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                                                      | Ưu tiên | Trạng thái |
 | --- | --------------------------------------------------------------------------- | ------- | ---------- |
-| P1  | Bố cục màn hình, các vùng, chế độ bán nhanh / bán thường                    | 1       | 🔄         |
-| P2  | Tìm hàng: theo tên / mã / mã vạch, gõ không dấu, hiện tồn + giá trong gợi ý | 1       | 🔄         |
-| P3  | Giỏ hàng: sửa SL, đổi đơn vị, sửa giá, giảm giá dòng (đ / %), ghi chú dòng  | 1       | 🔄         |
+| P1  | Bố cục màn hình, các vùng, chế độ bán nhanh / bán thường                    | 1       | ✅         |
+| P2  | Tìm hàng: theo tên / mã / mã vạch, gõ không dấu, hiện tồn + giá trong gợi ý | 1       | ✅         |
+| P3  | Giỏ hàng: sửa SL, đổi đơn vị, sửa giá, giảm giá dòng (đ / %), ghi chú dòng  | 1       | ✅         |
 | P4  | Tìm / thêm khách hàng tại quầy (F4)                                         | 1       | 🔀         |
-| P5  | Thanh toán: nhiều phương thức, gợi ý mệnh giá, tiền thừa, ghi nợ, thu nợ cũ | 1       | ⬜         |
-| P6  | Phím tắt (F1…F12, Enter, mũi tên)                                           | 1       | 🔄         |
-| P7  | Nhiều hóa đơn cùng lúc (tab), giữ khi tải lại trang                         | 1       | ⬜         |
-| P8  | Giảm giá cả hóa đơn, thu khác / phụ phí                                     | 1       | ⬜         |
-| P9  | Chọn bảng giá, chọn người bán, kênh bán, ghi chú hóa đơn                    | 1       | ⬜         |
-| P10 | In hóa đơn (mẫu K80, nội dung, in lại)                                      | 1       | ⬜         |
-| P11 | Trả hàng / đổi hàng tại quầy                                                | 1       | ⬜         |
-| P12 | Mở ca, kết ca, bàn giao ca                                                  | 1       | ⬜         |
+| P5  | Thanh toán: nhiều phương thức, gợi ý mệnh giá, tiền thừa, ghi nợ, thu nợ cũ | 1       | ✅         |
+| P6  | Phím tắt (F1…F12, Enter, mũi tên)                                           | 1       | ✅         |
+| P7  | Nhiều hóa đơn cùng lúc (tab), giữ khi tải lại trang                         | 1       | ✅         |
+| P8  | Giảm giá cả hóa đơn, thu khác / phụ phí                                     | 1       | ✅         |
+| P9  | Chọn bảng giá, chọn người bán, kênh bán, ghi chú hóa đơn                    | 1       | ✅         |
+| P10 | In hóa đơn (mẫu K80, nội dung, in lại)                                      | 1       | ✅         |
+| P11 | Trả hàng / đổi hàng tại quầy                                                | 1       | ✅         |
+| P12 | Mở ca, kết ca, bàn giao ca                                                  | 1       | ✅         |
 | P13 | Chuyển giữa trang quản lý ↔ bán hàng, đổi chi nhánh, khai báo máy           | 1       | 🔀         |
-| P14 | Mất mạng (bán offline)                                                      | 2       | ⬜         |
-| P15 | Bán giao hàng, đặt hàng (app chưa có — ghi phần thiếu)                      | 2       | ⬜         |
+| P14 | Mất mạng (bán offline)                                                      | 2       | ⏭          |
+| P15 | Bán giao hàng, đặt hàng (app chưa có — ghi phần thiếu)                      | 2       | ✅         |
 
 ## A. Khung chung trang quản lý
 

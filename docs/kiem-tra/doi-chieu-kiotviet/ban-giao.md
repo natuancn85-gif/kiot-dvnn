@@ -9,6 +9,22 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
   Địa chỉ gần nhất: quản lý `https://extension-driving-temp-evans.trycloudflare.com/` (02/12), bán hàng: _chưa có_.
 - App đã có dữ liệu thật chuyển từ KiotViet → hai bên có cùng hàng, khách, NCC để so.
 
+## Vòng 2 → 4 — 02/12/2026 (23:40 giờ VN) — **bàn giao để sửa khu bán hàng**
+
+- **Cách kiểm phía app:** chưa có địa chỉ trang bán hàng trên Mac → chạy bản app nhánh main **trên máy của Claude** với dữ liệu demo
+  (thungan / M001), xem bằng trình duyệt tự động + chụp màn hình. Giao diện giống bản trên Mac (cùng mã nguồn), chỉ khác dữ liệu.
+- **Phía KiotViet:** chỉ thêm hàng vào giỏ nháp, mở các hộp (nhiều phương thức, giảm giá hóa đơn, chọn hóa đơn trả, phím tắt) rồi đóng.
+  Không thanh toán, không lưu. Giỏ nháp KiotViet còn 1 dòng chưa lưu — không ảnh hưởng dữ liệu.
+- **Vòng 2:** xác nhận P1, P2, P3, P6 trên app chạy thật; P5 thanh toán; P7 nhiều tab (giống nhau, không ghi khác biệt).
+  ⑧ Hóa đơn 3 hàng trả tiền mặt đủ: cả hai bên ~ 3 lần gõ + Enter rồi F9 — **ngang nhau**.
+- **Vòng 3:** P8 giảm giá hóa đơn, P9 người bán / kênh bán / bảng giá, P10 in, P11 trả hàng tại quầy.
+- **Vòng 4:** P12 mở / kết ca, P15 đặt hàng. P14 bán offline ⏭: không thể ngắt mạng KiotViet an toàn để so.
+- **Khác biệt mới vòng 2–4:** 7 điểm (KV-012 → KV-018) — A: 2 (KV-014, KV-018 — đều là tính năng lớn đã biết) · B: 3 · C: 2. Bổ sung KV-004.
+- **Tổng khu bán hàng:** 18 điểm. Đã gom thành gói G1 → G4 trong `khac-biet.md`. **Nên giao G1 trước.**
+- **Cần chủ dự án:** quyết KV-017 (có dùng mở / kết ca không); gửi địa chỉ trang bán hàng app trên Mac để vòng xác nhận sau khi sửa
+  làm trên app thật.
+- **Vòng sau:** khu A + C (khung trang quản lý, Tổng quan, Hàng hóa C1 → C3), song song với phiên sửa G1.
+
 ## Vòng 1 — 02/12/2026 (23:30 giờ VN)
 
 - **Đã đối chiếu:** P1 bố cục, P2 tìm hàng, P3 giỏ hàng; xem thêm bảng phím tắt (P6).
