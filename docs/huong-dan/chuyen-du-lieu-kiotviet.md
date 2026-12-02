@@ -30,6 +30,9 @@ Không có API: xuất file Excel từ KiotViet vào một thư mục rồi `pnp
 
 Tham số khác: `--ghep "Tên CN KiotViet=Tên hoặc mã CN app"` (ghép tay, lặp được), `--khong-tao-chi-nhanh`, `--tai-khoan`, `--ra <thư mục>`.
 
+Xác thực 2 lớp: app bắt Chủ cửa hàng bật 2 lớp. Đã bật → đặt `APP_2FA_KHOA=<khóa base32>` (công cụ tự tính mã) hoặc `APP_OTP=<mã 6 số>`.
+Chưa bật → thêm `--bat-2fa`: công cụ bật luôn và ghi khóa vào `<thư mục kết quả>/xac-thuc-2-lop.txt` để thêm vào ứng dụng xác thực trên điện thoại.
+
 Chạy lại `--ghi` an toàn: hàng / khách / NCC cập nhật theo mã; phiếu tồn đầu dùng khóa sinh từ nội dung (gửi lại → kết quả cũ);
 nợ đã đúng thì bỏ qua. Cuối mỗi lần chạy có bảng **đối chiếu** (số mã, tổng tồn từng chi nhánh, tổng nợ) KiotViet ↔ app.
 

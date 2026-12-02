@@ -13,6 +13,9 @@
  * Thứ tự: chi nhánh → hàng hóa → tồn đầu kỳ (phiếu kiểm kho đầu kỳ, giá vốn = giá vốn KiotViet) → NCC → khách hàng
  * → nợ đầu NCC / khách (phiếu điều chỉnh công nợ) → ĐỐI CHIẾU (đếm lại trong app, so tổng tồn và tổng nợ với nguồn).
  *
+ * Tài khoản Chủ cửa hàng phải bật xác thực 2 lớp: đặt APP_2FA_KHOA (khóa base32, công cụ tự tính mã) hoặc APP_OTP (mã 6 số).
+ * Chưa bật: thêm `--bat-2fa` để công cụ bật luôn và in khóa cho người dùng thêm vào ứng dụng xác thực trên điện thoại.
+ *
  * Ví dụ:
  *   KV_GIAN_HANG=abc KV_CLIENT_ID=... KV_CLIENT_SECRET=... APP_MAT_KHAU=... pnpm chuyen-du-lieu           # chạy thử
  *   KV_GIAN_HANG=abc KV_CLIENT_ID=... KV_CLIENT_SECRET=... APP_MAT_KHAU=... pnpm chuyen-du-lieu --ghi     # nhập thật
@@ -48,6 +51,7 @@ const { values: o } = parseArgs({
     ghi: { type: 'boolean', default: false },
     ghep: { type: 'string', multiple: true, default: [] },
     'khong-tao-chi-nhanh': { type: 'boolean', default: false },
+    'bat-2fa': { type: 'boolean', default: false },
     ra: { type: 'string' },
   },
 })
@@ -120,7 +124,20 @@ async function main() {
   let appCN: ChiNhanhApp[] = []
   const maVachApp = new Map<string, string>()
   if (matKhau) {
-    await app.dangNhap(o['tai-khoan']!, matKhau)
+    const dn = await app.dangNhap(o['tai-khoan']!, matKhau, {
+      khoa2fa: process.env.APP_2FA_KHOA,
+      otp: process.env.APP_OTP,
+      bat2fa: o['bat-2fa'],
+    })
+    if (dn.khoa2faMoi) {
+      // Ghi ra thư mục kết quả (đã .gitignore, không vào repo) để người dùng thêm vào ứng dụng xác thực trên điện thoại.
+      writeFileSync(
+        join(outDir, 'xac-thuc-2-lop.txt'),
+        `Tài khoản: ${o['tai-khoan']}\nKhóa (nhập tay vào Google Authenticator / Microsoft Authenticator): ${dn.khoa2faMoi}\n${dn.otpauthUrl}\n`,
+      )
+      log(`Đã bật xác thực 2 lớp. Khóa: ${dn.khoa2faMoi} (đã ghi vào ${join(outDir, 'xac-thuc-2-lop.txt')})`)
+      log('Lần chạy sau: đặt APP_2FA_KHOA=<khóa trên>')
+    }
     appCN = await app.chiNhanh()
     if (appCN[0])
       for (const p of await app.tatCa('/catalog/products', appCN[0].id, {

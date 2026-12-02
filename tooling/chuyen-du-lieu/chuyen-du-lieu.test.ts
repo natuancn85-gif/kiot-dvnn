@@ -198,3 +198,9 @@ it('khóa Idempotency cố định theo nội dung, đúng dạng UUID', () => {
   expect(a).not.toBe(khoaCoDinh('ton-dau', 'kho', '[2]'))
   expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
 })
+
+it('mã 2FA đúng chuẩn RFC 6238 (SHA-1)', async () => {
+  const { maOtp } = await import('./app')
+  expect(maOtp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082')
+  expect(maOtp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1_111_111_109_000)).toBe('081804')
+})
