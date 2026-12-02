@@ -88,6 +88,8 @@ export function ReceiptEditorPage() {
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const keyRef = useRef(crypto.randomUUID())
+  /** S21: updatedAt lúc mở phiếu tạm — máy chủ báo khi người khác vừa lưu phiếu (VERSION_CONFLICT). */
+  const verRef = useRef<string | null>(null)
   const mode: 'new' | 'draft' | 'reopen' = !id ? 'new' : orig?.status === 'DRAFT' ? 'draft' : 'reopen'
 
   useEffect(() => {
@@ -114,6 +116,7 @@ export function ReceiptEditorPage() {
         if (id) {
           const r = await api.get<PurchaseReceiptDto>(`/api/v1/purchasing/purchase-receipts/${id}`)
           setOrig(r)
+          verRef.current = r.updatedAt
           setWarehouseId(r.warehouseId)
           setSupplier(r.supplier)
           setNote(r.note ?? '')
@@ -245,7 +248,10 @@ export function ReceiptEditorPage() {
           keyRef.current,
         )
       else if (mode === 'draft') {
-        r = await api.put<PostResultDto>(`/api/v1/purchasing/purchase-receipts/${id}`, body)
+        r = await api.put<PostResultDto>(`/api/v1/purchasing/purchase-receipts/${id}`, body, {
+          headers: verRef.current ? { 'If-Match': verRef.current } : {},
+        })
+        verRef.current = r.updatedAt ?? verRef.current
         if (action === 'complete')
           r = await api.command<PostResultDto>(
             `/api/v1/purchasing/purchase-receipts/${id}/complete`,

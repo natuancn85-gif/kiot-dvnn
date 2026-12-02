@@ -171,6 +171,24 @@ export function App() {
     <ToastProvider>
       {loading ? (
         <div className="k-empty">Đang vào bán hàng…</div>
+      ) : me?.twoFactorRequired ? (
+        <div className="p-login">
+          <Card>
+            <p>
+              Tài khoản Chủ cửa hàng cần bật <b>xác thực 2 lớp</b> trước: vào trang quản lý › Tài khoản › Bật
+              xác thực 2 lớp, rồi bấm lại "Bán hàng".
+            </p>
+            <Button
+              onClick={async () => {
+                await api.logout()
+                rememberMe(null)
+                setMe(null)
+              }}
+            >
+              Đăng nhập lại
+            </Button>
+          </Card>
+        </div>
       ) : me ? (
         <Sell
           key={me.branchId ?? ''}

@@ -7,9 +7,11 @@ export type { AuthContext } from './auth/context'
 export {
   AllowInactiveBranch,
   ApiIdempotency,
+  ApiIfMatch,
   BranchScope,
   CurrentAuth,
   IdempotencyKey,
+  IfMatch,
   Public,
   RequirePermission,
   requireBranch,
@@ -47,6 +49,7 @@ export { POSTING_ENGINE } from './engine/engine.provider'
 export { InvariantsService, type InvariantRunDto } from './cost/invariants.service'
 // Tiện ích chung cho controller của module khác
 export { newId, isUuid } from './common/ids'
+export { checkDraftVersion, draftUpdatedAt, type DraftTable } from './common/draft-version'
 export { decodeCursor, encodeCursor, pageLimit, toPage, type Page } from './common/pagination'
 export { IsDecimalString, IsUuidStr, UuidPipe, validationExceptionFactory } from './common/validation'
 export { toErrorBody } from './common/error.filter'

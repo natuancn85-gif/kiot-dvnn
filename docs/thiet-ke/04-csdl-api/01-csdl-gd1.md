@@ -139,13 +139,13 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 | `last_seen_at` | timestamptz | NULL | | |
 | `last_clock_offset_ms` | bigint | NULL | | giờ máy chủ − giờ máy (12 §6.3) |
 | `last_device_seq` | bigint | NN | 0 | số HDO lớn nhất đã nhận |
-| `install_id` | uuid | NULL | | KV01 (CR-016): mã cài đặt máy bán tự sinh → máy tự đăng ký; UNIQUE khi khác NULL. `branch_id` = chi nhánh đang bán (đổi tại chỗ) |
+| `install_id` | uuid | NULL | | KV01 (CR-017): mã cài đặt máy bán tự sinh → máy tự đăng ký; UNIQUE khi khác NULL. `branch_id` = chi nhánh đang bán (đổi tại chỗ) |
 
 ### 1.12 `settings` ⇣
 Khối DM · `scope text NN CHECK IN ('SYSTEM','BRANCH')` · `branch_id uuid NULL` · `key text NN` · `value jsonb NN` · `txid`. UNIQUE NULLS NOT DISTINCT (`scope`, `branch_id`, `key`). CHECK (`scope`='SYSTEM') = (`branch_id` IS NULL). Danh sách khóa + giá trị mặc định: mục 14.
 
 ### 1.13 `audit_logs` — phân vùng theo tháng (`PARTITION BY RANGE (at)`)
-`id bigint GENERATED ALWAYS AS IDENTITY` · `at timestamptz NN DEFAULT now()` · `user_id uuid NULL` · `branch_id uuid NULL` · `device_id uuid NULL` · `ip text` · `module text NN` · `action text NN` (CREATE/UPDATE/CANCEL/DELETE/LOGIN/EXPORT/PRINT/…) · `entity_type text NN` · `entity_id uuid NULL` · `entity_code text NULL` · `before jsonb NULL` · `after jsonb NULL`. PK (`id`, `at`). Index (`entity_type`, `entity_id`), (`branch_id`, `at`). Không ai UPDATE/DELETE (REVOKE trên role ứng dụng).
+`id bigint GENERATED ALWAYS AS IDENTITY` · `at timestamptz NN DEFAULT now()` · `user_id uuid NULL` · `branch_id uuid NULL` · `device_id uuid NULL` · `ip text` · `module text NN` · `action text NN` (CREATE/UPDATE/CANCEL/DELETE/LOGIN/EXPORT/PRINT/…) · `entity_type text NN` · `entity_id uuid NULL` · `entity_code text NULL` · `before jsonb NULL` · `after jsonb NULL`. PK (`id`, `at`). Index (`entity_type`, `entity_id`), (`branch_id`, `at`); S21 (0008): (lower(`entity_code`), `at`) WHERE `action` IN ('LOGIN','LOGIN_FAILED','LOGIN_RESET') — đếm sai mật khẩu để tạm khóa. Không ai UPDATE/DELETE (REVOKE trên role ứng dụng). Role ứng dụng chạy thật: `kiot_app` (IN ROLE `app_rw`, `pg_monitor` — S21).
 
 ### 1.14 `notifications`
 `id uuid PK` · `user_id uuid NN` · `branch_id uuid NULL` · `template text NN` · `data jsonb NN` · `created_at` · `read_at timestamptz NULL`. Index (`user_id`, `read_at`, `created_at` DESC).

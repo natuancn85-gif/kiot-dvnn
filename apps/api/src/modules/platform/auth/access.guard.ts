@@ -10,7 +10,14 @@ import { isUuid } from '../common/ids'
 import { PermissionService } from '../permissions/permission.service'
 import { type AccessWindow, isWithinAccessWindows } from './access-window'
 import { type ApiRequest, header } from './context'
-import { ALLOW_INACTIVE_BRANCH_KEY, BRANCH_SCOPE_KEY, PERMISSIONS_KEY, PUBLIC_KEY } from './decorators'
+import {
+  ALLOW_INACTIVE_BRANCH_KEY,
+  ALLOW_WITHOUT_2FA_KEY,
+  BRANCH_SCOPE_KEY,
+  PERMISSIONS_KEY,
+  PUBLIC_KEY,
+  owner2faRequired,
+} from './decorators'
 import { verifyJwt } from './jwt'
 import { jwtSecret } from './secrets'
 
@@ -24,6 +31,7 @@ interface SessionRow {
   deleted_at: Date | null
   device_status: string | null
   windows: AccessWindow[] | null
+  tfa: boolean
 }
 
 @Injectable()
@@ -50,6 +58,7 @@ export class AccessGuard implements CanActivate {
       await this.pool.query<SessionRow>(
         `SELECT s.user_id, s.device_id, s.revoked_at, s.expires_at, u.status, u.is_owner, u.deleted_at,
            d.status AS device_status,
+           (u.two_factor_secret IS NOT NULL AND u.two_factor_secret NOT LIKE 'pending:%') AS tfa,
            (SELECT json_agg(json_build_object('weekday', w.weekday, 'start', w.start_time::text, 'end', w.end_time::text))
               FROM user_access_windows w WHERE w.user_id = u.id) AS windows
          FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN devices d ON d.id = s.device_id
@@ -65,6 +74,16 @@ export class AccessGuard implements CanActivate {
       throw new DomainError('UNAUTHENTICATED', 'Máy bán đã bị thu hồi')
     if (!s.is_owner && !isWithinAccessWindows(s.windows ?? [], new Date()))
       throw new DomainError('ACCESS_TIME_DENIED', 'Ngoài khung giờ được phép truy cập')
+    if (
+      s.is_owner &&
+      !s.tfa &&
+      owner2faRequired() &&
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_WITHOUT_2FA_KEY, targets)
+    )
+      throw new DomainError(
+        'TWO_FACTOR_SETUP_REQUIRED',
+        'Chủ cửa hàng cần bật xác thực 2 lớp trước khi dùng — vào Tài khoản › Xác thực 2 lớp',
+      )
 
     const needBranch = this.reflector.getAllAndOverride<boolean>(BRANCH_SCOPE_KEY, targets) ?? false
     const needPerms = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, targets) ?? []

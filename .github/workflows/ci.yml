@@ -77,3 +77,24 @@ jobs:
         run: |
           git show origin/main:apps/api/openapi.json > /tmp/openapi-main.json 2>/dev/null || true
           node scripts/openapi-diff.mjs /tmp/openapi-main.json apps/api/openapi.json
+
+  docker:
+    name: Đóng gói Docker + kiểm cấu hình chạy thật (S21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm script vận hành (cú pháp bash)
+        run: for f in infra/scripts/*.sh infra/postgres/*.sh infra/web/*.sh; do bash -n "$f" || exit 1; done
+      - name: Kiểm compose + Caddyfile
+        run: |
+          cp infra/.env.example /tmp/env.ci
+          sed -i 's#^THU_MUC_SAO_LUU=.*#THU_MUC_SAO_LUU=/tmp/sao-luu#' /tmp/env.ci
+          for k in POSTGRES_PASSWORD APP_DB_PASSWORD JWT_SECRET SECRET_BOX_KEY; do sed -i "s#^$k=.*#$k=ci-chi-de-kiem#" /tmp/env.ci; done
+          docker compose --env-file /tmp/env.ci -f infra/compose.yml config -q
+          docker run --rm -v "$PWD/infra/web:/etc/caddy:ro" caddy:2.11 caddy validate --config /etc/caddy/Caddyfile
+      - name: Build ảnh app + giao diện + CSDL
+        run: |
+          docker build -q -f infra/Dockerfile --target app -t kiot-app:ci .
+          docker build -q -f infra/Dockerfile --target web -t kiot-web:ci .
+          docker build -q -f infra/postgres/Dockerfile -t kiot-db:ci .

@@ -7,22 +7,45 @@ import { useSession } from '../lib/session'
 import './shell.css'
 
 /**
- * Địa chỉ màn hình bán hàng: VITE_POS_URL nếu có; không thì suy từ địa chỉ đang mở
- * (cổng 5173 → 5174; Codespaces "…-5173.app.github.dev" → "…-5174…").
+ * Địa chỉ màn hình bán hàng cho nút "Bán hàng": /cau-hinh.json (máy chủ ghi khi chạy thật — S21) → VITE_POS_URL (dev / Codespaces)
+ * → chạy thật trong mạng nội bộ: cùng máy, cổng bán hàng = cổng quản lý + 1 (8080 → 8081) → Codespaces "…-5173." → "…-5174."
+ * → dev: cùng máy, cổng 5174.
  */
-export function posUrl(loc: Pick<Location, 'protocol' | 'hostname' | 'port'> = window.location): string {
-  if (import.meta.env.VITE_POS_URL) return import.meta.env.VITE_POS_URL
-  if (/-5173\./.test(loc.hostname)) return `${loc.protocol}//${loc.hostname.replace(/-5173\./, '-5174.')}`
-  return `${loc.protocol}//${loc.hostname}:5174`
+export function guessPosUrl(
+  loc: Pick<Location, 'protocol' | 'hostname' | 'port'> = window.location,
+  env: string | undefined = import.meta.env.VITE_POS_URL,
+): string {
+  if (env) return env
+  const { protocol, hostname, port } = loc
+  if (port === '8080' || port === '8090') return `${protocol}//${hostname}:${Number.parseInt(port, 10) + 1}`
+  if (/-5173\./.test(hostname)) return `${protocol}//${hostname.replace(/-5173\./, '-5174.')}`
+  return `${protocol}//${hostname}:5174`
+}
+
+function usePosUrl(): string {
+  const [url, setUrl] = useState(() => guessPosUrl())
+  useEffect(() => {
+    let stop = false
+    fetch('/cau-hinh.json', { cache: 'no-cache' })
+      .then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null))
+      .then((c: { posUrl?: string } | null) => {
+        if (!stop && c?.posUrl) setUrl(c.posUrl)
+      })
+      .catch(() => {})
+    return () => {
+      stop = true
+    }
+  }, [])
+  return url
 }
 
 /**
  * Mở màn hình bán hàng ở thẻ mới, giữ nguyên tài khoản đang đăng nhập (KV01): xin vé 60 giây rồi gửi kèm địa chỉ
  * (phần sau dấu #, không đi qua máy chủ). Máy bán đổi vé lấy phiên riêng — không gõ lại mật khẩu, không cần mã máy.
  */
-async function openPos(branchId: string) {
+async function openPos(base: string, branchId: string) {
   const w = window.open('', '_blank')
-  let url = posUrl()
+  let url = base.replace(/\/+$/, '')
   try {
     const { token } = await api.handoff()
     url += `/#vao=${encodeURIComponent(token)}&cn=${encodeURIComponent(branchId)}`
@@ -68,6 +91,7 @@ export function Shell() {
   const s = useSession()
   const loc = useLocation()
   const nav = useNavigate()
+  const posUrl = usePosUrl()
   if (s.loading)
     return (
       <div className="k-empty">
@@ -77,6 +101,8 @@ export function Shell() {
   if (!s.me) return <Navigate to="/login" replace state={{ from: loc.pathname }} />
   if (!s.branchId || !s.me.branches.some((b) => b.id === s.branchId))
     return <Navigate to="/choose-branch" replace />
+  // S21: Chủ cửa hàng phải bật xác thực 2 lớp trước (máy chủ chặn mọi việc khác)
+  if (s.me.twoFactorRequired && loc.pathname !== '/account') return <Navigate to="/account" replace />
   const menu = visibleMenu(s.can)
   const settings = SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm))
   return (
@@ -109,10 +135,10 @@ export function Shell() {
           {s.can('sales.invoice.create') && (
             <a
               className="w-sell"
-              href={posUrl()}
+              href={posUrl}
               onClick={(e) => {
                 e.preventDefault()
-                void openPos(s.branchId!)
+                void openPos(posUrl, s.branchId!)
               }}
             >
               Bán hàng

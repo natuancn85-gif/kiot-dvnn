@@ -39,6 +39,8 @@ export interface MeDto {
     isOwner: boolean
     twoFactorEnabled: boolean
   }
+  /** S21: Chủ cửa hàng chưa bật 2 lớp mà máy chủ bắt buộc → chỉ dùng được trang Tài khoản. */
+  twoFactorRequired?: boolean
   branches: BranchOfUser[]
   branchId: string | null
   deviceId: string | null
@@ -425,6 +427,8 @@ export interface PostResultDto {
   version: number
   txnTime: string
   warnings: { code: string; message: string }[]
+  /** S21: lưu phiếu tạm (PUT) trả updatedAt mới — gửi lại ở lần lưu sau. */
+  updatedAt?: string
 }
 export interface AllocationPreviewDto {
   allocations: { docType: string; docId: string; code: string; remainingBefore: string; amount: string }[]
@@ -487,6 +491,8 @@ export interface PurchaseReceiptDto {
   versionNo: number
   status: 'DRAFT' | 'COMPLETED' | 'CANCELLED'
   txnTime: string
+  /** S21: gửi lại trong header If-Match khi lưu phiếu tạm. */
+  updatedAt: string
   branchId: string
   warehouseId: string
   warehouseName: string | null
