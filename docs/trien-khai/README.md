@@ -14,13 +14,13 @@ Mạng nội bộ cửa hàng ── :8080 / :8081 ─┤
                                 ├── api-b ┘
                               viec-nen — tính lại giá vốn, kiểm bất biến đêm, gửi thông báo / sự kiện
                               db (PostgreSQL 16) ── sao-luu ── ổ ngoài (WAL mỗi ≤ 1 phút + bản nền hằng đêm + pg_dump)
-                              redis                    └── len-mang ── Backblaze B2 (mã hóa)
+                              redis                    └── ổ dự phòng thứ 2 (chép mỗi tuần, cất nơi khác)
                               canh-bao — nhắn Telegram khi có chuyện
 ```
 
 | Mục tiêu (chủ dự án chốt) | Đo được khi thử (02/12/2026, máy thử 4 nhân)                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Mất dữ liệu tối đa 5 phút | ổ ngoài: ≤ 1 phút (WAL đẩy mỗi phút); B2: ≤ 2 phút                                                                 |
+| Mất dữ liệu tối đa 5 phút | ổ ngoài: ≤ 1 phút (WAL đẩy mỗi phút)                                                                               |
 | Khôi phục ≤ 1 giờ         | 70.000 hóa đơn: dựng lại + chạy WAL 15–20 giây; quay về đúng 1 thời điểm: 37 giây (cả tắt/bật app)                 |
 | Cập nhật không gián đoạn  | 6 máy bán liên tục trong lúc cập nhật: 19.121 hóa đơn, **0 lỗi**; khởi động lại riêng CSDL (hiếm khi cần): ~7 giây |
 
@@ -44,7 +44,7 @@ THU_MUC_SAO_LUU=/Volumes/SaoLuu/kiot-thu DU_LIEU_DEMO=1 bash infra/scripts/cai-d
 ```
 
 - Lệnh tự tạo `infra/.env.chinh` (mật khẩu ngẫu nhiên), build, tạo bảng, bật app. Mất ~5 phút lần đầu.
-- **Chép `infra/.env.chinh` cất riêng** (USB / trình quản lý mật khẩu). Trong đó có `SAO_LUU_MAT_KHAU` — mất file này thì bản sao lưu trên mạng **không giải mã được**.
+- **Chép `infra/.env.chinh` cất riêng** (USB / trình quản lý mật khẩu) — cần khi phải cài lại máy (trong đó có khóa giải mã mã 2 lớp đã cài).
 - Mở thử trong mạng nội bộ: `http://<tên máy>.local:8080` (quản lý), `:8081` (bán hàng). Môi trường thử: `:8090`, `:8091`.
 - Môi trường thử có dữ liệu mẫu (admin / quanly / thungan — mật khẩu `123456`, **đổi ngay**). Môi trường chính: chi nhánh, tài khoản, hàng hóa
   được tạo khi chuyển dữ liệu từ KiotViet (S22) — trước đó môi trường chính để trống.
@@ -75,14 +75,18 @@ trong giờ bán (7h–22h); hóa đơn offline lỗi; sao lưu lỗi / trễ; �
 
 Nên bật thêm Cloudflare › Security › WAF "Bot Fight Mode"; không cần mở cổng nào trên router.
 
-## 6. Sao lưu lên mạng (Backblaze B2)
+## 6. Ổ dự phòng (chủ dự án chọn **không** sao lưu lên mạng)
 
-1. Tạo tài khoản backblaze.com › B2 Cloud Storage › **Create a Bucket** (Private, tên vd. `kiot-sao-luu-<tên cửa hàng>`).
-2. Application Keys › **Add a New Application Key**: chỉ cho bucket trên, quyền Read and Write → chép `keyID` + `applicationKey`.
-3. Điền `B2_BUCKET`, `B2_KEY_ID`, `B2_KEY`; `COMPOSE_PROFILES=cloudflare,b2` → `bash infra/scripts/trien-khai.sh chinh`.
-4. Dữ liệu được **mã hóa trên máy trước khi gửi** (Backblaze không đọc được). Chi phí ~ 6 USD/TB/tháng — vài chục GB đầu gần như 0đ.
+Ổ sao lưu luôn cắm cạnh Mac mini bảo vệ khi **ổ trong Mac mini** hỏng. Để phòng mất / cháy / trộm **cả máy lẫn ổ**, dùng thêm **ổ dự phòng thứ 2**
+(SSD USB, cùng dung lượng) cất ở nơi khác:
 
-Đẩy lên: WAL mỗi phút, bản nền + pg_dump mỗi giờ; WAL trên mạng giữ 35 ngày, bản nền giữ bằng số bản trên ổ ngoài (`GIU_BAN_NEN`, mặc định 7).
+1. Mỗi tuần 1 lần cắm ổ dự phòng (tên `DuPhong`) vào Mac mini, chạy: `bash infra/scripts/chep-o-du-phong.sh chinh /Volumes/DuPhong`
+   (lần đầu vài phút, các lần sau chỉ chép tệp mới — vài chục giây). Xong rút ổ, mang cất.
+2. Quá 8 ngày chưa chép → tóm tắt Telegram 7 giờ sáng nhắc.
+3. Mất cả máy lẫn ổ sao lưu → dữ liệu khôi phục được tới **lần chép ổ dự phòng gần nhất** (tối đa ~1 tuần), không phải 1 phút.
+
+Muốn an toàn hơn về sau: bật sao lưu lên Backblaze B2 (mã hóa, ~ vài chục nghìn đồng/tháng) — điền `B2_BUCKET`, `B2_KEY_ID`, `B2_KEY` và thêm `b2`
+vào `COMPOSE_PROFILES` trong `infra/.env.chinh`, chạy `trien-khai.sh`. Phần này đã làm sẵn, đang tắt.
 
 ## 7. Việc thường ngày
 
@@ -91,6 +95,7 @@ Nên bật thêm Cloudflare › Security › WAF "Bot Fight Mode"; không cần 
 | Xem tình trạng                           | `bash infra/scripts/trang-thai.sh chinh`                             | dịch vụ, bản đang chạy, sao lưu, ổ đĩa, hóa đơn hôm nay                          |
 | **Cập nhật bản mới**                     | `git pull && bash infra/scripts/trien-khai.sh thu` → thử → `… chinh` | không gián đoạn: thay API từng bản, giao diện chép đè, CSDL không khởi động lại  |
 | Quay lại bản trước                       | `git checkout <mã bản cũ> && bash infra/scripts/trien-khai.sh chinh` | chỉ khi bản mới không thêm bảng / cột mà bản cũ không hiểu                       |
+| Chép ổ dự phòng (**mỗi tuần**)           | `bash infra/scripts/chep-o-du-phong.sh chinh /Volumes/DuPhong`       | rút ổ, cất nơi khác (mục 6)                                                      |
 | Diễn tập khôi phục (**mỗi tháng 1 lần**) | `bash infra/scripts/dien-tap-khoi-phuc.sh chinh`                     | dựng bản tạm từ ổ sao lưu, kiểm bất biến, so số liệu — không đụng CSDL đang chạy |
 | Khởi động lại CSDL                       | `bash infra/scripts/khoi-dong-lai-csdl.sh chinh`                     | chỉ khi cập nhật báo "⚠ Ảnh CSDL có bản mới"; làm lúc vắng khách (~7 giây)       |
 | Đặt lại mật khẩu / 2 lớp                 | `bash infra/scripts/dat-lai-dang-nhap.sh chinh <tên đăng nhập>`      | thêm `--giu-2-lop` nếu chỉ quên mật khẩu                                         |
@@ -98,19 +103,19 @@ Nên bật thêm Cloudflare › Security › WAF "Bot Fight Mode"; không cần 
 
 ## 8. Khi có sự cố
 
-| Chuyện                                | Làm gì                                                                                                                                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mất điện / mất mạng                   | Máy bán tự bán offline. Có điện / mạng lại: Mac mini tự bật, Docker tự chạy app, máy bán tự gửi hóa đơn. Xem Telegram.                                                                                                    |
-| Nhập nhầm hàng loạt / dữ liệu hỏng    | `bash infra/scripts/khoi-phuc.sh chinh "2026-12-02 15:30"` — quay CSDL về thời điểm đó (giờ VN). Dữ liệu trước khi quay được giữ trong volume `kiot_pgdata_truoc_<giờ>`. Máy bán đang offline vẫn gửi hóa đơn lên sau đó. |
-| Ổ trong Mac mini hỏng, ổ sao lưu còn  | Cài lại Mac mini (mục 2) → chép lại `infra/.env.chinh` đã cất → `bash infra/scripts/cai-dat.sh chinh` → `bash infra/scripts/khoi-phuc.sh chinh moi-nhat`                                                                  |
-| Mất cả Mac mini và ổ sao lưu          | Máy mới (mục 2) → chép `infra/.env.chinh` đã cất → `bash infra/scripts/cai-dat.sh chinh` → `bash infra/scripts/lay-sao-luu-tu-mang.sh chinh` → `bash infra/scripts/khoi-phuc.sh chinh moi-nhat`                           |
-| Telegram "API không trả lời" cả 2 bản | `bash infra/scripts/trang-thai.sh chinh`, xem nhật ký api-a; thử `bash infra/scripts/trien-khai.sh chinh`                                                                                                                 |
-| Quên mật khẩu / mất điện thoại 2 lớp  | `bash infra/scripts/dat-lai-dang-nhap.sh chinh <tên đăng nhập>` → in mật khẩu mới, tắt 2 lớp, đăng xuất mọi máy; đăng nhập rồi đổi mật khẩu, bật lại 2 lớp                                                                |
-| Đăng nhập báo "tạm khóa"              | Sai mật khẩu 5 lần trong 15 phút → chờ hết thời gian ghi trên màn hình                                                                                                                                                    |
+| Chuyện                                | Làm gì                                                                                                                                                                                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mất điện / mất mạng                   | Máy bán tự bán offline. Có điện / mạng lại: Mac mini tự bật, Docker tự chạy app, máy bán tự gửi hóa đơn. Xem Telegram.                                                                                                                                           |
+| Nhập nhầm hàng loạt / dữ liệu hỏng    | `bash infra/scripts/khoi-phuc.sh chinh "2026-12-02 15:30"` — quay CSDL về thời điểm đó (giờ VN). Dữ liệu trước khi quay được giữ trong volume `kiot_pgdata_truoc_<giờ>`. Máy bán đang offline vẫn gửi hóa đơn lên sau đó.                                        |
+| Ổ trong Mac mini hỏng, ổ sao lưu còn  | Cài lại Mac mini (mục 2) → chép lại `infra/.env.chinh` đã cất → `bash infra/scripts/cai-dat.sh chinh` → `bash infra/scripts/khoi-phuc.sh chinh moi-nhat`                                                                                                         |
+| Mất cả Mac mini và ổ sao lưu          | Máy mới (mục 2) → chép `infra/.env.chinh` đã cất, sửa `THU_MUC_SAO_LUU` trỏ tới ổ dự phòng (`/Volumes/DuPhong/kiot-chinh`) → `bash infra/scripts/cai-dat.sh chinh` → `bash infra/scripts/khoi-phuc.sh chinh moi-nhat` (mất dữ liệu sau lần chép ổ dự phòng cuối) |
+| Telegram "API không trả lời" cả 2 bản | `bash infra/scripts/trang-thai.sh chinh`, xem nhật ký api-a; thử `bash infra/scripts/trien-khai.sh chinh`                                                                                                                                                        |
+| Quên mật khẩu / mất điện thoại 2 lớp  | `bash infra/scripts/dat-lai-dang-nhap.sh chinh <tên đăng nhập>` → in mật khẩu mới, tắt 2 lớp, đăng xuất mọi máy; đăng nhập rồi đổi mật khẩu, bật lại 2 lớp                                                                                                       |
+| Đăng nhập báo "tạm khóa"              | Sai mật khẩu 5 lần trong 15 phút → chờ hết thời gian ghi trên màn hình                                                                                                                                                                                           |
 
 ## 9. Bảo mật đã bật
 
 - Chỉ vào từ Internet qua Cloudflare Tunnel (HTTPS); router không mở cổng.
 - Chủ cửa hàng bắt buộc xác thực 2 lớp (`OWNER_2FA_REQUIRED=1`); sai mật khẩu 5 lần / 15 phút → tạm khóa tên đăng nhập.
 - App dùng tài khoản CSDL riêng `kiot_app` (không phải quản trị): không sửa / xóa được nhật ký thao tác, không xóa được sổ kho / công nợ / quỹ.
-- Mật khẩu, khóa bí mật nằm trong `infra/.env.<môi trường>` (không đưa lên GitHub). Bản sao lưu trên mạng mã hóa.
+- Mật khẩu, khóa bí mật nằm trong `infra/.env.<môi trường>` (không đưa lên GitHub). Ổ sao lưu / ổ dự phòng chứa toàn bộ dữ liệu — cất nơi có khóa.

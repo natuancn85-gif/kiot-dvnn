@@ -240,6 +240,15 @@ async function tomTat() {
       ? `${tuoiPhut(nen.luc) < 26 * 60 ? '✅' : '⚠️'} Sao lưu đêm: ${String(nen.ten)} (${Math.round(Number(nen.bytes) / 1048576)} MB)`
       : '⚠️ Chưa thấy bản sao lưu đêm',
   )
+  if (!env.B2_BUCKET) {
+    // Không sao lưu lên mạng → nhắc chép ổ dự phòng mỗi tuần (infra/scripts/chep-o-du-phong.sh)
+    const f = `${SAO_LUU}/trang-thai/o-du-phong`
+    const luc = existsSync(f) ? readFileSync(f, 'utf8').trim() : null
+    if (!luc || tuoiPhut(luc) > 8 * 24 * 60)
+      dong.push(
+        `⚠️ Ổ dự phòng ${luc ? `chép lần cuối ${luc.slice(0, 10)}` : 'chưa chép lần nào'} — cắm ổ, chạy: bash infra/scripts/chep-o-du-phong.sh`,
+      )
+  }
   const [hd] = await q<{ n: number }>(
     `SELECT count(*)::int AS n FROM offline_invoice_issues WHERE status = 'OPEN' AND kind IN ('ERROR','REVIEW')`,
   )

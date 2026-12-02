@@ -40,5 +40,5 @@ Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết địn
 - KT2: làm bản gọn sau S17.
 - S18: đổi giờ được PN, THN, HD, TH, XH, XD (không CH, KK); ≤ 500 dòng sổ kho tính lại ngay, nhiều hơn chạy nền.
 - S19: ghi nợ offline cho khách có sẵn được, vượt hạn mức → "cần xem" (không chặn); hóa đơn chưa gửi quá 24 giờ → máy bán nhắc đỏ, vẫn cho bán.
-- S21 (02/12): chưa có tên miền → hướng dẫn mua + Cloudflare Tunnel; cảnh báo qua Telegram; sao lưu lên Backblaze B2: có; mất dữ liệu tối đa 5 phút,
+- S21 (02/12): chưa có tên miền → hướng dẫn mua + Cloudflare Tunnel; cảnh báo qua Telegram; **không** sao lưu lên mạng (ổ dự phòng chép mỗi tuần); mất dữ liệu tối đa 5 phút,
   khôi phục ≤ 1 giờ; thêm "báo khi 2 người cùng sửa phiếu tạm".
