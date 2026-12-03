@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test đọc JSON trả về */
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import {
@@ -627,5 +629,69 @@ describe('Import / export Excel', () => {
     const lon = (await T.api('GET', '/api/v1/catalog/products?q=imp001', H())).body.items[0]
     expect(lon).toMatchObject({ name: 'Bia lon 330ml', basePrice: '12500.0000' })
     expect(lon.units).toHaveLength(1)
+  })
+})
+
+describe('Gói 1 — ảnh hàng (hiện ở máy bán)', () => {
+  it('tải ảnh PNG → có đường dẫn, xem được không cần đăng nhập, áp cho đơn vị quy đổi; liên kết https; bỏ ảnh', async () => {
+    process.env.ANH_DIR = join(tmpdir(), `anh-${Date.now()}`)
+    const p = (
+      await T.api('POST', '/api/v1/catalog/products', {
+        ...H(),
+        body: {
+          name: 'Hàng có ảnh',
+          categoryId: catId,
+          basePrice: '1000',
+          units: [{ unitName: 'Lốc', conversionValue: '6', basePrice: '6000' }],
+        },
+      })
+    ).body
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    const fd = new FormData()
+    fd.append('file', new Blob([png], { type: 'image/png' }), 'a.png')
+    const up = await fetch(`${T.base}/api/v1/catalog/products/${p.id}/image`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${admin}`, 'x-branch-id': T.ids.b1 },
+      body: fd,
+    })
+    const body = (await up.json()) as any
+    expect(up.status, JSON.stringify(body)).toBe(200)
+    expect(body.imageUrl).toMatch(/^\/api\/v1\/catalog\/anh\/[0-9a-f-]{36}\.png$/)
+    const img = await fetch(`${T.base}${body.imageUrl}`)
+    expect(img.status).toBe(200)
+    expect(img.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await img.arrayBuffer()).equals(png)).toBe(true)
+    const units = (await T.t.pool.query(`SELECT image_url FROM products WHERE master_unit_id = $1`, [p.id]))
+      .rows
+    expect(units.map((u) => u.image_url)).toEqual([body.imageUrl])
+    // Sai loại file / tên lạ.
+    const fd2 = new FormData()
+    fd2.append('file', new Blob(['x'], { type: 'text/plain' }), 'a.txt')
+    const bad = await fetch(`${T.base}/api/v1/catalog/products/${p.id}/image`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${admin}`, 'x-branch-id': T.ids.b1 },
+      body: fd2,
+    })
+    expect(((await bad.json()) as any).code).toBe('VALIDATION_FAILED')
+    expect((await fetch(`${T.base}/api/v1/catalog/anh/..%2F..%2Fetc%2Fpasswd`)).status).toBe(404)
+    // Liên kết https; đường dẫn khác bị từ chối; bỏ ảnh.
+    const link = await T.api('PUT', `/api/v1/catalog/products/${p.id}/image`, {
+      ...H(),
+      body: { imageUrl: 'https://anh.vidu.vn/a.jpg' },
+    })
+    expect(link.body.imageUrl).toBe('https://anh.vidu.vn/a.jpg')
+    const http = await T.api('PUT', `/api/v1/catalog/products/${p.id}/image`, {
+      ...H(),
+      body: { imageUrl: 'javascript:alert(1)' },
+    })
+    expect(http.status).toBe(400)
+    const off = await T.api('PUT', `/api/v1/catalog/products/${p.id}/image`, {
+      ...H(),
+      body: { imageUrl: null },
+    })
+    expect(off.body.imageUrl).toBeNull()
   })
 })

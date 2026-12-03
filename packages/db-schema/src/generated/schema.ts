@@ -406,6 +406,7 @@ export const products = pgTable("products", {
 	status: text().default('ACTIVE').notNull(),
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
 	txid: xid8("txid").notNull(),
+	imageUrl: text("image_url"),
 }, (table) => [
 	uniqueIndex("products_barcode_uq").using("btree", table.barcode.asc().nullsLast().op("text_ops")).where(sql`((barcode IS NOT NULL) AND (deleted_at IS NULL))`),
 	index("products_category_idx").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
@@ -453,6 +454,7 @@ export const products = pgTable("products", {
 	check("products_conversion_value_check", sql`conversion_value > (0)::numeric`),
 	check("products_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
 	check("products_type_check", sql`type = ANY (ARRAY['GOODS'::text, 'SERVICE'::text, 'COMBO'::text])`),
+	check("products_image_url_check", sql`(image_url IS NULL) OR (length(image_url) <= 1000)`),
 	check("products_vat_category_sale_check", sql`vat_category_sale = ANY (ARRAY['RATE'::text, 'KCT'::text, 'KKKNT'::text])`),
 ]);
 

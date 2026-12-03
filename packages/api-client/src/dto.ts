@@ -205,6 +205,8 @@ export interface ProductDto {
   minQty: string | null
   maxQty: string | null
   description: string | null
+  /** Ảnh đại diện (Gói 1). */
+  imageUrl: string | null
   status: 'ACTIVE' | 'INACTIVE'
   deleted: boolean
   units: UnitDto[]

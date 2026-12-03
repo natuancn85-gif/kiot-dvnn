@@ -1,6 +1,6 @@
 /**
  * KV-004 (đối chiếu KiotViet): lưới hàng hóa của chế độ Bán thường — lọc nhóm, phân trang (không giới hạn 120 hàng),
- * đổi kiểu xem ô / danh sách. Hàng ghim lên đầu. Ảnh hàng chưa đồng bộ xuống máy bán → ô hiện chữ cái đầu.
+ * đổi kiểu xem ô / danh sách. Hàng ghim lên đầu. Có ảnh (products.image_url) → hiện ảnh, chưa có → chữ cái đầu.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { formatMoney, formatQty } from '@kiot/ui'
@@ -91,10 +91,19 @@ export function ProductGrid({
               onClick={() => onPick(p)}
               title={`${p.code} · ${p.fullName}`}
             >
-              {view === 'tile' && (
-                <span className="p-tile__img" aria-hidden>
-                  {p.name.trim().charAt(0).toUpperCase()}
-                </span>
+              {p.imageUrl ? (
+                <img
+                  className={view === 'tile' ? 'p-tile__img' : 'p-tile__thumb'}
+                  src={p.imageUrl}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : (
+                view === 'tile' && (
+                  <span className="p-tile__img" aria-hidden>
+                    {p.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                )
               )}
               <span className="p-tile__name">
                 {pinned.includes(p.id) ? '★ ' : ''}

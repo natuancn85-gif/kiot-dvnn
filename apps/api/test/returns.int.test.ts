@@ -296,6 +296,39 @@ describe('S13 — trả hàng theo hóa đơn', () => {
   })
 })
 
+describe('Lỗi #1 (kiểm tra tự động) — hoàn tiền mặt khi quỹ âm', () => {
+  it('tắt "chặn chi vượt quỹ" → hoàn được; bật → CASH_OVERDRAFT', async () => {
+    const setBlock = (v: boolean) =>
+      T.api('PUT', '/api/v1/platform/settings', {
+        ...H(),
+        body: [{ scope: 'SYSTEM', key: 'block_cash_overdraft', value: v }],
+      })
+    const p = await product('Hàng trả quỹ âm', '50000')
+    await receive(p.id, '5', '30000')
+    const out = (await T.api('GET', '/api/v1/cashbook/voucher-types?direction=OUT', H())).body.items
+    // Chi hết quỹ tiền mặt + 1 triệu → quỹ âm.
+    const bal = int(await fund())
+    const pc = await cmd('POST', '/api/v1/cashbook/cash-docs', {
+      docType: 'PC',
+      fundId: cash,
+      voucherTypeId: out[0].id,
+      amount: String(Math.max(bal, 0) + 1_000_000),
+      payerPayeeName: 'Chi thử',
+    })
+    expect(pc.status, JSON.stringify(pc.body)).toBe(201)
+    expect(int(await fund())).toBeLessThan(0)
+    const quick = { lines: [{ productId: p.id, qty: '1', unitPrice: '50000' }] }
+    expect((await setBlock(false)).status).toBeLessThan(300)
+    const r1 = await cmd('POST', RET, quick)
+    expect(r1.status, JSON.stringify(r1.body)).toBe(201)
+    expect((await setBlock(true)).status).toBeLessThan(300)
+    const r2 = await cmd('POST', RET, quick)
+    expect(r2.body.code).toBe('CASH_OVERDRAFT')
+    await setBlock(false)
+    await check()
+  })
+})
+
 describe('S13 — đổi hàng (1 giao dịch)', () => {
   it('trả 300.000, lấy hàng 500.000 → khách trả thêm 200.000; tồn hàng trả +, hàng mới −', async () => {
     const a = await product('Áo thun', '300000')

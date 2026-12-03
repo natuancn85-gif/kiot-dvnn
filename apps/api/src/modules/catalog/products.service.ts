@@ -98,6 +98,8 @@ export interface ProductDto {
   minQty: string | null
   maxQty: string | null
   description: string | null
+  /** Ảnh đại diện (Gói 1 — migration 0011). */
+  imageUrl: string | null
   status: 'ACTIVE' | 'INACTIVE'
   deleted: boolean
   units: UnitDto[]
@@ -155,6 +157,7 @@ const toDto = (x: Record<string, unknown>): ProductDto => ({
   minQty: s(x.mn),
   maxQty: s(x.mx),
   description: s(x.description),
+  imageUrl: (x.image_url as string | null) ?? null,
   status: x.status as ProductDto['status'],
   deleted: x.deleted_at !== null,
   units: x.units as UnitDto[],
@@ -601,6 +604,29 @@ export class ProductsService {
       after: b,
     })
     if (priceChanged) await this.updater.markDependents(tx, 'GENERAL')
+  }
+
+  /** Đặt / bỏ ảnh đại diện (áp cho cả đơn vị quy đổi để máy bán hiện ảnh ở mọi đơn vị). */
+  async setImage(tx: DbClient, a: AuthContext, id: string, url: string | null) {
+    const r = await tx.query<{ code: string; image_url: string | null }>(
+      `SELECT code, image_url FROM products WHERE id = $1 AND deleted_at IS NULL AND master_unit_id IS NULL FOR UPDATE`,
+      [id],
+    )
+    const old = r.rows[0]
+    if (!old) throw new DomainError('NOT_FOUND', 'Không tìm thấy hàng hóa (chọn hàng đơn vị cơ bản)')
+    await tx.query(
+      `UPDATE products SET image_url = $2, updated_by = $3, updated_at = now() WHERE id = $1 OR master_unit_id = $1`,
+      [id, url, a.userId],
+    )
+    await this.audit.write(tx, a, {
+      module: 'catalog',
+      action: 'UPDATE',
+      entityType: 'product',
+      entityId: id,
+      entityCode: old.code,
+      before: { imageUrl: old.image_url },
+      after: { imageUrl: url },
+    })
   }
 
   /** Ngừng / cho kinh doanh: không có branchIds = toàn hệ thống; có = theo chi nhánh. Áp cho cả các đơn vị quy đổi. */

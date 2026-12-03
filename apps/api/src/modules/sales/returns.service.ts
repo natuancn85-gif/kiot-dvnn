@@ -439,6 +439,7 @@ export class ReturnsService implements OnModuleInit {
         clientUuid: key,
         createdBy: a.userId,
         source: a.deviceId ? 'pos' : 'web',
+        blockOverdraft: (await this.settings.get<boolean>('block_cash_overdraft')) === true,
       } as ReturnDoc,
       warnings,
     }

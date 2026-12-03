@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import {
   Body,
   Controller,
@@ -44,6 +48,7 @@ import {
   IsDecimalString,
   IsUuidStr,
   PermissionService,
+  Public,
   RequirePermission,
   UuidPipe,
 } from '../platform'
@@ -51,6 +56,21 @@ import { CatalogQuery } from './catalog.query'
 import { ProductImportExportService } from './import-export.service'
 import { PriceBookUpdater } from './price-updater'
 import { ProductsService } from './products.service'
+
+/** Thư mục lưu ảnh hàng (biến môi trường ANH_DIR; chạy thật gắn ổ ngoài — infra/compose.yml). */
+const anhDir = () => resolve(process.env.ANH_DIR ?? join(process.cwd(), 'data', 'anh'))
+const IMG_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
+const IMG_NAME = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
+class ImageUrlBody {
+  @ApiProperty({ type: String, nullable: true, description: 'https://… hoặc trống để bỏ ảnh' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  @Matches(/^(https:\/\/|\/api\/v1\/catalog\/anh\/)\S+$/, {
+    message: 'Đường dẫn ảnh phải bắt đầu bằng https://',
+  })
+  imageUrl!: string | null
+}
 
 class AttributeDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
@@ -287,6 +307,55 @@ export class ProductsController {
     await this.assertBranches(a, b.branchIds)
     await withTx(this.pool, (tx) => this.products.setActive(tx, a, id, false, b.branchIds))
     return this.products.get(id, a)
+  }
+
+  /** Gói 1: ảnh đại diện bằng liên kết (vd. ảnh chuyển từ KiotViet) hoặc bỏ ảnh. */
+  @Put('products/:id/image')
+  @RequirePermission('catalog.product.update')
+  async setImage(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: ImageUrlBody) {
+    await withTx(this.pool, (tx) => this.products.setImage(tx, a, id, b.imageUrl || null))
+    this.updater.kick()
+    return this.products.get(id, a)
+  }
+
+  /** Gói 1: tải ảnh lên (JPG / PNG / WebP ≤ 2 MB) — lưu ở ANH_DIR, phục vụ qua GET /catalog/anh/:name. */
+  @Post('products/:id/image')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
+  async uploadImage(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @UploadedFile() file: { buffer: Buffer; mimetype: string } | undefined,
+  ) {
+    if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn ảnh')
+    const ext = IMG_EXT[file.mimetype]
+    if (!ext) throw new DomainError('VALIDATION_FAILED', 'Chỉ nhận ảnh JPG, PNG hoặc WebP')
+    const name = `${randomUUID()}.${ext}`
+    await mkdir(anhDir(), { recursive: true })
+    await writeFile(join(anhDir(), name), file.buffer)
+    await withTx(this.pool, (tx) => this.products.setImage(tx, a, id, `/api/v1/catalog/anh/${name}`))
+    this.updater.kick()
+    return this.products.get(id, a)
+  }
+
+  /** Ảnh hàng — công khai (thẻ <img> không gửi token); tên ngẫu nhiên, không lộ dữ liệu khác. */
+  @Public()
+  @Get('anh/:name')
+  async image(@Param('name') name: string) {
+    if (!IMG_NAME.test(name)) throw new DomainError('NOT_FOUND', 'Không có ảnh')
+    const path = join(anhDir(), name)
+    try {
+      await stat(path)
+    } catch {
+      throw new DomainError('NOT_FOUND', 'Không có ảnh')
+    }
+    const ext = name.split('.').pop()!
+    return new StreamableFile(createReadStream(path), {
+      type: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`,
+    })
   }
 
   @Post('products/:id/activate')
