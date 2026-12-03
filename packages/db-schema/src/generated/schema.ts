@@ -1139,55 +1139,6 @@ export const paymentDiscounts = pgTable("payment_discounts", {
 	check("payment_discounts_status_check", sql`status = ANY (ARRAY['COMPLETED'::text, 'CANCELLED'::text])`),
 ]);
 
-export const debtAdjustments = pgTable("debt_adjustments", {
-	id: uuid().primaryKey().notNull(),
-	code: text().notNull(),
-	branchId: uuid("branch_id").notNull(),
-	status: text().notNull(),
-	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
-	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }),
-	createdBy: uuid("created_by").notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	cancelledBy: uuid("cancelled_by"),
-	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
-	cancelReason: text("cancel_reason"),
-	note: text(),
-	relatedDocType: text("related_doc_type"),
-	relatedDocId: uuid("related_doc_id"),
-	source: text().default('web').notNull(),
-	clientUuid: uuid("client_uuid").notNull(),
-	version: integer().default(1).notNull(),
-	replacesDocId: uuid("replaces_doc_id"),
-	replacedByDocId: uuid("replaced_by_doc_id"),
-	partnerType: text("partner_type").notNull(),
-	partnerId: uuid("partner_id").notNull(),
-	newDebt: numeric("new_debt", { precision: 18, scale:  2 }).notNull(),
-	delta: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
-}, (table) => [
-	index("debt_adjustments_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("timestamptz_ops")),
-	foreignKey({
-			columns: [table.branchId],
-			foreignColumns: [branches.id],
-			name: "debt_adjustments_branch_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.cancelledBy],
-			foreignColumns: [users.id],
-			name: "debt_adjustments_cancelled_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [users.id],
-			name: "debt_adjustments_created_by_fkey"
-		}),
-	unique("debt_adjustments_code_key").on(table.code),
-	unique("debt_adjustments_client_uuid_key").on(table.clientUuid),
-	check("debt_adjustments_partner_type_check", sql`partner_type = ANY (ARRAY['CUSTOMER'::text, 'SUPPLIER'::text])`),
-	check("debt_adjustments_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
-	check("debt_adjustments_status_check", sql`status = ANY (ARRAY['COMPLETED'::text, 'CANCELLED'::text])`),
-]);
-
 export const purchaseCostTypes = pgTable("purchase_cost_types", {
 	id: uuid().primaryKey().notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -1367,6 +1318,56 @@ export const purchaseReceipts = pgTable("purchase_receipts", {
 	unique("purchase_receipts_client_uuid_key").on(table.clientUuid),
 	check("purchase_receipts_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
 	check("purchase_receipts_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
+]);
+
+export const debtAdjustments = pgTable("debt_adjustments", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	status: text().notNull(),
+	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
+	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	cancelledBy: uuid("cancelled_by"),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelReason: text("cancel_reason"),
+	note: text(),
+	relatedDocType: text("related_doc_type"),
+	relatedDocId: uuid("related_doc_id"),
+	source: text().default('web').notNull(),
+	clientUuid: uuid("client_uuid").notNull(),
+	version: integer().default(1).notNull(),
+	replacesDocId: uuid("replaces_doc_id"),
+	replacedByDocId: uuid("replaced_by_doc_id"),
+	partnerType: text("partner_type").notNull(),
+	partnerId: uuid("partner_id").notNull(),
+	newDebt: numeric("new_debt", { precision: 18, scale:  2 }).notNull(),
+	delta: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	debtSince: date("debt_since"),
+}, (table) => [
+	index("debt_adjustments_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "debt_adjustments_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.cancelledBy],
+			foreignColumns: [users.id],
+			name: "debt_adjustments_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "debt_adjustments_created_by_fkey"
+		}),
+	unique("debt_adjustments_code_key").on(table.code),
+	unique("debt_adjustments_client_uuid_key").on(table.clientUuid),
+	check("debt_adjustments_partner_type_check", sql`partner_type = ANY (ARRAY['CUSTOMER'::text, 'SUPPLIER'::text])`),
+	check("debt_adjustments_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
+	check("debt_adjustments_status_check", sql`status = ANY (ARRAY['COMPLETED'::text, 'CANCELLED'::text])`),
 ]);
 
 export const purchaseReceiptVersions = pgTable("purchase_receipt_versions", {

@@ -94,6 +94,8 @@ export interface Snapshot {
   partner(type: 'CUSTOMER' | 'SUPPLIER', id: string): PartnerSnap
   /** Chỉ có cho quỹ đã khai trong LockKeys.cashLimitFunds. */
   fundBalance(fundId: string, branchId: string): Money
+  /** Thiết lập "Cho phép giao dịch khi hết tồn kho" (CR-032) — checkStockAvailable bỏ qua khi bật. */
+  readonly allowNegativeStock: boolean
 }
 
 // ───────────── Kế hoạch bút toán ─────────────
@@ -124,6 +126,11 @@ export interface PlanPartnerLine {
   reversesEntryId?: string
   /** Chỉ bộ ghi sổ dùng (hủy giữ phiếu): dòng này thuộc chứng từ khác (phiếu thu/chi được giữ lại). */
   asDoc?: { docType: string; docId: string; code: string; time: Date }
+  /**
+   * Ngày phát sinh gốc của khoản nợ (CR-033 — nợ chuyển từ KiotViet). Chỉ đổi thời điểm của khoản nợ mở (tính số ngày nợ, phân bổ
+   * cũ trước); dòng sổ công nợ vẫn ghi giờ chứng từ. Phải ≤ giờ chứng từ.
+   */
+  openSince?: Date
 }
 /** Phân bổ chỉ định (vd. phiếu thu chọn trả cho hóa đơn nào). Phần còn lại bộ ghi sổ tự phân bổ: cũ trước. */
 export interface PlanAllocation {

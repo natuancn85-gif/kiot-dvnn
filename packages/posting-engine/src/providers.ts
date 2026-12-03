@@ -56,8 +56,17 @@ export interface ShiftProvider {
   resolve(tx: Tx, q: ShiftQuery): Promise<string | null>
 }
 
+/**
+ * Thiết lập "Cho phép giao dịch khi hết tồn kho" (KV-070, CR-032): bật → chứng từ online được làm âm tồn như hóa đơn offline.
+ * Đọc trong giao dịch, SAU khi khóa (snap.allowNegativeStock).
+ */
+export interface StockPolicyProvider {
+  allowNegative(tx: Tx, branchId: string): Promise<boolean>
+}
+
 export interface EngineProviders {
   periodLock: PeriodLockProvider
+  stockPolicy: StockPolicyProvider
   cancelPolicy: CancelPolicyProvider
   codes: CodeProvider
   audit: AuditSink
@@ -115,6 +124,18 @@ export const dbAudit: AuditSink = {
   },
 }
 
+/** Đọc khóa thiết lập `allow_negative_stock` (SYSTEM; BRANCH nếu có thì thắng). Mặc định tắt (QĐ-03). */
+export const dbStockPolicy: StockPolicyProvider = {
+  async allowNegative(tx, branchId) {
+    const r = await tx.query<{ value: unknown }>(
+      `SELECT value FROM settings WHERE key = 'allow_negative_stock' AND (scope = 'SYSTEM' OR branch_id = $1)
+       ORDER BY (scope = 'BRANCH') DESC LIMIT 1`,
+      [branchId],
+    )
+    return r.rows[0]?.value === true
+  },
+}
+
 export const allowAllCancelPolicy: CancelPolicyProvider = { async check() {} }
 
 /** Mặc định: không gắn ca (module bán hàng cài bản thật). */
@@ -127,6 +148,7 @@ export const noShift: ShiftProvider = {
 
 export const defaultProviders = (): EngineProviders => ({
   periodLock: dbPeriodLock,
+  stockPolicy: dbStockPolicy,
   cancelPolicy: allowAllCancelPolicy,
   codes: dbCodes,
   audit: dbAudit,

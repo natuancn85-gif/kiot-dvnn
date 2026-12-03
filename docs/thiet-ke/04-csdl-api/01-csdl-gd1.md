@@ -347,7 +347,7 @@ Khối CT (code `PT…`/`PC…`; status IN ('COMPLETED','CANCELLED')) +
 Khối CT (code `CKTT…`) + `partner_type text NN IN ('CUSTOMER','SUPPLIER')` · `partner_id uuid NN` · `amount money NN CHECK > 0` · `allocation_mode text NN DEFAULT 'NONE'`.
 
 ### 4.7 `debt_adjustments` — điều chỉnh công nợ (DCN)
-Khối CT (code `DCN…`) + `partner_type` · `partner_id` · `new_debt money NN` (giá trị nợ sau điều chỉnh) · `delta money NN` ⚙ (posting-engine ghi = mới − cũ lúc ghi sổ).
+Khối CT (code `DCN…`) + `partner_type` · `partner_id` · `new_debt money NN` (giá trị nợ sau điều chỉnh) · `delta money NN` ⚙ (posting-engine ghi = mới − cũ lúc ghi sổ). · `debt_since date NULL` (CR-033: "nợ từ ngày" — ngày phát sinh gốc khi nhập nợ đầu kỳ; khoản nợ mở `open_debt_items.doc_time` lấy ngày này, ngày phiếu giữ nguyên).
 
 ---
 
@@ -846,6 +846,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `vat_enabled` | SYSTEM | false | QĐ-17 |
 | `vat_entity_type`, `vat_method`, `vat_default_rate`, `price_includes_vat` | SYSTEM | 'ENTERPRISE', 'DEDUCTION', 8, true | khi bật VAT (giá trị khởi đầu — cần chủ dự án xác nhận 8%) |
 | `lot_tracking_enabled`, `serial_tracking_enabled` | SYSTEM | false, false | QĐ-16 |
+| `allow_negative_stock` | SYSTEM | false | Cho phép giao dịch khi hết tồn kho (CR-032, sửa QĐ-03) |
 | `purchase_cost_enabled` | SYSTEM | true | |
 | `shift_required` | BRANCH | false | kết ca — mặc định tắt từ 03/12 (CR-018, migration 0010) |
 | `shift_open_time_editable` | SYSTEM | false | |

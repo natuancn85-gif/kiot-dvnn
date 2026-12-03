@@ -10,6 +10,8 @@ import {
   type NguonHang,
   type NguonKhach,
   type NguonNcc,
+  type NguonNguoiDung,
+  tinhNoTuNgay,
 } from './mo-hinh'
 
 export interface KiotVietApiCauHinh {
@@ -21,6 +23,8 @@ export interface KiotVietApiCauHinh {
   urlXacThuc?: string
   urlApi?: string
   log?: (s: string) => void
+  /** KV-048: đọc hóa đơn của khách đang nợ để tính "nợ từ ngày" (mặc định có). */
+  noTuNgay?: boolean
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- JSON của KiotViet */
@@ -174,6 +178,57 @@ export async function docKiotVietApi(c: KiotVietApiCauHinh): Promise<DuLieuNguon
     )
   }
 
+  // KV-048 (CR-033): "nợ từ ngày" của khách đang nợ — đọc hóa đơn mới → cũ đến khi đủ số nợ.
+  if (c.noTuNgay !== false) {
+    const coNo = khach.filter((k) => /^\d+$/.test(k.no) && k.no !== '0')
+    log(`Tính "nợ từ ngày" cho ${coNo.length} khách đang nợ…`)
+    let i = 0
+    for (const k of coNo) {
+      if (++i % 50 === 0) log(`  nợ từ ngày: ${i}/${coNo.length}`)
+      try {
+        const hd: { ngay: string; tong: string }[] = []
+        const can = BigInt(k.no)
+        let cong = 0n
+        for (let cur = 0; cur < 2000; cur += PAGE) {
+          const p = await get('/invoices', {
+            customerCode: k.ma,
+            orderBy: 'purchaseDate',
+            orderDirection: 'Desc',
+            pageSize: String(PAGE),
+            currentItem: String(cur),
+          })
+          const data: J[] = p.data ?? []
+          for (const h of data) {
+            if (h.status === 2) continue // đã hủy
+            const tong = chuanSo(h.total, 0) || '0'
+            hd.push({ ngay: chuanNgay(h.purchaseDate ?? h.createdDate), tong })
+            cong += BigInt(tong.replace(/^-/, '')) * (tong.startsWith('-') ? -1n : 1n)
+          }
+          if (cong >= can || data.length < PAGE) break
+        }
+        k.noTuNgay = tinhNoTuNgay(k.no, hd)
+      } catch (e) {
+        canhBao.push(`Không tính được "nợ từ ngày" của khách ${k.ma}: ${e instanceof Error ? e.message : e}`)
+      }
+    }
+  }
+
+  // KV-071: tài khoản người dùng (Public API không có vai trò / chi nhánh — chủ cửa hàng gán trong app).
+  let nguoiDung: NguonNguoiDung[] | undefined
+  try {
+    const us = await all('/users')
+    nguoiDung = us
+      .map((u) => ({
+        tenDangNhap: String(u.userName ?? '').trim(),
+        ten: String(u.givenName ?? u.userName ?? '').trim(),
+        dienThoai: String(u.mobilePhone ?? '').trim(),
+        email: String(u.email ?? '').trim(),
+      }))
+      .filter((u) => u.tenDangNhap)
+  } catch (e) {
+    canhBao.push(`Không đọc được danh sách người dùng (${e instanceof Error ? e.message : e})`)
+  }
+
   log('Đọc nhà cung cấp…')
   const sups = await all('/suppliers', { includeTotal: 'true', includeSupplierGroup: 'true' })
   // Dấu của nợ NCC trong API không thống nhất giữa các phiên bản KiotViet: nếu phần lớn số nợ khác 0 là ÂM thì
@@ -213,6 +268,7 @@ export async function docKiotVietApi(c: KiotVietApiCauHinh): Promise<DuLieuNguon
     khach,
     ncc,
     nhomKhach,
+    nguoiDung,
     canhBao,
   }
 }

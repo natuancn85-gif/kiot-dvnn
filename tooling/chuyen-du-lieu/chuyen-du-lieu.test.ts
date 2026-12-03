@@ -285,3 +285,63 @@ describe('KV-050 — nhóm khách', () => {
     ).toEqual(['Khách VIP', 'Nhóm trống', 'Đại lý'])
   })
 })
+
+describe('KV-048 — nợ từ ngày', () => {
+  it('cộng hóa đơn từ mới về cũ đến khi đủ số nợ → ngày hóa đơn đó', async () => {
+    const { tinhNoTuNgay } = await import('./mo-hinh')
+    const hd = [
+      { ngay: '2024-03-01', tong: '100000' },
+      { ngay: '2024-01-01', tong: '100000' },
+      { ngay: '2024-02-01', tong: '100000' },
+    ]
+    expect(tinhNoTuNgay('150000', hd)).toBe('2024-02-01')
+    expect(tinhNoTuNgay('100000', hd)).toBe('2024-03-01')
+    expect(tinhNoTuNgay('999999', hd)).toBe('2024-01-01') // nợ có từ trước → hóa đơn cũ nhất
+    expect(tinhNoTuNgay('0', hd)).toBe('')
+    expect(tinhNoTuNgay('-5000', hd)).toBe('')
+    expect(tinhNoTuNgay('5000', [])).toBe('')
+  })
+
+  it('đọc từ KiotViet giả: khách nợ 150.0xx, hóa đơn 60.000 mỗi 30 ngày → nợ từ hóa đơn thứ 3', async () => {
+    const { chayKiotVietGia } = await import('./kiotviet-gia')
+    const { docKiotVietApi } = await import('./kiotviet-api')
+    const srv = await chayKiotVietGia(0, 5)
+    const port = (srv.address() as { port: number }).port
+    try {
+      const d = await docKiotVietApi({
+        gianHang: 'demo',
+        clientId: 'x',
+        clientSecret: 'y',
+        urlXacThuc: `http://localhost:${port}`,
+        urlApi: `http://localhost:${port}`,
+      })
+      const k = d.khach.find((x) => x.ma === 'KHKV0010')!
+      const ngay3 = new Date(Date.now() - 65 * 86_400_000).toISOString().slice(0, 10)
+      expect(k.noTuNgay).toBe(ngay3)
+      expect(d.khach.find((x) => x.ma === 'KHKV0001')!.noTuNgay).toBeUndefined() // không nợ
+      expect(d.nguoiDung?.map((u) => u.tenDangNhap)).toEqual(['admin', 'THUNGANKV1', 'kho.kv'])
+    } finally {
+      srv.close()
+    }
+  })
+})
+
+describe('KV-071 — người dùng', () => {
+  it('bỏ tài khoản đã có (không phân biệt hoa thường), chuẩn SĐT, báo tên không hợp lệ', async () => {
+    const { nguoiDungCanTao, chuanSdt } = await import('./nguoi-dung')
+    expect(chuanSdt('+84 987 663 843')).toBe('0987663843')
+    expect(chuanSdt('0909 111 222')).toBe('0909111222')
+    expect(chuanSdt('abc')).toBe('')
+    const r = nguoiDungCanTao(
+      [
+        { tenDangNhap: 'ADMIN', ten: 'Chủ', dienThoai: '', email: '' },
+        { tenDangNhap: 'HOANGKB', ten: 'Hoàng', dienThoai: '+84 987 663 843', email: 'x' },
+        { tenDangNhap: 'hoangkb', ten: 'Trùng', dienThoai: '', email: '' },
+        { tenDangNhap: 'tên có dấu', ten: 'Lỗi', dienThoai: '', email: 'a@b.vn' },
+      ],
+      ['admin'],
+    )
+    expect(r.tao).toEqual([{ tenDangNhap: 'HOANGKB', ten: 'Hoàng', dienThoai: '0987663843', email: '' }])
+    expect(r.boQua).toHaveLength(1)
+  })
+})

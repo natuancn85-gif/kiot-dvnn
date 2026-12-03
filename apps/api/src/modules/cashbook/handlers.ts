@@ -3,8 +3,8 @@
  * Thanh toán công nợ = phiếu thu/chi kèm phân bổ (hợp đồng mục 8): phân bổ chọn tay → PlanAllocation; phần còn lại
  * bộ ghi sổ tự phân bổ cũ trước. buildLedgerPlan / checkConstraints là hàm thuần.
  */
-import type { DocSource, PaymentMethod } from '@kiot/contracts'
-import { D, money, toD } from '@kiot/domain-core'
+import { DomainError, type DocSource, type PaymentMethod } from '@kiot/contracts'
+import { D, businessDate, money, toD } from '@kiot/domain-core'
 import {
   type DocumentHandler,
   type LedgerPlan,
@@ -268,6 +268,8 @@ export interface DebtAdjustmentDoc extends DocBase {
   partnerId: string
   /** Giá trị nợ sau điều chỉnh (nợ − khoản có chưa phân bổ). Âm = đối tác đang có tiền dư. */
   newDebt: string
+  /** CR-033: "nợ từ ngày" (YYYY-MM-DD) — ngày phát sinh gốc khi nhập nợ đầu kỳ; chỉ dùng khi nợ tăng. */
+  debtSince?: string | null
 }
 
 /** DCN: đưa số nợ về giá trị mới (nhập nợ đầu kỳ, sửa sai lệch). Phần chênh = mới − cũ lúc ghi sổ. */
@@ -275,8 +277,10 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
   docType: 'DCN',
   replaceCodePolicy: 'SUFFIX',
   presetId: (d) => d.id,
-  validateStatic(d) {
+  validateStatic(d, ctx) {
     if (!toD(d.newDebt).isInteger()) throw new Error('Số nợ phải là số nguyên đồng')
+    if (d.debtSince && d.debtSince > businessDate(ctx.now))
+      throw new DomainError('VALIDATION_FAILED', '"Nợ từ ngày" không được sau ngày hôm nay')
   },
   lockKeys: (d) => ({ stock: [], partners: [{ type: d.partnerType, id: d.partnerId }] }),
   buildLedgerPlan(d, snap) {
@@ -284,7 +288,12 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
     const p = snap.partner(d.partnerType, d.partnerId)
     const delta = toD(d.newDebt).minus(p.debt.minus(p.unallocatedCredit))
     if (!delta.isZero())
-      plan.partner.push({ type: d.partnerType, partnerId: d.partnerId, amountChange: money(delta) })
+      plan.partner.push({
+        type: d.partnerType,
+        partnerId: d.partnerId,
+        amountChange: money(delta),
+        ...(d.debtSince && delta.gt(0) ? { openSince: new Date(`${d.debtSince}T00:00:00+07:00`) } : {}),
+      })
     return plan
   },
   checkConstraints(_d, plan): Violation[] {
@@ -296,8 +305,16 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
     const b = await PartnerQuery.balance(tx, { type: d.partnerType, partnerId: d.partnerId })
     const delta = toD(d.newDebt).minus(b.debt.minus(b.unallocatedCredit))
     await tx.query(
-      `INSERT INTO debt_adjustments(${HEAD_COLS}, partner_type, partner_id, new_debt, delta) VALUES (${HEAD_VALS},$12,$13,$14,$15)`,
-      [...docHead(d, a), d.partnerType, d.partnerId, d.newDebt, money(delta).toString()],
+      `INSERT INTO debt_adjustments(${HEAD_COLS}, partner_type, partner_id, new_debt, delta, debt_since)
+       VALUES (${HEAD_VALS},$12,$13,$14,$15,$16)`,
+      [
+        ...docHead(d, a),
+        d.partnerType,
+        d.partnerId,
+        d.newDebt,
+        money(delta).toString(),
+        d.debtSince && delta.gt(0) ? d.debtSince : null,
+      ],
     )
   },
   onCancelled: onCancelled('debt_adjustments') as DocumentHandler<DebtAdjustmentDoc>['onCancelled'],

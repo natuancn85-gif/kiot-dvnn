@@ -4058,6 +4058,11 @@ export interface components {
             partnerId: string;
             /** @description Giá trị nợ sau điều chỉnh (âm = đối tác đang có tiền dư) */
             newDebt: string;
+            /**
+             * @description Nợ từ ngày (CR-033): ngày phát sinh gốc của khoản nợ nhập đầu kỳ — tính "số ngày nợ"; ngày phiếu giữ nguyên
+             * @example 2023-05-20
+             */
+            debtSince?: string | null;
             note?: string | null;
         };
         PurchaseReturnLineDto: {

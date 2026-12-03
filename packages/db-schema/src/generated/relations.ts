@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, debtAdjustments, purchaseCostTypes, purchaseReceiptLines, purchaseReceipts, purchaseReceiptCosts, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, disposalLines, internalIssueTypes, internalIssues, internalIssueLines, transfers, transferLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, orderLines, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptLines, purchaseReceipts, purchaseReceiptCosts, debtAdjustments, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, disposalLines, internalIssueTypes, internalIssues, internalIssueLines, transfers, transferLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, orderLines, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -161,12 +161,6 @@ export const usersRelations = relations(users, ({one, many}) => ({
 	paymentDiscounts_createdBy: many(paymentDiscounts, {
 		relationName: "paymentDiscounts_createdBy_users_id"
 	}),
-	debtAdjustments_cancelledBy: many(debtAdjustments, {
-		relationName: "debtAdjustments_cancelledBy_users_id"
-	}),
-	debtAdjustments_createdBy: many(debtAdjustments, {
-		relationName: "debtAdjustments_createdBy_users_id"
-	}),
 	purchaseCostTypes_createdBy: many(purchaseCostTypes, {
 		relationName: "purchaseCostTypes_createdBy_users_id"
 	}),
@@ -181,6 +175,12 @@ export const usersRelations = relations(users, ({one, many}) => ({
 	}),
 	purchaseReceipts_receivedBy: many(purchaseReceipts, {
 		relationName: "purchaseReceipts_receivedBy_users_id"
+	}),
+	debtAdjustments_cancelledBy: many(debtAdjustments, {
+		relationName: "debtAdjustments_cancelledBy_users_id"
+	}),
+	debtAdjustments_createdBy: many(debtAdjustments, {
+		relationName: "debtAdjustments_createdBy_users_id"
 	}),
 	purchaseReceiptVersions: many(purchaseReceiptVersions),
 	purchaseReturns_cancelledBy: many(purchaseReturns, {
@@ -356,8 +356,8 @@ export const branchesRelations = relations(branches, ({one, many}) => ({
 	shifts: many(shifts),
 	cashDocs: many(cashDocs),
 	paymentDiscounts: many(paymentDiscounts),
-	debtAdjustments: many(debtAdjustments),
 	purchaseReceipts: many(purchaseReceipts),
+	debtAdjustments: many(debtAdjustments),
 	purchaseReturns: many(purchaseReturns),
 	invoices: many(invoices),
 	salesReturns: many(salesReturns),
@@ -1066,23 +1066,6 @@ export const paymentDiscountsRelations = relations(paymentDiscounts, ({one}) => 
 	}),
 }));
 
-export const debtAdjustmentsRelations = relations(debtAdjustments, ({one}) => ({
-	branch: one(branches, {
-		fields: [debtAdjustments.branchId],
-		references: [branches.id]
-	}),
-	user_cancelledBy: one(users, {
-		fields: [debtAdjustments.cancelledBy],
-		references: [users.id],
-		relationName: "debtAdjustments_cancelledBy_users_id"
-	}),
-	user_createdBy: one(users, {
-		fields: [debtAdjustments.createdBy],
-		references: [users.id],
-		relationName: "debtAdjustments_createdBy_users_id"
-	}),
-}));
-
 export const purchaseCostTypesRelations = relations(purchaseCostTypes, ({one, many}) => ({
 	user_createdBy: one(users, {
 		fields: [purchaseCostTypes.createdBy],
@@ -1166,6 +1149,23 @@ export const purchaseReceiptCostsRelations = relations(purchaseReceiptCosts, ({o
 	purchaseReceipt: one(purchaseReceipts, {
 		fields: [purchaseReceiptCosts.receiptId],
 		references: [purchaseReceipts.id]
+	}),
+}));
+
+export const debtAdjustmentsRelations = relations(debtAdjustments, ({one}) => ({
+	branch: one(branches, {
+		fields: [debtAdjustments.branchId],
+		references: [branches.id]
+	}),
+	user_cancelledBy: one(users, {
+		fields: [debtAdjustments.cancelledBy],
+		references: [users.id],
+		relationName: "debtAdjustments_cancelledBy_users_id"
+	}),
+	user_createdBy: one(users, {
+		fields: [debtAdjustments.createdBy],
+		references: [users.id],
+		relationName: "debtAdjustments_createdBy_users_id"
 	}),
 }));
 

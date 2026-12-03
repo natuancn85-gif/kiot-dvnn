@@ -53,6 +53,7 @@ const LABELS: Record<SettingKey, { group: string; label: string; options?: Recor
   price_includes_vat: { group: 'Thuế', label: 'Giá bán đã gồm thuế' },
   lot_tracking_enabled: { group: 'Hàng hóa', label: 'Quản lý Lô – Hạn sử dụng (GĐ2)' },
   serial_tracking_enabled: { group: 'Hàng hóa', label: 'Quản lý Serial/IMEI (GĐ2)' },
+  allow_negative_stock: { group: 'Hàng hóa', label: 'Cho phép giao dịch khi hết tồn kho' },
   purchase_cost_enabled: { group: 'Mua hàng', label: 'Chi phí nhập hàng' },
   shift_required: { group: 'Kết ca', label: 'Bật kết ca ở chi nhánh này' },
   shift_open_time_editable: { group: 'Kết ca', label: 'Cho sửa giờ mở ca' },

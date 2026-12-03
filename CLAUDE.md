@@ -19,7 +19,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 
 - QĐ-01 Giá vốn bình quân di động theo hàng × chi nhánh; tồn theo kho.
 - QĐ-02 Không đổi thời gian giao dịch về quá khứ, trừ Chủ cửa hàng; đổi thì tính lại giá vốn (mở ở lát 3). Sửa 03/12 (CR-018): chọn giờ bán lúc lập hóa đơn theo quyền `sales.invoice.change_time` (gán cho vai trò).
-- QĐ-03 Online cấm bán âm kho; hóa đơn offline luôn được nhận + Cảnh báo bán âm kho.
+- QĐ-03 Online cấm bán âm kho; hóa đơn offline luôn được nhận + Cảnh báo bán âm kho. Sửa 03/12 (CR-032): thiết lập
+  `allow_negative_stock` (mặc định tắt) bật → online cũng được làm âm kho (bán, chuyển, xuất hủy, hủy phiếu nhập, đổi giờ).
 - QĐ-04 Chuyển hàng nhận đúng số trên phiếu; lệch → "Báo lệch", xử lý bằng chứng từ.
 - QĐ-05 Kiểm kho: hàng không có trong phiếu giữ nguyên tồn; lệch = thực tế − tồn lúc đếm.
 - QĐ-06 Tiền cọc đặt hàng tự trừ vào hóa đơn đầu tiên tạo từ đơn (GĐ2).
@@ -57,7 +58,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Bảng danh mục đồng bộ xuống máy bán phải có cột `txid xid8` + trigger `bump_sync_txid` (danh sách `packages/db-schema/src/sync-tables.ts`; test kiểm).
 - Không đặt CHECK `on_hand ≥ 0` (hóa đơn offline được làm âm kho).
 - Trong `apps/api`, module A chỉ import module B qua `modules/B/index.ts`.
-- Chứng từ xuất kho online: `checkConstraints` gọi `checkStockAvailable(plan, snap, ctx.source)` (kiểm sau khóa). Cột ⚙ giá vốn dòng → `plan.lineCostTable`;
+- Chứng từ xuất kho online: `checkConstraints` gọi `checkStockAvailable(plan, snap, ctx.source)` (kiểm sau khóa; tự bỏ qua khi
+  `snap.allowNegativeStock` — CR-032). Cột ⚙ giá vốn dòng → `plan.lineCostTable`;
   chỉ số mua của khách → `plan.customerSales` (CR-008). Đọc bảng sổ: qua `*Query` của posting-engine; ngoại lệ `reports` và `sync` (chỉ SELECT).
 - `domain-core` không import Node / CSDL / mạng (chạy trên trình duyệt).
 - Không tự đổi quyết định đã chốt — thấy cần đổi thì hỏi chủ dự án.
@@ -108,6 +110,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   tượng mới vào đó). Chuyển dữ liệu: khách / NCC chi nhánh KiotViet đã ngừng phải `--chi-nhanh-cu` / `--bo-chi-nhanh-cu`, không dồn ngầm.
 - H13 (CR-031): tìm hàng dùng `productMatchSql` / `productRankSql` (`modules/catalog/search-sql.ts`, hàm SQL `bo_dau`) — không dấu, nhiều từ,
   xếp hạng; máy bán dùng `hangKhop` (domain-core) cùng quy tắc. Ô tìm hàng mới: gọi `/catalog/lookup` hoặc dùng 2 hàm này, không tự viết `LIKE`.
+- H14 (CR-032–034): bán khi hết tồn theo thiết lập `allow_negative_stock` (engine đọc qua `providers.stockPolicy`, gán `snap.allowNegativeStock`).
+  Nợ đầu kỳ chuyển từ KiotViet mang `debtSince` (khoản nợ mở lấy ngày gốc qua `PlanPartnerLine.openSince`; ngày phiếu không đổi — QĐ-02 giữ nguyên).
+  Công cụ chuyển dữ liệu tạo người dùng KiotViet ở trạng thái ngừng hoạt động — không bao giờ in / đặt mật khẩu thay chủ cửa hàng.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

@@ -258,6 +258,7 @@ export async function executePlan(
     if (!l.reversesEntryId) {
       const k = `${l.type}|${l.partnerId}|${d.docType}|${d.docId}`
       const cur = open.get(k) ?? { partner: { type: l.type, id: l.partnerId }, ...d, amt: new D(0) }
+      if (l.openSince && !l.asDoc && l.openSince < cur.time) cur.time = l.openSince
       cur.amt = cur.amt.plus(l.amountChange)
       open.set(k, cur)
     }
