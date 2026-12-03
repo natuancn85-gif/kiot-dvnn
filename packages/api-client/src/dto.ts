@@ -214,6 +214,15 @@ export interface ProductDto {
   barcodes: string[]
   inactiveBranchIds: string[]
   shelfIds: string[]
+  /** Gói 4: thành phần combo. */
+  components: {
+    productId: string
+    code: string
+    name: string
+    unitName: string
+    quantity: string
+    basePrice: string
+  }[]
   onHand?: string
   cost?: string
 }

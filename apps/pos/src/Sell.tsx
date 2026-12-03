@@ -720,10 +720,13 @@ export function Sell({
       const over: string[] = []
       for (const l of [...view.lines, ...view.gifts]) {
         const p = l.product
-        if (!p || p.type !== 'GOODS') continue
-        const q = toD(l.line.qty).times(p.conversionValue)
-        if (q.gt(catalog.onHand(wh, p.baseId))) over.push(p.code)
-        stock.push({ warehouseId: wh, productId: p.baseId, qty: q.toString() })
+        if (!p) continue
+        // Gói 4: combo trừ tồn từng thành phần.
+        for (const part of catalog.stockParts(p)) {
+          const q = toD(l.line.qty).times(part.qtyPerUnit)
+          if (q.gt(catalog.onHand(wh, part.baseId)) && !over.includes(p.code)) over.push(p.code)
+          stock.push({ warehouseId: wh, productId: part.baseId, qty: q.toString() })
+        }
       }
       const print = printInput(draft, view, code)
       await enqueue({
@@ -830,11 +833,7 @@ export function Sell({
           onPick={addProduct}
           onNotFound={(q) => toast.error(`Không tìm thấy hàng "${q}"`)}
           onCreate={perms.has('catalog.product.create') && online ? (q) => setNewProduct(q) : undefined}
-          stockOf={(p) =>
-            catalog && p.type === 'GOODS'
-              ? toD(catalog.onHand(wh, p.baseId)).div(p.conversionValue).toDecimalPlaces(4).toString()
-              : null
-          }
+          stockOf={(p) => (catalog && p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
           pinned={pinned}
           onTogglePin={(id) =>
             setPinned((x) => {
@@ -1032,7 +1031,7 @@ export function Sell({
                   const l = v.line
                   const p = v.product
                   const units = p ? catalog.unitsOf(p) : []
-                  const short = p && p.type === 'GOODS' && toD(v.onHand).lt(l.qty || '0')
+                  const short = p && p.type !== 'SERVICE' && toD(v.onHand).lt(l.qty || '0')
                   return (
                     <tr key={l.lineId} data-line={p?.code}>
                       <td>{i + 1}</td>
@@ -1191,11 +1190,7 @@ export function Sell({
             catalog={catalog}
             pinned={pinned}
             priceOf={priceOf}
-            stockOf={(p) =>
-              p.type === 'GOODS'
-                ? toD(catalog.onHand(wh, p.baseId)).div(p.conversionValue).toDecimalPlaces(4).toString()
-                : null
-            }
+            stockOf={(p) => (p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
             onPick={addProduct}
           />
         )}

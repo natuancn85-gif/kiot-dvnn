@@ -328,6 +328,14 @@ Thanh toán `{ method: 'VOUCHER', amount: '0', voucherCode }`: trừ `min(mệnh
 - Trả hàng trừ lại điểm của dòng theo tỉ lệ (lần trả cuối trừ hết phần còn lại); hủy / sửa hóa đơn đảo sổ điểm.
 - `GET /api/v1/partners/customers/:id/points` (`partners.customer.view`): lịch sử điểm. Chi tiết hóa đơn trả `pointsEarned`, `pointsUsed`, `lines[].pointsEarned`.
 
+### Combo (Gói 4 — CR-022)
+
+- `POST/PUT /api/v1/catalog/products` nhận `components: [{ productId, quantity }]` khi `type = 'COMBO'` (1–50 dòng, không trùng, không chứa chính nó,
+  không chứa combo khác; hàng không phải combo gửi `components` → `VALIDATION_FAILED`). Đổi loại hàng combo ↔ thường bị chặn.
+- `GET /products`, `/products/:id` trả `components[{ productId, code, name, unitName, quantity, basePrice }]`; combo: tồn = số combo ráp được (làm tròn xuống, không âm),
+  giá vốn = Σ giá vốn thành phần × SL.
+- `DELETE /products/:id` chặn khi hàng đang là thành phần của combo chưa xóa.
+
 ## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
 
 | Method | Đường dẫn | Mô tả | Quyền |

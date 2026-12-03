@@ -33,6 +33,7 @@
 | H1      | Gói 1: ảnh hàng, giá vốn / tồn khi thêm hàng tại quầy, sửa lỗi hoàn tiền trả hàng                                                        | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H1.md`, CR-019                                  |
 | H2      | Gói 2: khuyến mại (4 hình thức) + voucher, áp ở máy bán và máy chủ cùng một hàm                                                          | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H2.md`, CR-020                                  |
 | H3      | Gói 3: tích điểm / đổi điểm (thiết lập, máy bán, trả hàng trừ điểm, lịch sử điểm)                                                        | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H3.md`, CR-021                                  |
+| H4      | Gói 4: hàng combo (form thành phần, tồn / giá vốn combo, máy bán trừ thành phần)                                                         | 4   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H4.md`, CR-022                                  |
 | S22–S23 | Chuyển dữ liệu KiotViet, chạy thử                                                                                                        | 3   | ⬜                                                |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
