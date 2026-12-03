@@ -111,6 +111,12 @@ function ReceiptDetail({
               <tr>
                 <th>Người tạo</th>
                 <td>{r.createdByName}</td>
+                <th>Người nhập</th>
+                <td>{r.receivedByName}</td>
+              </tr>
+              <tr>
+                <th>Số hóa đơn đầu vào</th>
+                <td>{r.supplierInvoiceNo}</td>
                 <th>Ghi chú</th>
                 <td>{r.note}</td>
               </tr>
@@ -153,6 +159,11 @@ function ReceiptDetail({
                       <td>{l.productCode}</td>
                       <td>
                         {l.productName} <span className="k-muted">({l.unitName})</span>
+                        {l.note && (
+                          <div className="k-muted" style={{ fontSize: 12, fontStyle: 'italic' }}>
+                            {l.note}
+                          </div>
+                        )}
                       </td>
                       <td className="k-num">{formatQty(l.qty)}</td>
                       <td className="k-num">{formatMoney(l.unitPrice)}</td>
@@ -378,6 +389,17 @@ export function PurchaseReceiptsPage() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   const [costTypes, setCostTypes] = useState(false)
+  // Vòng 6 (KV-034): lọc người tạo, người nhập, số hóa đơn đầu vào.
+  const [createdBy, setCreatedBy] = useState('')
+  const [receivedBy, setReceivedBy] = useState('')
+  const [invoiceNo, setInvoiceNo] = useState('')
+  const [users, setUsers] = useState<{ id: string; displayName: string }[]>([])
+  useEffect(() => {
+    void api
+      .get<{ items: { id: string; displayName: string }[] }>('/api/v1/inventory/branch-users')
+      .then((r) => setUsers(r.items))
+      .catch(() => setUsers([]))
+  }, [s.branchId])
   const page = usePage<PurchaseReceiptListItemDto>(
     (cursor) =>
       api.get<Page<PurchaseReceiptListItemDto>>('/api/v1/purchasing/purchase-receipts', {
@@ -385,10 +407,14 @@ export function PurchaseReceiptsPage() {
         to: range.to,
         status,
         q,
+        ...(createdBy ? { createdBy } : {}),
+        ...(receivedBy ? { receivedBy } : {}),
+        ...(invoiceNo.trim() ? { supplierInvoiceNo: invoiceNo.trim() } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, s.branchId],
+    [range.from, range.to, status, q, createdBy, receivedBy, invoiceNo, s.branchId],
   )
+  const sums = page.sums
   return (
     <div className="k-page">
       <PageHeader
@@ -441,7 +467,48 @@ export function PurchaseReceiptsPage() {
               <option value="CANCELLED">Đã hủy</option>
               <option value="DRAFT,COMPLETED,CANCELLED">Tất cả</option>
             </select>
+            <select
+              className="k-select"
+              aria-label="Người tạo"
+              value={createdBy}
+              onChange={(e) => setCreatedBy(e.target.value)}
+            >
+              <option value="">Người tạo: tất cả</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.displayName}
+                </option>
+              ))}
+            </select>
+            <select
+              className="k-select"
+              aria-label="Người nhập"
+              value={receivedBy}
+              onChange={(e) => setReceivedBy(e.target.value)}
+            >
+              <option value="">Người nhập: tất cả</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.displayName}
+                </option>
+              ))}
+            </select>
+            <input
+              className="k-input"
+              style={{ width: 170 }}
+              placeholder="Số hóa đơn đầu vào"
+              aria-label="Số hóa đơn đầu vào"
+              value={invoiceNo}
+              onChange={(e) => setInvoiceNo(e.target.value)}
+            />
           </>
+        }
+        total={page.total}
+        sums={
+          sums && {
+            totalPayable: formatMoney(sums.totalPayable ?? '0'),
+            paid: formatMoney(sums.paid ?? '0'),
+          }
         }
         columns={[
           { key: 'code', title: 'Mã phiếu', width: 130 },
@@ -457,6 +524,12 @@ export function PurchaseReceiptsPage() {
             title: 'Nhà cung cấp',
             render: (x) => x.supplier?.name ?? '—',
             exportValue: (x) => x.supplier?.name ?? '',
+          },
+          {
+            key: 'supplierInvoiceNo',
+            title: 'Số HĐ đầu vào',
+            width: 130,
+            render: (x) => x.supplierInvoiceNo ?? '',
           },
           { key: 'warehouseName', title: 'Kho', width: 140 },
           {

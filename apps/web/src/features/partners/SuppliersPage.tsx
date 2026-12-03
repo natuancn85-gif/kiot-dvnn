@@ -69,7 +69,7 @@ const EMPTY: Form = {
 }
 const nul = (v: string) => (v.trim() ? v.trim() : null)
 
-function SupplierForm({
+export function SupplierForm({
   open,
   supplier,
   groups,

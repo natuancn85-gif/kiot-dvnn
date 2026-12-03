@@ -30,6 +30,8 @@ export interface ReceiptInput {
   supplierId?: string | null
   note?: string | null
   receivedBy?: string | null
+  /** Số hóa đơn đầu vào của NCC (vòng 6, CR-026). */
+  supplierInvoiceNo?: string | null
   lines: ReceiptLineInput[]
   discount?: string | null
   discountRatio?: string | null
@@ -163,6 +165,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
       blockOverdraft: await this.settings.get<boolean>('block_cash_overdraft'),
       note: b.note ?? null,
       receivedBy: b.receivedBy ?? null,
+      supplierInvoiceNo: b.supplierInvoiceNo?.trim() || null,
       clientUuid: o.clientUuid,
       createdBy: a.userId,
       source: 'web',
@@ -196,6 +199,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
       supplierId: (x.supplier_id as string) ?? null,
       note: (x.note as string) ?? null,
       receivedBy: (x.received_by as string) ?? null,
+      supplierInvoiceNo: (x.supplier_invoice_no as string) ?? null,
       lines: lines.rows.map((l) => ({
         productId: l.product_id,
         qty: s(l.qty)!,
@@ -394,17 +398,22 @@ export class PurchaseReceiptsService implements OnModuleInit {
     return this.create(a, key, 'draft', { ...input, payment: null, note: input.note })
   }
 
-  async updateInfo(a: AuthContext, id: string, b: { note?: string | null; receivedBy?: string | null }) {
+  async updateInfo(
+    a: AuthContext,
+    id: string,
+    b: { note?: string | null; receivedBy?: string | null; supplierInvoiceNo?: string | null },
+  ) {
     this.need(a, 'purchasing.receipt.update')
     const x = await this.row(id)
     this.own(a, x)
     await withTx(this.pool, async (tx) => {
       await tx.query(
-        `UPDATE purchase_receipts SET note = $2, received_by = $3, updated_at = now() WHERE id = $1`,
+        `UPDATE purchase_receipts SET note = $2, received_by = $3, supplier_invoice_no = $4, updated_at = now() WHERE id = $1`,
         [
           id,
           b.note === undefined ? x.note : b.note,
           b.receivedBy === undefined ? x.received_by : b.receivedBy,
+          b.supplierInvoiceNo === undefined ? x.supplier_invoice_no : b.supplierInvoiceNo?.trim() || null,
         ],
       )
       await this.audit.write(tx, a, {
@@ -414,7 +423,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
         entityId: id,
         entityCode: x.code,
         branchId: a.branchId,
-        before: { note: x.note, receivedBy: x.received_by },
+        before: { note: x.note, receivedBy: x.received_by, supplierInvoiceNo: x.supplier_invoice_no },
         after: b,
       })
     })
@@ -492,6 +501,39 @@ export class PurchaseReceiptsService implements OnModuleInit {
     }
   }
 
+  /**
+   * Vòng 6 (KV-032): gợi ý khi tìm hàng lúc lập phiếu nhập — tồn ở chi nhánh (theo đơn vị của hàng đó) và giá nhập
+   * gần nhất (đơn giá trên phiếu đã nhập gần nhất của đúng đơn vị đó ở chi nhánh).
+   */
+  async productHints(a: AuthContext, productIds: string[]) {
+    const ids = [...new Set(productIds)].slice(0, 50)
+    if (!ids.length) return { items: [] }
+    const prods = await this.pool.query<{ id: string; base: string; conv: string }>(
+      `SELECT id, COALESCE(master_unit_id, id) AS base, conversion_value::text AS conv FROM products WHERE id = ANY($1)`,
+      [ids],
+    )
+    const bases = [...new Set(prods.rows.map((x) => x.base))]
+    const stock = await StockQuery.onHand(this.pool, { branchId: a.branchId!, productIds: bases })
+    const onHand = new Map<string, ReturnType<typeof toD>>()
+    for (const r of stock)
+      onHand.set(r.productId, (onHand.get(r.productId) ?? toD(0)).plus(r.onHand.toString()))
+    const last = await this.pool.query<{ product_id: string; price: string }>(
+      `SELECT DISTINCT ON (l.product_id) l.product_id, l.unit_price::text AS price
+         FROM purchase_receipt_lines l JOIN purchase_receipts r ON r.id = l.receipt_id
+        WHERE l.product_id = ANY($1) AND r.branch_id = $2 AND r.status = 'COMPLETED'
+        ORDER BY l.product_id, r.txn_time DESC, r.id DESC`,
+      [ids, a.branchId],
+    )
+    const lastBy = new Map(last.rows.map((x) => [x.product_id, x.price]))
+    return {
+      items: prods.rows.map((x) => ({
+        productId: x.id,
+        onHand: (onHand.get(x.base) ?? toD(0)).div(x.conv).toDecimalPlaces(4).toString(),
+        lastPrice: lastBy.has(x.id) ? toD(lastBy.get(x.id)!).toString() : null,
+      })),
+    }
+  }
+
   async list(
     a: AuthContext,
     q: {
@@ -500,40 +542,66 @@ export class PurchaseReceiptsService implements OnModuleInit {
       status?: string
       q?: string
       supplierId?: string
+      /** Vòng 6 (KV-034): lọc người tạo, người nhập, số hóa đơn đầu vào. */
+      createdBy?: string
+      receivedBy?: string
+      supplierInvoiceNo?: string
       cursor?: string
       limit?: number
     },
   ) {
     const limit = Math.min(q.limit ?? 50, 200)
-    const r = await this.pool.query(
-      `SELECT r.id, r.code, r.status, r.txn_time, r.version_no, r.warehouse_id, w.name AS warehouse_name, r.supplier_id,
-         s.code AS supplier_code, s.name AS supplier_name, r.total_goods::text, r.discount::text, r.total_payable::text,
-         r.paid::text, r.debt::text, r.created_by, u.display_name AS created_by_name, r.note
-       FROM purchase_receipts r JOIN warehouses w ON w.id = r.warehouse_id
+    const where = `FROM purchase_receipts r JOIN warehouses w ON w.id = r.warehouse_id
        LEFT JOIN suppliers s ON s.id = r.supplier_id LEFT JOIN users u ON u.id = r.created_by
        WHERE r.branch_id = $1
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
          AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR s.code ILIKE '%' || $5 || '%'
+              OR r.supplier_invoice_no ILIKE '%' || $5 || '%'
               OR EXISTS (SELECT 1 FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id
                          WHERE l.receipt_id = r.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
          AND ($6::uuid IS NULL OR r.supplier_id = $6)
-         AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-       ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
-      [
-        a.branchId,
-        q.from ?? null,
-        q.to ?? null,
-        q.status || null,
-        q.q || null,
-        q.supplierId ?? null,
-        q.cursor ?? null,
-        limit + 1,
-      ],
+         AND ($7::uuid IS NULL OR r.created_by = $7)
+         AND ($8::uuid IS NULL OR r.received_by = $8)
+         AND ($9::text IS NULL OR r.supplier_invoice_no ILIKE '%' || $9 || '%')`
+    const params = [
+      a.branchId,
+      q.from ?? null,
+      q.to ?? null,
+      q.status || null,
+      q.q || null,
+      q.supplierId ?? null,
+      q.createdBy || null,
+      q.receivedBy || null,
+      q.supplierInvoiceNo?.trim() || null,
+    ]
+    const r = await this.pool.query(
+      `SELECT r.id, r.code, r.status, r.txn_time, r.version_no, r.warehouse_id, w.name AS warehouse_name, r.supplier_id,
+         s.code AS supplier_code, s.name AS supplier_name, r.total_goods::text, r.discount::text, r.total_payable::text,
+         r.paid::text, r.debt::text, r.created_by, u.display_name AS created_by_name, r.note, r.supplier_invoice_no
+       ${where}
+         AND ($10::text IS NULL OR (r.txn_time, r.id) < (split_part($10, '|', 1)::timestamptz, split_part($10, '|', 2)::uuid))
+       ORDER BY r.txn_time DESC, r.id DESC LIMIT $11`,
+      [...params, q.cursor ?? null, limit + 1],
     )
     const rows = r.rows.slice(0, limit)
     const last = rows[rows.length - 1]
+    // Trang đầu: tổng số phiếu + dòng tổng (chỉ phiếu đã nhập).
+    const head = q.cursor
+      ? null
+      : (
+          await this.pool.query(
+            `SELECT COUNT(*)::int AS n,
+               COALESCE(SUM(r.total_goods) FILTER (WHERE r.status = 'COMPLETED'), 0)::text AS goods,
+               COALESCE(SUM(r.discount) FILTER (WHERE r.status = 'COMPLETED'), 0)::text AS discount,
+               COALESCE(SUM(r.total_payable) FILTER (WHERE r.status = 'COMPLETED'), 0)::text AS payable,
+               COALESCE(SUM(r.paid) FILTER (WHERE r.status = 'COMPLETED'), 0)::text AS paid,
+               COALESCE(SUM(r.debt) FILTER (WHERE r.status = 'COMPLETED'), 0)::text AS debt
+             ${where}`,
+            params,
+          )
+        ).rows[0]
     return {
       items: rows.map((x) => ({
         id: x.id,
@@ -551,9 +619,22 @@ export class PurchaseReceiptsService implements OnModuleInit {
         debt: s(x.debt),
         createdByName: x.created_by_name,
         note: x.note,
+        supplierInvoiceNo: (x.supplier_invoice_no as string) ?? null,
       })),
       nextCursor:
         r.rows.length > limit && last ? `${(last.txn_time as Date).toISOString()}|${last.id}` : null,
+      ...(head
+        ? {
+            total: head.n as number,
+            sums: {
+              totalGoods: head.goods as string,
+              discount: head.discount as string,
+              totalPayable: head.payable as string,
+              paid: head.paid as string,
+              debt: head.debt as string,
+            },
+          }
+        : {}),
     }
   }
 
@@ -602,6 +683,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
       note: (x.note as string) ?? null,
       receivedBy: (x.received_by as string) ?? null,
       receivedByName: name(x.received_by),
+      supplierInvoiceNo: (x.supplier_invoice_no as string) ?? null,
       createdBy: x.created_by as string,
       createdByName: name(x.created_by),
       cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,

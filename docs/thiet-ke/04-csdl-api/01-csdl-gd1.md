@@ -378,6 +378,7 @@ Khối CT (status IN ('DRAFT','COMPLETED','CANCELLED')) +
 | `paid_fund_id` | uuid | NULL | | quỹ chi |
 | `paid_method` | text | NULL | | |
 | `received_by` | uuid | NULL | | người nhập |
+| `supplier_invoice_no` | text | NULL | | số hóa đơn đầu vào của NCC (vòng 6 — CR-026, migration 0014) |
 
 UNIQUE (`code`) — mã giữ nguyên qua các phiên bản: bản cũ chuyển vào `purchase_receipt_versions`, dòng đầu được cập nhật tại chỗ (xem 5.6). Index (`supplier_id`, `txn_time`).
 

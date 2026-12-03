@@ -1908,6 +1908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchasing/purchase-receipts/product-hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchasingController_productHints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchasing/purchase-receipts": {
         parameters: {
             query?: never;
@@ -4009,6 +4025,16 @@ export interface components {
             /** @description true (mặc định): hủy kèm phiếu chi; false: tiền đã trả thành khoản NCC còn nợ lại mình */
             cancelLinkedVouchers?: boolean;
         };
+        ProductHintDto: {
+            productId: string;
+            /** @description Tồn ở chi nhánh, theo đơn vị của hàng */
+            onHand: string;
+            /** @description Đơn giá nhập gần nhất ở chi nhánh */
+            lastPrice: string | null;
+        };
+        ProductHintsDto: {
+            items: components["schemas"]["ProductHintDto"][];
+        };
         LineDto: {
             productId: string;
             /** @example 10 */
@@ -4040,6 +4066,8 @@ export interface components {
             note?: string | null;
             /** @description Người nhập */
             receivedBy?: string | null;
+            /** @description Số hóa đơn đầu vào của NCC (vòng 6) */
+            supplierInvoiceNo?: string | null;
             lines: components["schemas"]["LineDto"][];
             /** @description Giảm giá phiếu VNĐ */
             discount?: string | null;
@@ -4059,6 +4087,8 @@ export interface components {
             note?: string | null;
             /** @description Người nhập */
             receivedBy?: string | null;
+            /** @description Số hóa đơn đầu vào của NCC (vòng 6) */
+            supplierInvoiceNo?: string | null;
             lines: components["schemas"]["LineDto"][];
             /** @description Giảm giá phiếu VNĐ */
             discount?: string | null;
@@ -4070,6 +4100,7 @@ export interface components {
         InfoBody: {
             note?: string | null;
             receivedBy?: string | null;
+            supplierInvoiceNo?: string | null;
         };
         SalePriceItem: {
             productId: string;
@@ -7212,6 +7243,22 @@ export interface operations {
                 /** @description id chi nhánh hoặc ALL (cần quyền partners.other_branch.view) */
                 branchId?: string;
                 withDebt?: string;
+                /** @description Mặc định: mới tạo lên đầu (vòng 6) */
+                sort?: "created" | "code" | "name";
+                createdFrom?: string;
+                createdTo?: string;
+                /** @description Tháng sinh 1–12 */
+                birthMonth?: string;
+                gender?: "MALE" | "FEMALE" | "OTHER";
+                type?: "PERSON" | "ORGANIZATION";
+                /** @description Nợ hiện tại từ */
+                debtFrom?: string;
+                /** @description Nợ hiện tại tới */
+                debtTo?: string;
+                /** @description Tổng bán trừ trả hàng từ */
+                netFrom?: string;
+                /** @description Tổng bán trừ trả hàng tới */
+                netTo?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -7288,6 +7335,22 @@ export interface operations {
                 /** @description id chi nhánh hoặc ALL (cần quyền partners.other_branch.view) */
                 branchId?: string;
                 withDebt?: string;
+                /** @description Mặc định: mới tạo lên đầu (vòng 6) */
+                sort?: "created" | "code" | "name";
+                createdFrom?: string;
+                createdTo?: string;
+                /** @description Tháng sinh 1–12 */
+                birthMonth?: string;
+                gender?: "MALE" | "FEMALE" | "OTHER";
+                type?: "PERSON" | "ORGANIZATION";
+                /** @description Nợ hiện tại từ */
+                debtFrom?: string;
+                /** @description Nợ hiện tại tới */
+                debtTo?: string;
+                /** @description Tổng bán trừ trả hàng từ */
+                netFrom?: string;
+                /** @description Tổng bán trừ trả hàng tới */
+                netTo?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -7860,6 +7923,14 @@ export interface operations {
                 direction?: "IN" | "OUT";
                 typeId?: string;
                 q?: string;
+                /** @description Vòng 6 */
+                status?: "COMPLETED" | "CANCELLED";
+                /** @description Hạch toán kết quả kinh doanh (vòng 6) */
+                businessResult?: "true" | "false";
+                /** @description Người tạo (vòng 6) */
+                createdBy?: string;
+                /** @description Đối tượng nộp / nhận (vòng 6) */
+                partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
                 cursor?: string;
@@ -7894,6 +7965,14 @@ export interface operations {
                 direction?: "IN" | "OUT";
                 typeId?: string;
                 q?: string;
+                /** @description Vòng 6 */
+                status?: "COMPLETED" | "CANCELLED";
+                /** @description Hạch toán kết quả kinh doanh (vòng 6) */
+                businessResult?: "true" | "false";
+                /** @description Người tạo (vòng 6) */
+                createdBy?: string;
+                /** @description Đối tượng nộp / nhận (vòng 6) */
+                partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
                 cursor?: string;
@@ -7930,6 +8009,14 @@ export interface operations {
                 direction?: "IN" | "OUT";
                 typeId?: string;
                 q?: string;
+                /** @description Vòng 6 */
+                status?: "COMPLETED" | "CANCELLED";
+                /** @description Hạch toán kết quả kinh doanh (vòng 6) */
+                businessResult?: "true" | "false";
+                /** @description Người tạo (vòng 6) */
+                createdBy?: string;
+                /** @description Đối tượng nộp / nhận (vòng 6) */
+                partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
                 cursor?: string;
@@ -8436,6 +8523,31 @@ export interface operations {
             };
         };
     };
+    PurchasingController_productHints: {
+        parameters: {
+            query: {
+                /** @description id hàng, cách nhau dấu phẩy */
+                ids: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductHintsDto"];
+                };
+            };
+        };
+    };
     PurchasingController_list: {
         parameters: {
             query?: {
@@ -8445,6 +8557,12 @@ export interface operations {
                 status?: string;
                 q?: string;
                 supplierId?: string;
+                /** @description Người tạo (vòng 6) */
+                createdBy?: string;
+                /** @description Người nhập (vòng 6) */
+                receivedBy?: string;
+                /** @description Số hóa đơn đầu vào (vòng 6) */
+                supplierInvoiceNo?: string;
                 cursor?: string;
                 limit?: string;
             };

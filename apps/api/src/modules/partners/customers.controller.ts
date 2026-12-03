@@ -126,6 +126,8 @@ class CustomerBody {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(2000) note?:
     string | null
 }
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const SIGNED_MONEY = { maxScale: 2, allowNegative: true }
 class CustomerListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() groupId?: string
@@ -139,6 +141,43 @@ class CustomerListQuery {
   @Matches(/^(ALL|[0-9a-fA-F-]{36})$/)
   branchId?: string
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) withDebt?: string
+  @ApiPropertyOptional({
+    enum: ['created', 'code', 'name'],
+    description: 'Mặc định: mới tạo lên đầu (vòng 6)',
+  })
+  @IsOptional()
+  @IsIn(['created', 'code', 'name'])
+  sort?: 'created' | 'code' | 'name'
+  @ApiPropertyOptional({ example: '2026-11-01' }) @IsOptional() @Matches(DATE_RE) createdFrom?: string
+  @ApiPropertyOptional({ example: '2026-11-30' }) @IsOptional() @Matches(DATE_RE) createdTo?: string
+  @ApiPropertyOptional({ description: 'Tháng sinh 1–12' })
+  @IsOptional()
+  @Matches(/^(1[0-2]|[1-9])$/)
+  birthMonth?: string
+  @ApiPropertyOptional({ enum: ['MALE', 'FEMALE', 'OTHER'] })
+  @IsOptional()
+  @IsIn(['MALE', 'FEMALE', 'OTHER'])
+  gender?: string
+  @ApiPropertyOptional({ enum: ['PERSON', 'ORGANIZATION'] })
+  @IsOptional()
+  @IsIn(['PERSON', 'ORGANIZATION'])
+  type?: string
+  @ApiPropertyOptional({ description: 'Nợ hiện tại từ' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  debtFrom?: string
+  @ApiPropertyOptional({ description: 'Nợ hiện tại tới' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  debtTo?: string
+  @ApiPropertyOptional({ description: 'Tổng bán trừ trả hàng từ' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  netFrom?: string
+  @ApiPropertyOptional({ description: 'Tổng bán trừ trả hàng tới' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  netTo?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

@@ -15,6 +15,7 @@ import type {
   PurchaseReceiptDto,
   ReceiptPreviewDto,
   SupplierDto,
+  SupplierGroupDto,
   WarehouseDto,
 } from '@kiot/api-client'
 import {
@@ -31,11 +32,13 @@ import {
   SelectField,
   TextField,
   formatMoney,
+  formatQty,
   useToast,
 } from '@kiot/ui'
 import { toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { SupplierForm } from '../partners/SuppliersPage'
 
 interface Line {
   key: string
@@ -47,7 +50,11 @@ interface Line {
   unitPrice: string
   discMode: 'VND' | 'PCT'
   disc: string
+  /** Ghi chú dòng (vòng 6, KV-033). */
+  note: string
 }
+/** Vòng 6 (KV-032): tồn ở chi nhánh + giá nhập gần nhất, hiện trong gợi ý và điền sẵn đơn giá. */
+type LookupWithHint = ProductLookupDto & { onHand?: string; lastPrice?: string | null }
 interface CostRow {
   costTypeId: string
   name: string
@@ -57,10 +64,24 @@ interface CostRow {
   value: string
 }
 
-const loadProducts = (q: string) =>
-  api
-    .get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })
-    .then((r) => r.items.filter((p) => p.type === 'GOODS'))
+const loadProducts = async (q: string): Promise<LookupWithHint[]> => {
+  const items = (await api.get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })).items.filter(
+    (p) => p.type === 'GOODS',
+  )
+  if (!items.length) return items
+  const h = await api
+    .get<{ items: { productId: string; onHand: string; lastPrice: string | null }[] }>(
+      '/api/v1/purchasing/purchase-receipts/product-hints',
+      { ids: items.map((p) => p.id).join(',') },
+    )
+    .catch(() => ({ items: [] }))
+  const by = new Map(h.items.map((x) => [x.productId, x]))
+  return items.map((p) => ({
+    ...p,
+    onHand: by.get(p.id)?.onHand,
+    lastPrice: by.get(p.id)?.lastPrice ?? null,
+  }))
+}
 const loadSuppliers = (q: string) =>
   api
     .get<Page<SupplierDto>>('/api/v1/partners/suppliers', { q, status: 'ACTIVE', limit: '20' })
@@ -85,6 +106,43 @@ export function ReceiptEditorPage() {
   const [paid, setPaid] = useState('')
   const [fundId, setFundId] = useState('')
   const [note, setNote] = useState('')
+  const [invoiceNo, setInvoiceNo] = useState('')
+  const [newSupplier, setNewSupplier] = useState<SupplierGroupDto[] | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  /** Vòng 6 (KV-033): thêm dòng từ file Excel (cột Mã hàng, Số lượng, Đơn giá, Giảm giá) — máy chủ đọc file, báo dòng lỗi. */
+  const importLines = async (file: File) => {
+    try {
+      const r = await api.upload<{
+        lines: {
+          productId: string
+          code: string
+          name: string
+          unitName: string
+          qty: string
+          unitPrice: string
+          lineDiscount: string | null
+        }[]
+      }>('/api/v1/purchasing/purchase-receipts/import-lines', file, file.name)
+      setLines((ls) => [
+        ...ls,
+        ...r.lines.map((l) => ({
+          key: crypto.randomUUID(),
+          productId: l.productId,
+          code: l.code,
+          name: l.name,
+          unitName: l.unitName,
+          qty: l.qty,
+          unitPrice: l.unitPrice,
+          discMode: 'VND' as const,
+          disc: l.lineDiscount ?? '',
+          note: '',
+        })),
+      ])
+      toast.success(`Đã thêm ${r.lines.length} dòng từ file`)
+    } catch (e) {
+      setErr(e)
+    }
+  }
   const [preview, setPreview] = useState<ReceiptPreviewDto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -121,6 +179,7 @@ export function ReceiptEditorPage() {
           setWarehouseId(r.warehouseId)
           setSupplier(r.supplier)
           setNote(r.note ?? '')
+          setInvoiceNo(r.supplierInvoiceNo ?? '')
           setLines(
             r.lines.map((l) => ({
               key: l.id,
@@ -132,6 +191,7 @@ export function ReceiptEditorPage() {
               unitPrice: l.unitPrice,
               discMode: l.lineDiscountRatio !== null ? 'PCT' : 'VND',
               disc: l.lineDiscountRatio ?? (l.lineDiscount === '0' ? '' : l.lineDiscount),
+              note: l.note ?? '',
             })),
           )
           if (r.discountRatio !== null) {
@@ -164,12 +224,14 @@ export function ReceiptEditorPage() {
       warehouseId,
       supplierId: supplier?.id ?? null,
       note: note.trim() || null,
+      supplierInvoiceNo: invoiceNo.trim() || null,
       lines: lines
         .filter((l) => l.qty)
         .map((l) => ({
           productId: l.productId,
           qty: l.qty,
           unitPrice: l.unitPrice || '0',
+          ...(l.note.trim() ? { note: l.note.trim() } : {}),
           ...(l.disc
             ? l.discMode === 'PCT'
               ? { lineDiscountRatio: l.disc }
@@ -186,7 +248,7 @@ export function ReceiptEditorPage() {
         ),
       payment: paid && paid !== '0' && fundId ? { amount: paid, fundId } : null,
     }),
-    [warehouseId, supplier, note, lines, disc, discMode, costs, paid, fundId],
+    [warehouseId, supplier, note, invoiceNo, lines, disc, discMode, costs, paid, fundId],
   )
 
   useEffect(() => {
@@ -203,7 +265,7 @@ export function ReceiptEditorPage() {
     return () => clearTimeout(t)
   }, [body])
 
-  const addProduct = useCallback((p: ProductLookupDto) => {
+  const addProduct = useCallback((p: LookupWithHint) => {
     setLines((ls) => {
       const i = ls.findIndex((l) => l.productId === p.id)
       if (i >= 0) {
@@ -227,9 +289,10 @@ export function ReceiptEditorPage() {
           name: p.fullName,
           unitName: p.unitName,
           qty: '1',
-          unitPrice: '',
+          unitPrice: p.lastPrice ?? '',
           discMode: 'VND',
           disc: '',
+          note: '',
         },
       ]
     })
@@ -324,7 +387,7 @@ export function ReceiptEditorPage() {
           <div style={{ display: 'flex', gap: 12, marginBottom: 8 }}>
             <div style={{ flex: 1 }}>
               <Field label="Tìm hàng (mã, tên, mã vạch)">
-                <SearchSuggest<ProductLookupDto>
+                <SearchSuggest<LookupWithHint>
                   ariaLabel="Tìm hàng nhập"
                   placeholder="Gõ hoặc quét mã vạch…"
                   load={loadProducts}
@@ -333,10 +396,36 @@ export function ReceiptEditorPage() {
                   renderItem={(p) => (
                     <span>
                       <b>{p.code}</b> {p.fullName} <span className="k-muted">({p.unitName})</span>
+                      {p.onHand !== undefined && (
+                        <span className="k-muted" style={{ display: 'block', fontSize: 12 }}>
+                          Tồn: {formatQty(p.onHand)}
+                          {p.lastPrice != null && ` · Giá nhập gần nhất: ${formatMoney(p.lastPrice)}`}
+                        </span>
+                      )}
                     </span>
                   )}
                 />
               </Field>
+            </div>
+            <div style={{ alignSelf: 'flex-end' }}>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx"
+                hidden
+                aria-label="File dòng hàng"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void importLines(f)
+                }}
+              />
+              <Button
+                title="File .xlsx có cột Mã hàng, Số lượng, Đơn giá, Giảm giá"
+                onClick={() => fileRef.current?.click()}
+              >
+                Thêm từ Excel
+              </Button>
             </div>
             <div style={{ width: 220 }}>
               <SelectField
@@ -370,7 +459,17 @@ export function ReceiptEditorPage() {
                     <tr key={l.key}>
                       <td>{i + 1}</td>
                       <td>{l.code}</td>
-                      <td>{l.name}</td>
+                      <td>
+                        {l.name}
+                        <input
+                          className="k-input k-input--note"
+                          placeholder="Ghi chú…"
+                          aria-label={`Ghi chú ${l.code}`}
+                          value={l.note}
+                          maxLength={500}
+                          onChange={(e) => setLine(l.key, { note: e.target.value })}
+                        />
+                      </td>
                       <td>{l.unitName}</td>
                       <td className="k-num" style={{ width: 100, maxWidth: 100 }}>
                         <QtyInput
@@ -475,7 +574,35 @@ export function ReceiptEditorPage() {
                 )}
               />
             )}
+            {!supplier && s.can('partners.supplier.create') && (
+              <button
+                className="k-btn k-btn--ghost k-btn--sm"
+                aria-label="Thêm nhà cung cấp"
+                title="Thêm nhà cung cấp mới"
+                onClick={() =>
+                  void api
+                    .get<{ items: SupplierGroupDto[] }>('/api/v1/partners/supplier-groups')
+                    .then((r) => setNewSupplier(r.items))
+                    .catch(setErr)
+                }
+              >
+                + Thêm NCC mới
+              </button>
+            )}
           </Field>
+          <TextField label="Số hóa đơn đầu vào" value={invoiceNo} onChange={setInvoiceNo} />
+          {newSupplier && (
+            <SupplierForm
+              open
+              supplier={null}
+              groups={newSupplier}
+              onClose={() => setNewSupplier(null)}
+              onSaved={(x) => {
+                setNewSupplier(null)
+                setSupplier({ id: x.id, code: x.code, name: x.name, debt: x.debt })
+              }}
+            />
+          )}
           <SumRow label="Tổng tiền hàng" testId="total-goods">
             {formatMoney(t?.totalGoods ?? '0')}
           </SumRow>

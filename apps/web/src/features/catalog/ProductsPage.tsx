@@ -24,9 +24,11 @@ import {
   formatQty,
   useToast,
 } from '@kiot/ui'
+import { toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { DOC_TYPES } from '../inventory/types'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { ProductForm } from './ProductForm'
 import { loadCategories, saveBlob } from './shared'
@@ -412,49 +414,53 @@ function ProductDetail({
               </div>
             </div>
           )}
-          {tab === 'stock' && (
-            <table className="k-table">
-              <thead>
-                <tr>
-                  <th>Chi nhánh</th>
-                  <th>Kho</th>
-                  <th className="k-num">Tồn ({p.masterUnitId ? 'đơn vị cơ bản' : p.unitName})</th>
-                </tr>
-              </thead>
-              <tbody>
-                {stock.map((r) => (
-                  <tr key={r.warehouseId}>
-                    <td>{r.branchName}</td>
-                    <td>{r.warehouseName}</td>
-                    <td className="k-num">{formatQty(r.onHand)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          {tab === 'stock' && <StockTab rows={stock} unit={p.masterUnitId ? 'đơn vị cơ bản' : p.unitName} />}
           {tab === 'card' && (
-            <table className="k-table">
+            <table className="k-table" aria-label="Thẻ kho">
               <thead>
                 <tr>
-                  <th>Thời gian</th>
                   <th>Chứng từ</th>
-                  <th className="k-num">SL</th>
-                  <th className="k-num">Tồn cuối</th>
+                  <th>Thời gian</th>
+                  <th>Loại giao dịch</th>
+                  <th className="k-num">Giá GD</th>
                   {card[0]?.unitCost !== undefined && <th className="k-num">Giá vốn</th>}
+                  <th className="k-num">Số lượng</th>
+                  <th className="k-num">Tồn cuối</th>
+                  <th>Đối tác</th>
                 </tr>
               </thead>
               <tbody>
-                {card.map((r) => (
-                  <tr key={r.id}>
-                    <td>{formatDateTime(r.txnTime)}</td>
-                    <td>
-                      {r.docCode} {r.isReversal && <Badge tone="danger">Hủy</Badge>}
-                    </td>
-                    <td className="k-num">{formatQty(r.qtyChange)}</td>
-                    <td className="k-num">{formatQty(r.onHandAfter)}</td>
-                    {r.unitCost !== undefined && <td className="k-num">{formatMoney(r.unitCost)}</td>}
-                  </tr>
-                ))}
+                {card.map((r) => {
+                  const t = DOC_TYPES[r.docType === 'HDO' ? 'HD' : r.docType]
+                  const href = t?.open(r.docId, r.docCode)
+                  return (
+                    <tr key={r.id}>
+                      <td>
+                        {href ? (
+                          <a
+                            href={href}
+                            onClick={(e) => {
+                              e.preventDefault()
+                              nav(href)
+                            }}
+                          >
+                            {r.docCode}
+                          </a>
+                        ) : (
+                          r.docCode
+                        )}{' '}
+                        {r.isReversal && <Badge tone="danger">Hủy</Badge>}
+                      </td>
+                      <td>{formatDateTime(r.txnTime)}</td>
+                      <td>{t?.label ?? r.docType}</td>
+                      <td className="k-num">{r.txnPrice != null ? formatMoney(r.txnPrice) : ''}</td>
+                      {r.unitCost !== undefined && <td className="k-num">{formatMoney(r.unitCost)}</td>}
+                      <td className="k-num">{formatQty(r.qtyChange)}</td>
+                      <td className="k-num">{formatQty(r.onHandAfter)}</td>
+                      <td>{r.partnerName ?? ''}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           )}
@@ -899,5 +905,57 @@ export function ProductsPage() {
       <ImportModal open={importing} onClose={() => setImporting(false)} onDone={() => void page.reload()} />
       <ProductDetail id={open} onClose={() => setOpen(null)} onChanged={() => void page.reload()} />
     </div>
+  )
+}
+
+/** Vòng 6 (KV-031): tồn theo chi nhánh — mọi chi nhánh được xem (kể cả 0), dòng tổng, ô tìm chi nhánh, SL khách đặt. */
+function StockTab({ rows, unit }: { rows: StockRowDto[]; unit: string }) {
+  const [q, setQ] = useState('')
+  const key = (x: string) =>
+    x
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+  const shown = q ? rows.filter((r) => key(r.branchName).includes(key(q))) : rows
+  const sum = (f: (r: StockRowDto) => string) => shown.reduce((t, r) => t.plus(f(r)), toD(0)).toString()
+  return (
+    <table className="k-table" aria-label="Tồn theo chi nhánh">
+      <thead>
+        <tr>
+          <th>Chi nhánh</th>
+          <th>Kho</th>
+          <th className="k-num">Tồn ({unit})</th>
+          <th className="k-num">Khách đặt</th>
+        </tr>
+        <tr className="k-row--sum" data-testid="stock-sum">
+          <td colSpan={2}>
+            <input
+              className="k-input"
+              placeholder="Tìm tên chi nhánh"
+              aria-label="Tìm chi nhánh"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </td>
+          <td className="k-num">
+            <b>{formatQty(sum((r) => r.onHand))}</b>
+          </td>
+          <td className="k-num">
+            <b>{formatQty(sum((r) => r.customerOrdered))}</b>
+          </td>
+        </tr>
+      </thead>
+      <tbody>
+        {shown.map((r) => (
+          <tr key={r.warehouseId}>
+            <td>{r.branchName}</td>
+            <td>{r.warehouseName}</td>
+            <td className="k-num">{formatQty(r.onHand)}</td>
+            <td className="k-num">{formatQty(r.customerOrdered)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }

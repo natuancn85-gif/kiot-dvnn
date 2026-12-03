@@ -612,6 +612,11 @@ export const CashQuery = {
       direction?: 'IN' | 'OUT'
       voucherTypeId?: string
       q?: string
+      /** Vòng 6 (KV-037): trạng thái, hạch toán KQKD, người tạo, loại đối tượng nộp / nhận. */
+      status?: 'COMPLETED' | 'CANCELLED'
+      businessResult?: boolean
+      createdBy?: string
+      partnerType?: string
       cursor?: string
       limit?: number
     },
@@ -625,6 +630,10 @@ export const CashQuery = {
          AND ($7::text IS NULL OR v.code ILIKE '%' || $7 || '%' OR v.source_doc_code ILIKE '%' || $7 || '%'
               OR v.payer_payee_name ILIKE '%' || $7 || '%' OR v.note ILIKE '%' || $7 || '%')
          AND ($8::bigint IS NULL OR v.seq < $8)
+         AND ($10::text IS NULL OR v.status = $10)
+         AND ($11::bool IS NULL OR v.business_result = $11)
+         AND ($12::uuid IS NULL OR v.created_by = $12)
+         AND ($13::text IS NULL OR ($13 = 'OTHER' AND v.partner_type IS NULL) OR v.partner_type = $13)
        ORDER BY v.seq DESC LIMIT $9`,
       [
         q.fundIds,
@@ -636,6 +645,10 @@ export const CashQuery = {
         q.q || null,
         q.cursor ?? null,
         limit + 1,
+        q.status ?? null,
+        q.businessResult ?? null,
+        q.createdBy ?? null,
+        q.partnerType ?? null,
       ],
     )
     const rows = r.rows.slice(0, limit)
