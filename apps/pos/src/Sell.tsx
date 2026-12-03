@@ -1624,6 +1624,12 @@ export function Sell({
           open={newProduct !== null}
           name={newProduct ?? ''}
           catalog={catalog}
+          warehouseId={wh}
+          canOpening={
+            perms.has('inventory.stocktake.create') &&
+            perms.has('inventory.stocktake.complete') &&
+            perms.has('cost.view')
+          }
           onClose={() => setNewProduct(null)}
           onCreated={async (id) => {
             setNewProduct(null)

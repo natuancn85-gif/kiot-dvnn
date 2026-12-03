@@ -193,6 +193,7 @@ Khối DM · `name text NN UNIQUE`.
 | `apply_tax_reduction` | boolean | NN | false | |
 | `min_qty`, `max_qty` | qty | NULL | | định mức (đơn vị cơ bản) |
 | `description` | text | NULL | | |
+| `image_url` | text | NULL | ≤ 1000 ký tự | ảnh đại diện (migration 0011, CR-019): `/api/v1/catalog/anh/<tên>` hoặc `https://…`; áp cho cả đơn vị quy đổi |
 | `status` | text | NN | 'ACTIVE' | IN ('ACTIVE','INACTIVE') — ngừng kinh doanh toàn hệ thống |
 | `deleted_at` | timestamptz | NULL | | hiển thị `{DEL}` |
 | `txid` | xid8 | NN | | |

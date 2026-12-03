@@ -84,8 +84,10 @@ export function ProductForm({
   const [brands, setBrands] = useState<NamedDto[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const [image, setImage] = useState<string | null>(null)
   useEffect(() => {
     if (!open) return
+    setImage(product?.imageUrl ?? null)
     setF(fromProduct(product))
     setErr(null)
     void loadCategories().then((c) => setCats(flattenCategories(c)))
@@ -362,6 +364,52 @@ export function ProductForm({
       <Button size="sm" onClick={() => set('attributes', [...f.attributes, { name: '', value: '' }])}>
         + Thêm thuộc tính
       </Button>
+      {product && (
+        <div className="k-field" style={{ marginTop: 10 }}>
+          <label>Ảnh hàng (hiện ở máy bán)</label>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            {image ? (
+              <img
+                src={image}
+                alt=""
+                style={{ width: 72, height: 72, objectFit: 'contain', border: '1px solid #e5e7eb' }}
+              />
+            ) : (
+              <span className="k-muted">Chưa có ảnh</span>
+            )}
+            <input
+              type="file"
+              aria-label="Tải ảnh hàng"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                api
+                  .upload<ProductDto>(`/api/v1/catalog/products/${product.id}/image`, file, file.name)
+                  .then((r) => {
+                    setImage(r.imageUrl ?? null)
+                    toast.success('Đã lưu ảnh')
+                  })
+                  .catch(setErr)
+              }}
+            />
+            {image && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  api
+                    .put<ProductDto>(`/api/v1/catalog/products/${product.id}/image`, { imageUrl: null })
+                    .then(() => setImage(null))
+                    .catch(setErr)
+                }
+              >
+                Bỏ ảnh
+              </Button>
+            )}
+          </div>
+          <small className="k-muted">JPG, PNG hoặc WebP, tối đa 2 MB.</small>
+        </div>
+      )}
       <div className="k-field" style={{ marginTop: 10 }}>
         <label>Mô tả</label>
         <textarea

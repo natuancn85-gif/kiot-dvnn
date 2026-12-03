@@ -81,6 +81,8 @@ export interface ReturnDoc {
   clientUuid: string
   createdBy: string
   source: DocSource
+  /** Thiết lập block_cash_overdraft lúc lập — chỉ khi bật mới chặn hoàn tiền mặt vượt tồn quỹ (như phiếu chi). */
+  blockOverdraft?: boolean
 }
 
 /** Phần chưa hoàn → khoản có của khách (công nợ âm). */
@@ -144,7 +146,7 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
     })),
     partners: d.customerId ? [{ type: 'CUSTOMER', id: d.customerId }] : [],
     cashLimitFunds: d.payments
-      .filter((p) => p.method === 'CASH' && toD(p.amount).gt(0))
+      .filter((p) => d.blockOverdraft === true && p.method === 'CASH' && toD(p.amount).gt(0))
       .map((p) => ({ fundId: p.fundId, branchId: d.branchId })),
   }),
 

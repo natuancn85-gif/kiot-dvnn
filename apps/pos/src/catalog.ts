@@ -37,6 +37,8 @@ export interface PosProduct {
   basePrice: string
   vatRateSale: string | null
   barcodes: string[]
+  /** Ảnh đại diện (Gói 1); null = chưa có ảnh. */
+  imageUrl: string | null
   /** Đang kinh doanh ở chi nhánh + cho bán trực tiếp. */
   sellable: boolean
   search: string
@@ -182,6 +184,7 @@ export class Catalog {
         basePrice: str(p.base_price) || '0',
         vatRateSale: strOrNull(p.vat_rate_sale),
         barcodes: codes,
+        imageUrl: strOrNull(p.image_url),
         sellable: active && p.allows_sale === true,
         search: fold(`${str(p.code)} ${str(p.full_name) || str(p.name)} ${codes.join(' ')}`),
       }

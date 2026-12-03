@@ -142,6 +142,11 @@ export function ProductBox({
               }}
             >
               <div className="p-hit">
+                {h.product.imageUrl ? (
+                  <img className="p-hit__img" src={h.product.imageUrl} alt="" loading="lazy" />
+                ) : (
+                  <span className="p-hit__img" aria-hidden />
+                )}
                 <span className="p-hit__code">{h.product.code}</span>
                 <span className="p-hit__name">
                   {h.variants.length > 1

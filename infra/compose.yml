@@ -19,10 +19,14 @@ x-app: &app
     SECRET_BOX_KEY: ${SECRET_BOX_KEY:?Thiếu SECRET_BOX_KEY}
     OWNER_2FA_REQUIRED: ${OWNER_2FA_REQUIRED:-1}
     DB_POOL_MAX: ${DB_POOL_MAX:-20}
+    # Ảnh hàng tải lên (Gói 1) — ổ "anh" dùng chung cho api-a / api-b.
+    ANH_DIR: /data/anh
     # Bản API phục vụ yêu cầu: không chạy việc nền (việc nền ở dịch vụ "viec-nen", đúng 1 bản)
     RECALC_WORKER: '0'
     NIGHTLY_CHECK: '0'
     OUTBOX_WORKER: '0'
+  volumes:
+    - anh:/data/anh
   depends_on:
     db: { condition: service_healthy }
     redis: { condition: service_started }
@@ -215,6 +219,7 @@ services:
     depends_on: [web]
 
 volumes:
+  anh:
   pgdata:
   pgsock:
   redisdata:
