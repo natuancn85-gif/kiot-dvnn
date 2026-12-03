@@ -4107,6 +4107,8 @@ export interface components {
             /** @description Trống = giá nhập (theo phiếu) / giá vốn (trả nhanh) */
             returnPrice?: string | null;
             note?: string | null;
+            /** @description Serial / IMEI trả NCC (CR-035); trả theo phiếu nhập mà bỏ trống → tự lấy serial của dòng nếu đủ */
+            serials?: string[] | null;
         };
         SupplierPaidDto: {
             amount: string;
@@ -4577,6 +4579,8 @@ export interface components {
             /** @example 2 */
             qty: string;
             note?: string | null;
+            /** @description Serial / IMEI xuất (CR-035) */
+            serials?: string[] | null;
         };
         IssueCreateBody: {
             warehouseId: string;

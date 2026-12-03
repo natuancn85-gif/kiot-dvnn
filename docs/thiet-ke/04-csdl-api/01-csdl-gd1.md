@@ -266,7 +266,8 @@ Khối DM · `product_id uuid NN` (đơn vị cơ bản) · `serial text NN` · 
 hủy / sửa chứng từ đảo từng dòng theo thứ tự ngược (serial đã đi tiếp ở chứng từ khác → `SERIAL_UNAVAILABLE`). Khai báo serial cho hàng
 đang tồn ghi `doc_type = 'KBS'`. Đọc để hiện: `serialsOfDoc(q, loại, id)`.
 
-Cột thêm: `purchase_receipt_lines.serials text[] NULL`, `transfer_lines.serials text[] NULL` — serial đã nhập trên phiếu (cả phiếu tạm).
+Cột thêm: `purchase_receipt_lines.serials text[] NULL`, `transfer_lines.serials text[] NULL` — serial đã nhập trên phiếu (cả phiếu tạm);
+migration 0018: `disposal_lines.serials`, `internal_issue_lines.serials` (cùng nghĩa).
 
 ---
 

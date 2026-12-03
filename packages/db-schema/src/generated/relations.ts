@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, disposalLines, internalIssueTypes, internalIssues, internalIssueLines, transfers, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -1675,27 +1675,6 @@ export const disposalsRelations = relations(disposals, ({one, many}) => ({
 	disposalLines: many(disposalLines),
 }));
 
-export const disposalLinesRelations = relations(disposalLines, ({one}) => ({
-	product_baseProductId: one(products, {
-		fields: [disposalLines.baseProductId],
-		references: [products.id],
-		relationName: "disposalLines_baseProductId_products_id"
-	}),
-	disposal: one(disposals, {
-		fields: [disposalLines.disposalId],
-		references: [disposals.id]
-	}),
-	productLot: one(productLots, {
-		fields: [disposalLines.lotId],
-		references: [productLots.id]
-	}),
-	product_productId: one(products, {
-		fields: [disposalLines.productId],
-		references: [products.id],
-		relationName: "disposalLines_productId_products_id"
-	}),
-}));
-
 export const internalIssueTypesRelations = relations(internalIssueTypes, ({one, many}) => ({
 	user_createdBy: one(users, {
 		fields: [internalIssueTypes.createdBy],
@@ -1746,27 +1725,6 @@ export const internalIssuesRelations = relations(internalIssues, ({one, many}) =
 	internalIssueLines: many(internalIssueLines),
 }));
 
-export const internalIssueLinesRelations = relations(internalIssueLines, ({one}) => ({
-	product_baseProductId: one(products, {
-		fields: [internalIssueLines.baseProductId],
-		references: [products.id],
-		relationName: "internalIssueLines_baseProductId_products_id"
-	}),
-	internalIssue: one(internalIssues, {
-		fields: [internalIssueLines.internalIssueId],
-		references: [internalIssues.id]
-	}),
-	productLot: one(productLots, {
-		fields: [internalIssueLines.lotId],
-		references: [productLots.id]
-	}),
-	product_productId: one(products, {
-		fields: [internalIssueLines.productId],
-		references: [products.id],
-		relationName: "internalIssueLines_productId_products_id"
-	}),
-}));
-
 export const transfersRelations = relations(transfers, ({one, many}) => ({
 	branch_branchId: one(branches, {
 		fields: [transfers.branchId],
@@ -1810,6 +1768,48 @@ export const transfersRelations = relations(transfers, ({one, many}) => ({
 	}),
 	transferDiscrepancies: many(transferDiscrepancies),
 	transferLines: many(transferLines),
+}));
+
+export const disposalLinesRelations = relations(disposalLines, ({one}) => ({
+	product_baseProductId: one(products, {
+		fields: [disposalLines.baseProductId],
+		references: [products.id],
+		relationName: "disposalLines_baseProductId_products_id"
+	}),
+	disposal: one(disposals, {
+		fields: [disposalLines.disposalId],
+		references: [disposals.id]
+	}),
+	productLot: one(productLots, {
+		fields: [disposalLines.lotId],
+		references: [productLots.id]
+	}),
+	product_productId: one(products, {
+		fields: [disposalLines.productId],
+		references: [products.id],
+		relationName: "disposalLines_productId_products_id"
+	}),
+}));
+
+export const internalIssueLinesRelations = relations(internalIssueLines, ({one}) => ({
+	product_baseProductId: one(products, {
+		fields: [internalIssueLines.baseProductId],
+		references: [products.id],
+		relationName: "internalIssueLines_baseProductId_products_id"
+	}),
+	internalIssue: one(internalIssues, {
+		fields: [internalIssueLines.internalIssueId],
+		references: [internalIssues.id]
+	}),
+	productLot: one(productLots, {
+		fields: [internalIssueLines.lotId],
+		references: [productLots.id]
+	}),
+	product_productId: one(products, {
+		fields: [internalIssueLines.productId],
+		references: [products.id],
+		relationName: "internalIssueLines_productId_products_id"
+	}),
 }));
 
 export const transferDiscrepanciesRelations = relations(transferDiscrepancies, ({one}) => ({

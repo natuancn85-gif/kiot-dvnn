@@ -9,6 +9,7 @@ import {
   type DocumentHandler,
   type LedgerPlan,
   type StockLineInput,
+  applyDocSerials,
   buildStockLines,
   checkStockAvailable,
   emptyPlan,
@@ -30,6 +31,8 @@ export interface PurchaseReturnLine {
   /** Giá trị ghi sổ kho (v) = giá trị trả + chi phí hoàn phân bổ. */
   stockValue: string
   note: string | null
+  /** CR-035: serial trả NCC (IN_STOCK ở kho trả → RETURNED_TO_SUPPLIER). */
+  serials?: string[]
 }
 export interface PurchaseReturnDoc {
   id: string
@@ -171,6 +174,23 @@ export const purchaseReturnHandler: DocumentHandler<PurchaseReturnDoc> = {
           l.returnValue,
         ],
       )
+    await applyDocSerials(
+      tx,
+      { docType: 'THN', docId: a.id, version: a.version },
+      d.lines.flatMap((l) =>
+        l.serials?.length
+          ? [
+              {
+                lineId: l.lineId,
+                productId: l.baseProductId,
+                serials: l.serials,
+                from: { status: 'IN_STOCK' as const, warehouseId: d.warehouseId },
+                to: { status: 'RETURNED_TO_SUPPLIER' as const, warehouseId: null },
+              },
+            ]
+          : [],
+      ),
+    )
   },
 
   /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */

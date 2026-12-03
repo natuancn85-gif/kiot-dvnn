@@ -7,12 +7,18 @@ import { createHash } from 'node:crypto'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { DomainError, type PaymentMethod, type PermissionKey } from '@kiot/contracts'
 import { D, type Decimal, allocate, money, qty, toD } from '@kiot/domain-core'
-import { CashQuery, type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
+import {
+  CashQuery,
+  type PostResult,
+  type PostingEngine,
+  StockQuery,
+  serialsOfDoc,
+} from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery } from '../catalog'
+import { CatalogQuery, serialsForLines } from '../catalog'
 import { PartnerDirectory } from '../partners'
-import { type AuthContext, POSTING_ENGINE } from '../platform'
+import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { type PurchaseReturnDoc, purchaseReturnDebtChange, purchaseReturnHandler } from './return.handler'
 
 export interface PurchaseReturnInput {
@@ -25,6 +31,8 @@ export interface PurchaseReturnInput {
     qty: string
     returnPrice?: string | null
     note?: string | null
+    /** CR-035: Serial/IMEI trả NCC (chi nhánh bật quản lý serial). */
+    serials?: string[] | null
   }[]
   /** Chi phí nhập NCC hoàn lại; trống = gợi ý theo tỷ lệ (theo phiếu nhập) / 0 (trả nhanh). */
   refundableCosts?: string | null
@@ -46,6 +54,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     @Inject(DB_POOL) private readonly pool: DbPool,
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
     private readonly funds: FundsService,
+    private readonly settings: SettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -90,9 +99,10 @@ export class PurchaseReturnsService implements OnModuleInit {
         code: string
         name: string
         unit_name: string
+        is_serial_tracked: boolean
       }>(
         `SELECT l.id, l.product_id, l.base_product_id, l.conversion_value::text, l.qty::text, l.qty_returned::text,
-           l.line_amount::text, l.line_discount::text, p.code, p.full_name AS name, p.unit_name
+           l.line_amount::text, l.line_discount::text, p.code, p.full_name AS name, p.unit_name, p.is_serial_tracked
          FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id WHERE l.receipt_id = $1 ORDER BY l.line_no`,
         [id],
       )
@@ -129,6 +139,8 @@ export class PurchaseReturnsService implements OnModuleInit {
         qtyReturned: s(l.qty_returned),
         remaining: s(toD(l.qty).minus(l.qty_returned)),
         returnPrice: s(PurchaseReturnsService.netPrice(l)),
+        conversionValue: s(l.conversion_value),
+        isSerialTracked: l.is_serial_tracked === true,
       })),
     }
   }
@@ -227,6 +239,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     })
     if (raw.some((r) => r.price.isNegative()))
       throw new DomainError('VALIDATION_FAILED', 'Giá trả không được âm')
+    const serials = await this.lineSerials(branchId, warehouseId, raw, b)
     const values = raw.map((r) => money(r.q.times(r.price)))
     const totalReturn = values.reduce<Decimal>((t, v) => t.plus(v), new D(0))
     // Chi phí nhập (trả NCC, có cờ hoàn) gợi ý theo tỷ lệ giá trị trả / giá trị hàng của phiếu nhập.
@@ -273,6 +286,7 @@ export class PurchaseReturnsService implements OnModuleInit {
         returnValue: s(values[i]!),
         stockValue: s(values[i]!.plus(allocCost[i]!)),
         note: r.note,
+        ...(serials[i] ? { serials: serials[i] } : {}),
       })),
       totalReturn: s(totalReturn),
       refundableCosts: s(refundable),
@@ -284,6 +298,40 @@ export class PurchaseReturnsService implements OnModuleInit {
       createdBy: a.userId,
       source: a.deviceId ? 'pos' : 'web',
     }
+  }
+
+  /**
+   * CR-035: serial trả NCC — chỉ khi chi nhánh bật. Trả theo phiếu nhập mà bỏ trống serial: serial nhập ở dòng đó còn trong kho
+   * trả đúng bằng số lượng trả thì tự điền (như trả hàng bán).
+   */
+  private async lineSerials(
+    branchId: string,
+    warehouseId: string,
+    raw: { productId: string; conversionValue: string | Decimal; q: Decimal; receiptLineId: string | null }[],
+    b: PurchaseReturnInput,
+  ): Promise<(string[] | null)[]> {
+    if (!(await this.settings.get<boolean>('serial_tracking_enabled', branchId))) return raw.map(() => null)
+    const ps = await CatalogQuery.getProductsForDocument(
+      this.pool,
+      raw.map((r) => r.productId),
+      branchId,
+    )
+    const ins = []
+    for (const [i, r] of raw.entries()) {
+      const product = ps.get(r.productId)!
+      const baseQty = r.q.times(r.conversionValue)
+      let given = b.lines[i]?.serials ?? null
+      if (!given?.length && r.receiptLineId && product.isSerialTracked) {
+        const x = await this.pool.query<{ serial: string }>(
+          `SELECT p.serial FROM doc_line_serials d JOIN product_serials p ON p.product_id = d.product_id AND p.serial = d.serial
+           WHERE d.doc_type = 'PN' AND d.line_id = $1 AND d.reversed_at IS NULL AND p.status = 'IN_STOCK' AND p.warehouse_id = $2`,
+          [r.receiptLineId, warehouseId],
+        )
+        if (x.rows.length && baseQty.eq(x.rows.length)) given = x.rows.map((y) => y.serial)
+      }
+      ins.push({ product, baseQty, serials: given })
+    }
+    return serialsForLines(true, ins)
   }
 
   async preview(a: AuthContext, b: PurchaseReturnInput) {
@@ -422,6 +470,7 @@ export class PurchaseReturnsService implements OnModuleInit {
       [id],
     )
     const vouchers = await CashQuery.docVouchers(this.pool, { docType: 'THN', docId: id })
+    const serials = await serialsOfDoc(this.pool, 'THN', id)
     return {
       id,
       code: x.code as string,
@@ -452,6 +501,7 @@ export class PurchaseReturnsService implements OnModuleInit {
         qty: s(l.qty),
         returnPrice: s(l.return_price),
         returnValue: s(l.return_value),
+        serials: serials.get(l.id as string) ?? null,
         ...(showCost
           ? { unitCost: s(l.unit_cost), valueChange: s(l.value_change), costAdjustment: s(l.cost_adjustment) }
           : {}),

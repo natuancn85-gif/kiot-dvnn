@@ -177,6 +177,13 @@ export class ReturnsService implements OnModuleInit {
     if (inv.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Chỉ trả hàng tại chi nhánh đã bán (QĐ-09)')
     const lines = await this.invoiceLines(invoiceId)
+    // CR-035: serial đã bán ở từng dòng, chưa trả lại — máy bán cho chọn khi trả một phần.
+    const sold = await this.pool.query<{ line_id: string; serial: string }>(
+      `SELECT d.line_id, p.serial FROM doc_line_serials d
+       JOIN product_serials p ON p.product_id = d.product_id AND p.serial = d.serial AND p.status = 'SOLD'
+       WHERE d.doc_type = 'HD' AND d.doc_id = $1 AND d.reversed_at IS NULL ORDER BY d.created_at, p.serial`,
+      [invoiceId],
+    )
     const sur = await this.pool.query(
       `SELECT s.surcharge_type_id, t.name, s.amount::text, s.refundable FROM invoice_surcharges s
        JOIN surcharge_types t ON t.id = s.surcharge_type_id WHERE s.invoice_id = $1`,
@@ -225,6 +232,7 @@ export class ReturnsService implements OnModuleInit {
           remaining: s(rem),
           netUnitPrice: s(l.net_unit_price),
           refundIfAll: s(toD(l.gross_amount).minus(l.refunded_gross)),
+          soldSerials: sold.rows.filter((x) => x.line_id === l.id).map((x) => x.serial),
         }
       }),
       surcharges: sur.rows.map((r) => ({

@@ -8,6 +8,7 @@ import { toD } from '@kiot/domain-core'
 import {
   type DocumentHandler,
   type LedgerPlan,
+  applyDocSerials,
   buildStockLines,
   checkStockAvailable,
   emptyPlan,
@@ -24,6 +25,8 @@ export interface IssueLine {
   qty: string
   baseQty: string
   note: string | null
+  /** CR-035: serial xuất (IN_STOCK ở kho → DISPOSED). */
+  serials?: string[]
 }
 export interface IssueDoc {
   kind: IssueKind
@@ -116,9 +119,20 @@ export async function writeIssue(
   await tx.query(`DELETE FROM ${t.lines} WHERE ${t.fk} = $1`, [a.id])
   for (const [i, l] of d.lines.entries())
     await tx.query(
-      `INSERT INTO ${t.lines}(id, ${t.fk}, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [l.lineId, a.id, i + 1, l.productId, l.baseProductId, l.conversionValue, l.qty, l.baseQty, l.note],
+      `INSERT INTO ${t.lines}(id, ${t.fk}, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note, serials)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        l.lineId,
+        a.id,
+        i + 1,
+        l.productId,
+        l.baseProductId,
+        l.conversionValue,
+        l.qty,
+        l.baseQty,
+        l.note,
+        l.serials?.length ? l.serials : null,
+      ],
     )
 }
 
@@ -181,6 +195,23 @@ function makeIssueHandler(kind: IssueKind): DocumentHandler<IssueDoc> {
         txnTime: a.txnTime,
         posted: true,
       })
+      await applyDocSerials(
+        tx,
+        { docType: kind, docId: a.id, version: a.version },
+        d.lines.flatMap((l) =>
+          l.serials?.length
+            ? [
+                {
+                  lineId: l.lineId,
+                  productId: l.baseProductId,
+                  serials: l.serials,
+                  from: { status: 'IN_STOCK' as const, warehouseId: d.warehouseId },
+                  to: { status: 'DISPOSED' as const, warehouseId: null },
+                },
+              ]
+            : [],
+        ),
+      )
     },
 
     /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */

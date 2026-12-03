@@ -7,9 +7,9 @@ import { randomUUID } from 'node:crypto'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { DomainError, type PermissionKey } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
-import type { PostResult, PostingEngine } from '@kiot/posting-engine'
+import { type PostResult, type PostingEngine, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { CatalogQuery } from '../catalog'
+import { CatalogQuery, serialsForLines } from '../catalog'
 import {
   AuditService,
   type AuthContext,
@@ -17,6 +17,7 @@ import {
   draftUpdatedAt,
   POSTING_ENGINE,
   PlatformCodes,
+  SettingsService,
 } from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import { ISSUE_TABLES, type IssueDoc, type IssueKind, issueHandler, writeIssue } from './issue.handler'
@@ -25,6 +26,8 @@ export interface IssueLineInput {
   productId: string
   qty: string
   note?: string | null
+  /** CR-035: Serial/IMEI xuất (chi nhánh bật quản lý serial). */
+  serials?: string[] | null
 }
 export interface IssueInput {
   warehouseId: string
@@ -69,6 +72,7 @@ export class IssuesService implements OnModuleInit {
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
     private readonly codes: PlatformCodes,
     private readonly audit: AuditService,
+    private readonly settings: SettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -110,7 +114,15 @@ export class IssuesService implements OnModuleInit {
     k: IssueKind,
     a: AuthContext,
     b: IssueInput,
-    o: { id: string; clientUuid: string; lineKey: string; presetCode?: string; createdBy?: string },
+    o: {
+      id: string
+      clientUuid: string
+      lineKey: string
+      presetCode?: string
+      createdBy?: string
+      /** Phiếu tạm: giữ serial đã nhập, chưa kiểm đủ số. */
+      draft?: boolean
+    },
   ): Promise<IssueDoc> {
     await requireWarehouse(this.pool, a, b.warehouseId)
     const cat = await this.pool.query(`SELECT 1 FROM ${CATEGORY[k].table} WHERE id = $1`, [b.categoryId])
@@ -122,6 +134,20 @@ export class IssuesService implements OnModuleInit {
       b.lines.map((l) => l.productId),
       a.branchId!,
     )
+    // CR-035: serial theo dòng — phiếu tạm chỉ chuẩn hóa; hoàn thành thì kiểm đủ số (chi nhánh bật).
+    const serials = o.draft
+      ? b.lines.map((l) => (l.serials?.length ? chuanSerial(l.serials) : null))
+      : serialsForLines(
+          (await this.settings.get<boolean>('serial_tracking_enabled', a.branchId!)) === true,
+          b.lines.map((l) => {
+            const p = products.get(l.productId)!
+            return {
+              product: p,
+              baseQty: toD(l.qty || '0').times(p.conversionValue),
+              serials: l.serials ?? null,
+            }
+          }),
+        )
     const lines = b.lines.map((l, i) => {
       const p = products.get(l.productId)!
       if (p.deleted) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: hàng ${p.code} đã bị xóa`)
@@ -140,6 +166,7 @@ export class IssuesService implements OnModuleInit {
         qty: toD(l.qty).toString(),
         baseQty: toD(l.qty).times(p.conversionValue).toDecimalPlaces(4).toString(),
         note: l.note ?? null,
+        ...(serials[i] ? { serials: serials[i] } : {}),
       }
     })
     return {
@@ -165,7 +192,7 @@ export class IssuesService implements OnModuleInit {
   private async inputOf(k: IssueKind, x: Row): Promise<IssueInput> {
     const t = ISSUE_TABLES[k]
     const lines = await this.pool.query(
-      `SELECT product_id, qty::text, note FROM ${t.lines} WHERE ${t.fk} = $1 ORDER BY line_no`,
+      `SELECT product_id, qty::text, note, serials FROM ${t.lines} WHERE ${t.fk} = $1 ORDER BY line_no`,
       [x.id],
     )
     const rel = await relatedDocView(this.pool, x.related_doc_type as string, x.related_doc_id as string)
@@ -176,7 +203,12 @@ export class IssuesService implements OnModuleInit {
       receiverUserId: k === 'XD' ? ((x.receiver_user_id as string) ?? null) : null,
       relatedDocCode: rel?.code || null,
       note: (x.note as string) ?? null,
-      lines: lines.rows.map((l) => ({ productId: l.product_id, qty: s(l.qty)!, note: l.note })),
+      lines: lines.rows.map((l) => ({
+        productId: l.product_id,
+        qty: s(l.qty)!,
+        note: l.note,
+        ...(l.serials?.length ? { serials: l.serials as string[] } : {}),
+      })),
     }
   }
 
@@ -194,7 +226,7 @@ export class IssuesService implements OnModuleInit {
       key,
     ])
     if (old.rows[0]) return this.result(k, old.rows[0].id as string)
-    const doc = await this.buildDoc(k, a, b, { id: key, clientUuid: key, lineKey: key })
+    const doc = await this.buildDoc(k, a, b, { id: key, clientUuid: key, lineKey: key, draft: true })
     await withTx(this.pool, async (tx) => {
       const code = await this.codes.next(tx, k)
       await writeIssue(tx, doc, { id: key, code, status: 'DRAFT', txnTime: new Date(), posted: false })
@@ -227,6 +259,7 @@ export class IssuesService implements OnModuleInit {
       clientUuid: x.client_uuid as string,
       lineKey: `${id}:${Date.now()}`,
       createdBy: x.created_by as string,
+      draft: true,
     })
     const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await this.row(k, id, tx, true)
@@ -462,7 +495,8 @@ export class IssuesService implements OnModuleInit {
     this.own(a, x)
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(
-      `SELECT l.*, l.qty::text AS q, l.unit_cost::text AS uc, l.value::text AS v, p.code, p.full_name, p.unit_name
+      `SELECT l.*, l.qty::text AS q, l.unit_cost::text AS uc, l.value::text AS v, p.code, p.full_name, p.unit_name,
+         p.is_serial_tracked
        FROM ${t.lines} l JOIN products p ON p.id = l.product_id WHERE l.${t.fk} = $1 ORDER BY l.line_no`,
       [id],
     )
@@ -505,6 +539,8 @@ export class IssuesService implements OnModuleInit {
         unitName: l.unit_name as string,
         qty: s(l.q)!,
         note: (l.note as string) ?? null,
+        isSerialTracked: l.is_serial_tracked === true,
+        serials: (l.serials as string[] | null) ?? null,
         ...(showCost ? { unitCost: s(l.uc)!, value: s(l.v)! } : {}),
       })),
     }

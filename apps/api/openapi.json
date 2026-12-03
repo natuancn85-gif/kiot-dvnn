@@ -15885,6 +15885,14 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI trả NCC (CR-035); trả theo phiếu nhập mà bỏ trống → tự lấy serial của dòng nếu đủ",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -17469,6 +17477,14 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI xuất (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
