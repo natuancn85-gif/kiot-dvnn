@@ -449,6 +449,34 @@
   margin-top: 4px;
   width: 100%;
 }
+/* CR-035: Serial/IMEI dưới dòng hàng */
+.p-serials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  align-items: center;
+}
+.p-serials input {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+.p-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--k-primary-soft, #eef2ff);
+  font-size: 12px;
+}
+.p-chip button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+}
 .p-methods {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

@@ -23,6 +23,8 @@ export interface ProductForDocument {
   vatRatePurchase: string | null
   isLotTracked: boolean
   isSerialTracked: boolean
+  /** CR-035: bắt buộc nhập serial (khi chi nhánh bật Serial/IMEI). */
+  serialRequired: boolean
   /** Đang kinh doanh ở chi nhánh (trạng thái chung + ngừng theo chi nhánh + chưa xóa). */
   activeInBranch: boolean
   /** Hiện trên màn hình bán hàng. */
@@ -38,7 +40,7 @@ const SELECT = `
   SELECT p.id, p.code, p.name, p.full_name, p.type, p.unit_name, p.conversion_value::text AS conv,
     COALESCE(p.master_unit_id, p.id) AS base_id, p.base_price::text AS base_price,
     p.vat_rate_sale::text AS vat_sale, p.vat_rate_purchase::text AS vat_purchase,
-    p.is_lot_tracked, p.is_serial_tracked, p.allows_sale, p.category_id, p.is_reward_point, p.deleted_at IS NOT NULL AS deleted,
+    p.is_lot_tracked, p.is_serial_tracked, p.serial_required, p.allows_sale, p.category_id, p.is_reward_point, p.deleted_at IS NOT NULL AS deleted,
     (p.status = 'ACTIVE' AND p.deleted_at IS NULL AND COALESCE(base.status, 'ACTIVE') = 'ACTIVE'
       AND COALESCE(pbs.allows_sale, bbs.allows_sale, true)) AS active_in_branch
   FROM products p
@@ -61,6 +63,7 @@ const toDoc = (x: Row): ProductForDocument => ({
   vatRatePurchase: (x.vat_purchase as string) ?? null,
   isLotTracked: x.is_lot_tracked as boolean,
   isSerialTracked: x.is_serial_tracked as boolean,
+  serialRequired: x.serial_required === true,
   activeInBranch: x.active_in_branch as boolean,
   allowsSale: x.allows_sale as boolean,
   deleted: x.deleted as boolean,

@@ -256,6 +256,18 @@ Khối DM · `product_id uuid NN` · `lot_name text NN` · `expiry_date date NUL
 ### 2.17 `product_serials` — serial (GĐ2, tạo sẵn)
 Khối DM · `product_id uuid NN` (đơn vị cơ bản) · `serial text NN` · `status text NN DEFAULT 'IN_STOCK'` ⚙ IN ('IN_STOCK','IN_TRANSIT','SOLD','RETURNED_TO_SUPPLIER','DISPOSED','LOST') · `warehouse_id uuid NULL` ⚙ · `last_doc_type text NULL` ⚙ · `last_doc_id uuid NULL` ⚙. UNIQUE (`product_id`, `serial`). ⚙ = chỉ posting-engine cập nhật bằng UPDATE có điều kiện trạng thái (12 §3.1 bước 3).
 
+**CR-035 (migration 0017):** dùng thật khi chi nhánh bật `serial_tracking_enabled`. Serial nhập lại được khi bản cũ đã ra khỏi kho
+(SOLD / RETURNED_TO_SUPPLIER / DISPOSED / LOST). So trùng không phân biệt hoa thường.
+
+### 2.18 `doc_line_serials` — serial đi theo dòng chứng từ (CR-035) ⚙
+`id uuid PK` · `doc_type text NN` · `doc_id uuid NN` · `doc_version int NN DEFAULT 1` · `line_id uuid NULL` · `product_id uuid NN` (đơn vị cơ bản) ·
+`serial text NN` · `from_status text NULL` (NULL = serial mới tạo — nhập hàng / khai báo) · `from_warehouse_id uuid NULL` · `to_status text NN` ·
+`to_warehouse_id uuid NULL` · `reversed_at timestamptz NULL` · `created_at`. Chỉ posting-engine ghi (`applyDocSerials` / `revertDocSerials`):
+hủy / sửa chứng từ đảo từng dòng theo thứ tự ngược (serial đã đi tiếp ở chứng từ khác → `SERIAL_UNAVAILABLE`). Khai báo serial cho hàng
+đang tồn ghi `doc_type = 'KBS'`. Đọc để hiện: `serialsOfDoc(q, loại, id)`.
+
+Cột thêm: `purchase_receipt_lines.serials text[] NULL`, `transfer_lines.serials text[] NULL` — serial đã nhập trên phiếu (cả phiếu tạm).
+
 ---
 
 ## 3. Module `partners` (tài liệu 05 D2, 06) — Chủ: partners
@@ -845,7 +857,8 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `block_cash_overdraft` | SYSTEM | false | chặn chi vượt tồn quỹ tiền mặt |
 | `vat_enabled` | SYSTEM | false | QĐ-17 |
 | `vat_entity_type`, `vat_method`, `vat_default_rate`, `price_includes_vat` | SYSTEM | 'ENTERPRISE', 'DEDUCTION', 8, true | khi bật VAT (giá trị khởi đầu — cần chủ dự án xác nhận 8%) |
-| `lot_tracking_enabled`, `serial_tracking_enabled` | SYSTEM | false, false | QĐ-16 |
+| `lot_tracking_enabled` | SYSTEM | false | QĐ-16 |
+| `serial_tracking_enabled` | BRANCH | false | Quản lý Serial/IMEI ở chi nhánh (CR-035, sửa QĐ-16; migration 0017 chép giá trị SYSTEM cũ sang từng chi nhánh) |
 | `allow_negative_stock` | SYSTEM | false | Cho phép giao dịch khi hết tồn kho (CR-032, sửa QĐ-03) |
 | `purchase_cost_enabled` | SYSTEM | true | |
 | `shift_required` | BRANCH | false | kết ca — mặc định tắt từ 03/12 (CR-018, migration 0010) |

@@ -75,6 +75,13 @@ class LineDto {
   lineDiscountRatio?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({ type: [String], nullable: true, description: 'Serial / IMEI (CR-035)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class CostDto {
   @ApiProperty() @IsUuidStr() costTypeId!: string

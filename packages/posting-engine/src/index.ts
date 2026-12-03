@@ -5,6 +5,14 @@ export * from './types'
 export { PostingEngine, type PostingEngineOptions, nextSuffixCode, stableStringify } from './engine'
 export { orderLocks, mergeLockKeys, lockSequence, type OrderedLocks } from './lock-order'
 export { buildStockLines, checkStockAvailable, partnerDebtAfter, type StockLineInput } from './snapshot'
+export {
+  applyDocSerials,
+  chuanSerial,
+  revertDocSerials,
+  serialsOfDoc,
+  type SerialMove,
+  type SerialStatus,
+} from './serials'
 export { allocateOldestFirst, type OpenItem, type DebtAllocation } from './debt'
 export * from './providers'
 export {

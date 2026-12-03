@@ -16,6 +16,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { useBranchSetting } from '../../lib/use-branch-setting'
 import { flattenCategories, loadCategories } from './shared'
 
 interface UnitRow {
@@ -43,6 +44,9 @@ interface FormState {
   shelfIds: string[]
   inactiveBranchIds: string[]
   allowsSale: boolean
+  /** CR-035: theo dõi Serial/IMEI (chỉ hiện khi chi nhánh đang làm bật quản lý serial). */
+  isSerialTracked: boolean
+  serialRequired: boolean
   barcodes: string
   attributes: { name: string; value: string }[]
   units: UnitRow[]
@@ -67,6 +71,8 @@ const fromProduct = (p?: ProductDto): FormState => ({
   shelfIds: p?.shelfIds ?? [],
   inactiveBranchIds: p?.inactiveBranchIds ?? [],
   allowsSale: p?.allowsSale ?? true,
+  isSerialTracked: p?.isSerialTracked ?? false,
+  serialRequired: p?.serialRequired ?? false,
   barcodes: (p?.barcodes ?? []).join(', '),
   attributes: p?.attributes ?? [],
   units: (p?.units ?? []).map((u) => ({
@@ -134,6 +140,7 @@ export function ProductForm({
   const [bookPrices, setBookPrices] = useState<Record<string, string>>({})
   const canBooks = s.can('catalog.price_book.update')
   const myBranches = s.me?.branches ?? []
+  const serialOn = useBranchSetting<boolean>('serial_tracking_enabled') === true
   useEffect(() => {
     if (!open) return
     setImage(product?.imageUrl ?? null)
@@ -228,6 +235,12 @@ export function ProductForm({
         weight: f.weight || null,
         shelfIds: f.shelfIds,
         allowsSale: f.allowsSale,
+        ...(serialOn || f.isSerialTracked !== (product?.isSerialTracked ?? false)
+          ? {
+              isSerialTracked: f.type === 'GOODS' && f.isSerialTracked,
+              serialRequired: f.type === 'GOODS' && f.isSerialTracked && f.serialRequired,
+            }
+          : {}),
         barcodes: f.barcodes
           .split(',')
           .map((x) => x.trim())
@@ -500,6 +513,24 @@ export function ProductForm({
         checked={f.allowsSale}
         onChange={(v) => set('allowsSale', v)}
       />
+      {f.type === 'GOODS' && (serialOn || f.isSerialTracked) && (
+        <div data-testid="product-serial">
+          <Checkbox
+            label="Quản lý theo Serial/IMEI"
+            checked={f.isSerialTracked}
+            onChange={(v) =>
+              setF((x) => ({ ...x, isSerialTracked: v, serialRequired: v && x.serialRequired }))
+            }
+          />
+          {f.isSerialTracked && (
+            <Checkbox
+              label="Bắt buộc nhập Serial/IMEI khi nhập, bán, chuyển hàng"
+              checked={f.serialRequired}
+              onChange={(v) => set('serialRequired', v)}
+            />
+          )}
+        </div>
+      )}
       {f.type === 'COMBO' && (
         <>
           <h3>Thành phần combo</h3>

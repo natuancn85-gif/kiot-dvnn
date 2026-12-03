@@ -11,6 +11,7 @@ import { toD } from '@kiot/domain-core'
 import {
   type DocumentHandler,
   type LedgerPlan,
+  applyDocSerials,
   buildStockLines,
   checkStockAvailable,
   emptyPlan,
@@ -25,6 +26,8 @@ export interface TransferLine {
   qty: string
   baseQty: string
   note: string | null
+  /** CR-035: serial gửi đi (đã kiểm ở service khi gửi). */
+  serials?: string[] | null
 }
 export interface TransferDoc {
   id: string
@@ -94,9 +97,20 @@ export async function writeTransfer(
   await tx.query(`DELETE FROM transfer_lines WHERE transfer_id = $1`, [a.id])
   for (const [i, l] of d.lines.entries())
     await tx.query(
-      `INSERT INTO transfer_lines(id, transfer_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [l.lineId, a.id, i + 1, l.productId, l.baseProductId, l.conversionValue, l.qty, l.baseQty, l.note],
+      `INSERT INTO transfer_lines(id, transfer_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note,
+         serials) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        l.lineId,
+        a.id,
+        i + 1,
+        l.productId,
+        l.baseProductId,
+        l.conversionValue,
+        l.qty,
+        l.baseQty,
+        l.note,
+        l.serials?.length ? l.serials : null,
+      ],
     )
 }
 
@@ -153,6 +167,24 @@ export const transferSendHandler: DocumentHandler<TransferDoc> = {
       txnTime: a.txnTime,
       posted: true,
     })
+    // CR-035: serial rời kho chuyển → đang chuyển (gắn kho nhận); nhận hàng mới vào kho nhận.
+    await applyDocSerials(
+      tx,
+      { docType: 'CH', docId: a.id },
+      d.lines.flatMap((l) =>
+        l.serials?.length
+          ? [
+              {
+                lineId: l.lineId,
+                productId: l.baseProductId,
+                serials: l.serials,
+                from: { status: 'IN_STOCK' as const, warehouseId: d.fromWarehouseId },
+                to: { status: 'IN_TRANSIT' as const, warehouseId: d.toWarehouseId },
+              },
+            ]
+          : [],
+      ),
+    )
   },
 
   /** Chỉ hủy được khi Đang chuyển (khóa dòng phiếu — không chạy song song với Nhận hàng). Báo lệch đang mở tự đóng. */
@@ -217,7 +249,32 @@ export const transferReceiveHandler: DocumentHandler<TransferReceiveDoc> = {
        WHERE id = $1 AND status = 'IN_TRANSIT' AND NOT has_discrepancy`,
       [a.id, a.txnTime, d.receivedBy, d.noteReceive],
     )
-    if (r.rowCount) return
+    if (r.rowCount) {
+      // CR-035: serial của phiếu gửi → vào kho nhận.
+      const sent = await tx.query<{ line_id: string; product_id: string; serial: string }>(
+        `SELECT line_id, product_id, serial FROM doc_line_serials
+         WHERE doc_type = 'CH' AND doc_id = $1 AND reversed_at IS NULL ORDER BY line_id`,
+        [a.id],
+      )
+      const byLine = new Map<string, { productId: string; serials: string[] }>()
+      for (const x of sent.rows) {
+        const g = byLine.get(x.line_id) ?? { productId: x.product_id, serials: [] }
+        g.serials.push(x.serial)
+        byLine.set(x.line_id, g)
+      }
+      await applyDocSerials(
+        tx,
+        { docType: 'CHN', docId: a.id },
+        [...byLine].map(([lineId, g]) => ({
+          lineId,
+          productId: g.productId,
+          serials: g.serials,
+          from: { status: 'IN_TRANSIT' as const, warehouseId: d.toWarehouseId },
+          to: { status: 'IN_STOCK' as const, warehouseId: d.toWarehouseId },
+        })),
+      )
+      return
+    }
     const x = (
       await tx.query<{ status: string; has_discrepancy: boolean }>(
         `SELECT status, has_discrepancy FROM transfers WHERE id = $1`,

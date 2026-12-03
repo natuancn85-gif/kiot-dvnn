@@ -529,3 +529,35 @@ body {
   gap: 4px;
   align-items: center;
 }
+/* CR-035: ô Serial/IMEI dưới dòng hàng (lập phiếu nhập / chuyển hàng) */
+.k-serials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  align-items: center;
+}
+.k-serials input {
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+.k-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--k-primary-soft, #eef2ff);
+  font-size: 12px;
+}
+.k-chip button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 11px;
+}
+.k-error-text {
+  color: var(--k-danger);
+  font-size: 12px;
+}

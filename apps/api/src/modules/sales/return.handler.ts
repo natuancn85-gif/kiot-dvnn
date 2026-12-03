@@ -10,6 +10,7 @@ import {
   type DocumentHandler,
   type LedgerPlan,
   type StockLineInput,
+  applyDocSerials,
   buildStockLines,
   emptyPlan,
 } from '@kiot/posting-engine'
@@ -27,6 +28,8 @@ export interface ReturnComponent {
 }
 export interface ReturnLine {
   lineId: string
+  /** CR-035: serial khách trả lại (đã bán → vào lại kho trả hàng). */
+  serials?: string[] | null
   productId: string
   baseProductId: string
   isService: boolean
@@ -237,6 +240,23 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
   checkConstraints: () => [],
 
   async saveDocument(tx, d, a) {
+    await applyDocSerials(
+      tx,
+      { docType: 'TH', docId: a.id, version: a.version },
+      d.lines.flatMap((l) =>
+        l.serials?.length
+          ? [
+              {
+                lineId: l.lineId,
+                productId: l.baseProductId,
+                serials: l.serials,
+                from: { status: 'SOLD' as const, warehouseId: null },
+                to: { status: 'IN_STOCK' as const, warehouseId: d.warehouseId },
+              },
+            ]
+          : [],
+      ),
+    )
     const t = d.totals
     await tx.query(
       `INSERT INTO sales_returns(id, code, branch_id, status, txn_time, posted_at, created_by, note, source, client_uuid, version,

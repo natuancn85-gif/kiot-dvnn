@@ -7,10 +7,10 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError, type PaymentMethod, type PermissionKey } from '@kiot/contracts'
 import { GENERAL_PRICE_BOOK, toD } from '@kiot/domain-core'
-import { CashQuery, type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
+import { CashQuery, type PostResult, type PostingEngine, StockQuery, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery, PriceBookUpdater, PriceBooksService, PriceSources } from '../catalog'
+import { CatalogQuery, PriceBookUpdater, PriceBooksService, PriceSources, serialsForLines } from '../catalog'
 import { PartnerDirectory } from '../partners'
 import {
   AuditService,
@@ -83,7 +83,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
   private async buildDoc(
     a: AuthContext,
     b: ReceiptInput,
-    o: { id: string; clientUuid: string; presetCode?: string | null; lineKey: string },
+    o: { id: string; clientUuid: string; presetCode?: string | null; lineKey: string; draft?: boolean },
   ): Promise<PurchaseDoc> {
     const branchId = a.branchId!
     const wh = (
@@ -161,6 +161,17 @@ export class PurchaseReceiptsService implements OnModuleInit {
       supplierName,
       amounts,
       lineIds: amounts.lines.map((_, i) => detId(o.lineKey, i)),
+      // CR-035: phiếu tạm giữ serial đã gõ (chưa kiểm đủ); nhập hàng → kiểm theo thiết lập chi nhánh.
+      serials: o.draft
+        ? b.lines.map((l) => (l.serials?.length ? chuanSerial(l.serials) : null))
+        : serialsForLines(
+            await this.settings.get<boolean>('serial_tracking_enabled', branchId),
+            amounts.lines.map((l, i) => ({
+              product: products.get(l.productId)!,
+              baseQty: l.baseQty,
+              serials: b.lines[i]?.serials ?? null,
+            })),
+          ),
       payment,
       blockOverdraft: await this.settings.get<boolean>('block_cash_overdraft'),
       note: b.note ?? null,
@@ -186,7 +197,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
   private async inputOf(id: string): Promise<ReceiptInput> {
     const x = await this.row(id)
     const lines = await this.pool.query(
-      `SELECT product_id, qty::text, unit_price::text, line_discount::text, line_discount_ratio::text, note
+      `SELECT product_id, qty::text, unit_price::text, line_discount::text, line_discount_ratio::text, note, serials
        FROM purchase_receipt_lines WHERE receipt_id = $1 ORDER BY line_no`,
       [id],
     )
@@ -208,6 +219,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
           ? { lineDiscountRatio: s(l.line_discount_ratio) }
           : { lineDiscount: s(l.line_discount) }),
         note: l.note,
+        ...(l.serials?.length ? { serials: l.serials as string[] } : {}),
       })),
       ...(x.discount_ratio !== null ? { discountRatio: s(x.discount_ratio) } : { discount: s(x.discount) }),
       costs: costs.rows.map((c) =>
@@ -238,7 +250,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
     }
     const old = await this.pool.query(`SELECT id FROM purchase_receipts WHERE client_uuid = $1`, [key])
     if (old.rows[0]) return this.draftResult(old.rows[0].id)
-    const doc = await this.buildDoc(a, b, { id: key, clientUuid: key, lineKey: key })
+    const doc = await this.buildDoc(a, b, { id: key, clientUuid: key, lineKey: key, draft: true })
     await withTx(this.pool, async (tx) => {
       const code = await this.codes.next(tx, 'PN')
       await writeReceipt(tx, doc, {
@@ -289,6 +301,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
       id,
       clientUuid: x.client_uuid as string,
       lineKey: `${id}:${Date.now()}`,
+      draft: true,
     })
     const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await tx.query(`SELECT status FROM purchase_receipts WHERE id = $1 FOR UPDATE`, [id])
@@ -650,7 +663,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
       `SELECT l.*, l.qty::text AS q, l.base_qty::text AS bq, l.conversion_value::text AS conv, l.unit_price::text AS up,
          l.line_amount::text AS la, l.line_discount::text AS ld, l.line_discount_ratio::text AS ldr,
          l.allocated_discount::text AS ad, l.allocated_cost::text AS ac, l.stock_value::text AS sv, l.unit_cost_in::text AS uc,
-         p.code AS product_code, p.full_name AS product_name, p.unit_name
+         p.code AS product_code, p.full_name AS product_name, p.unit_name, p.is_serial_tracked
        FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id WHERE l.receipt_id = $1 ORDER BY l.line_no`,
       [id],
     )
@@ -718,6 +731,8 @@ export class PurchaseReceiptsService implements OnModuleInit {
         allocatedDiscount: s(l.ad)!,
         allocatedCost: s(l.ac)!,
         note: (l.note as string) ?? null,
+        isSerialTracked: l.is_serial_tracked === true,
+        serials: (l.serials as string[] | null) ?? null,
         ...(showCost ? { stockValue: s(l.sv)!, unitCostIn: s(l.uc)! } : {}),
       })),
       costs: costs.rows.map((c) => ({

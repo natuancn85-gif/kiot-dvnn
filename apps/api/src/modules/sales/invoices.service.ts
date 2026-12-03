@@ -22,10 +22,10 @@ import {
   roundMoney,
   toD,
 } from '@kiot/domain-core'
-import { CashQuery, type PostResult, type PostingEngine } from '@kiot/posting-engine'
+import { CashQuery, type PostResult, type PostingEngine, serialsOfDoc } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
+import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
 import {
@@ -52,6 +52,8 @@ export interface SaleLineInput {
    * khuyến mại gửi lên bị xóa rồi tính lại (sửa hóa đơn không nhân đôi quà).
    */
   promotionId?: string | null
+  /** CR-035: Serial / IMEI bán ra (chi nhánh bật Serial/IMEI). */
+  serials?: string[] | null
 }
 export interface PaymentInput {
   method: PaymentMethod
@@ -473,6 +475,15 @@ export class InvoicesService implements OnModuleInit {
       this.pool,
       lines.filter((x) => x.p.type === 'COMBO').map((x) => x.p.id),
     )
+    // CR-035: serial theo thiết lập chi nhánh (số serial = SL cơ bản; hàng bắt buộc serial thì phải nhập).
+    const serials = serialsForLines(
+      await this.settings.get<boolean>('serial_tracking_enabled', branchId),
+      raw.lines.map((x, i) => ({
+        product: lines[i]!.p,
+        baseQty: qty(x.qty.times(lines[i]!.p.conversionValue)),
+        serials: lines[i]!.l.serials ?? null,
+      })),
+    )
     const saleLines: SaleLine[] = raw.lines.map((x, i) => {
       const l = lines[i]!
       const comps = l.p.type === 'COMBO' ? (combos.get(l.p.id) ?? []) : []
@@ -505,6 +516,7 @@ export class InvoicesService implements OnModuleInit {
         netUnitPrice: s(x.netUnitPrice),
         note: l.l.note ?? null,
         promotionId: l.l.promotionId ?? null,
+        ...(serials[i] ? { serials: serials[i] } : {}),
         components: comps.map((c, j) => ({
           componentId: detId(key, `${i}:${j}`),
           productId: c.baseProductId,
@@ -1303,6 +1315,7 @@ export class InvoicesService implements OnModuleInit {
        WHERE l.invoice_id = $1 ORDER BY l.line_no`,
       [id],
     )
+    const serials = await serialsOfDoc(this.pool, 'HD', id)
     const comps = await this.pool.query(
       `SELECT c.*, p.code AS pcode, p.full_name FROM invoice_line_components c JOIN products p ON p.id = c.component_product_id
        WHERE c.invoice_line_id = ANY($1::uuid[])`,
@@ -1421,6 +1434,7 @@ export class InvoicesService implements OnModuleInit {
         netUnitPrice: s(l.net_unit_price),
         qtyReturned: s(l.qty_returned),
         note: (l.note as string) ?? null,
+        serials: serials.get(l.id as string) ?? null,
         promotionId: (l.promotion_id as string) ?? null,
         pointsEarned: s(l.points_earned),
         ...(showCost ? { unitCost: s(l.unit_cost), costAmount: s(l.cost_amount) } : {}),

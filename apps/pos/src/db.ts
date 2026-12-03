@@ -28,6 +28,8 @@ export interface DraftLine {
   orderPrice?: string
   /** Ghi chú dòng (KV-009) — gửi `lines[].note`, in ra hóa đơn. */
   note?: string
+  /** CR-035: Serial/IMEI bán ở dòng này (chi nhánh bật quản lý serial + hàng theo dõi serial). */
+  serials?: string[]
 }
 export interface DraftInvoice {
   id: string

@@ -26,6 +26,8 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
   WALKIN_DEBT_NOT_ALLOWED: 'Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn khách hàng',
   DUPLICATE_PHONE: 'Số điện thoại đã có ở chi nhánh này',
   SERIAL_UNAVAILABLE: 'Serial không còn sẵn',
+  SERIAL_DUPLICATE: 'Serial/IMEI đã có trong kho',
+  SERIAL_REQUIRED: 'Chưa nhập đủ Serial/IMEI',
   LOT_REQUIRED: 'Hàng này bắt buộc chọn lô',
   PRICE_CHANGED: 'Giá đã thay đổi — kiểm tra lại số tiền',
   TRANSFER_HAS_DISCREPANCY: 'Phiếu chuyển đang có báo lệch',

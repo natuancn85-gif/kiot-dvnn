@@ -17,10 +17,16 @@ import {
   toD,
   unitCost,
 } from '@kiot/domain-core'
-import { CashQuery, type PostResult, type PostingEngine, type Warning } from '@kiot/posting-engine'
+import {
+  CashQuery,
+  type PostResult,
+  type PostingEngine,
+  type Warning,
+  serialsOfDoc,
+} from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery } from '../catalog'
+import { CatalogQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { invoiceHandler } from './invoice.handler'
@@ -36,6 +42,8 @@ export interface ReturnLineInput {
   /** Trả nhanh: giá trả nhập tay. */
   unitPrice?: string | null
   note?: string | null
+  /** CR-035: serial khách trả. Trả theo hóa đơn mà bỏ trống, trả hết phần còn lại của dòng → tự lấy serial đã bán. */
+  serials?: string[] | null
 }
 export interface RefundInput {
   method: PaymentMethod
@@ -387,6 +395,31 @@ export class ReturnsService implements OnModuleInit {
         })
       }
     }
+    // CR-035: serial trả lại (thiết lập chi nhánh).
+    const serialOn = await this.settings.get<boolean>('serial_tracking_enabled', branchId)
+    if (serialOn) {
+      const ps = await CatalogQuery.getProductsForDocument(
+        this.pool,
+        lines.map((l) => l.productId),
+        branchId,
+      )
+      for (const [i, l] of lines.entries()) {
+        let given = b.lines[i]?.serials ?? null
+        if (!given?.length && l.invoiceLineId && ps.get(l.productId)?.isSerialTracked) {
+          // Serial đã bán trên dòng hóa đơn, chưa trả: trả đúng hết số đó thì tự điền.
+          const r = await this.pool.query<{ serial: string }>(
+            `SELECT d.serial FROM doc_line_serials d JOIN product_serials p ON p.product_id = d.product_id AND p.serial = d.serial
+             WHERE d.doc_type = 'HD' AND d.line_id = $1 AND d.reversed_at IS NULL AND p.status = 'SOLD'`,
+            [l.invoiceLineId],
+          )
+          if (r.rows.length && toD(l.baseQty).eq(r.rows.length)) given = r.rows.map((x) => x.serial)
+        }
+        const [xs] = serialsForLines(true, [
+          { product: ps.get(l.productId)!, baseQty: toD(l.baseQty), serials: given },
+        ])
+        if (xs) l.serials = xs
+      }
+    }
     // Thu khác hoàn lại: chỉ loại có cờ hoàn của hóa đơn gốc, không quá số đã thu.
     let surchargeRefund = new D(0)
     const surcharges: ReturnDoc['surcharges'] = []
@@ -707,6 +740,7 @@ export class ReturnsService implements OnModuleInit {
       [id],
     )
     const vouchers = await CashQuery.docVouchers(this.pool, { docType: 'TH', docId: id })
+    const serials = await serialsOfDoc(this.pool, 'TH', id)
     const showCost = a.permissions.has('cost.view')
     return {
       id,
@@ -748,6 +782,7 @@ export class ReturnsService implements OnModuleInit {
         refundPreTax: s(l.refund_pre_tax),
         refundVat: s(l.refund_vat),
         isFinal: l.is_final_for_line as boolean,
+        serials: serials.get(l.id as string) ?? null,
         ...(showCost ? { unitCost: s(l.unit_cost) } : {}),
       })),
       vouchers: vouchers.map((v) => ({

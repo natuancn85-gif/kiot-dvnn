@@ -42,6 +42,7 @@ import {
 import type { IssueKind } from './issue.handler'
 import { NegativeAlertsService } from './negative-alerts.service'
 import { IssuesService } from './issues.service'
+import { SerialsService } from './serials.service'
 import { StockService } from './stock.service'
 import { StocktakesService } from './stocktakes.service'
 import { TransfersService } from './transfers.service'
@@ -252,12 +253,41 @@ class CategoryNameBody {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
 }
 
+// ───────────── Serial / IMEI (CR-035) ─────────────
+class SerialListQuery {
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiPropertyOptional({
+    enum: ['IN_STOCK', 'IN_TRANSIT', 'SOLD', 'RETURNED_TO_SUPPLIER', 'DISPOSED', 'LOST'],
+  })
+  @IsOptional()
+  @IsIn(['IN_STOCK', 'IN_TRANSIT', 'SOLD', 'RETURNED_TO_SUPPLIER', 'DISPOSED', 'LOST'])
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
+}
+class SerialDeclareBody {
+  @ApiProperty() @IsUuidStr() warehouseId!: string
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials!: string[]
+}
+
 // ───────────── Chuyển hàng ─────────────
 class TransferLineDto {
   @ApiProperty() @IsUuidStr() productId!: string
   @ApiProperty({ example: '4' }) @IsDecimalString(QTY) qty!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({ type: [String], nullable: true, description: 'Serial / IMEI gửi đi (CR-035)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class TransferBody {
   @ApiProperty() @IsUuidStr() fromWarehouseId!: string
@@ -382,7 +412,23 @@ export class InventoryController {
     private readonly issues: IssuesService,
     private readonly transfers: TransfersService,
     private readonly negAlerts: NegativeAlertsService,
+    private readonly serials: SerialsService,
   ) {}
+
+  // ───────────── Serial / IMEI (CR-035) ─────────────
+  @Get('serials')
+  @RequirePermission('catalog.product.view')
+  serialList(@CurrentAuth() a: AuthContext, @Query() q: SerialListQuery) {
+    return this.serials.list(a, q)
+  }
+
+  /** Khai báo serial cho hàng đang tồn (không ghi sổ kho). */
+  @Post('serials/declare')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  serialDeclare(@CurrentAuth() a: AuthContext, @Body() b: SerialDeclareBody) {
+    return this.serials.declare(a, b)
+  }
 
   // ───────────── Cảnh báo bán âm kho (S19) ─────────────
   @Get('negative-alerts')

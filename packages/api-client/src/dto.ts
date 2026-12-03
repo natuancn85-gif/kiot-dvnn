@@ -247,6 +247,9 @@ export interface ProductLookupDto {
   vatRatePurchase: string | null
   activeInBranch: boolean
   allowsSale: boolean
+  /** CR-035: hàng theo dõi Serial/IMEI. */
+  isSerialTracked?: boolean
+  serialRequired?: boolean
 }
 export interface StockRowDto {
   branchId: string
@@ -513,6 +516,9 @@ export interface PurchaseReceiptLineDto {
   allocatedDiscount: string
   allocatedCost: string
   note: string | null
+  /** CR-035: hàng theo dõi Serial/IMEI + serial nhập ở dòng. */
+  isSerialTracked?: boolean
+  serials?: string[] | null
   /** Chỉ khi có quyền xem giá vốn. */
   stockValue?: string
   unitCostIn?: string

@@ -37,7 +37,9 @@ import {
 } from '@kiot/ui'
 import { toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
+import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
+import { useBranchSetting } from '../../lib/use-branch-setting'
 import { SupplierForm } from '../partners/SuppliersPage'
 
 interface Line {
@@ -52,6 +54,10 @@ interface Line {
   disc: string
   /** Ghi chú dòng (vòng 6, KV-033). */
   note: string
+  /** CR-035: hàng theo dõi Serial/IMEI, hệ số quy đổi của đơn vị đang chọn, serial nhập ở dòng. */
+  serialTracked?: boolean
+  conv?: string
+  serials?: string[]
 }
 /** Vòng 6 (KV-032): tồn ở chi nhánh + giá nhập gần nhất, hiện trong gợi ý và điền sẵn đơn giá. */
 type LookupWithHint = ProductLookupDto & { onHand?: string; lastPrice?: string | null }
@@ -151,6 +157,7 @@ export function ReceiptEditorPage() {
   const { id } = useParams()
   const nav = useNavigate()
   const s = useSession()
+  const serialOn = useBranchSetting<boolean>('serial_tracking_enabled') === true
   const toast = useToast()
   const [orig, setOrig] = useState<PurchaseReceiptDto | null>(null)
   const [warehouses, setWarehouses] = useState<WarehouseDto[]>([])
@@ -252,6 +259,9 @@ export function ReceiptEditorPage() {
               discMode: l.lineDiscountRatio !== null ? 'PCT' : 'VND',
               disc: l.lineDiscountRatio ?? (l.lineDiscount === '0' ? '' : l.lineDiscount),
               note: l.note ?? '',
+              serialTracked: l.isSerialTracked,
+              conv: l.conversionValue,
+              serials: l.serials ?? undefined,
             })),
           )
           if (r.discountRatio !== null) {
@@ -292,6 +302,7 @@ export function ReceiptEditorPage() {
           qty: l.qty,
           unitPrice: l.unitPrice || '0',
           ...(l.note.trim() ? { note: l.note.trim() } : {}),
+          ...(l.serials?.length ? { serials: l.serials } : {}),
           ...(l.disc
             ? l.discMode === 'PCT'
               ? { lineDiscountRatio: l.disc }
@@ -353,6 +364,8 @@ export function ReceiptEditorPage() {
           discMode: 'VND',
           disc: '',
           note: '',
+          serialTracked: p.isSerialTracked,
+          conv: p.conversionValue,
         },
       ]
     })
@@ -369,6 +382,8 @@ export function ReceiptEditorPage() {
           code: p.code,
           fullName: p.fullName,
           unitName: p.unitName,
+          conversionValue: p.conversionValue,
+          isSerialTracked: p.isSerialTracked,
         } as ProductLookupDto),
       )
       .catch(setErr)
@@ -529,6 +544,21 @@ export function ReceiptEditorPage() {
                           maxLength={500}
                           onChange={(e) => setLine(l.key, { note: e.target.value })}
                         />
+                        {serialOn && l.serialTracked && (
+                          <SerialBox
+                            label={`Serial/IMEI ${l.code}`}
+                            serials={l.serials ?? []}
+                            onChange={(next) =>
+                              setLine(l.key, {
+                                serials: next,
+                                // Đơn vị cơ bản: SL = số serial (như KiotViet).
+                                ...(next.length && toD(l.conv || '1').eq(1)
+                                  ? { qty: String(next.length) }
+                                  : {}),
+                              })
+                            }
+                          />
+                        )}
                       </td>
                       <td>
                         <LineUnit
@@ -538,6 +568,7 @@ export function ReceiptEditorPage() {
                               productId: u.id,
                               code: u.code,
                               unitName: u.unitName,
+                              conv: u.conversionValue,
                               // Đơn giá quy đổi theo tỉ lệ đơn vị (vd. lốc 6 lon: giá lon × 6).
                               unitPrice:
                                 l.unitPrice && from

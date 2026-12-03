@@ -504,8 +504,16 @@ export class ProductsService {
       seen.add(key)
       if (toD(u.basePrice).isNegative()) throw new DomainError('VALIDATION_FAILED', 'Giá bán không được âm')
     }
-    if (b.isSerialTracked && !(await this.settings.get<boolean>('serial_tracking_enabled', null, tx)))
-      throw new DomainError('VALIDATION_FAILED', 'Chưa bật quản lý Serial/IMEI trong Thiết lập')
+    // CR-035: Serial/IMEI bật theo chi nhánh — đánh dấu hàng theo dõi serial khi ít nhất 1 chi nhánh đã bật.
+    if (
+      b.isSerialTracked &&
+      !(
+        await tx.query(
+          `SELECT 1 FROM settings WHERE key = 'serial_tracking_enabled' AND scope = 'BRANCH' AND value = 'true'::jsonb LIMIT 1`,
+        )
+      ).rowCount
+    )
+      throw new DomainError('VALIDATION_FAILED', 'Chưa chi nhánh nào bật quản lý Serial/IMEI trong Thiết lập')
     if ((b.type ?? 'GOODS') === 'SERVICE' && (b.isLotTracked || b.isSerialTracked || units.length))
       throw new DomainError('VALIDATION_FAILED', 'Dịch vụ không có tồn kho, lô, serial, đơn vị quy đổi')
     const all = [b.barcode, ...(b.barcodes ?? []), ...units.map((u) => u.barcode)].filter(
@@ -737,6 +745,18 @@ export class ProductsService {
     const unitIds = before.units.map((u) => u.id)
     await this.validate(tx, { ...b, type: before.type }, [id, ...unitIds])
     await tx.query(`SELECT 1 FROM products WHERE id = $1 FOR UPDATE`, [id])
+    // CR-035: bỏ theo dõi serial khi còn serial trong kho / đang chuyển → chặn (như KiotViet).
+    if (before.isSerialTracked && b.isSerialTracked === false) {
+      const left = await tx.query(
+        `SELECT 1 FROM product_serials WHERE product_id = $1 AND status IN ('IN_STOCK','IN_TRANSIT') LIMIT 1`,
+        [id],
+      )
+      if (left.rowCount)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          'Hàng còn Serial/IMEI trong kho — bán / xuất hết trước khi bỏ quản lý theo serial',
+        )
+    }
     const fullName = fullNameOf(b.name, b.attributes ?? before.attributes)
     const code = b.code?.trim() || before.code
     await tx.query(

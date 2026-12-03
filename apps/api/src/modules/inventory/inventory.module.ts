@@ -4,6 +4,7 @@ import { PlatformModule } from '../platform'
 import { InventoryController } from './inventory.controller'
 import { IssuesService } from './issues.service'
 import { NegativeAlertsService } from './negative-alerts.service'
+import { SerialsService } from './serials.service'
 import { StockService } from './stock.service'
 import { StocktakesService } from './stocktakes.service'
 import { TransfersService } from './transfers.service'
@@ -12,7 +13,14 @@ import { TransfersService } from './transfers.service'
 @Module({
   imports: [PlatformModule, CatalogModule],
   controllers: [InventoryController],
-  providers: [StockService, StocktakesService, IssuesService, TransfersService, NegativeAlertsService],
+  providers: [
+    SerialsService,
+    StockService,
+    StocktakesService,
+    IssuesService,
+    TransfersService,
+    NegativeAlertsService,
+  ],
   exports: [StocktakesService, IssuesService, TransfersService],
 })
 export class InventoryModule {}

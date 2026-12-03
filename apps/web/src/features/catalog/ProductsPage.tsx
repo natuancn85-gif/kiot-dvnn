@@ -32,6 +32,7 @@ import { usePage } from '../../lib/use-page'
 import { DOC_TYPES } from '../inventory/types'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { ProductForm } from './ProductForm'
+import { SerialTab } from './SerialTab'
 import { loadCategories, saveBlob } from './shared'
 
 function CategoryTree({
@@ -204,7 +205,7 @@ function ProductDetail({
   const [p, setP] = useState<ProductDto | null>(null)
   const [copying, setCopying] = useState(false)
   const [labels, setLabels] = useState(false)
-  const [tab, setTab] = useState<'info' | 'stock' | 'card'>('info')
+  const [tab, setTab] = useState<'info' | 'stock' | 'card' | 'serial'>('info')
   const [stock, setStock] = useState<StockRowDto[]>([])
   const [card, setCard] = useState<StockCardRowDto[]>([])
   const [edit, setEdit] = useState(false)
@@ -254,6 +255,9 @@ function ProductDetail({
               { key: 'info', label: 'Thông tin' },
               { key: 'stock', label: 'Tồn kho' },
               { key: 'card', label: 'Thẻ kho' },
+              ...(p.isSerialTracked && !p.masterUnitId
+                ? [{ key: 'serial' as const, label: 'Serial/IMEI' }]
+                : []),
             ]}
           />
           {tab === 'info' && (
@@ -415,6 +419,7 @@ function ProductDetail({
               </div>
             </div>
           )}
+          {tab === 'serial' && <SerialTab productId={p.id} onChanged={onChanged} />}
           {tab === 'stock' && <StockTab rows={stock} unit={p.masterUnitId ? 'đơn vị cơ bản' : p.unitName} />}
           {tab === 'card' && (
             <table className="k-table" aria-label="Thẻ kho">

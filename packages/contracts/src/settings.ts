@@ -50,7 +50,8 @@ export const SETTING_DEFS = {
   vat_default_rate: int('SYSTEM', 8, 0, 100),
   price_includes_vat: bool('SYSTEM', true),
   lot_tracking_enabled: bool('SYSTEM', false),
-  serial_tracking_enabled: bool('SYSTEM', false),
+  /** CR-035: Serial/IMEI bật theo chi nhánh (KV-069). */
+  serial_tracking_enabled: bool('BRANCH', false),
   /** KV-070 (CR-032): bật → bán, chuyển, trả hàng nhập, xuất hủy… vẫn làm được khi tồn không đủ (tồn âm, tự bù khi nhập). */
   allow_negative_stock: bool('SYSTEM', false),
   purchase_cost_enabled: bool('SYSTEM', true),

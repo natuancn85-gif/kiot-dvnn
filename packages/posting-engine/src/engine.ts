@@ -18,6 +18,7 @@ import { DailyAccumulator, type DocInfo, executePlan, finalizeTransaction } from
 import { mergeLockKeys, orderLocks } from './lock-order'
 import { acquireLocks } from './locks'
 import { type EngineProviders, defaultProviders } from './providers'
+import { revertDocSerials } from './serials'
 import {
   RECALC_INLINE_LIMIT,
   type RecalcTarget,
@@ -562,6 +563,7 @@ export class PostingEngine {
       shiftId,
     }
     const warnings = await executePlan(tx, snap, rev.plan, info, this.providers, acc)
+    await revertDocSerials(tx, saved.docType, saved.docId) // CR-035: serial về trạng thái trước
     if (meta.cancelLinkedVouchers)
       await markVouchersCancelled(
         tx,
@@ -671,6 +673,7 @@ export class PostingEngine {
       shiftId,
     }
     const warnings = await executePlan(tx, snap, rev.plan, oldInfo, this.providers, acc)
+    await revertDocSerials(tx, saved.docType, saved.docId) // CR-035: serial về trạng thái trước
     await markVouchersCancelled(
       tx,
       orig.vouchers.map((v) => v.id),

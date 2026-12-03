@@ -259,6 +259,11 @@ function InvoiceDetailModal({
                   <td>{l.productCode}</td>
                   <td>
                     {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.serials?.length ? (
+                      <div className="k-muted" data-serials style={{ fontSize: 12 }}>
+                        Serial/IMEI: {l.serials.join(', ')}
+                      </div>
+                    ) : null}
                     {l.components.length > 0 && (
                       <div className="k-muted">
                         {l.components.map((c) => `${c.name} × ${formatQty(c.qtyBase)}`).join(', ')}
