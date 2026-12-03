@@ -53,6 +53,8 @@ export {
   invoiceLineComponents,
   invoiceSurcharges,
   invoicePayments,
+  orders,
+  orderLines,
   salesReturns,
   salesReturnLines,
   salesReturnLineComponents,

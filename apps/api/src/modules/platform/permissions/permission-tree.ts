@@ -39,6 +39,7 @@ const GROUPS: Record<string, string> = {
   'inventory.negative_alert': 'Cảnh báo bán âm kho',
   'sales.invoice': 'Hóa đơn',
   'sales.return': 'Trả hàng',
+  'sales.order': 'Đặt hàng',
   'sales.price': 'Màn hình bán: giá',
   'sales.discount': 'Màn hình bán: giảm giá',
   'sales.price_book': 'Màn hình bán: bảng giá',

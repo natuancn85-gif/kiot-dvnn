@@ -115,7 +115,11 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
     }
     const basePrice = inBook ?? p?.basePrice ?? '0'
     const unitPrice = l.unitPrice ?? basePrice
-    if (!toD(unitPrice).eq(basePrice) && !x.permissions.has('sales.price.edit'))
+    if (
+      !toD(unitPrice).eq(basePrice) &&
+      !x.permissions.has('sales.price.edit') &&
+      !(l.orderPrice !== undefined && toD(unitPrice).eq(l.orderPrice))
+    )
       errors.push(`Bạn không được sửa giá bán (${p?.code ?? ''})`)
     if (!toD(l.qty || '0').gt(0)) errors.push(`Dòng ${i + 1}: số lượng phải > 0`)
     const vatRate =
@@ -335,6 +339,7 @@ export function invoiceBody(
   return {
     warehouseId: x.warehouseId,
     customerId: d.customerId,
+    ...(d.order ? { orderId: d.order.id } : {}),
     priceBookId: v.bookId,
     lines: [
       ...d.lines.map((l, i) => {

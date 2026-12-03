@@ -2564,6 +2564,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_list"];
+        put?: never;
+        post: operations["OrdersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OrdersController_get"];
+        put: operations["OrdersController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/orders/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OrdersController_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/negative-alerts": {
         parameters: {
             query?: never;
@@ -4081,6 +4145,8 @@ export interface components {
             note?: string | null;
             /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
             promotionId?: string | null;
+            /** @description Gói 5: lập từ phiếu đặt hàng — tự trừ tiền cọc, giữ giá đã chốt trên phiếu đặt */
+            orderId?: string | null;
         };
         InvoiceBody: {
             /** @description Trống = kho mặc định của chi nhánh */
@@ -4099,6 +4165,8 @@ export interface components {
             note?: string | null;
             /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
             promotionId?: string | null;
+            /** @description Gói 5: lập từ phiếu đặt hàng — tự trừ tiền cọc, giữ giá đã chốt trên phiếu đặt */
+            orderId?: string | null;
             /**
              * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
              * @enum {string}
@@ -4193,6 +4261,36 @@ export interface components {
             note?: string | null;
             /** @description Bắt buộc khi chênh lệch vượt ngưỡng */
             differenceReason?: string | null;
+        };
+        OrderDepositDto: {
+            /** @enum {string} */
+            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+            /** @example 100000 */
+            amount: string;
+            /** @description Tài khoản nhận (không phải tiền mặt) */
+            fundId?: string | null;
+        };
+        OrderBody: {
+            warehouseId?: string | null;
+            /** @description Trống = Khách lẻ (không đặt cọc được) */
+            customerId?: string | null;
+            priceBookId?: string | null;
+            soldBy?: string | null;
+            saleChannelId?: string | null;
+            /** @description Ngày giao dự kiến (ISO) */
+            expectedAt?: string | null;
+            receiverName?: string | null;
+            receiverPhone?: string | null;
+            deliveryAddress?: string | null;
+            note?: string | null;
+            lines: components["schemas"]["SaleLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            /** @description Chỉ khi lập mới */
+            deposit?: components["schemas"]["OrderDepositDto"] | null;
+        };
+        OrderCancelBody: {
+            reason: string;
         };
         NegAlertResolveBody: {
             /** @description Cách xử lý (đã kiểm lại, nhập bổ sung…) */
@@ -4391,6 +4489,8 @@ export interface components {
             note?: string | null;
             /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
             promotionId?: string | null;
+            /** @description Gói 5: lập từ phiếu đặt hàng — tự trừ tiền cọc, giữ giá đã chốt trên phiếu đặt */
+            orderId?: string | null;
             /**
              * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
              * @enum {string}
@@ -9593,6 +9693,156 @@ export interface operations {
                 "X-Branch-Id": string;
             };
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_list: {
+        parameters: {
+            query?: {
+                status?: "ACTIVE" | "OPEN" | "DELIVERING" | "COMPLETED" | "CANCELLED";
+                q?: string;
+                customerId?: string;
+                from?: string;
+                to?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCancelBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OrdersController_finish: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;

@@ -182,6 +182,9 @@ export const METHOD: Record<string, string> = {
   CARD: 'Thẻ',
   WALLET: 'Ví',
   QR: 'QR',
+  VOUCHER: 'Voucher',
+  POINTS: 'Điểm',
+  DEPOSIT: 'Tiền cọc',
 }
 
 /** Phiếu bàn giao ca (S16) — GET /api/v1/sales/shifts. */

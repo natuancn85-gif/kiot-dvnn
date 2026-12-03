@@ -336,6 +336,21 @@ Thanh toán `{ method: 'VOUCHER', amount: '0', voucherCode }`: trừ `min(mệnh
   giá vốn = Σ giá vốn thành phần × SL.
 - `DELETE /products/:id` chặn khi hàng đang là thành phần của combo chưa xóa.
 
+### Đặt hàng khách (Gói 5 — CR-023, QĐ-06)
+
+| Phương thức | Đường dẫn | Việc | Quyền |
+|---|---|---|---|
+| GET | `/api/v1/sales/orders?status=ACTIVE\|OPEN\|DELIVERING\|COMPLETED\|CANCELLED&q&customerId&from&to` | danh sách (`state` DELIVERING = đã giao một phần) | `sales.order.view` |
+| GET | `/api/v1/sales/orders/:id` | chi tiết: dòng + SL đã giao, hóa đơn đã lập (+ cọc đã trừ) | `sales.order.view` |
+| POST | `/api/v1/sales/orders` (Idempotency-Key = id) | lập phiếu đặt; `deposit { method, amount, fundId? }` → phiếu thu cọc (khách có hồ sơ, ≤ tổng) | `sales.order.create` |
+| PUT | `/api/v1/sales/orders/:id` | sửa dòng / thông tin giao khi chưa giao, chưa trừ cọc (không đổi khách, cọc) | `sales.order.update` |
+| POST | `/api/v1/sales/orders/:id/cancel` `{ reason }` | hủy khi chưa giao → đảo phiếu thu cọc tại ngày hủy (trả cọc) | `sales.order.cancel` |
+| POST | `/api/v1/sales/orders/:id/finish` | kết thúc phiếu đang giao dở (cọc phải trừ hết) | `sales.order.update` |
+
+- `POST /sales/invoices` (+ `/replace`, `/quote`) nhận `orderId`: cùng khách với phiếu đặt; thanh toán `DEPOSIT` (không qua quỹ) = min(cọc còn lại, cần trả),
+  hóa đơn giao nốt phiếu đặt dùng hết cọc (thừa → ghi có cho khách); cộng SL đã giao; giao đủ + hết cọc → phiếu đặt `COMPLETED`.
+  Hủy / sửa hóa đơn trả lại cọc + SL cho phiếu đặt (mở lại). Phiếu đặt đã kết thúc / hủy → `DOC_STATUS_INVALID`.
+
 ## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
 
 | Method | Đường dẫn | Mô tả | Quyền |

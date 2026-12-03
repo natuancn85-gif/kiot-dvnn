@@ -44,6 +44,8 @@ export const PAYMENT_METHODS = [
   'POINTS',
   'VOUCHER',
   'COUPON',
+  /** Gói 5 (CR-023): trừ tiền cọc của phiếu đặt hàng — không qua quỹ (QĐ-06). */
+  'DEPOSIT',
 ] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 

@@ -326,8 +326,63 @@ export const invariant13Points: InvariantCheck = {
   },
 }
 
+/**
+ * 14 (Gói 5 — CR-023): phiếu đặt hàng ↔ hóa đơn ↔ sổ quỹ. Cọc đã trừ = Σ thanh toán DEPOSIT của hóa đơn chưa hủy;
+ * SL đã giao = Σ SL hóa đơn chưa hủy cùng hàng; phiếu thu cọc gốc = tiền cọc, đã hủy → có phiếu đảo.
+ */
+export const invariant14Orders: InvariantCheck = {
+  id: '14',
+  name: 'Phiếu đặt hàng khớp hóa đơn (cọc đã trừ, SL đã giao) và sổ quỹ (phiếu thu cọc)',
+  async run(db) {
+    return [
+      ...(await rows(
+        db,
+        '14',
+        'Cọc đã trừ của phiếu đặt ≠ Σ thanh toán bằng cọc của hóa đơn chưa hủy',
+        `SELECT o.code, o.deposit_used::text, COALESCE(x.s, 0)::text AS paid
+         FROM orders o LEFT JOIN (
+           SELECT i.order_id, SUM(p.amount) AS s FROM invoices i JOIN invoice_payments p ON p.invoice_id = i.id
+           WHERE p.method = 'DEPOSIT' AND i.status <> 'CANCELLED' GROUP BY i.order_id) x ON x.order_id = o.id
+         WHERE o.deposit_used <> COALESCE(x.s, 0)`,
+      )),
+      ...(await rows(
+        db,
+        '14',
+        'Thanh toán bằng cọc ở hóa đơn không có phiếu đặt',
+        `SELECT i.code FROM invoices i JOIN invoice_payments p ON p.invoice_id = i.id
+         WHERE p.method = 'DEPOSIT' AND i.order_id IS NULL`,
+      )),
+      ...(await rows(
+        db,
+        '14',
+        'SL đã giao của dòng phiếu đặt ≠ Σ SL hóa đơn chưa hủy cùng hàng',
+        `SELECT o.code, l.product_id, l.delivered_qty::text, COALESCE(x.q, 0)::text AS invoiced
+         FROM order_lines l JOIN orders o ON o.id = l.order_id LEFT JOIN (
+           SELECT i.order_id, il.product_id, SUM(il.qty) AS q FROM invoices i JOIN invoice_lines il ON il.invoice_id = i.id
+           WHERE i.status <> 'CANCELLED' AND i.order_id IS NOT NULL GROUP BY i.order_id, il.product_id) x
+           ON x.order_id = l.order_id AND x.product_id = l.product_id
+         WHERE l.delivered_qty <> COALESCE(x.q, 0)`,
+      )),
+      ...(await rows(
+        db,
+        '14',
+        'Phiếu thu cọc gốc ≠ tiền cọc, hoặc trạng thái phiếu đặt không khớp phiếu đảo',
+        `SELECT o.code, o.status, o.deposit::text,
+                COALESCE(SUM(v.amount) FILTER (WHERE v.reverses_voucher_id IS NULL), 0)::text AS posted,
+                COALESCE(SUM(v.amount) FILTER (WHERE v.reverses_voucher_id IS NOT NULL), 0)::text AS reversed
+         FROM orders o LEFT JOIN cash_vouchers v ON v.source_doc_type = 'DH' AND v.source_doc_id = o.id
+         GROUP BY o.id
+         HAVING COALESCE(SUM(v.amount) FILTER (WHERE v.reverses_voucher_id IS NULL AND v.direction = 'IN'), 0) <> o.deposit
+             OR COALESCE(SUM(v.amount) FILTER (WHERE v.reverses_voucher_id IS NOT NULL), 0)
+                <> CASE o.status WHEN 'CANCELLED' THEN o.deposit ELSE 0 END`,
+      )),
+    ]
+  },
+}
+
 export const docInvariants: InvariantCheck[] = [
   invariant13Points,
+  invariant14Orders,
   invariant4aDebtDocs,
   invariant5aCashDocs,
   invariant6Invoice,
