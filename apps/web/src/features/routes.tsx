@@ -13,6 +13,7 @@ import { StocktakeEditorPage } from './inventory/StocktakeEditorPage'
 import { StocktakesPage } from './inventory/StocktakesPage'
 import { TransferEditorPage, TransfersPage } from './inventory/TransfersPage'
 import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
+import { PromotionsPage, VouchersPage } from './sales/PromotionsPage'
 import { CustomersPage } from './partners/CustomersPage'
 import { SuppliersPage } from './partners/SuppliersPage'
 import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
@@ -33,6 +34,8 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/suppliers': <SuppliersPage />,
   '/customers': <CustomersPage />,
   '/customer-groups': <CustomerGroupsPage />,
+  '/promotions': <PromotionsPage />,
+  '/vouchers': <VouchersPage />,
   '/reports/debt': <DebtAgingPage />,
   '/reports/end-of-day': <EndOfDayPage />,
   '/reports/sales': <SalesReportPage key="sales" />,

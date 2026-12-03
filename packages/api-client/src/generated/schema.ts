@@ -2100,6 +2100,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_list"];
+        put?: never;
+        post: operations["PromotionsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/vouchers/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/voucher-campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_campaigns"];
+        put?: never;
+        post: operations["PromotionsController_createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/voucher-campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_campaign"];
+        put: operations["PromotionsController_updateCampaign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/voucher-campaigns/{id}/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_vouchers"];
+        put?: never;
+        post: operations["PromotionsController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/vouchers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PromotionsController_cancelVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionsController_get"];
+        put: operations["PromotionsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/invoices/quote": {
         parameters: {
             query?: never;
@@ -3864,6 +3976,38 @@ export interface components {
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
         };
+        CampaignIn: {
+            code?: string | null;
+            name: string;
+            /** @example 50000 */
+            value: string;
+            minInvoiceTotal?: string | null;
+            startAt?: string | null;
+            endAt?: string | null;
+            branchIds?: string[] | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "INACTIVE";
+            note?: string | null;
+        };
+        IssueIn: {
+            count?: number;
+            codes?: string[];
+        };
+        PromotionIn: {
+            code?: string | null;
+            name: string;
+            /** @enum {string} */
+            kind: "INVOICE_DISCOUNT" | "INVOICE_GIFT" | "PRODUCT_DISCOUNT" | "BUY_GET";
+            /** @enum {string} */
+            status?: "ACTIVE" | "INACTIVE";
+            startAt?: string | null;
+            endAt?: string | null;
+            branchIds?: string[] | null;
+            customerGroupIds?: string[] | null;
+            /** @description Quy tắc theo loại: tiers / items / buyGet */
+            rules: Record<string, never>;
+            note?: string | null;
+        };
         SaleLineDto: {
             productId: string;
             /**
@@ -3876,6 +4020,8 @@ export interface components {
             lineDiscount?: string | null;
             lineDiscountRatio?: string | null;
             note?: string | null;
+            /** @description Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại */
+            promotionId?: string | null;
         };
         SurchargeDto: {
             surchargeTypeId: string;
@@ -3884,12 +4030,14 @@ export interface components {
         };
         SalePaymentDto: {
             /** @enum {string} */
-            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER";
             /** @example 100000 */
             amount: string;
             /** @description Tài khoản nhận (không phải tiền mặt) */
             fundId?: string | null;
             bankRef?: string | null;
+            /** @description Phương thức VOUCHER: mã voucher */
+            voucherCode?: string | null;
         };
         QuoteBody: {
             /** @description Trống = kho mặc định của chi nhánh */
@@ -3906,6 +4054,8 @@ export interface components {
             surcharges?: components["schemas"]["SurchargeDto"][];
             payments?: components["schemas"]["SalePaymentDto"][];
             note?: string | null;
+            /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
+            promotionId?: string | null;
         };
         InvoiceBody: {
             /** @description Trống = kho mặc định của chi nhánh */
@@ -3922,6 +4072,8 @@ export interface components {
             surcharges?: components["schemas"]["SurchargeDto"][];
             payments?: components["schemas"]["SalePaymentDto"][];
             note?: string | null;
+            /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
+            promotionId?: string | null;
             /**
              * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
              * @enum {string}
@@ -4179,6 +4331,8 @@ export interface components {
             lineDiscount?: string | null;
             lineDiscountRatio?: string | null;
             note?: string | null;
+            /** @description Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại */
+            promotionId?: string | null;
             /** @description Giá theo bảng giá lúc bán (để so giá đổi) */
             basePrice: string;
             /** @description Thuế suất máy đã dùng (%) */
@@ -4210,6 +4364,8 @@ export interface components {
             surcharges?: components["schemas"]["OfflineSurchargeDto"][];
             payments?: components["schemas"]["SalePaymentDto"][];
             note?: string | null;
+            /** @description Giảm giá hóa đơn do khuyến mại (máy chủ tính lại) */
+            promotionId?: string | null;
             /**
              * @description Chuyển khoản / thẻ trả thừa: ghi có cho khách (mặc định)
              * @enum {string}
@@ -8510,6 +8666,288 @@ export interface operations {
             };
         };
     };
+    PromotionsController_list: {
+        parameters: {
+            query?: {
+                status?: "ACTIVE" | "INACTIVE";
+                q?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_check: {
+        parameters: {
+            query: {
+                code: string;
+                branchId: string;
+                /** @description Tiền khách cần trả (để kiểm mức tối thiểu) */
+                total?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_campaigns: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_createCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_campaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_updateCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_vouchers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_issue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_cancelVoucher: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionsController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SalesController_quote: {
         parameters: {
             query?: never;
@@ -8544,7 +8982,7 @@ export interface operations {
                 q?: string;
                 customerId?: string;
                 soldBy?: string;
-                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER";
                 source?: "web" | "pos" | "offline";
                 /** @description Mã / tên hàng có trong hóa đơn (KV-016) */
                 product?: string;
@@ -10453,7 +10891,7 @@ export interface operations {
     SyncController_changes: {
         parameters: {
             query: {
-                entity: "branches" | "warehouses" | "roles" | "role_permissions" | "user_branch_roles" | "user_permission_overrides" | "settings" | "categories" | "brands" | "products" | "product_barcodes" | "product_attributes" | "product_branch_status" | "product_formulas" | "price_books" | "price_book_scopes" | "price_book_items" | "customers" | "customer_groups" | "customer_group_members" | "customer_stats" | "cash_funds" | "cash_fund_branches" | "sale_channels" | "surcharge_types" | "stock_balances";
+                entity: "branches" | "warehouses" | "roles" | "role_permissions" | "user_branch_roles" | "user_permission_overrides" | "settings" | "categories" | "brands" | "products" | "product_barcodes" | "product_attributes" | "product_branch_status" | "product_formulas" | "price_books" | "price_book_scopes" | "price_book_items" | "customers" | "customer_groups" | "customer_group_members" | "customer_stats" | "cash_funds" | "cash_fund_branches" | "sale_channels" | "surcharge_types" | "stock_balances" | "promotions";
                 cursor?: string;
                 /** @description ≤ 1000 */
                 limit?: string;

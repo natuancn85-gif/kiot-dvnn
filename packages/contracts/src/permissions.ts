@@ -51,6 +51,9 @@ export const PERMISSIONS = [
   'sales.shift.view_others',
   'sales.settings.manage',
   'sync.offline_issue.manage',
+  // Gói 2 (CR-020): khuyến mại, voucher.
+  ...expand('marketing.promotion', ['view', 'manage']),
+  ...expand('marketing.voucher', ['view', 'manage']),
   ...expand('report', ['dashboard', 'end_of_day', 'cancelled', 'sales', 'inventory', 'debt', 'profit']).map(
     (k) => `${k}.view`,
   ),

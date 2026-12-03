@@ -7805,6 +7805,495 @@
         ]
       }
     },
+    "/api/v1/promotions": {
+      "get": {
+        "operationId": "PromotionsController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      },
+      "post": {
+        "operationId": "PromotionsController_create",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/vouchers/check": {
+      "get": {
+        "operationId": "PromotionsController_check",
+        "parameters": [
+          {
+            "name": "code",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "total",
+            "required": false,
+            "in": "query",
+            "description": "Tiền khách cần trả (để kiểm mức tối thiểu)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/voucher-campaigns": {
+      "get": {
+        "operationId": "PromotionsController_campaigns",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      },
+      "post": {
+        "operationId": "PromotionsController_createCampaign",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/voucher-campaigns/{id}": {
+      "get": {
+        "operationId": "PromotionsController_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      },
+      "put": {
+        "operationId": "PromotionsController_updateCampaign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/voucher-campaigns/{id}/vouchers": {
+      "get": {
+        "operationId": "PromotionsController_vouchers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      },
+      "post": {
+        "operationId": "PromotionsController_issue",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/vouchers/{id}/cancel": {
+      "post": {
+        "operationId": "PromotionsController_cancelVoucher",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
+    "/api/v1/promotions/{id}": {
+      "get": {
+        "operationId": "PromotionsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      },
+      "put": {
+        "operationId": "PromotionsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "promotions"
+        ]
+      }
+    },
     "/api/v1/sales/invoices/quote": {
       "post": {
         "operationId": "SalesController_quote",
@@ -7954,7 +8443,8 @@
                 "BANK_TRANSFER",
                 "CARD",
                 "WALLET",
-                "QR"
+                "QR",
+                "VOUCHER"
               ]
             }
           },
@@ -11677,7 +12167,8 @@
                 "cash_fund_branches",
                 "sale_channels",
                 "surcharge_types",
-                "stock_balances"
+                "stock_balances",
+                "promotions"
               ]
             }
           },
@@ -14253,6 +14744,133 @@
           "kind"
         ]
       },
+      "CampaignIn": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "example": "50000"
+          },
+          "minInvoiceTotal": {
+            "type": "string",
+            "nullable": true
+          },
+          "startAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "endAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchIds": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "IssueIn": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PromotionIn": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INVOICE_DISCOUNT",
+              "INVOICE_GIFT",
+              "PRODUCT_DISCOUNT",
+              "BUY_GET"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          },
+          "startAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "endAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchIds": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "customerGroupIds": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "object",
+            "description": "Quy tắc theo loại: tiers / items / buyGet"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "rules"
+        ]
+      },
       "SaleLineDto": {
         "type": "object",
         "properties": {
@@ -14280,6 +14898,11 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "promotionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại"
           }
         },
         "required": [
@@ -14313,7 +14936,8 @@
               "BANK_TRANSFER",
               "CARD",
               "WALLET",
-              "QR"
+              "QR",
+              "VOUCHER"
             ]
           },
           "amount": {
@@ -14328,6 +14952,11 @@
           "bankRef": {
             "type": "string",
             "nullable": true
+          },
+          "voucherCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Phương thức VOUCHER: mã voucher"
           }
         },
         "required": [
@@ -14390,6 +15019,11 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "promotionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giảm giá hóa đơn do khuyến mại (máy chủ tính lại)"
           }
         },
         "required": [
@@ -14451,6 +15085,11 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "promotionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giảm giá hóa đơn do khuyến mại (máy chủ tính lại)"
           },
           "overpayHandling": {
             "type": "string",
@@ -15254,6 +15893,11 @@
             "type": "string",
             "nullable": true
           },
+          "promotionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại"
+          },
           "basePrice": {
             "type": "string",
             "description": "Giá theo bảng giá lúc bán (để so giá đổi)"
@@ -15364,6 +16008,11 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "promotionId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giảm giá hóa đơn do khuyến mại (máy chủ tính lại)"
           },
           "overpayHandling": {
             "type": "string",

@@ -261,3 +261,96 @@ describe('giỏ hàng POS = máy chủ (S11 / S12)', () => {
     expect(body.lines[1]).not.toHaveProperty('note')
   })
 })
+
+describe('Gói 2 — khuyến mại trên máy bán (cùng hàm với máy chủ)', () => {
+  const promo = (
+    id: string,
+    kind: string,
+    rules: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id,
+    code: `KM${id}`,
+    name: `KM ${id}`,
+    kind: kind as 'PRODUCT_DISCOUNT',
+    status: 'ACTIVE' as const,
+    startAt: null,
+    endAt: null,
+    branchIds: null,
+    customerGroupIds: null,
+    rules,
+    ...extra,
+  })
+  const withPromos = () => {
+    const c = catalog()
+    c.promotions = [
+      promo('1', 'PRODUCT_DISCOUNT', { items: [{ productId: P.soda, discountRatio: '10' }] }),
+      promo('2', 'BUY_GET', {
+        buyGet: [{ buyProductId: P.soda, buyQty: '2', giftProductId: P.candy, giftQty: '1' }],
+      }),
+      promo('3', 'INVOICE_DISCOUNT', { tiers: [{ minTotal: '15000', discount: '3000' }] }),
+      promo(
+        '4',
+        'INVOICE_DISCOUNT',
+        { tiers: [{ minTotal: '1', discount: '9999' }] },
+        { branchIds: ['khac'] },
+      ),
+    ]
+    return c
+  }
+
+  it('giảm 10% dòng, tặng kẹo 0đ, giảm hóa đơn 3.000 → 15.000 (như test máy chủ)', () => {
+    const v = priceCart(draft([line(P.soda, '2')]), ctx(withPromos()))
+    expect(v.lines[0]).toMatchObject({ lineDiscount: '2000', promotionName: 'KM 1' })
+    expect(v.gifts).toHaveLength(1)
+    expect(v.gifts[0]).toMatchObject({ grossAmount: '0', promotionName: 'KM 2' })
+    expect(v.docPromotionId).toBe('3')
+    expect(v.quote.payable.toString()).toBe('15000')
+    expect(v.promotions.map((p) => p.id).sort()).toEqual(['1', '2', '3'])
+  })
+
+  it('giới hạn % giảm không chặn khuyến mại; giảm tay thắng', () => {
+    const c = withPromos()
+    const v = priceCart(draft([line(P.soda, '2')]), ctx(c, { permissions: new Set() }))
+    expect(v.errors).toEqual([])
+    const m = priceCart(draft([line(P.soda, '2', { discount: '500' })], { discount: '1000' }), ctx(c))
+    expect(m.lines[0]!.lineDiscount).toBe('500')
+    expect(m.docPromotionId).toBeNull()
+    expect(m.quote.docDiscount.toString()).toBe('1000')
+  })
+
+  it('online gửi giỏ gốc (máy chủ tự áp); offline gửi luôn giảm giá + dòng tặng', () => {
+    const d = draft([line(P.soda, '2')])
+    const v = priceCart(d, ctx(withPromos()))
+    const on = invoiceBody(d, v, { warehouseId: WH, payments: [{ method: 'CASH', amount: '15000' }] })
+    expect(on.lines).toEqual([{ productId: P.soda, qty: '2' }])
+    expect(on).not.toHaveProperty('discount')
+    expect(on.expectedTotal).toBe('15000')
+    const off = invoiceBody(d, v, {
+      warehouseId: WH,
+      payments: [{ method: 'CASH', amount: '15000' }],
+      withPromotions: true,
+    })
+    expect(off.lines).toEqual([
+      { productId: P.soda, qty: '2', lineDiscount: '2000', promotionId: '1' },
+      { productId: P.candy, qty: '1', lineDiscountRatio: '100', note: 'Hàng tặng', promotionId: '2' },
+    ])
+    expect(off).toMatchObject({ discount: '3000', promotionId: '3' })
+  })
+
+  it('voucher gửi mã, số tiền để máy chủ tính', () => {
+    const d = draft([line(P.soda, '1')])
+    const v = priceCart(d, ctx(catalog()))
+    const b = invoiceBody(d, v, {
+      warehouseId: WH,
+      payments: [
+        { method: 'VOUCHER', amount: '5000', voucherCode: 'ABCD1234' },
+        { method: 'CASH', amount: '5000' },
+      ],
+    })
+    expect(b.payments).toEqual([
+      { method: 'VOUCHER', amount: '5000', voucherCode: 'ABCD1234' },
+      { method: 'CASH', amount: '5000' },
+    ])
+  })
+})

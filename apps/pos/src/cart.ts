@@ -8,6 +8,8 @@ import {
   type Decimal,
   GENERAL_PRICE_BOOK,
   type InvoiceQuote,
+  activePromotions,
+  applyPromotions,
   computeInvoice,
   money,
   roundMoney,
@@ -31,6 +33,9 @@ export interface CartLineView {
   outsideBook: boolean
   /** Thuế suất dòng đã dùng (%) — hóa đơn offline gửi kèm (S19). */
   vatRate: string
+  /** Gói 2: khuyến mại áp cho dòng (giảm giá / quà tặng) + tên để hiện. */
+  promotionId: string | null
+  promotionName: string | null
 }
 export interface CartSurcharge {
   surchargeTypeId: string
@@ -46,6 +51,11 @@ export interface CartView {
   lines: CartLineView[]
   surcharges: CartSurcharge[]
   quote: InvoiceQuote
+  /** Gói 2: dòng tặng do khuyến mại (0đ, không sửa được) — nằm sau các dòng giỏ trong `quote.lines`. */
+  gifts: CartLineView[]
+  /** Gói 2: chương trình đã áp; khuyến mại của giảm giá hóa đơn. */
+  promotions: { id: string; code: string; name: string }[]
+  docPromotionId: string | null
   /** Lỗi chặn thanh toán (hàng ngừng bán, ngoài bảng giá bị cấm, giảm giá vượt quyền…). */
   errors: string[]
   warnings: string[]
@@ -83,6 +93,8 @@ export interface CartContext {
   /** Có trả tiền mặt → áp làm tròn tiền mặt của chi nhánh. */
   cashPayment: boolean
   permissions: ReadonlySet<string>
+  /** Giờ tính khuyến mại (mặc định bây giờ). */
+  now?: Date
 }
 
 export function priceCart(d: DraftInvoice, x: CartContext): CartView {
@@ -113,15 +125,86 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
           ? toD(p.vatRateSale)
           : vatDefault
     const disc = lineDiscountOf(l, unitPrice)
-    return { l, p, basePrice, unitPrice, vatRate, disc, outsideBook }
+    return {
+      l,
+      p,
+      basePrice,
+      unitPrice,
+      vatRate,
+      disc,
+      outsideBook,
+      promotionId: undefined as string | undefined,
+    }
   })
+  // Gói 2 — khuyến mại: CÙNG hàm applyPromotions với máy chủ (giảm tay thắng; dòng tặng giảm 100%).
+  const docDiscIn = toD(d.discount || '0')
+  const customer = d.customerId ? c.customers.get(d.customerId) : undefined
+  const promos = activePromotions(c.promotions, {
+    now: x.now ?? new Date(),
+    branchId: c.branchId,
+    customerGroupIds: customer?.groupIds ?? null,
+  })
+  const promo = promos.length
+    ? applyPromotions(
+        rows.map((r) => ({
+          productId: r.l.productId,
+          categoryId: r.p?.categoryId ?? '',
+          qty: toD(r.l.qty || '0').gt(0) ? r.l.qty : '0',
+          unitPrice: r.unitPrice,
+          ...(r.disc
+            ? 'ratio' in r.disc
+              ? { lineDiscountRatio: r.disc.ratio }
+              : { lineDiscount: r.disc.amount }
+            : {}),
+        })),
+        promos,
+        { manualDocDiscount: docDiscIn.gt(0) },
+      )
+    : null
+  const promoName = (id: string | null | undefined) =>
+    id ? (promos.find((p) => p.id === id)?.name ?? null) : null
+  for (const [i, r] of rows.entries()) {
+    const pl = promo?.lines[i]
+    if (pl) Object.assign(r, { disc: { amount: pl.discount.toString() }, promotionId: pl.promotionId })
+  }
+  const giftRows = (promo?.gifts ?? []).map((g, j) => {
+    const p = c.products.get(g.productId)
+    const basePrice = c.price(g.productId, x.bookId) ?? p?.basePrice ?? '0'
+    const vatRate =
+      taxMode === 'NONE'
+        ? toD(0)
+        : p?.vatRateSale !== null && p?.vatRateSale !== undefined
+          ? toD(p.vatRateSale)
+          : vatDefault
+    const l: DraftLine = {
+      lineId: `gift-${j}`,
+      productId: g.productId,
+      qty: g.qty,
+      unitPrice: null,
+      discount: '100',
+      discountIsRatio: true,
+    }
+    return {
+      l,
+      p,
+      basePrice,
+      unitPrice: basePrice,
+      vatRate,
+      disc: { ratio: '100' } as { amount: string } | { ratio: string } | null,
+      outsideBook: false,
+      promotionId: g.promotionId as string | undefined,
+    }
+  })
+  const allRows = [...rows, ...giftRows]
+  const docPromotionId = promo?.docDiscount?.promotionId ?? null
+  const docDisc = promo?.docDiscount ? promo.docDiscount.amount : docDiscIn
+  const docIsRatio = promo?.docDiscount ? false : !!d.discountIsRatio
   const cashRounding: CashRounding = x.cashPayment
     ? (c.setting<CashRounding>('cash_rounding') ?? 'NONE')
     : 'NONE'
-  const docDisc = toD(d.discount || '0')
   const calc = (surcharges: Decimal[]) =>
     computeInvoice({
-      lines: rows.map((r) => ({
+      lines: allRows.map((r) => ({
         qty: toD(r.l.qty || '0').gt(0) ? r.l.qty : '0',
         unitPrice: r.unitPrice,
         ...(r.disc
@@ -131,7 +214,7 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
           : {}),
         vatRate: r.vatRate,
       })),
-      ...(docDisc.gt(0) ? (d.discountIsRatio ? { discountRatio: docDisc } : { discount: docDisc }) : {}),
+      ...(docDisc.gt(0) ? (docIsRatio ? { discountRatio: docDisc } : { discount: docDisc }) : {}),
       surcharges,
       taxMode,
       cashRounding,
@@ -154,14 +237,18 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
   const maxRatio = toD(String(c.setting<number>('max_discount_ratio')))
   if (!x.permissions.has('sales.discount.limit') && maxRatio.lt(100)) {
     quote.lines.forEach((q, i) => {
-      if (q.lineAmount.gt(0) && q.lineDiscount.div(q.lineAmount).times(100).gt(maxRatio))
+      if (
+        !allRows[i]?.promotionId &&
+        q.lineAmount.gt(0) &&
+        q.lineDiscount.div(q.lineAmount).times(100).gt(maxRatio)
+      )
         errors.push(`Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`)
     })
     const base = quote.totalGoods.minus(quote.lineDiscountTotal)
-    if (base.gt(0) && quote.docDiscount.div(base).times(100).gt(maxRatio))
+    if (!docPromotionId && base.gt(0) && quote.docDiscount.div(base).times(100).gt(maxRatio))
       errors.push(`Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
   }
-  const lines: CartLineView[] = rows.map((r, i) => {
+  const views: CartLineView[] = allRows.map((r, i) => {
     const q = quote.lines[i]!
     const onHandBase = r.p ? toD(c.onHand(x.warehouseId, r.p.baseId)) : toD(0)
     return {
@@ -175,15 +262,33 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
       onHand: r.p ? onHandBase.div(r.p.conversionValue).toDecimalPlaces(4).toString() : '0',
       outsideBook: r.outsideBook,
       vatRate: r.vatRate.toString(),
+      promotionId: r.promotionId ?? null,
+      promotionName: promoName(r.promotionId),
     }
   })
-  return { taxMode, cashRounding, bookId: x.bookId, lines, surcharges, quote, errors, warnings }
+  const lines = views.slice(0, rows.length)
+  const gifts = views.slice(rows.length)
+  return {
+    taxMode,
+    cashRounding,
+    bookId: x.bookId,
+    lines,
+    gifts,
+    surcharges,
+    quote,
+    promotions: promo?.applied ?? [],
+    docPromotionId,
+    errors,
+    warnings,
+  }
 }
 
 export interface PaymentInput {
-  method: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET'
+  method: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'VOUCHER'
   amount: string
   fundId?: string
+  /** Gói 2: mã voucher (chỉ khi có mạng). */
+  voucherCode?: string
 }
 
 /** Thân lệnh `POST /sales/invoices` — máy chủ tính lại; `expectedTotal` = số khách thấy. */
@@ -196,35 +301,85 @@ export function invoiceBody(
     collectOldDebt?: string
     overpayHandling?: 'CHANGE' | 'CREDIT'
     soldBy?: string
+    /**
+     * Gói 2 — hóa đơn offline: gửi luôn hiệu lực khuyến mại máy đã tính (giảm giá, dòng tặng, giảm hóa đơn) vì máy chủ
+     * không tính lại. Online: chỉ gửi giỏ của thu ngân, máy chủ tự áp khuyến mại (cùng hàm) rồi so `expectedTotal`.
+     */
+    withPromotions?: boolean
   },
 ) {
   const docDisc = toD(d.discount || '0')
+  const promoLines = x.withPromotions
+    ? [...v.lines, ...v.gifts].flatMap((g, i) =>
+        g.promotionId
+          ? [
+              {
+                i,
+                productId: g.line.productId,
+                qty: g.line.qty,
+                ...(i >= v.lines.length
+                  ? { lineDiscountRatio: '100', note: 'Hàng tặng' }
+                  : { lineDiscount: v.quote.lines[i]!.lineDiscount.toString() }),
+                promotionId: g.promotionId,
+              },
+            ]
+          : [],
+      )
+    : []
+  const promoDoc =
+    x.withPromotions && v.docPromotionId
+      ? { discount: v.quote.docDiscount.toString(), promotionId: v.docPromotionId }
+      : null
   return {
     warehouseId: x.warehouseId,
     customerId: d.customerId,
     priceBookId: v.bookId,
-    lines: d.lines.map((l, i) => {
-      const disc = lineDiscountOf(l, v.lines[i]?.unitPrice ?? l.unitPrice ?? '0')
-      return {
-        productId: l.productId,
-        qty: l.qty,
-        ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
-        ...(disc
-          ? 'ratio' in disc
-            ? { lineDiscountRatio: disc.ratio }
-            : { lineDiscount: disc.amount }
-          : {}),
-        ...(l.note?.trim() ? { note: l.note.trim() } : {}),
-      }
-    }),
-    ...(docDisc.gt(0) ? (d.discountIsRatio ? { discountRatio: d.discount } : { discount: d.discount }) : {}),
+    lines: [
+      ...d.lines.map((l, i) => {
+        const pl = promoLines.find((p) => p.i === i)
+        if (pl) {
+          const { i: _i, ...rest } = pl
+          return {
+            ...rest,
+            ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
+            ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+          }
+        }
+        const disc = lineDiscountOf(l, v.lines[i]?.unitPrice ?? l.unitPrice ?? '0')
+        return {
+          productId: l.productId,
+          qty: l.qty,
+          ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
+          ...(disc
+            ? 'ratio' in disc
+              ? { lineDiscountRatio: disc.ratio }
+              : { lineDiscount: disc.amount }
+            : {}),
+          ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+        }
+      }),
+      ...promoLines.filter((p) => p.i >= d.lines.length).map(({ i: _i, ...rest }) => rest),
+    ],
+    ...(promoDoc
+      ? promoDoc
+      : docDisc.gt(0)
+        ? d.discountIsRatio
+          ? { discountRatio: d.discount }
+          : { discount: d.discount }
+        : {}),
     surcharges: v.surcharges.map((s) => ({
       surchargeTypeId: s.surchargeTypeId,
       ...(s.manual ? { amount: s.amount } : {}),
     })),
     payments: x.payments
       .filter((p) => toD(p.amount || '0').gt(0))
-      .map((p) => ({ method: p.method, amount: p.amount, ...(p.fundId ? { fundId: p.fundId } : {}) })),
+      .concat(x.payments.filter((p) => p.method === 'VOUCHER' && !toD(p.amount || '0').gt(0)))
+      .map((p) => ({
+        method: p.method,
+        amount: p.amount || '0',
+        ...(p.fundId ? { fundId: p.fundId } : {}),
+        ...(p.voucherCode ? { voucherCode: p.voucherCode } : {}),
+      })),
     ...(x.collectOldDebt && toD(x.collectOldDebt).gt(0) ? { collectOldDebt: x.collectOldDebt } : {}),
     ...(x.overpayHandling ? { overpayHandling: x.overpayHandling } : {}),
     ...(x.soldBy ? { soldBy: x.soldBy } : {}),

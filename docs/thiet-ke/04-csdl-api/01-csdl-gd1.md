@@ -466,6 +466,7 @@ Khối CT (status IN ('COMPLETED','PROCESSING','FAILED_DELIVERY','CANCELLED'); c
 | `line_discount_total` | money | NN | 0 | Σ line_discount |
 | `discount` | money | NN | 0 | giảm giá hóa đơn (tiền) |
 | `discount_ratio` | ratio | NULL | | |
+| `promotion_id` | uuid | NULL | | khuyến mại của giảm giá hóa đơn (migration 0012, CR-020) |
 | `pre_tax_total`, `vat_total`, `gross_total` | money | NN | | Σ cột dòng |
 | `surcharge_total` | money | NN | 0 | thu khác |
 | `total` | money | NN | | khách cần trả = gross_total + surcharge_total |
@@ -495,7 +496,7 @@ Khối DÒNG + (tài liệu 12 §1.3)
 | `pre_tax_amount`, `vat_amount`, `gross_amount` | money | NN | CHECK pre_tax + vat = gross |
 | `net_unit_price` | ucost | NN | gross ÷ qty |
 | `points_earned` | pts | NN DEFAULT 0 | |
-| `promotion_id` | uuid | NULL | GĐ2 |
+| `promotion_id` | uuid | NULL | khuyến mại giảm giá dòng / dòng tặng (Gói 2, CR-020) |
 | `warranty_months` | integer | NULL | GĐ3 |
 | `lot_id` | uuid | NULL | GĐ2 |
 | `unit_cost` | ucost | NN DEFAULT 0 | ⚙ giá vốn đơn vị cơ bản |
@@ -513,7 +514,7 @@ CHECK `line_amount ≥ 0`, `qty > 0`, `qty_returned ≤ qty`.
 `id uuid PK` · `invoice_id uuid NN` · `surcharge_type_id uuid NN` · `amount money NN` · `refundable boolean NN`.
 
 ### 6.10 `invoice_payments`
-`id uuid PK` · `invoice_id uuid NN` · `method text NN CHECK IN ('CASH','BANK_TRANSFER','CARD','WALLET','QR','POINTS','VOUCHER','COUPON')` · `amount money NN CHECK > 0` · `fund_id uuid NULL` (NULL cho POINTS/VOUCHER/COUPON) · `bank_ref text NULL` · `cash_voucher_id uuid NULL` ⚙.
+`id uuid PK` · `invoice_id uuid NN` · `method text NN CHECK IN ('CASH','BANK_TRANSFER','CARD','WALLET','QR','POINTS','VOUCHER','COUPON')` · `amount money NN CHECK > 0` · `fund_id uuid NULL` (NULL cho POINTS/VOUCHER/COUPON) · `bank_ref text NULL` (VOUCHER: mã voucher) · `cash_voucher_id uuid NULL` ⚙ · `voucher_id uuid NULL → vouchers` (migration 0012, CR-020 — VOUCHER không qua quỹ, không có phiếu thu).
 
 ### 6.11 `sales_returns` — trả hàng (TH)
 Khối CT (status IN ('PROCESSING','COMPLETED','CANCELLED')) + `warehouse_id uuid NN` · `invoice_id uuid NULL` (NULL = trả nhanh) · `type text NN CHECK IN ('BY_INVOICE','QUICK','EXCHANGE','DELIVERY_RETURN')` · `customer_id uuid NULL` · `received_by uuid NULL` · `shift_id uuid NULL` · `total_return money NN` (Σ refund_gross) · `return_fee money NN DEFAULT 0` · `discount money NN DEFAULT 0` · `surcharge_refund money NN DEFAULT 0` · `refund_amount money NN` (tiền trả khách) · `debt_change money NN DEFAULT 0` · `exchange_invoice_id uuid NULL → invoices` · `tax_mode text NN` (kế thừa hóa đơn gốc) · `e_invoice_adjust_status text NN DEFAULT 'NONE'`. CHECK `customer_id IS NOT NULL OR debt_change = 0`.
@@ -724,6 +725,19 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 | Giao hàng (C7), bảo hành (B8), nhân viên (G1), webhook (I3) | GĐ3 | `partner_type` 'DELIVERY' |
 
 ---
+
+### 10.x Khuyến mại + voucher (migration 0012, CR-020)
+
+**`promotions`** (đồng bộ xuống máy bán: `txid` + `bump_sync_txid`): `id` · `code text UNIQUE` (KM000001) · `name` · `kind` (`INVOICE_DISCOUNT` /
+`INVOICE_GIFT` / `PRODUCT_DISCOUNT` / `BUY_GET`, không đổi sau khi tạo) · `status` (`ACTIVE` / `INACTIVE`) · `start_at`, `end_at timestamptz NULL` ·
+`branch_ids uuid[] NULL`, `customer_group_ids uuid[] NULL` (NULL = tất cả) · `rules jsonb` (`tiers` / `items` / `buyGet` — kiểu `PromotionRules`
+ở domain-core) · `note` · `created_by`, `updated_by`, `created_at`, `updated_at`.
+
+**`voucher_campaigns`**: `code UNIQUE` (VC000001) · `name` · `value money > 0` · `min_invoice_total money ≥ 0` · `start_at`, `end_at`, `branch_ids` ·
+`status` · `note`.
+
+**`vouchers`**: `campaign_id → voucher_campaigns` · `code text UNIQUE` · `status` (`ISSUED` / `USED` / `CANCELLED`) · `used_invoice_id → invoices`,
+`used_at` (CHECK: `USED` ⇔ có hóa đơn). Ghi hóa đơn: `UPDATE … SET USED WHERE status = 'ISSUED'` (0 dòng → `VOUCHER_INVALID`); hủy / sửa hóa đơn → trả về `ISSUED`.
 
 ## 11. Quan hệ chính (tóm tắt)
 ```

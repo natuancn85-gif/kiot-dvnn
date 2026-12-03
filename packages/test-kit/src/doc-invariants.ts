@@ -135,7 +135,7 @@ export const invariant6aInvoiceLedger: InvariantCheck = {
       ...(await rows(
         db,
         '6a',
-        'Phiếu thu gốc của hóa đơn ≠ đã trả, hoặc công nợ gốc ≠ cần trả − đã trả',
+        'Phiếu thu gốc của hóa đơn ≠ đã trả (trừ voucher — không qua quỹ), hoặc công nợ gốc ≠ cần trả − đã trả',
         `SELECT i.code, i.paid::text, i.total::text,
                 COALESCE((SELECT SUM(v.amount) FROM cash_vouchers v
                           WHERE v.source_doc_type = 'HD' AND v.source_doc_id = i.id AND v.reverses_voucher_id IS NULL), 0)::text AS vouchers,
@@ -143,7 +143,9 @@ export const invariant6aInvoiceLedger: InvariantCheck = {
                           WHERE l.doc_type = 'HD' AND l.doc_id = i.id AND l.reverses_entry_id IS NULL), 0)::text AS ledger
          FROM invoices i
          WHERE COALESCE((SELECT SUM(v.amount) FROM cash_vouchers v
-                         WHERE v.source_doc_type = 'HD' AND v.source_doc_id = i.id AND v.reverses_voucher_id IS NULL), 0) <> i.paid
+                         WHERE v.source_doc_type = 'HD' AND v.source_doc_id = i.id AND v.reverses_voucher_id IS NULL), 0)
+               <> i.paid - COALESCE((SELECT SUM(p.amount) FROM invoice_payments p
+                                     WHERE p.invoice_id = i.id AND p.fund_id IS NULL), 0)
             OR COALESCE((SELECT SUM(l.amount_change) FROM partner_ledger l
                          WHERE l.doc_type = 'HD' AND l.doc_id = i.id AND l.reverses_entry_id IS NULL), 0)
                <> CASE WHEN i.customer_id IS NULL THEN 0 ELSE i.total - i.paid END`,

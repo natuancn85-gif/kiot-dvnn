@@ -4,7 +4,8 @@
  */
 import { useEffect, useState } from 'react'
 import { toD } from '@kiot/domain-core'
-import { Button, Modal, MoneyInput, formatMoney } from '@kiot/ui'
+import { Button, Modal, MoneyInput, errorText, formatMoney, useToast } from '@kiot/ui'
+import { api } from './api'
 import type { PaymentInput } from './cart'
 import type { Catalog } from './catalog'
 
@@ -13,6 +14,7 @@ export const METHOD_LABEL: Record<PaymentInput['method'], string> = {
   BANK_TRANSFER: 'Chuyển khoản',
   CARD: 'Thẻ',
   WALLET: 'Ví điện tử',
+  VOUCHER: 'Voucher',
 }
 export const fundTypeOf = (m: PaymentInput['method']) =>
   m === 'WALLET' ? 'WALLET' : m === 'CASH' ? 'CASH' : 'BANK'
@@ -22,16 +24,20 @@ export function PayDialog({
   catalog,
   need,
   initial,
+  online = true,
   onClose,
   onDone,
 }: {
   open: boolean
   catalog: Catalog
   need: string
+  /** Voucher chỉ dùng khi có mạng (máy chủ đánh dấu đã dùng). */
+  online?: boolean
   initial: PaymentInput[]
   onClose: () => void
   onDone: (p: PaymentInput[]) => void
 }) {
+  const toast = useToast()
   const [rows, setRows] = useState<PaymentInput[]>([])
   useEffect(() => {
     if (open) setRows(initial.length ? initial : [{ method: 'CASH', amount: need }])
@@ -41,7 +47,30 @@ export function PayDialog({
   const fundsFor = (m: PaymentInput['method']) => catalog.funds.filter((f) => f.type === fundTypeOf(m))
   const set = (i: number, p: Partial<PaymentInput>) =>
     setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r)))
-  const missingFund = rows.some((r) => r.method !== 'CASH' && toD(r.amount || '0').gt(0) && !r.fundId)
+  const missingFund = rows.some(
+    (r) => r.method !== 'CASH' && r.method !== 'VOUCHER' && toD(r.amount || '0').gt(0) && !r.fundId,
+  )
+  const badVoucher = rows.some(
+    (r) => r.method === 'VOUCHER' && (!r.voucherCode || !toD(r.amount || '0').gt(0)),
+  )
+  /** Kiểm mã voucher ở máy chủ → số trừ = min(mệnh giá, phần còn thiếu tính cả dòng này). */
+  const checkVoucher = async (i: number) => {
+    const r = rows[i]!
+    if (!r.voucherCode?.trim()) return toast.error('Nhập mã voucher')
+    const left = rest.plus(toD(r.amount || '0'))
+    try {
+      const v = await api.get<{ code: string; value: string; campaignName: string }>(
+        '/api/v1/promotions/vouchers/check',
+        { code: r.voucherCode.trim(), branchId: catalog.branchId, total: toD(need || '0').toString() },
+      )
+      const amt = toD(v.value).lt(left) ? toD(v.value) : left.gt(0) ? left : toD(0)
+      set(i, { voucherCode: v.code, amount: amt.toString() })
+      toast.success(`${v.campaignName}: trừ ${formatMoney(amt.toString())}`)
+    } catch (e) {
+      set(i, { amount: '' })
+      toast.error(errorText(e))
+    }
+  }
   return (
     <Modal
       open={open}
@@ -50,7 +79,7 @@ export function PayDialog({
       footer={
         <>
           <Button onClick={onClose}>Bỏ qua</Button>
-          <Button variant="primary" disabled={missingFund} onClick={() => onDone(rows)}>
+          <Button variant="primary" disabled={missingFund || badVoucher} onClick={() => onDone(rows)}>
             Xong
           </Button>
         </>
@@ -65,16 +94,37 @@ export function PayDialog({
             onChange={(e) => {
               const m = e.target.value as PaymentInput['method']
               const f = fundsFor(m)
-              set(i, { method: m, fundId: m === 'CASH' ? undefined : (f[0]?.id ?? undefined) })
+              set(i, {
+                method: m,
+                fundId: m === 'CASH' || m === 'VOUCHER' ? undefined : (f[0]?.id ?? undefined),
+                ...(m === 'VOUCHER' ? { amount: '', voucherCode: '' } : { voucherCode: undefined }),
+              })
             }}
           >
-            {(Object.keys(METHOD_LABEL) as PaymentInput['method'][]).map((m) => (
-              <option key={m} value={m}>
-                {METHOD_LABEL[m]}
-              </option>
-            ))}
+            {(Object.keys(METHOD_LABEL) as PaymentInput['method'][])
+              .filter((m) => m !== 'VOUCHER' || online)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {METHOD_LABEL[m]}
+                </option>
+              ))}
           </select>
-          {r.method !== 'CASH' ? (
+          {r.method === 'VOUCHER' ? (
+            <span className="p-row">
+              <input
+                className="k-input"
+                aria-label={`Mã voucher ${i + 1}`}
+                placeholder="Mã voucher"
+                maxLength={30}
+                value={r.voucherCode ?? ''}
+                onChange={(e) => set(i, { voucherCode: e.target.value.toUpperCase(), amount: '' })}
+                onKeyDown={(e) => e.key === 'Enter' && void checkVoucher(i)}
+              />
+              <Button size="sm" onClick={() => void checkVoucher(i)}>
+                Kiểm
+              </Button>
+            </span>
+          ) : r.method !== 'CASH' ? (
             <select
               className="k-input"
               aria-label={`Tài khoản ${i + 1}`}
@@ -92,11 +142,17 @@ export function PayDialog({
           ) : (
             <span className="k-muted">Quỹ tiền mặt</span>
           )}
-          <MoneyInput
-            aria-label={`Số tiền ${i + 1}`}
-            value={r.amount}
-            onChange={(v) => set(i, { amount: v })}
-          />
+          {r.method === 'VOUCHER' ? (
+            <span className="k-num" aria-label={`Số tiền ${i + 1}`}>
+              {r.amount ? formatMoney(r.amount) : '—'}
+            </span>
+          ) : (
+            <MoneyInput
+              aria-label={`Số tiền ${i + 1}`}
+              value={r.amount}
+              onChange={(v) => set(i, { amount: v })}
+            />
+          )}
           <Button
             size="sm"
             aria-label={`Xóa dòng ${i + 1}`}

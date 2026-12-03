@@ -26,6 +26,8 @@ export const SYNC_TABLES = [
   'sale_channels',
   'surcharge_types',
   'stock_balances',
+  // Gói 2 (CR-020, migration 0012) — trigger tạo trong migration.
+  'promotions',
 ] as const
 
 /** Bảng đồng bộ có xóa cứng → trigger tombstone. */

@@ -47,6 +47,8 @@ const GROUPS: Record<string, string> = {
   'sales.shift': 'Kết ca',
   'sales.settings': 'Thiết lập bán hàng',
   'sync.offline_issue': 'Hóa đơn offline cần xử lý',
+  'marketing.promotion': 'Khuyến mại',
+  'marketing.voucher': 'Voucher',
   report: 'Báo cáo',
 }
 
