@@ -5,6 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 APP="${APP_URL:-http://localhost:8090}"
+# Máy không cài pnpm (Mac mini chỉ có Node) → dùng pnpm qua npx; chưa cài thư viện thì cài trước.
+if command -v pnpm >/dev/null 2>&1; then PNPM=(pnpm); else PNPM=(npx -y pnpm@10.28.0); fi
+[ -d node_modules ] || "${PNPM[@]}" install
 GIO="$(date +%Y%m%d-%H%M%S)"
 RA="tooling/chuyen-du-lieu/ket-qua/nguoi-dung-ngay-no-$GIO"
 tom_tat() { awk '/^## /{p = ($0 ~ /^## (Người dùng|Sẽ nhập|Đã nhập|Lỗi)/)} p' "$1/bao-cao.md"; }
@@ -18,13 +21,13 @@ read -rp "Mã xác thực 2 lớp 6 số (bỏ trống nếu chưa bật): " APP
 export KV_GIAN_HANG KV_CLIENT_ID KV_CLIENT_SECRET APP_MAT_KHAU APP_OTP
 
 echo; echo "== Chạy thử (không ghi gì) =="
-pnpm -s chuyen-du-lieu --app "$APP" --tai-khoan "$TK" --chi nguoi-dung,ngay-no --ra "$RA-thu" "$@"
+"${PNPM[@]}" -s chuyen-du-lieu --app "$APP" --tai-khoan "$TK" --chi nguoi-dung,ngay-no --ra "$RA-thu" ${@+"$@"}
 echo; tom_tat "$RA-thu"
 echo
 read -rp "Gõ GHI (chữ hoa) để ghi thật, Enter để thôi: " OK
 [ "$OK" = "GHI" ] || { echo "Không ghi gì."; exit 0; }
 if [ -n "$APP_OTP" ]; then read -rp "Mã xác thực 2 lớp MỚI: " APP_OTP; export APP_OTP; fi
 echo; echo "== Ghi thật =="
-pnpm -s chuyen-du-lieu --app "$APP" --tai-khoan "$TK" --chi nguoi-dung,ngay-no --ghi --ra "$RA" "$@"
+"${PNPM[@]}" -s chuyen-du-lieu --app "$APP" --tai-khoan "$TK" --chi nguoi-dung,ngay-no --ghi --ra "$RA" ${@+"$@"}
 echo; tom_tat "$RA"
 echo; echo "Báo cáo đầy đủ: $RA/bao-cao.md"
