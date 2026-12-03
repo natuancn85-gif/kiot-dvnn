@@ -346,6 +346,38 @@ describe('S08 — điều chỉnh công nợ', () => {
     await check()
   })
 
+  it('đang dư tiền (nợ âm): đưa nợ về 0 → nợ đúng 0, không cộng thêm phần dư (thử 10 tài khoản 03/12)', async () => {
+    const sup = await supplier('NCC trả dư')
+    await debt(sup, '100000')
+    // trả 150.000 cho nợ 100.000 → dư 50.000 chưa phân bổ, nợ hiển thị −50.000
+    const pay = await cmd('POST', '/api/v1/cashbook/cash-docs', {
+      docType: 'PC',
+      fundId: cash1,
+      voucherTypeId: types.SUPPLIER_PAYMENT,
+      amount: '150000',
+      partnerType: 'SUPPLIER',
+      partnerId: sup,
+      allocationMode: 'AUTO_OLDEST',
+    })
+    expect(pay.status, JSON.stringify(pay.body)).toBe(201)
+    expect(await debtOf(sup)).toBe('-50000')
+    const r = await cmd('POST', '/api/v1/cashbook/debt-adjustments', {
+      partnerType: 'SUPPLIER',
+      partnerId: sup,
+      newDebt: '0',
+    })
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    expect(await debtOf(sup)).toBe('0') // trước khi sửa: 50.000 (trừ tiền dư 2 lần)
+    const r2 = await cmd('POST', '/api/v1/cashbook/debt-adjustments', {
+      partnerType: 'SUPPLIER',
+      partnerId: sup,
+      newDebt: '-20000',
+    })
+    expect(r2.status, JSON.stringify(r2.body)).toBe(201)
+    expect(await debtOf(sup)).toBe('-20000')
+    await check()
+  })
+
   it('NCC chi nhánh khác: không lập chứng từ được (BRANCH_SCOPE_DENIED)', async () => {
     const other = await supplier('NCC riêng CN2', undefined, T.ids.b2)
     const r = await cmd('POST', '/api/v1/cashbook/debt-adjustments', {

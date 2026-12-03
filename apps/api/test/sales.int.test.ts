@@ -424,7 +424,7 @@ describe('S11 — hóa đơn bán online', () => {
       await q(`SELECT id FROM invoices WHERE sold_by = $1 AND status = 'COMPLETED' LIMIT 1`, [T.ids.admin])
     )[0].id
     const c1 = await cmd('POST', `${INV}/${other}/cancel`, { reason: 'thử' }, C)
-    expect(c1.body.code).toBe('CANCEL_NOT_ALLOWED_AGE')
+    expect(c1.body.code).toBe('PERMISSION_DENIED')
     const c2 = await cmd('POST', `${INV}/${r3.body.docId}/cancel`, { reason: 'khách đổi ý' }, C)
     expect(c2.status, JSON.stringify(c2.body)).toBe(200)
     await setSettings([{ key: 'max_discount_ratio', value: 100 }])
