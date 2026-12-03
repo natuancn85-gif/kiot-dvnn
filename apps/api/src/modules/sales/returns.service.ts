@@ -617,6 +617,11 @@ export class ReturnsService implements OnModuleInit {
       status?: string
       q?: string
       invoiceId?: string
+      /** H10 (KV-060 / KV-045): lọc khách, loại trả, người tạo, người nhận trả. */
+      customerId?: string
+      type?: string
+      createdBy?: string
+      receivedBy?: string
       cursor?: string
       limit?: number
     },
@@ -624,9 +629,11 @@ export class ReturnsService implements OnModuleInit {
     const limit = Math.min(q.limit ?? 50, 200)
     const r = await this.pool.query(
       `SELECT r.id, r.code, r.status, r.type, r.txn_time, r.invoice_id, i.code AS invoice_code, r.customer_id, c.name AS customer_name,
-         r.total_return::text, r.refund_amount::text, r.debt_change::text, r.exchange_invoice_id, x.code AS exchange_code
+         r.total_return::text, r.return_fee::text, r.discount::text, r.surcharge_refund::text, r.refund_amount::text, r.debt_change::text,
+         r.exchange_invoice_id, x.code AS exchange_code, uc.display_name AS created_by_name, ur.display_name AS received_by_name
        FROM sales_returns r LEFT JOIN invoices i ON i.id = r.invoice_id LEFT JOIN customers c ON c.id = r.customer_id
        LEFT JOIN invoices x ON x.id = r.exchange_invoice_id
+       LEFT JOIN users uc ON uc.id = r.created_by LEFT JOIN users ur ON ur.id = r.received_by
        WHERE r.branch_id = $1
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
@@ -634,6 +641,10 @@ export class ReturnsService implements OnModuleInit {
          AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%')
          AND ($6::uuid IS NULL OR r.invoice_id = $6)
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
+         AND ($9::uuid IS NULL OR r.customer_id = $9)
+         AND ($10::text IS NULL OR r.type = ANY(string_to_array($10, ',')))
+         AND ($11::uuid IS NULL OR r.created_by = $11)
+         AND ($12::uuid IS NULL OR r.received_by = $12)
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -644,6 +655,10 @@ export class ReturnsService implements OnModuleInit {
         q.invoiceId ?? null,
         q.cursor ?? null,
         limit + 1,
+        q.customerId ?? null,
+        q.type || null,
+        q.createdBy ?? null,
+        q.receivedBy ?? null,
       ],
     )
     const rows = r.rows.slice(0, limit)
@@ -658,8 +673,14 @@ export class ReturnsService implements OnModuleInit {
         invoice: x.invoice_id ? { id: x.invoice_id as string, code: x.invoice_code as string } : null,
         customer: x.customer_id ? { id: x.customer_id as string, name: x.customer_name as string } : null,
         totalReturn: s(x.total_return),
+        returnFee: s(x.return_fee),
+        discount: s(x.discount),
+        /** Cần trả khách = tiền hàng trả − giảm giá − phí trả + hoàn thu khác (cùng công thức lúc lập). */
+        payable: s(toD(x.total_return).minus(x.discount).minus(x.return_fee).plus(x.surcharge_refund)),
         refundAmount: s(x.refund_amount),
         debtChange: s(x.debt_change),
+        createdByName: (x.created_by_name as string) ?? null,
+        receivedByName: (x.received_by_name as string) ?? null,
         exchangeInvoice: x.exchange_invoice_id
           ? { id: x.exchange_invoice_id as string, code: x.exchange_code as string }
           : null,

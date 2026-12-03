@@ -472,10 +472,15 @@ export function CashbookPage() {
   const s = useSession()
   const toast = useToast()
   const today = businessDate(new Date())
-  const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
+  // H10: mở từ lịch sử công nợ (?q=<mã phiếu>) → tìm đúng mã, mọi ngày.
+  const fromLink = new URLSearchParams(window.location.search).get('q')
+  const [range, setRange] = useState<DateRange>({
+    from: fromLink ? '2020-01-01' : today.slice(0, 8) + '01',
+    to: today,
+  })
   const [fundId, setFundId] = useState('')
   const [direction, setDirection] = useState('')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => fromLink ?? '')
   // Vòng 6 (KV-037): lọc loại thu chi, trạng thái, hạch toán KQKD, người tạo, đối tượng nộp / nhận.
   const [vf, setVf] = useState({ typeId: '', status: '', businessResult: '', createdBy: '', partnerType: '' })
   const setV = (k: keyof typeof vf, v: string) => setVf((o) => ({ ...o, [k]: v }))
@@ -497,7 +502,9 @@ export function CashbookPage() {
     setFundId('')
     // KV-037: mặc định mở quỹ tiền mặt (như thu ngân xem két), vẫn chọn được "Tổng quỹ".
     void loadMeta()
-      .then((fs) => setFundId(fs.find((f) => f.type === 'CASH' && f.status === 'ACTIVE')?.id ?? ''))
+      .then((fs) =>
+        setFundId(fromLink ? '' : (fs.find((f) => f.type === 'CASH' && f.status === 'ACTIVE')?.id ?? '')),
+      )
       .catch((e) => toast.error(e))
     void api
       .get<{ items: { id: string; displayName: string }[] }>('/api/v1/inventory/branch-users')

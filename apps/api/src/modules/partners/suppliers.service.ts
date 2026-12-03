@@ -5,6 +5,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
+import { type Decimal, toD } from '@kiot/domain-core'
 import { PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import {
@@ -54,6 +55,10 @@ export interface SupplierDto {
   deleted: boolean
   debt: string
   unallocatedCredit: string
+  /** H10 (KV-051): tổng mua, tổng mua trừ trả hàng nhập, ngày tạo. */
+  totalPurchased: string
+  totalNet: string
+  createdAt: string
 }
 
 const toDto = (x: Record<string, unknown>): SupplierDto => ({
@@ -77,6 +82,9 @@ const toDto = (x: Record<string, unknown>): SupplierDto => ({
   deleted: x.deleted_at !== null,
   debt: '0',
   unallocatedCredit: '0',
+  totalPurchased: '0',
+  totalNet: '0',
+  createdAt: (x.created_at as Date).toISOString(),
 })
 
 const SELECT = `SELECT s.*, g.name AS group_name FROM suppliers s LEFT JOIN supplier_groups g ON g.id = s.group_id`
@@ -91,34 +99,128 @@ export class SuppliersService {
   ) {}
 
   private async withDebt(list: SupplierDto[]): Promise<SupplierDto[]> {
+    const bal = await PartnerQuery.supplierBalances(
+      this.pool,
+      list.map((s) => s.id),
+    )
     for (const s of list) {
-      const b = await PartnerQuery.balance(this.pool, { type: 'SUPPLIER', partnerId: s.id })
+      const b = bal.get(s.id)!
       s.debt = b.debt.toString()
       s.unallocatedCredit = b.unallocatedCredit.toString()
     }
-    return list
+    return this.withTotals(list)
   }
 
+  /**
+   * Danh sách theo chi nhánh. H10 (KV-051): tổng số NCC + dòng tổng (nợ, tổng mua, tổng mua trừ trả) ở trang đầu,
+   * lọc nợ / tổng mua từ – tới, sắp xếp. Tổng mua đọc từ phiếu nhập / trả hàng nhập đã hoàn thành (chỉ đọc).
+   */
   async list(
     branchId: string,
-    q: { q?: string; groupId?: string; status?: string; withDebt?: boolean; cursor?: string; limit?: string },
-  ): Promise<Page<SupplierDto>> {
+    q: {
+      q?: string
+      groupId?: string
+      status?: string
+      withDebt?: boolean
+      debtFrom?: string
+      debtTo?: string
+      purchasedFrom?: string
+      purchasedTo?: string
+      sort?: 'code' | 'name' | 'created'
+      cursor?: string
+      limit?: string
+    },
+  ): Promise<Page<SupplierDto> & { total?: number; sums?: Record<string, string> }> {
     const limit = pageLimit(q.limit)
-    const cur = decodeCursor<{ code: string }>(q.cursor)
-    const r = await this.pool.query(
-      `${SELECT} WHERE s.branch_id = $1 AND s.deleted_at IS NULL
+    const cur = decodeCursor<{ i: number }>(q.cursor)
+    const order =
+      q.sort === 'name'
+        ? 's.name, s.id'
+        : q.sort === 'created'
+          ? 's.created_at DESC, s.id DESC'
+          : 's.code, s.id'
+    const r = await this.pool.query<{ id: string }>(
+      `SELECT s.id FROM suppliers s WHERE s.branch_id = $1 AND s.deleted_at IS NULL
          AND ($2::text IS NULL OR s.code ILIKE '%' || $2 || '%' OR s.name ILIKE '%' || $2 || '%' OR s.phone LIKE '%' || $2 || '%')
          AND ($3::uuid IS NULL OR s.group_id = $3) AND ($4::text IS NULL OR $4 = 'ALL' OR s.status = $4)
-         AND ($5::text IS NULL OR s.code > $5)
-       ORDER BY s.code LIMIT $6`,
-      [branchId, q.q || null, q.groupId ?? null, q.status ?? 'ACTIVE', cur?.code ?? null, limit + 1],
+       ORDER BY ${order}`,
+      [branchId, q.q?.trim() || null, q.groupId ?? null, q.status ?? 'ACTIVE'],
     )
-    const items = await this.withDebt(r.rows.slice(0, limit).map(toDto))
-    const filtered = q.withDebt ? items.filter((x) => x.debt !== '0') : items
-    return {
-      items: filtered,
-      nextCursor: r.rows.length > limit ? encodeCursor({ code: items[items.length - 1]!.code }) : null,
+    let ids = r.rows.map((x) => x.id)
+    const first = !cur
+    const byDebt = q.withDebt || q.debtFrom || q.debtTo
+    const byPurchased = q.purchasedFrom || q.purchasedTo
+    const bal = byDebt || first ? await PartnerQuery.supplierBalances(this.pool, ids) : null
+    const tot = byPurchased || first ? await this.purchaseTotals(ids) : null
+    const inRange = (v: Decimal, from?: string, to?: string) => (!from || v.gte(from)) && (!to || v.lte(to))
+    if (byDebt || byPurchased)
+      ids = ids.filter((id) => {
+        const d = bal?.get(id)?.debt ?? toD(0)
+        const p = tot?.get(id)?.purchased ?? toD(0)
+        return (
+          (!q.withDebt || !d.isZero()) &&
+          inRange(d, q.debtFrom, q.debtTo) &&
+          inRange(p, q.purchasedFrom, q.purchasedTo)
+        )
+      })
+    const start = cur?.i ?? 0
+    const pageIds = ids.slice(start, start + limit)
+    const rows = pageIds.length
+      ? (await this.pool.query(`${SELECT} WHERE s.id = ANY($1::uuid[])`, [pageIds])).rows
+      : []
+    const pos = new Map(pageIds.map((id, k) => [id, k]))
+    rows.sort((x, y) => pos.get(x.id as string)! - pos.get(y.id as string)!)
+    const items = await this.withDebt(rows.map(toDto))
+    let sums: Record<string, string> | undefined
+    if (first && bal && tot) {
+      let debt = toD(0)
+      let purchased = toD(0)
+      let net = toD(0)
+      for (const id of ids) {
+        debt = debt.plus(bal.get(id)!.debt)
+        purchased = purchased.plus(tot.get(id)!.purchased)
+        net = net.plus(tot.get(id)!.net)
+      }
+      sums = { debt: debt.toString(), totalPurchased: purchased.toString(), totalNet: net.toString() }
     }
+    return {
+      items,
+      nextCursor: start + limit < ids.length ? encodeCursor({ i: start + limit }) : null,
+      ...(first ? { total: ids.length, sums } : {}),
+    }
+  }
+
+  /** Tổng mua (phiếu nhập hoàn thành) và tổng mua trừ trả hàng nhập của nhiều NCC. */
+  private async purchaseTotals(ids: string[]): Promise<Map<string, { purchased: Decimal; net: Decimal }>> {
+    const out = new Map<string, { purchased: Decimal; net: Decimal }>()
+    for (const id of ids) out.set(id, { purchased: toD(0), net: toD(0) })
+    if (!ids.length) return out
+    const r = await this.pool.query<{ supplier_id: string; purchased: string; returned: string }>(
+      `SELECT x.supplier_id, SUM(x.purchased)::text AS purchased, SUM(x.returned)::text AS returned FROM (
+         SELECT supplier_id, total_payable AS purchased, 0 AS returned FROM purchase_receipts
+           WHERE supplier_id = ANY($1::uuid[]) AND status = 'COMPLETED'
+         UNION ALL
+         SELECT supplier_id, 0, total_return + refundable_costs FROM purchase_returns
+           WHERE supplier_id = ANY($1::uuid[]) AND status = 'COMPLETED'
+       ) x GROUP BY x.supplier_id`,
+      [ids],
+    )
+    for (const x of r.rows) {
+      const p = toD(x.purchased)
+      out.set(x.supplier_id, { purchased: p, net: p.minus(x.returned) })
+    }
+    return out
+  }
+
+  /** H10: gắn tổng mua vào 1 trang NCC. */
+  private async withTotals(list: SupplierDto[]): Promise<SupplierDto[]> {
+    const tot = await this.purchaseTotals(list.map((s) => s.id))
+    for (const s of list) {
+      const t = tot.get(s.id)!
+      s.totalPurchased = t.purchased.toString()
+      s.totalNet = t.net.toString()
+    }
+    return list
   }
 
   async get(id: string, db: DbPool | DbClient = this.pool): Promise<SupplierDto> {

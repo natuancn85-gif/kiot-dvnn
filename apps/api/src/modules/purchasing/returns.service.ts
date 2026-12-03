@@ -335,6 +335,9 @@ export class PurchaseReturnsService implements OnModuleInit {
       status?: string
       q?: string
       supplierId?: string
+      /** H10 (KV-061): người tạo, người trả. */
+      createdBy?: string
+      returnedBy?: string
       cursor?: string
       limit?: number
     },
@@ -342,8 +345,12 @@ export class PurchaseReturnsService implements OnModuleInit {
     const limit = Math.min(q.limit ?? 50, 200)
     const r = await this.pool.query(
       `SELECT r.id, r.code, r.status, r.txn_time, r.purchase_receipt_id, pr.code AS receipt_code, r.supplier_id, s.code AS supplier_code,
-         s.name AS supplier_name, r.total_return::text, r.refundable_costs::text, r.supplier_paid::text, r.debt_change::text
+         s.name AS supplier_name, r.total_return::text, r.refundable_costs::text, r.supplier_paid::text, r.debt_change::text,
+         uc.display_name AS created_by_name, ur.display_name AS returned_by_name,
+         (SELECT COALESCE(trim_scale(SUM(l.qty)), 0)::text FROM purchase_return_lines l WHERE l.return_id = r.id) AS total_qty,
+         (SELECT COUNT(DISTINCT l.product_id)::int FROM purchase_return_lines l WHERE l.return_id = r.id) AS item_count
        FROM purchase_returns r LEFT JOIN purchase_receipts pr ON pr.id = r.purchase_receipt_id LEFT JOIN suppliers s ON s.id = r.supplier_id
+       LEFT JOIN users uc ON uc.id = r.created_by LEFT JOIN users ur ON ur.id = r.returned_by
        WHERE r.branch_id = $1
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
@@ -351,6 +358,8 @@ export class PurchaseReturnsService implements OnModuleInit {
          AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR pr.code ILIKE '%' || $5 || '%')
          AND ($6::uuid IS NULL OR r.supplier_id = $6)
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
+         AND ($9::uuid IS NULL OR r.created_by = $9)
+         AND ($10::uuid IS NULL OR r.returned_by = $10)
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -361,6 +370,8 @@ export class PurchaseReturnsService implements OnModuleInit {
         q.supplierId ?? null,
         q.cursor ?? null,
         limit + 1,
+        q.createdBy ?? null,
+        q.returnedBy ?? null,
       ],
     )
     const rows = r.rows.slice(0, limit)
@@ -381,6 +392,12 @@ export class PurchaseReturnsService implements OnModuleInit {
         refundableCosts: s(x.refundable_costs),
         supplierPaid: s(x.supplier_paid),
         debtChange: s(x.debt_change),
+        /** NCC cần trả = giá trị trả + chi phí được hoàn. */
+        payable: s(toD(x.total_return).plus(x.refundable_costs)),
+        totalQty: x.total_qty as string,
+        itemCount: x.item_count as number,
+        createdByName: (x.created_by_name as string) ?? null,
+        returnedByName: (x.returned_by_name as string) ?? null,
       })),
       nextCursor:
         r.rows.length > limit && last ? `${(last.txn_time as Date).toISOString()}|${last.id}` : null,

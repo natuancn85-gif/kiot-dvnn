@@ -40,6 +40,7 @@ import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import {
   type AuthContext,
   CurrentAuth,
+  IsDecimalString,
   IsUuidStr,
   PermissionService,
   RequirePermission,
@@ -85,6 +86,7 @@ class SupplierDtoIn {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(2000) note?:
     string | null
 }
+const SIGNED_MONEY = { maxScale: 2, allowNegative: true }
 class SupplierQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() groupId?: string
@@ -97,6 +99,26 @@ class SupplierQuery {
   @IsUuidStr()
   branchId?: string
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) withDebt?: string
+  @ApiPropertyOptional({ description: 'H10 (KV-051): nợ cần trả từ' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  debtFrom?: string
+  @ApiPropertyOptional({ description: 'Nợ cần trả tới' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  debtTo?: string
+  @ApiPropertyOptional({ description: 'Tổng mua từ' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  purchasedFrom?: string
+  @ApiPropertyOptional({ description: 'Tổng mua tới' })
+  @IsOptional()
+  @IsDecimalString(SIGNED_MONEY)
+  purchasedTo?: string
+  @ApiPropertyOptional({ enum: ['code', 'name', 'created'], description: 'Sắp xếp (mặc định theo mã)' })
+  @IsOptional()
+  @IsIn(['code', 'name', 'created'])
+  sort?: 'code' | 'name' | 'created'
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

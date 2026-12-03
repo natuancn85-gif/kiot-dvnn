@@ -387,6 +387,13 @@ class ReturnListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() invoiceId?: string
+  @ApiPropertyOptional({ description: 'H10: khách' }) @IsOptional() @IsUuidStr() customerId?: string
+  @ApiPropertyOptional({ description: 'H10: BY_INVOICE,QUICK,EXCHANGE,DELIVERY_RETURN (cách dấu phẩy)' })
+  @IsOptional()
+  @Matches(/^(BY_INVOICE|QUICK|EXCHANGE|DELIVERY_RETURN)(,(BY_INVOICE|QUICK|EXCHANGE|DELIVERY_RETURN))*$/)
+  type?: string
+  @ApiPropertyOptional({ description: 'H10: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'H10: người nhận trả' }) @IsOptional() @IsUuidStr() receivedBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

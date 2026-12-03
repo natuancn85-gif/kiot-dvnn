@@ -135,6 +135,12 @@ export interface ReturnListItem {
   invoice: { id: string; code: string } | null
   customer: { id: string; name: string } | null
   totalReturn: string
+  /** H10 (KV-060): giảm giá, phí trả hàng, cần trả khách, người tạo / nhận trả. */
+  returnFee?: string
+  discount?: string
+  payable?: string
+  createdByName?: string | null
+  receivedByName?: string | null
   refundAmount: string
   debtChange: string
   exchangeInvoice: { id: string; code: string } | null

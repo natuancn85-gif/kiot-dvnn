@@ -658,8 +658,10 @@ function OrderDetailModal({
 
 export function OrdersPage() {
   const s = useSession()
-  const [status, setStatus] = useState('ACTIVE')
-  const [q, setQ] = useState('')
+  // H10: mở từ chi tiết khách (?q=<mã phiếu>) → tìm đúng mã, mọi trạng thái.
+  const fromLink = new URLSearchParams(window.location.search).get('q')
+  const [status, setStatus] = useState(() => (fromLink ? '' : 'ACTIVE'))
+  const [q, setQ] = useState(() => fromLink ?? '')
   const [rows, setRows] = useState<OrderSummaryDto[]>([])
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<unknown>(null)
