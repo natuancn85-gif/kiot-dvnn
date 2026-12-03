@@ -10,6 +10,8 @@ export type AuditAction =
   | 'CANCEL'
   | 'LOGIN'
   | 'LOGIN_FAILED'
+  /** S21: đặt lại mật khẩu / 2 lớp bằng lệnh vận hành (xóa đếm sai mật khẩu). */
+  | 'LOGIN_RESET'
   | 'LOGOUT'
   | 'EXPORT'
   | 'PRINT'

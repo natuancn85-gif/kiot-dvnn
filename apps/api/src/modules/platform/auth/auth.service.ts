@@ -14,6 +14,9 @@ import { jwtSecret, open, seal } from './secrets'
 import { newTotpSecret, otpauthUrl, verifyTotp } from './totp'
 
 export const ACCESS_TTL_SEC = 15 * 60
+/** S21: sai mật khẩu / mã 2FA LOCK_FAILS lần trong LOCK_MINUTES phút (kể từ lần đăng nhập đúng gần nhất) → tạm khóa tài khoản. */
+export const LOCK_FAILS = 5
+export const LOCK_MINUTES = 15
 export const REFRESH_TTL_DAYS = 30
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -48,6 +51,36 @@ export class AuthService {
     private readonly perms: PermissionService,
   ) {}
 
+  /**
+   * Tạm khóa khi đoán mật khẩu (S21): đếm LOGIN_FAILED (sai mật khẩu / mã 2FA) của tên đăng nhập trong LOCK_MINUTES phút,
+   * chỉ tính sau lần đăng nhập đúng / được đặt lại (LOGIN_RESET — infra/scripts/dat-lai-dang-nhap.sh) gần nhất. Đủ LOCK_FAILS → LOGIN_LOCKED tới khi lần sai thứ LOCK_FAILS (tính từ mới nhất) quá hạn.
+   * Lúc đang khóa KHÔNG ghi thêm lần sai → không kéo dài khóa mãi. Dựa trên nhật ký sẵn có (index ở migration 0008).
+   */
+  private async checkLock(username: string): Promise<void> {
+    const r = await this.pool.query<{ at: Date }>(
+      `SELECT f.at FROM audit_logs f
+       WHERE f.action = 'LOGIN_FAILED' AND lower(f.entity_code) = lower($1)
+         AND f.after->>'reason' IN ('WRONG_PASSWORD', 'WRONG_OTP')
+         AND f.at > now() - make_interval(mins => $2)
+         AND f.at > coalesce((SELECT max(o.at) FROM audit_logs o
+                              WHERE o.action IN ('LOGIN', 'LOGIN_RESET') AND lower(o.entity_code) = lower($1)), '-infinity')
+       ORDER BY f.at DESC OFFSET $3 - 1 LIMIT 1`,
+      [username, LOCK_MINUTES, LOCK_FAILS],
+    )
+    const nth = r.rows[0]?.at
+    if (!nth) return
+    // số phút còn khóa, làm tròn lên (số nguyên nhỏ — dùng phép chia nguyên)
+    const ms = nth.getTime() + LOCK_MINUTES * 60_000 - Date.now()
+    const mins = Math.max(1, ((ms + 59_999) / 60_000) | 0)
+    throw new DomainError(
+      'LOGIN_LOCKED',
+      `Đăng nhập sai quá ${LOCK_FAILS} lần — tạm khóa, thử lại sau ${mins} phút`,
+      {
+        retryAfterMinutes: mins,
+      },
+    )
+  }
+
   async branchesOf(userId: string, isOwner: boolean): Promise<BranchOfUser[]> {
     const r = await this.pool.query(
       `SELECT b.id, b.code, b.name, b.status, ubr.role_id, r.name AS role_name
@@ -79,6 +112,7 @@ export class AuthService {
         [input.username],
       )
     ).rows[0]
+    await this.checkLock(input.username)
     const fail = async (reason: string, userId: string | null = null) => {
       await this.audit.write(
         this.pool,

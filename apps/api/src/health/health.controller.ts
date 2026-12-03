@@ -1,7 +1,8 @@
-import { Controller, Get, Inject } from '@nestjs/common'
+import { Controller, Get, Inject, Res } from '@nestjs/common'
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { DB_POOL, type DbPool } from '../db.provider'
 import { Public } from '../modules/platform'
+import { isDraining } from './drain'
 
 @ApiTags('Hệ thống')
 @Public()
@@ -10,8 +11,14 @@ export class HealthController {
   constructor(@Inject(DB_POOL) private readonly pool: DbPool) {}
 
   @Get('health')
-  @ApiOkResponse({ description: 'Trạng thái máy chủ và CSDL' })
-  async health(): Promise<{ status: 'ok' | 'degraded'; db: boolean; time: string }> {
+  @ApiOkResponse({ description: 'Trạng thái máy chủ và CSDL (503 khi đang dừng để cập nhật)' })
+  async health(
+    @Res({ passthrough: true }) res: { status(n: number): unknown },
+  ): Promise<{ status: 'ok' | 'degraded' | 'draining'; db: boolean; time: string }> {
+    if (isDraining()) {
+      res.status(503)
+      return { status: 'draining', db: false, time: new Date().toISOString() }
+    }
     let db = false
     try {
       await this.pool.query('SELECT 1')

@@ -25,8 +25,9 @@
 | S18     | Tính lại giá vốn, đổi thời gian giao dịch          | 3   | ✅ Đã gộp vào main 01/12 (PR #23)                 | `docs/ban-giao/S18.md`, CR-014                                 |
 | S19     | Bán offline                                        | 3   | ✅ Đã gộp vào main 01/12 (PR #23)                 | `docs/ban-giao/S19.md`, CR-015                                 |
 | KT3     | Kiểm tích hợp lát 3                                | 3   | ✅ Đã gộp vào main 01/12 (PR #23)                 | `docs/kiem-tra/KT3.md`                                         |
-| S20     | Kiểm thử tổng hợp & thử tải                        | 3   | 🔵 PR chờ duyệt                                   | `docs/kiem-tra/S20.md`, `S20-bang-doi-chieu.md`                |
-| S21–S23 | Hạ tầng, chuyển dữ liệu, chạy thử                  | 3   | ⬜                                                |                                                                |
+| S20     | Kiểm thử tổng hợp & thử tải                        | 3   | ✅ Đã gộp vào main 02/12 (PR #24)                 | `docs/kiem-tra/S20.md`, `S20-bang-doi-chieu.md`                |
+| S21     | Hạ tầng chạy thật (Mac mini), sao lưu, bảo mật     | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/S21.md`, CR-016, `docs/trien-khai/README.md`    |
+| S22–S23 | Chuyển dữ liệu KiotViet, chạy thử                  | 3   | ⬜                                                |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
 
@@ -39,3 +40,5 @@ Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết địn
 - KT2: làm bản gọn sau S17.
 - S18: đổi giờ được PN, THN, HD, TH, XH, XD (không CH, KK); ≤ 500 dòng sổ kho tính lại ngay, nhiều hơn chạy nền.
 - S19: ghi nợ offline cho khách có sẵn được, vượt hạn mức → "cần xem" (không chặn); hóa đơn chưa gửi quá 24 giờ → máy bán nhắc đỏ, vẫn cho bán.
+- S21 (02/12): chưa có tên miền → hướng dẫn mua + Cloudflare Tunnel; cảnh báo qua Telegram; **không** sao lưu lên mạng (ổ dự phòng chép mỗi tuần); mất dữ liệu tối đa 5 phút,
+  khôi phục ≤ 1 giờ; thêm "báo khi 2 người cùng sửa phiếu tạm".

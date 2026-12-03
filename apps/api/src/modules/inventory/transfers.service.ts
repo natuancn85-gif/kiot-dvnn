@@ -18,6 +18,8 @@ import {
   NotificationService,
   POSTING_ENGINE,
   PlatformCodes,
+  checkDraftVersion,
+  draftUpdatedAt,
 } from '../platform'
 import { detId, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import {
@@ -228,7 +230,8 @@ export class TransfersService implements OnModuleInit {
     return this.result(key)
   }
 
-  async updateDraft(a: AuthContext, id: string, b: TransferInput) {
+  /** Sửa phiếu tạm. If-Match (updatedAt lúc mở) khác bản đang lưu → VERSION_CONFLICT (S21). */
+  async updateDraft(a: AuthContext, id: string, b: TransferInput, expectedUpdatedAt?: string | null) {
     need(a, 'inventory.transfer.update')
     const x = await this.row(id)
     this.sender(a, x)
@@ -239,9 +242,10 @@ export class TransfersService implements OnModuleInit {
       lineKey: `${id}:${randomUUID()}`,
       createdBy: x.created_by as string,
     })
-    await withTx(this.pool, async (tx) => {
+    const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await this.row(id, tx, true)
       if (cur.status !== 'DRAFT') throw new DomainError('DOC_STATUS_INVALID', 'Phiếu không còn là phiếu tạm')
+      await checkDraftVersion(tx, 'transfers', id, expectedUpdatedAt)
       await writeTransfer(tx, doc, { id, code: x.code, status: 'DRAFT', txnTime: new Date(), posted: false })
       await this.audit.write(tx, a, {
         module: 'inventory',
@@ -251,8 +255,9 @@ export class TransfersService implements OnModuleInit {
         entityCode: x.code,
         branchId: a.branchId,
       })
+      return draftUpdatedAt(tx, 'transfers', id)
     })
-    return this.result(id)
+    return { ...(await this.result(id)), updatedAt }
   }
 
   /** Gửi phiếu tạm: trừ kho chuyển, giá chuyển = giá vốn CN chuyển lúc gửi. */
@@ -625,6 +630,7 @@ export class TransfersService implements OnModuleInit {
       status: x.status,
       direction: x.branch_id === a.branchId ? 'out' : 'in',
       txnTime: (x.txn_time as Date).toISOString(),
+      updatedAt: (x.updated_at as Date).toISOString(),
       sentAt: sentAt ? sentAt.toISOString() : null,
       receivedAt: x.received_at ? (x.received_at as Date).toISOString() : null,
       fromBranchId: x.branch_id,

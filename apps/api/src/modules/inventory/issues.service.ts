@@ -10,7 +10,14 @@ import { toD } from '@kiot/domain-core'
 import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { CatalogQuery } from '../catalog'
-import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes } from '../platform'
+import {
+  AuditService,
+  type AuthContext,
+  checkDraftVersion,
+  draftUpdatedAt,
+  POSTING_ENGINE,
+  PlatformCodes,
+} from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import { ISSUE_TABLES, type IssueDoc, type IssueKind, issueHandler, writeIssue } from './issue.handler'
 
@@ -203,7 +210,14 @@ export class IssuesService implements OnModuleInit {
     return this.result(k, key)
   }
 
-  async updateDraft(a: AuthContext, k: IssueKind, id: string, b: IssueInput) {
+  /** Sửa phiếu tạm. If-Match (updatedAt lúc mở) khác bản đang lưu → VERSION_CONFLICT (S21). */
+  async updateDraft(
+    a: AuthContext,
+    k: IssueKind,
+    id: string,
+    b: IssueInput,
+    expectedUpdatedAt?: string | null,
+  ) {
     need(a, PERM[k].create)
     const x = await this.row(k, id)
     this.own(a, x)
@@ -214,9 +228,10 @@ export class IssuesService implements OnModuleInit {
       lineKey: `${id}:${Date.now()}`,
       createdBy: x.created_by as string,
     })
-    await withTx(this.pool, async (tx) => {
+    const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await this.row(k, id, tx, true)
       if (cur.status !== 'DRAFT') throw new DomainError('DOC_STATUS_INVALID', 'Phiếu không còn là phiếu tạm')
+      await checkDraftVersion(tx, ISSUE_TABLES[k].header, id, expectedUpdatedAt)
       await writeIssue(tx, doc, { id, code: x.code, status: 'DRAFT', txnTime: new Date(), posted: false })
       await this.audit.write(tx, a, {
         module: 'inventory',
@@ -226,8 +241,9 @@ export class IssuesService implements OnModuleInit {
         entityCode: x.code,
         branchId: a.branchId,
       })
+      return draftUpdatedAt(tx, ISSUE_TABLES[k].header, id)
     })
-    return this.result(k, id)
+    return { ...(await this.result(k, id)), updatedAt }
   }
 
   /** Hoàn thành phiếu tạm: giữ id + mã đã cấp. */
@@ -457,6 +473,7 @@ export class IssuesService implements OnModuleInit {
       code: x.code,
       status: x.status,
       txnTime: (x.txn_time as Date).toISOString(),
+      updatedAt: (x.updated_at as Date).toISOString(),
       warehouseId: x.warehouse_id as string,
       warehouseName: (w?.name as string) ?? '',
       categoryId: x[t.categoryCol] as string,

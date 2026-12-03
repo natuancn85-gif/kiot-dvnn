@@ -247,7 +247,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 |---|---|
 | Tạo phiếu tạm | `POST /<docs>` với `"action": "draft"` |
 | Tạo và hoàn thành | `POST /<docs>` với `"action": "complete"` |
-| Sửa phiếu tạm | `PUT /<docs>/:id` (header `If-Match: <version>`) |
+| Sửa phiếu tạm | `PUT /<docs>/:id` (header `If-Match: <updatedAt>` — phiếu tạm luôn `version` 1 nên dùng `updatedAt` từ GET chi tiết; S21, CR-016) |
 | Hoàn thành phiếu tạm | `POST /<docs>/:id/complete` |
 | Hủy | `POST /<docs>/:id/cancel` `{ reason, cancelLinkedVouchers }` |
 | Sửa chứng từ đã hoàn thành | `POST /<docs>/:id/replace` `{ …chứng từ mới }` |
@@ -265,6 +265,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 | `VALIDATION_FAILED` | Dữ liệu thiếu/sai định dạng |
 | `UNAUTHENTICATED`, `PERMISSION_DENIED`, `BRANCH_SCOPE_DENIED` | Đăng nhập, quyền, không thuộc chi nhánh |
 | `NOT_FOUND`, `VERSION_CONFLICT`, `IDEMPOTENCY_IN_PROGRESS` | Không thấy; 2 người cùng sửa; lệnh trùng đang chạy |
+| `LOGIN_LOCKED` (429), `TWO_FACTOR_SETUP_REQUIRED` (403) | S21: sai mật khẩu nhiều lần — tạm khóa; Chủ cửa hàng phải bật 2FA trước |
 | `IDEMPOTENCY_KEY_REUSED` | Cùng `Idempotency-Key` nhưng nội dung khác (so `request_hash`) |
 | `DOC_STATUS_INVALID` | Thao tác không hợp với trạng thái chứng từ |
 | `PERIOD_LOCKED` | Ngày chứng từ trước ngày khóa sổ |

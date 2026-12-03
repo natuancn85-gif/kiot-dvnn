@@ -28,9 +28,11 @@ import {
 } from 'class-validator'
 import {
   ApiIdempotency,
+  ApiIfMatch,
   type AuthContext,
   CurrentAuth,
   IdempotencyKey,
+  IfMatch,
   IsDecimalString,
   IsUuidStr,
   RequirePermission,
@@ -426,8 +428,14 @@ export class InventoryController {
   }
   @Put('transfers/:id')
   @RequirePermission('inventory.transfer.update')
-  updateTransfer(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: TransferBody) {
-    return this.transfers.updateDraft(a, id, b)
+  @ApiIfMatch()
+  updateTransfer(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: TransferBody,
+    @IfMatch() ifMatch: string | null,
+  ) {
+    return this.transfers.updateDraft(a, id, b, ifMatch)
   }
   /** Gửi phiếu tạm (= hoàn thành: Đang chuyển). */
   @Post('transfers/:id/complete')
@@ -650,8 +658,14 @@ export class InventoryController {
   }
   @Put('disposals/:id')
   @RequirePermission('inventory.disposal.create')
-  updateDisposal(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: IssueBody) {
-    return this.issues.updateDraft(a, 'XH', id, b)
+  @ApiIfMatch()
+  updateDisposal(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: IssueBody,
+    @IfMatch() ifMatch: string | null,
+  ) {
+    return this.issues.updateDraft(a, 'XH', id, b, ifMatch)
   }
   @Post('disposals/:id/complete')
   @RequirePermission('inventory.disposal.create')
@@ -711,8 +725,14 @@ export class InventoryController {
   }
   @Put('internal-issues/:id')
   @RequirePermission('inventory.internal_issue.create')
-  updateInternal(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: IssueBody) {
-    return this.issues.updateDraft(a, 'XD', id, b)
+  @ApiIfMatch()
+  updateInternal(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: IssueBody,
+    @IfMatch() ifMatch: string | null,
+  ) {
+    return this.issues.updateDraft(a, 'XD', id, b, ifMatch)
   }
   @Post('internal-issues/:id/complete')
   @RequirePermission('inventory.internal_issue.create')

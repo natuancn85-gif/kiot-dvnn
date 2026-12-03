@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator'
 import { AuthService } from './auth.service'
 import { type ApiRequest, type AuthContext, header } from './context'
-import { CurrentAuth, Public } from './decorators'
+import { AllowWithout2fa, CurrentAuth, Public, owner2faRequired } from './decorators'
 import { DB_POOL, type DbPool } from '../../../db.provider'
 
 class LoginDto {
@@ -50,6 +50,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Post('api/v1/auth/logout')
+  @AllowWithout2fa()
   @HttpCode(204)
   async logout(@CurrentAuth() a: AuthContext) {
     await this.auth.logout(a)
@@ -58,6 +59,7 @@ export class AuthController {
   /** Người dùng + chi nhánh làm việc + quyền ở chi nhánh đang chọn (X-Branch-Id, nếu có). */
   @ApiBearerAuth()
   @Get('api/v1/auth/me')
+  @AllowWithout2fa()
   async me(@CurrentAuth() a: AuthContext) {
     const u = (
       await this.pool.query(
@@ -76,6 +78,8 @@ export class AuthController {
         isOwner: u.is_owner,
         twoFactorEnabled: !!secret && !secret.startsWith('pending:'),
       },
+      /** S21: Chủ cửa hàng chưa bật 2FA mà máy chủ bắt buộc → giao diện chỉ mở trang Tài khoản. */
+      twoFactorRequired: u.is_owner && owner2faRequired() && !(!!secret && !secret.startsWith('pending:')),
       branches: await this.auth.branchesOf(a.userId, a.isOwner),
       branchId: a.branchId ?? null,
       deviceId: a.deviceId ?? null,
@@ -85,6 +89,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Post('api/v1/auth/2fa/setup')
+  @AllowWithout2fa()
   @HttpCode(200)
   setup2fa(@CurrentAuth() a: AuthContext) {
     return this.auth.setup2fa(a)
@@ -92,6 +97,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Post('api/v1/auth/2fa/verify')
+  @AllowWithout2fa()
   @HttpCode(200)
   verify2fa(@CurrentAuth() a: AuthContext, @Body() b: OtpDto) {
     return this.auth.verify2fa(a, b.code)
@@ -100,6 +106,7 @@ export class AuthController {
   /** Tự đổi mật khẩu (mọi người đã đăng nhập). */
   @ApiBearerAuth()
   @Post('api/v1/auth/password')
+  @AllowWithout2fa()
   @HttpCode(204)
   async changePassword(@CurrentAuth() a: AuthContext, @Body() b: ChangePasswordDto) {
     await this.auth.changePassword(a, b.currentPassword, b.newPassword)

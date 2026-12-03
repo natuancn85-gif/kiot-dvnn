@@ -40,6 +40,8 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
   SHIFT_NOT_OPEN: 'Chưa mở ca làm việc',
   SHIFT_ALREADY_OPEN: 'Bạn đang có ca chưa kết',
   SHIFT_CLOSED: 'Ca đã kết',
+  LOGIN_LOCKED: 'Đăng nhập sai quá nhiều lần — tạm khóa, thử lại sau ít phút',
+  TWO_FACTOR_SETUP_REQUIRED: 'Chủ cửa hàng cần bật xác thực 2 lớp trước khi dùng',
   INTERNAL_ERROR: 'Lỗi hệ thống — vui lòng thử lại hoặc báo quản trị',
   NETWORK_ERROR: 'Không kết nối được máy chủ',
 }

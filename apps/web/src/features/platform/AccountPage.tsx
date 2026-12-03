@@ -17,6 +17,13 @@ export function AccountPage() {
     <div className="k-page" style={{ maxWidth: 640 }}>
       <PageHeader title="Tài khoản" />
       <ErrorBanner error={err} />
+      {s.me!.twoFactorRequired && (
+        <div className="k-alert k-alert--info" role="alert">
+          Tài khoản Chủ cửa hàng cần bật <b>xác thực 2 lớp</b> trước khi dùng app: bấm “Bật xác thực 2 lớp”
+          bên dưới, thêm khóa vào ứng dụng Google Authenticator (hoặc tương tự) trên điện thoại rồi nhập mã 6
+          số.
+        </div>
+      )}
       <Card title={`${u.displayName} (${u.username})`}>
         <TextField
           label="Mật khẩu hiện tại"

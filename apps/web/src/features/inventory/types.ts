@@ -146,6 +146,8 @@ export interface IssueDetail {
   id: string
   kind: IssueKind
   code: string
+  /** S21: gửi lại trong header If-Match khi lưu phiếu tạm. */
+  updatedAt: string
   status: string
   txnTime: string
   warehouseId: string

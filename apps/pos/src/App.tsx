@@ -101,12 +101,19 @@ export function App() {
     <ToastProvider>
       {loading ? (
         <div className="k-empty">Đang tải…</div>
-      ) : me && !me.deviceId ? (
+      ) : me && (!me.deviceId || me.twoFactorRequired) ? (
         <div className="p-login">
           <Card>
-            <p>
-              Máy này chưa đăng nhập kèm <b>mã máy bán</b> — cần mã máy để tải danh mục và bán hàng.
-            </p>
+            {me.twoFactorRequired ? (
+              <p>
+                Tài khoản Chủ cửa hàng cần bật <b>xác thực 2 lớp</b> trước: vào trang quản lý › Tài khoản ›
+                Bật xác thực 2 lớp, rồi đăng nhập lại ở đây.
+              </p>
+            ) : (
+              <p>
+                Máy này chưa đăng nhập kèm <b>mã máy bán</b> — cần mã máy để tải danh mục và bán hàng.
+              </p>
+            )}
             <Button
               onClick={async () => {
                 await api.logout()
