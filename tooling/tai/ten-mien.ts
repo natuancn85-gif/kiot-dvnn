@@ -456,6 +456,7 @@ async function prepare() {
           await call('POST', '/api/v1/partners/customers', {
             ...A(b.id),
             body: {
+              code: `KHTT${b.code}${String(i + 1).padStart(3, '0')}`, // tự đặt mã: bộ đếm mã có thể chưa vượt mã đã chuyển từ KiotViet
               name: `Khách thử TT ${b.code} ${i + 1}`,
               phone: `09${b.code === W.branches[0]!.code ? 1 : 2}77${String(i).padStart(5, '0')}`,
             },
@@ -470,7 +471,10 @@ async function prepare() {
         must(
           await call('POST', '/api/v1/partners/suppliers', {
             ...A(b.id),
-            body: { name: `NCC thử TT ${b.code} ${i + 1}` },
+            body: {
+              code: `NCCTT${b.code}${String(i + 1).padStart(3, '0')}`,
+              name: `NCC thử TT ${b.code} ${i + 1}`,
+            },
           }),
           'tạo NCC',
         ).id,
