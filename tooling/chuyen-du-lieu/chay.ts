@@ -1,0 +1,528 @@
+/**
+ * S22 — Chuyển dữ liệu từ KiotViet sang app. Chạy: `pnpm chuyen-du-lieu [tham số]`.
+ *
+ * Nguồn (chọn 1):
+ *   - KiotViet API: đặt biến môi trường KV_GIAN_HANG, KV_CLIENT_ID, KV_CLIENT_SECRET (KHÔNG ghi vào file trong repo).
+ *   - File Excel xuất từ KiotViet: `--excel <thư mục chứa file .xlsx>` (tồn kho theo chi nhánh: xem kiotviet-excel.ts).
+ * App: `--app http://localhost:3000` (mặc định), tài khoản Chủ cửa hàng `--tai-khoan admin`, mật khẩu trong APP_MAT_KHAU.
+ *
+ * Mặc định CHỈ XEM: đọc nguồn, đổi sang mẫu nhập của app, ghi file + báo cáo vào `--ra` (mặc định tooling/chuyen-du-lieu/ket-qua/<giờ>),
+ * không ghi gì vào app. Thêm `--ghi` để nhập thật. Chạy lại `--ghi` an toàn: hàng / khách / NCC cập nhật theo mã, phiếu tồn đầu
+ * và điều chỉnh nợ dùng khóa sinh từ nội dung (gửi lại → app trả kết quả cũ; nợ đã đúng → bỏ qua).
+ *
+ * Thứ tự: chi nhánh → hàng hóa → tồn đầu kỳ (phiếu kiểm kho đầu kỳ, giá vốn = giá vốn KiotViet) → NCC → khách hàng
+ * → nợ đầu NCC / khách (phiếu điều chỉnh công nợ) → ĐỐI CHIẾU (đếm lại trong app, so tổng tồn và tổng nợ với nguồn).
+ *
+ * Tài khoản Chủ cửa hàng phải bật xác thực 2 lớp: đặt APP_2FA_KHOA (khóa base32, công cụ tự tính mã) hoặc APP_OTP (mã 6 số).
+ * Chưa bật: thêm `--bat-2fa` để công cụ bật luôn và in khóa cho người dùng thêm vào ứng dụng xác thực trên điện thoại.
+ *
+ * Ví dụ:
+ *   KV_GIAN_HANG=abc KV_CLIENT_ID=... KV_CLIENT_SECRET=... APP_MAT_KHAU=... pnpm chuyen-du-lieu           # chạy thử
+ *   KV_GIAN_HANG=abc KV_CLIENT_ID=... KV_CLIENT_SECRET=... APP_MAT_KHAU=... pnpm chuyen-du-lieu --ghi     # nhập thật
+ *   APP_MAT_KHAU=... pnpm chuyen-du-lieu --excel ~/Downloads/kiotviet --chi-nhanh-ton "Chi nhánh trung tâm" --ghi
+ */
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { App, khoaCoDinh, LoiApp } from './app'
+import {
+  chuyenHang,
+  chuyenKhach,
+  chuyenNcc,
+  COT_HANG_APP,
+  COT_KHACH_APP,
+  COT_NCC_APP,
+  type ChiNhanhApp,
+  ghepChiNhanh,
+  taoXlsx,
+  tomTatNguon,
+  tonDauKy,
+} from './chuyen-doi'
+import { docKiotVietApi } from './kiotviet-api'
+import { docKiotVietExcel } from './kiotviet-excel'
+import { chuanSo, congSo, type DuLieuNguon, laSoKhong } from './mo-hinh'
+
+const { values: o } = parseArgs({
+  options: {
+    excel: { type: 'string' },
+    'chi-nhanh-ton': { type: 'string' },
+    app: { type: 'string', default: process.env.APP_URL ?? 'http://localhost:3000' },
+    'tai-khoan': { type: 'string', default: process.env.APP_TAI_KHOAN ?? 'admin' },
+    ghi: { type: 'boolean', default: false },
+    ghep: { type: 'string', multiple: true, default: [] },
+    'khong-tao-chi-nhanh': { type: 'boolean', default: false },
+    'bat-2fa': { type: 'boolean', default: false },
+    ra: { type: 'string' },
+  },
+})
+
+const t0 = Date.now()
+const log = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${s}`)
+const ghi = o.ghi!
+const outDir =
+  o.ra ??
+  join(
+    new URL('.', import.meta.url).pathname,
+    'ket-qua',
+    new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19),
+  )
+mkdirSync(outDir, { recursive: true })
+
+const bc: string[] = [] // báo cáo markdown
+const md = (s = '') => bc.push(s)
+
+async function docNguon(): Promise<DuLieuNguon> {
+  if (o.excel) {
+    log(`Đọc file Excel trong ${o.excel}…`)
+    return docKiotVietExcel(o.excel, o['chi-nhanh-ton'])
+  }
+  const gianHang = process.env.KV_GIAN_HANG
+  const clientId = process.env.KV_CLIENT_ID
+  const clientSecret = process.env.KV_CLIENT_SECRET
+  if (!gianHang || !clientId || !clientSecret)
+    throw new Error('Thiếu KV_GIAN_HANG / KV_CLIENT_ID / KV_CLIENT_SECRET (hoặc dùng --excel <thư mục>)')
+  log(`Đọc KiotViet API của gian hàng "${gianHang}"…`)
+  return docKiotVietApi({
+    gianHang,
+    clientId,
+    clientSecret,
+    urlXacThuc: process.env.KV_URL_XAC_THUC,
+    urlApi: process.env.KV_URL_API,
+    log,
+  })
+}
+
+/** Lỗi nhập file của app có danh sách dòng lỗi → in gọn. */
+function moTaLoi(e: unknown): string {
+  if (e instanceof LoiApp) {
+    const ds = (e.body?.details?.errors ?? []) as { row: number; message: string }[]
+    return [
+      e.message,
+      ...ds.slice(0, 30).map((x) => `  - dòng ${x.row}: ${x.message}`),
+      ds.length > 30 ? `  … và ${ds.length - 30} lỗi nữa` : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
+  return e instanceof Error ? e.message : String(e)
+}
+
+async function main() {
+  const nguon = await docNguon()
+  const tt = tomTatNguon(nguon)
+  log(
+    `Nguồn: ${tt.chiNhanh} chi nhánh · ${tt.hangHoa} hàng hóa · ${tt.khachHang} khách · ${tt.nhaCungCap} NCC`,
+  )
+
+  const ton = tonDauKy(nguon.hang)
+
+  // ── App ──
+  const app = new App(o.app!.replace(/\/$/, ''), log)
+  const matKhau = process.env.APP_MAT_KHAU
+  let appCN: ChiNhanhApp[] = []
+  const maVachApp = new Map<string, string>()
+  if (matKhau) {
+    const dn = await app.dangNhap(o['tai-khoan']!, matKhau, {
+      khoa2fa: process.env.APP_2FA_KHOA,
+      otp: process.env.APP_OTP,
+      bat2fa: o['bat-2fa'],
+    })
+    if (dn.khoa2faMoi) {
+      // Ghi ra thư mục kết quả (đã .gitignore, không vào repo) để người dùng thêm vào ứng dụng xác thực trên điện thoại.
+      writeFileSync(
+        join(outDir, 'xac-thuc-2-lop.txt'),
+        `Tài khoản: ${o['tai-khoan']}\nKhóa (nhập tay vào Google Authenticator / Microsoft Authenticator): ${dn.khoa2faMoi}\n${dn.otpauthUrl}\n`,
+      )
+      log(`Đã bật xác thực 2 lớp. Khóa: ${dn.khoa2faMoi} (đã ghi vào ${join(outDir, 'xac-thuc-2-lop.txt')})`)
+      log('Lần chạy sau: đặt APP_2FA_KHOA=<khóa trên>')
+    }
+    appCN = await app.chiNhanh()
+    if (appCN[0])
+      for (const p of await app.tatCa('/catalog/products', appCN[0].id, {
+        status: 'ALL',
+        includeUnits: 'true',
+      }))
+        if (p.barcode) maVachApp.set(String(p.barcode), String(p.code))
+  } else if (ghi) throw new Error('Thiếu APP_MAT_KHAU (mật khẩu tài khoản Chủ cửa hàng của app)')
+  else log('Không có APP_MAT_KHAU → chỉ đổi file, không đối chiếu với app')
+
+  // Mã khách / NCC của KiotViet đã có trong app ở chi nhánh KHÁC (thường là dữ liệu mẫu KH000001…, NCC000001…):
+  // app không cho một mã ở 2 chi nhánh → đổi mã nhập thành "<mã>-KV" (cố định, chạy lại vẫn ra cùng mã) và ghi chú lại.
+  const doiMa: string[] = []
+  if (matKhau && appCN[0]) {
+    const ghepTam = ghepChiNhanh(
+      nguon.chiNhanh,
+      appCN,
+      Object.fromEntries((o.ghep ?? []).map((x) => x.split('=').map((y) => y.trim()) as [string, string])),
+    )
+    for (const [ds, path, ten] of [
+      [nguon.khach, '/partners/customers', 'Khách'],
+      [nguon.ncc, '/partners/suppliers', 'NCC'],
+    ] as const) {
+      const coSan = new Map<string, string>()
+      for (const b of appCN)
+        for (const p of await app.tatCa(path, b.id, { status: 'ALL', branchId: b.id }))
+          coSan.set(String(p.code).toLowerCase(), String(p.branchId ?? b.id))
+      for (const x of ds) {
+        if (!x.ma) continue
+        const chu = coSan.get(x.ma.toLowerCase())
+        const dich = ghepTam.has(x.chiNhanh) ? ghepTam.get(x.chiNhanh) : ghepTam.get('')
+        if (chu && (!dich || chu !== dich.id)) {
+          const moi = `${x.ma}-KV`
+          doiMa.push(`${ten} ${x.ma} (${x.ten}): mã đã dùng ở chi nhánh khác trong app → nhập với mã ${moi}`)
+          x.ma = moi
+        }
+      }
+    }
+    if (doiMa.length) log(`${doiMa.length} mã khách / NCC trùng với dữ liệu sẵn có trong app → thêm đuôi -KV`)
+  }
+  const khach = chuyenKhach(nguon.khach)
+  const ncc = chuyenNcc(nguon.ncc)
+  const hang = chuyenHang(nguon.hang, maVachApp)
+  const canhBao = [
+    ...doiMa,
+    ...nguon.canhBao,
+    ...hang.canhBao,
+    ...ton.canhBao,
+    ...khach.canhBao,
+    ...ncc.canhBao,
+  ]
+
+  md(`# Chuyển dữ liệu KiotViet → app (${ghi ? 'NHẬP THẬT' : 'chạy thử — chưa ghi gì vào app'})`)
+  md()
+  md(
+    `Thời điểm: ${new Date().toLocaleString('vi-VN')}  ·  Nguồn: ${o.excel ? `file Excel (${o.excel})` : `KiotViet API (${process.env.KV_GIAN_HANG})`}`,
+  )
+  md()
+  md('## Số lượng đọc được từ KiotViet')
+  md()
+  md('| Loại | Số lượng | Sẽ nhập | Bỏ qua |')
+  md('| --- | ---: | ---: | ---: |')
+  md(`| Hàng hóa (kể cả đơn vị quy đổi) | ${tt.hangHoa} | ${hang.dong.length} | ${hang.boQua.length} |`)
+  md(
+    `| Khách hàng | ${tt.khachHang} | ${[...khach.theoChiNhanh.values()].flat().length} | ${tt.khachHang - [...khach.theoChiNhanh.values()].flat().length} |`,
+  )
+  md(
+    `| Nhà cung cấp | ${tt.nhaCungCap} | ${[...ncc.theoChiNhanh.values()].flat().length} | ${tt.nhaCungCap - [...ncc.theoChiNhanh.values()].flat().length} |`,
+  )
+  md()
+
+  // Ghi file trung gian (để người dùng mở xem trước).
+  writeFileSync(join(outDir, 'hang-hoa.xlsx'), await taoXlsx(COT_HANG_APP, hang.dong, 'Hàng hóa'))
+
+  const ghepTay = Object.fromEntries(
+    (o.ghep ?? []).map((x) => x.split('=').map((s) => s.trim()) as [string, string]),
+  )
+  const ghep = ghepChiNhanh(nguon.chiNhanh, appCN, ghepTay)
+  if (ghi) {
+    // Tạo chi nhánh còn thiếu.
+    const codes = new Set(appCN.map((b) => b.code.toUpperCase()))
+    let i = 1
+    for (const n of nguon.chiNhanh) {
+      if (ghep.get(n.khoa) || o['khong-tao-chi-nhanh']) continue
+      while (codes.has(`KV${i}`)) i++
+      const b = await app.taoChiNhanh(`KV${i}`, n.ten || `Chi nhánh ${i}`, n.dienThoai, n.diaChi)
+      codes.add(b.code.toUpperCase())
+      ghep.set(n.khoa, b)
+      log(`Tạo chi nhánh ${b.name} (${b.code})`)
+    }
+  }
+  md('## Chi nhánh')
+  md()
+  md('| KiotViet | App |')
+  md('| --- | --- |')
+  for (const n of nguon.chiNhanh) {
+    const a = ghep.get(n.khoa)
+    md(
+      `| ${n.ten} | ${a ? `${a.name} (${a.code})` : o['khong-tao-chi-nhanh'] ? '— bỏ qua —' : '**sẽ tạo mới**'} |`,
+    )
+  }
+  md()
+
+  const cnApp = (khoa: string) => (ghep.has(khoa) ? ghep.get(khoa)! : (ghep.get('') ?? null))
+  const tenCN = (khoa: string) => nguon.chiNhanh.find((x) => x.khoa === khoa)?.ten ?? '(không rõ)'
+
+  for (const [k, rows] of khach.theoChiNhanh)
+    writeFileSync(
+      join(outDir, `khach-hang@${tenCN(k).replace(/[\\/:*?"<>|]/g, '_')}.xlsx`),
+      await taoXlsx(COT_KHACH_APP, rows, 'Khách hàng'),
+    )
+  for (const [k, rows] of ncc.theoChiNhanh)
+    writeFileSync(
+      join(outDir, `nha-cung-cap@${tenCN(k).replace(/[\\/:*?"<>|]/g, '_')}.xlsx`),
+      await taoXlsx(COT_NCC_APP, rows, 'NCC'),
+    )
+
+  const loi: string[] = []
+  const ketQua: string[] = []
+  if (ghi) {
+    const cn0 = cnApp('')!
+    // 1. Hàng hóa
+    try {
+      const r = await app.nhapFile(
+        '/catalog/products/import?duplicate=REPLACE_NAME',
+        cn0.id,
+        await taoXlsx(COT_HANG_APP, hang.dong, 'Hàng hóa'),
+        'hang-hoa.xlsx',
+      )
+      log(`Hàng hóa: thêm ${r.created}, cập nhật ${r.updated}`)
+      ketQua.push(`Hàng hóa: thêm mới **${r.created}**, cập nhật **${r.updated}**`)
+    } catch (e) {
+      loi.push(`Hàng hóa — chưa nhập dòng nào:\n${moTaLoi(e)}`)
+    }
+    const prods = await app.tatCa('/catalog/products', cn0.id, { status: 'ALL' })
+    const idTheoMa = new Map(prods.map((p) => [String(p.code).toLowerCase(), p.id as string]))
+
+    // 2. Tồn đầu kỳ — phiếu kiểm kho đầu kỳ, tối đa 1.000 dòng / phiếu.
+    for (const [k, lines] of ton.theoChiNhanh) {
+      const b = cnApp(k)
+      if (!b) continue
+      const wh = await app.khoMacDinh(b.id)
+      const ok = lines.filter((l) => idTheoMa.has(l.ma.toLowerCase()))
+      if (ok.length < lines.length)
+        loi.push(`Tồn đầu ${b.name}: ${lines.length - ok.length} mã chưa có trong app nên chưa nhập tồn`)
+      let n = 0
+      for (let i = 0; i < ok.length; i += 1000) {
+        const part = ok.slice(i, i + 1000)
+        const body = {
+          action: 'complete',
+          warehouseId: wh,
+          isOpening: true,
+          note: `Tồn đầu kỳ chuyển từ KiotViet (${tenCN(k)}) — phần ${i / 1000 + 1}`,
+          lines: part.map((l) => ({
+            productId: idTheoMa.get(l.ma.toLowerCase())!,
+            actualQty: l.soLuong,
+            openingUnitCost: l.giaVon,
+          })),
+        }
+        try {
+          await app.call('POST', '/inventory/stocktakes', {
+            branch: b.id,
+            body,
+            key: khoaCoDinh('ton-dau', wh, JSON.stringify(body.lines)),
+            what: `Phiếu tồn đầu ${b.name}`,
+          })
+          n += part.length
+        } catch (e) {
+          loi.push(moTaLoi(e))
+        }
+      }
+      log(`Tồn đầu ${b.name}: ${n} mã`)
+      ketQua.push(`Tồn đầu kỳ ${b.name}: **${n}** mã hàng`)
+    }
+
+    // 3. NCC rồi khách hàng, theo từng chi nhánh.
+    for (const [loai, ds, path, ten] of [
+      ['ncc', ncc.theoChiNhanh, '/partners/suppliers/import', 'Nhà cung cấp'],
+      ['khach', khach.theoChiNhanh, '/partners/customers/import', 'Khách hàng'],
+    ] as const) {
+      for (const [k, rows] of ds) {
+        const b = cnApp(k)
+        if (!b || !rows.length) continue
+        try {
+          const r = await app.nhapFile(
+            path,
+            b.id,
+            await taoXlsx(loai === 'ncc' ? COT_NCC_APP : COT_KHACH_APP, rows),
+            `${loai}.xlsx`,
+          )
+          log(`${ten} ${b.name}: thêm ${r.created}, cập nhật ${r.updated}`)
+          ketQua.push(`${ten} ${b.name}: thêm mới **${r.created}**, cập nhật **${r.updated}**`)
+        } catch (e) {
+          loi.push(`${ten} ${b.name} — chưa nhập dòng nào:\n${moTaLoi(e)}`)
+        }
+      }
+    }
+
+    // 4. Nợ đầu kỳ.
+    for (const [loai, ds, path] of [
+      ['SUPPLIER', nguon.ncc, '/partners/suppliers'],
+      ['CUSTOMER', nguon.khach, '/partners/customers'],
+    ] as const) {
+      const coNo = ds.filter((x) => !laSoKhong(x.no))
+      const theoCN = new Map<string, typeof coNo>()
+      for (const x of coNo) {
+        const b = cnApp(x.chiNhanh)
+        if (!b) continue
+        theoCN.set(b.id, [...(theoCN.get(b.id) ?? []), x])
+      }
+      let n = 0
+      for (const [bid, xs] of theoCN) {
+        const list = await app.tatCa(path, bid, { status: 'ALL', branchId: bid })
+        const byMa = new Map(list.map((p) => [String(p.code).toLowerCase(), p]))
+        for (const x of xs) {
+          const p = byMa.get(x.ma.toLowerCase())
+          if (!p) {
+            loi.push(`Nợ đầu: không thấy ${loai === 'SUPPLIER' ? 'NCC' : 'khách'} ${x.ma} trong app`)
+            continue
+          }
+          // `debt` của app đã là số nợ ròng (âm = khách / NCC đang có tiền dư); `unallocatedCredit` chỉ là phần trong đó.
+          const hienTai = chuanSo(String(p.debt ?? '0'), 0) || '0'
+          if (hienTai === x.no) continue
+          try {
+            await app.call('POST', '/cashbook/debt-adjustments', {
+              branch: bid,
+              key: khoaCoDinh('no-dau', loai, p.id, x.no),
+              body: {
+                partnerType: loai,
+                partnerId: p.id,
+                newDebt: x.no,
+                note: 'Nợ đầu kỳ chuyển từ KiotViet',
+              },
+              what: `Nợ đầu ${x.ma}`,
+            })
+            n++
+          } catch (e) {
+            loi.push(moTaLoi(e))
+          }
+        }
+      }
+      log(`Nợ đầu ${loai === 'SUPPLIER' ? 'NCC' : 'khách'}: ${n} phiếu điều chỉnh`)
+      ketQua.push(
+        `Nợ đầu ${loai === 'SUPPLIER' ? 'nhà cung cấp' : 'khách hàng'}: **${n}** phiếu điều chỉnh công nợ`,
+      )
+    }
+  }
+
+  // ── Đối chiếu ── (chạy thử: chỉ cho xem app đang có gì, chưa đánh giá khớp)
+  const khop = (ok: boolean, sai = '❌') => (!ghi ? '—' : ok ? '✅' : sai)
+  md('## Đối chiếu KiotViet ↔ app')
+  md()
+  if (!matKhau) md('_Chưa đăng nhập app nên chưa đối chiếu._')
+  else {
+    md('| Mục | KiotViet (sẽ nhập) | App hiện có | Khớp |')
+    md('| --- | ---: | ---: | :---: |')
+    const cn0 = cnApp('')!
+    const prods = await app.tatCa('/catalog/products', cn0.id, { status: 'ALL', includeUnits: 'true' })
+    const maApp = new Set(prods.map((p) => String(p.code).toLowerCase()))
+    const thieuHang = hang.maDaNhap.filter((m) => m && !maApp.has(m.toLowerCase()))
+    md(
+      `| Hàng hóa (theo mã) | ${hang.maDaNhap.length} | ${hang.maDaNhap.length - thieuHang.length} | ${khop(!thieuHang.length)} |`,
+    )
+    for (const [k, lines] of ton.theoChiNhanh) {
+      const b = cnApp(k)
+      if (!b) continue
+      const wh = await app.khoMacDinh(b.id)
+      const st = await app.tatCa('/catalog/products', b.id, { status: 'ALL', warehouseId: wh })
+      const tonApp = new Map(
+        st.map((p) => [String(p.code).toLowerCase(), String(p.onHand ?? p.stock?.onHand ?? '0')]),
+      )
+      const lech = lines.filter(
+        (l) => chuanSo(tonApp.get(l.ma.toLowerCase()) ?? '0', 3) !== chuanSo(l.soLuong, 3),
+      )
+      md(
+        `| Tồn kho ${b.name} (tổng SL) | ${congSo(
+          lines.map((l) => l.soLuong),
+          3,
+        )} | ${congSo(
+          lines.map((l) => tonApp.get(l.ma.toLowerCase()) ?? '0'),
+          3,
+        )} | ${khop(!lech.length, `❌ lệch ${lech.length} mã`)} |`,
+      )
+      if (ghi && lech.length)
+        canhBao.push(
+          ...lech
+            .slice(0, 20)
+            .map(
+              (l) =>
+                `Tồn ${b.name} mã ${l.ma}: KiotViet ${l.soLuong}, app ${tonApp.get(l.ma.toLowerCase()) ?? '0'}`,
+            ),
+        )
+    }
+    for (const [ten, ds, path] of [
+      ['Khách hàng', nguon.khach.filter((x) => x.ten), '/partners/customers'],
+      ['Nhà cung cấp', nguon.ncc.filter((x) => x.ten), '/partners/suppliers'],
+    ] as const) {
+      const theoCN = new Map<string, typeof ds>()
+      for (const x of ds) {
+        const b = cnApp(x.chiNhanh)
+        if (b) theoCN.set(b.id, [...(theoCN.get(b.id) ?? []), x] as typeof ds)
+      }
+      for (const [bid, xs] of theoCN) {
+        const b = [...ghep.values()].find((y) => y?.id === bid)!
+        const list = await app.tatCa(path, bid, { status: 'ALL', branchId: bid })
+        const byMa = new Map(list.map((p) => [String(p.code).toLowerCase(), p]))
+        const co = xs.filter((x) => byMa.has(x.ma.toLowerCase()))
+        md(`| ${ten} ${b.name} | ${xs.length} | ${co.length} | ${khop(co.length === xs.length)} |`)
+        const noApp = co.map((x) => {
+          const p = byMa.get(x.ma.toLowerCase())
+          return chuanSo(String(p.debt ?? '0'), 0) || '0'
+        })
+        const noNguon = congSo(
+          xs.map((x) => x.no),
+          0,
+        )
+        const tongApp = congSo(noApp, 0)
+        // Từng đối tác lệch nợ → ghi chú (tối đa 30 / chi nhánh) để dò nguyên nhân.
+        let nLech = 0
+        co.forEach((x, i) => {
+          if (ghi && noApp[i] !== x.no && nLech++ < 30)
+            canhBao.push(`Nợ ${ten.toLowerCase()} ${b.name} mã ${x.ma}: KiotViet ${x.no}, app ${noApp[i]}`)
+        })
+        const thieu = xs.filter((x) => !byMa.has(x.ma.toLowerCase()))
+        if (ghi && thieu.length)
+          canhBao.push(
+            `${ten} ${b.name} chưa có trong app: ${thieu
+              .slice(0, 30)
+              .map((x) => x.ma)
+              .join(', ')}${thieu.length > 30 ? '…' : ''}`,
+          )
+        md(
+          `| Tổng nợ ${ten.toLowerCase()} ${b.name} | ${noNguon} | ${tongApp} | ${khop(noNguon === tongApp)} |`,
+        )
+      }
+    }
+  }
+  md()
+  if (ketQua.length) {
+    md('## Đã nhập')
+    md()
+    for (const x of ketQua) md(`- ${x}`)
+    md()
+  }
+  if (loi.length) {
+    md('## ❌ Lỗi cần xử lý')
+    md()
+    for (const x of loi) md('```\n' + x + '\n```')
+    md()
+  }
+  if (hang.boQua.length) {
+    md('## Hàng bỏ qua')
+    md()
+    md('| Mã | Tên | Lý do |')
+    md('| --- | --- | --- |')
+    for (const x of hang.boQua) md(`| ${x.ma} | ${x.ten} | ${x.lyDo} |`)
+    md()
+  }
+  const noNcc = [...nguon.ncc]
+    .filter((x) => !laSoKhong(x.no))
+    .sort((a, b) => b.no.length - a.no.length || (b.no > a.no ? 1 : -1))
+  if (noNcc.length) {
+    md('## Kiểm tra dấu nợ nhà cung cấp (so với màn hình KiotViet)')
+    md()
+    md('Số dương = mình đang nợ NCC. Nếu ngược với KiotViet, báo lại để đổi dấu.')
+    md()
+    for (const x of noNcc.slice(0, 5)) md(`- ${x.ma} ${x.ten}: ${x.no}`)
+    md()
+  }
+  const diem = nguon.khach.filter((k) => k.diem && !laSoKhong(k.diem)).length
+  if (diem)
+    canhBao.push(`${diem} khách có điểm tích lũy ở KiotViet — app chưa có số dư điểm nên chưa chuyển điểm`)
+  if (canhBao.length) {
+    md(`## Ghi chú (${canhBao.length})`)
+    md()
+    for (const x of canhBao.slice(0, 300)) md(`- ${x}`)
+    if (canhBao.length > 300) md(`- … và ${canhBao.length - 300} ghi chú nữa`)
+  }
+  writeFileSync(join(outDir, 'bao-cao.md'), bc.join('\n') + '\n')
+  log(`Xong. Báo cáo: ${join(outDir, 'bao-cao.md')}`)
+  if (loi.length) {
+    log(`Có ${loi.length} lỗi — xem báo cáo`)
+    process.exitCode = 1
+  }
+}
+
+main().catch((e) => {
+  console.error('❌ ' + moTaLoi(e))
+  process.exit(1)
+})
