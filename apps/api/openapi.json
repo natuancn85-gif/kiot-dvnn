@@ -13435,6 +13435,22 @@
           "basePrice"
         ]
       },
+      "ComboComponentIn": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string",
+            "example": "2"
+          }
+        },
+        "required": [
+          "productId",
+          "quantity"
+        ]
+      },
       "ProductDtoIn": {
         "type": "object",
         "properties": {
@@ -13552,6 +13568,13 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "components": {
+            "description": "Gói 4: thành phần combo (type = COMBO)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComboComponentIn"
             }
           }
         },

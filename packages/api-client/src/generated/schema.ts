@@ -3615,6 +3615,11 @@ export interface components {
             barcode?: string | null;
             code?: string;
         };
+        ComboComponentIn: {
+            productId: string;
+            /** @example 2 */
+            quantity: string;
+        };
         ProductDtoIn: {
             /** @description Để trống = tự sinh SP000001 */
             code?: string;
@@ -3649,6 +3654,8 @@ export interface components {
             units?: components["schemas"]["UnitDtoIn"][];
             /** @description Vị trí ở chi nhánh đang làm việc */
             shelfIds?: string[];
+            /** @description Gói 4: thành phần combo (type = COMBO) */
+            components?: components["schemas"]["ComboComponentIn"][];
         };
         BranchIdsDto: {
             /** @description Bỏ trống = toàn hệ thống */

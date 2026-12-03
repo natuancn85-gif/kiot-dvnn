@@ -85,6 +85,10 @@ class UnitDtoIn {
     string | null
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) code?: string
 }
+class ComboComponentIn {
+  @ApiProperty() @IsUuidStr() productId!: string
+  @ApiProperty({ example: '2' }) @IsDecimalString({ maxScale: 4 }) quantity!: string
+}
 class ProductDtoIn {
   @ApiPropertyOptional({ description: 'Để trống = tự sinh SP000001' })
   @IsOptional()
@@ -156,6 +160,13 @@ class ProductDtoIn {
   @IsArray()
   @IsUuidStr({ each: true })
   shelfIds?: string[]
+  @ApiPropertyOptional({ type: [ComboComponentIn], description: 'Gói 4: thành phần combo (type = COMBO)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ComboComponentIn)
+  components?: ComboComponentIn[]
 }
 class BranchIdsDto {
   @ApiPropertyOptional({ type: [String], description: 'Bỏ trống = toàn hệ thống' })

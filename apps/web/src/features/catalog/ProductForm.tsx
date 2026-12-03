@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { NamedDto, ProductDto } from '@kiot/api-client'
+import type { NamedDto, ProductDto, ProductLookupDto } from '@kiot/api-client'
 import {
   Button,
   Checkbox,
@@ -8,6 +8,7 @@ import {
   Modal,
   PriceInput,
   QtyInput,
+  SearchSuggest,
   SelectField,
   TextField,
   useToast,
@@ -26,7 +27,7 @@ interface FormState {
   code: string
   barcode: string
   name: string
-  type: 'GOODS' | 'SERVICE'
+  type: 'GOODS' | 'SERVICE' | 'COMBO'
   categoryId: string
   brandId: string
   unitName: string
@@ -39,13 +40,15 @@ interface FormState {
   barcodes: string
   attributes: { name: string; value: string }[]
   units: UnitRow[]
+  /** Gói 4: thành phần combo. */
+  components: { productId: string; label: string; unitName: string; quantity: string; basePrice: string }[]
 }
 
 const fromProduct = (p?: ProductDto): FormState => ({
   code: p?.code ?? '',
   barcode: p?.barcode ?? '',
   name: p?.name ?? '',
-  type: p?.type === 'SERVICE' ? 'SERVICE' : 'GOODS',
+  type: p?.type ?? 'GOODS',
   categoryId: p?.categoryId ?? '',
   brandId: p?.brandId ?? '',
   unitName: p?.unitName ?? '',
@@ -63,6 +66,13 @@ const fromProduct = (p?: ProductDto): FormState => ({
     conversionValue: u.conversionValue,
     basePrice: u.basePrice,
     barcode: u.barcode ?? '',
+  })),
+  components: (p?.components ?? []).map((c) => ({
+    productId: c.productId,
+    label: `${c.code} ${c.name}`,
+    unitName: c.unitName,
+    quantity: c.quantity,
+    basePrice: c.basePrice,
   })),
 })
 
@@ -117,6 +127,9 @@ export function ProductForm({
           .map((x) => x.trim())
           .filter(Boolean),
         attributes: f.attributes.filter((a) => a.name && a.value),
+        ...(f.type === 'COMBO'
+          ? { components: f.components.map((c) => ({ productId: c.productId, quantity: c.quantity || '0' })) }
+          : {}),
         units: f.units.map((u) => ({
           id: u.id,
           unitName: u.unitName,
@@ -198,6 +211,7 @@ export function ProductForm({
             options={[
               { value: 'GOODS', label: 'Hàng hóa' },
               { value: 'SERVICE', label: 'Dịch vụ' },
+              { value: 'COMBO', label: 'Combo – đóng gói' },
             ]}
           />
         )}
@@ -235,6 +249,91 @@ export function ProductForm({
         checked={f.allowsSale}
         onChange={(v) => set('allowsSale', v)}
       />
+      {f.type === 'COMBO' && (
+        <>
+          <h3>Thành phần combo</h3>
+          <p className="k-muted">
+            Bán combo sẽ xuất kho từng hàng thành phần; tồn combo = số combo ráp được từ tồn thành phần.
+          </p>
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th>Hàng thành phần</th>
+                <th>ĐVT</th>
+                <th className="k-num">Số lượng</th>
+                <th className="k-num">Giá bán lẻ</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {f.components.map((c, i) => (
+                <tr key={c.productId}>
+                  <td>{c.label}</td>
+                  <td>{c.unitName}</td>
+                  <td className="k-num">
+                    <QtyInput
+                      aria-label={`SL thành phần ${i + 1}`}
+                      value={c.quantity}
+                      onChange={(v) =>
+                        set(
+                          'components',
+                          f.components.map((x, j) => (j === i ? { ...x, quantity: v } : x)),
+                        )
+                      }
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td className="k-num">{c.basePrice}</td>
+                  <td>
+                    <Button
+                      size="sm"
+                      aria-label={`Bỏ thành phần ${i + 1}`}
+                      onClick={() =>
+                        set(
+                          'components',
+                          f.components.filter((_, j) => j !== i),
+                        )
+                      }
+                    >
+                      ✕
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div style={{ maxWidth: 360 }}>
+            <SearchSuggest<ProductLookupDto>
+              ariaLabel="Thêm hàng thành phần"
+              placeholder="Thêm hàng thành phần: mã / tên"
+              load={(q) =>
+                api
+                  .get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })
+                  .then((r) => r.items.filter((p) => p.type !== 'COMBO' && p.id !== product?.id))
+              }
+              onPick={(p) =>
+                !f.components.some((c) => c.productId === p.id) &&
+                set('components', [
+                  ...f.components,
+                  {
+                    productId: p.id,
+                    label: `${p.code} ${p.fullName}`,
+                    unitName: p.unitName,
+                    quantity: '1',
+                    basePrice: p.basePrice,
+                  },
+                ])
+              }
+              itemKey={(p) => p.id}
+              renderItem={(p) => (
+                <span>
+                  <b>{p.code}</b> {p.fullName}
+                </span>
+              )}
+            />
+          </div>
+        </>
+      )}
       {f.type === 'GOODS' && (
         <>
           <h3>Đơn vị quy đổi</h3>

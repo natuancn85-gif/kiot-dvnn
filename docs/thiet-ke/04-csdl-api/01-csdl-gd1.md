@@ -216,8 +216,9 @@ Index: (`category_id`), (`master_unit_id`), (`master_product_id`), GIN trigram t
 ### 2.9 `product_branch_status` ⇣ — ngừng kinh doanh theo chi nhánh
 `product_id uuid NN` · `branch_id uuid NN` · `allows_sale boolean NN` · `txid`. PK (`product_id`, `branch_id`).
 
-### 2.10 `product_formulas` ⇣ (tombstone) — combo / định mức (dùng GĐ2)
+### 2.10 `product_formulas` ⇣ (tombstone) — combo / định mức (combo dùng từ Gói 4 — CR-022)
 `id uuid PK` · `product_id uuid NN` (combo/thành phẩm) · `component_id uuid NN → products` · `quantity qty NN CHECK > 0` · `txid`. UNIQUE (`product_id`, `component_id`). CHECK `product_id <> component_id`.
+Gói 4: combo (`products.type = 'COMBO'`) có 1–50 thành phần, thành phần là hàng thường (không phải combo), không có đơn vị quy đổi / lô / serial; combo không ghi tồn, bán → trừ thành phần (`invoice_line_components` chụp công thức lúc bán).
 
 ### 2.11 `price_books` ⇣ — bảng giá (Bảng giá chung = `products.base_price`, không có dòng ở đây)
 | Cột | Kiểu | Null | Mặc định | Ghi chú |

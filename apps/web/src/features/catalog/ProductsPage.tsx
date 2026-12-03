@@ -221,7 +221,7 @@ function ProductDetail({
                   </tr>
                   <tr>
                     <th>Loại</th>
-                    <td>{p.type === 'SERVICE' ? 'Dịch vụ' : 'Hàng hóa'}</td>
+                    <td>{p.type === 'SERVICE' ? 'Dịch vụ' : p.type === 'COMBO' ? 'Combo – đóng gói' : 'Hàng hóa'}</td>
                     <th>Trạng thái</th>
                     <td>
                       <StatusBadge status={p.status} />{' '}

@@ -250,7 +250,7 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
   }
   const views: CartLineView[] = allRows.map((r, i) => {
     const q = quote.lines[i]!
-    const onHandBase = r.p ? toD(c.onHand(x.warehouseId, r.p.baseId)) : toD(0)
+
     return {
       line: r.l,
       product: r.p,
@@ -259,7 +259,7 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
       lineAmount: q.lineAmount.toString(),
       lineDiscount: q.lineDiscount.toString(),
       grossAmount: q.grossAmount.toString(),
-      onHand: r.p ? onHandBase.div(r.p.conversionValue).toDecimalPlaces(4).toString() : '0',
+      onHand: r.p ? c.available(x.warehouseId, r.p) : '0',
       outsideBook: r.outsideBook,
       vatRate: r.vatRate.toString(),
       promotionId: r.promotionId ?? null,

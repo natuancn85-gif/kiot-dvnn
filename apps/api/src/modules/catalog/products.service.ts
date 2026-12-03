@@ -19,6 +19,7 @@ import {
   pageLimit,
   type Page,
 } from '../platform'
+import { CatalogQuery } from './catalog.query'
 import { PriceBookUpdater } from './price-updater'
 
 export interface UnitInput {
@@ -57,6 +58,16 @@ export interface ProductInput {
   barcodes?: string[]
   units?: UnitInput[]
   shelfIds?: string[]
+  /** Gói 4: thành phần combo (bắt buộc khi type = COMBO) — hàng thường / dịch vụ, SL theo đơn vị của thành phần. */
+  components?: { productId: string; quantity: string }[]
+}
+export interface ComboComponentDto {
+  productId: string
+  code: string
+  name: string
+  unitName: string
+  quantity: string
+  basePrice: string
 }
 
 export interface UnitDto {
@@ -107,6 +118,8 @@ export interface ProductDto {
   barcodes: string[]
   inactiveBranchIds: string[]
   shelfIds: string[]
+  /** Gói 4: thành phần combo ([] với hàng thường). */
+  components: ComboComponentDto[]
   /** Tồn (đơn vị cơ bản) ở kho / chi nhánh lọc — khi có warehouseId hoặc stock=… */
   onHand?: string
   /** Giá vốn bình quân ở chi nhánh đang làm việc — chỉ khi có quyền cost.view. */
@@ -122,7 +135,10 @@ const COLS = `p.*, p.conversion_value::text AS conv, p.base_price::text AS price
   COALESCE((SELECT json_agg(json_build_object('name', a.name, 'value', a.value) ORDER BY a.name) FROM product_attributes a WHERE a.product_id = p.id), '[]'::json) AS attributes,
   COALESCE((SELECT json_agg(x.barcode ORDER BY x.barcode) FROM product_barcodes x WHERE x.product_id = p.id), '[]'::json) AS barcodes,
   COALESCE((SELECT json_agg(s.branch_id) FROM product_branch_status s WHERE s.product_id = p.id AND NOT s.allows_sale), '[]'::json) AS inactive_branches,
-  COALESCE((SELECT json_agg(DISTINCT sh.shelf_id) FROM product_shelves sh WHERE sh.product_id = p.id), '[]'::json) AS shelf_ids`
+  COALESCE((SELECT json_agg(DISTINCT sh.shelf_id) FROM product_shelves sh WHERE sh.product_id = p.id), '[]'::json) AS shelf_ids,
+  COALESCE((SELECT json_agg(json_build_object('productId', f.component_id, 'code', fc.code, 'name', fc.full_name, 'unitName', fc.unit_name,
+      'quantity', f.quantity::text, 'basePrice', fc.base_price::text) ORDER BY fc.code)
+    FROM product_formulas f JOIN products fc ON fc.id = f.component_id WHERE f.product_id = p.id), '[]'::json) AS components`
 
 const FROM = `FROM products p JOIN categories c ON c.id = p.category_id LEFT JOIN brands b ON b.id = p.brand_id`
 
@@ -165,6 +181,11 @@ const toDto = (x: Record<string, unknown>): ProductDto => ({
   barcodes: x.barcodes as string[],
   inactiveBranchIds: x.inactive_branches as string[],
   shelfIds: x.shelf_ids as string[],
+  components: ((x.components as ComboComponentDto[] | undefined) ?? []).map((c) => ({
+    ...c,
+    quantity: toD(c.quantity).toString(),
+    basePrice: toD(c.basePrice).toString(),
+  })),
 })
 
 const fullNameOf = (name: string, attrs: { value: string }[] = []) =>
@@ -194,7 +215,17 @@ export class ProductsService {
   /** Gắn tồn + giá vốn (theo quyền) cho danh sách. */
   private async decorate(list: ProductDto[], a: AuthContext, o: { warehouseId?: string }) {
     if (!list.length) return
-    const baseIds = list.map((p) => p.masterUnitId ?? p.id)
+    const combos = list.filter((p) => p.type === 'COMBO')
+    const formulas = await CatalogQuery.getFormulas(
+      this.pool,
+      combos.map((p) => p.id),
+    )
+    const baseIds = [
+      ...new Set([
+        ...list.map((p) => p.masterUnitId ?? p.id),
+        ...[...formulas.values()].flat().map((c) => c.baseProductId),
+      ]),
+    ]
     if (a.branchId) {
       const rows = await StockQuery.onHand(this.pool, {
         productIds: baseIds,
@@ -209,6 +240,15 @@ export class ProductsService {
           ? base.div(p.conversionValue).toDecimalPlaces(4).toString()
           : base.toString()
       }
+      // Combo: tồn = số combo ráp được từ tồn thành phần (nhỏ nhất); không âm.
+      for (const p of combos) {
+        const fs = formulas.get(p.id) ?? []
+        const n = fs.map((c) =>
+          (sum.get(c.baseProductId) ?? toD(0)).div(c.quantity.times(c.conversionValue)).floor(),
+        )
+        p.onHand = n.length ? n.reduce((m, x) => (x.lt(m) ? x : m)).toString() : '0'
+        if (toD(p.onHand).isNegative()) p.onHand = '0'
+      }
       if (a.permissions.has('cost.view')) {
         const costs = await StockQuery.branchCost(this.pool, { branchId: a.branchId, productIds: baseIds })
         const m = new Map(costs.map((c) => [c.productId, c.avgCost]))
@@ -216,6 +256,15 @@ export class ProductsService {
           const c = m.get(p.masterUnitId ?? p.id)
           if (c) p.cost = (p.masterUnitId ? c.times(p.conversionValue) : c).toDecimalPlaces(6).toString()
         }
+        // Combo: giá vốn = Σ giá vốn thành phần × SL.
+        for (const p of combos)
+          p.cost = (formulas.get(p.id) ?? [])
+            .reduce(
+              (t, c) => t.plus((m.get(c.baseProductId) ?? toD(0)).times(c.quantity.times(c.conversionValue))),
+              toD(0),
+            )
+            .toDecimalPlaces(6)
+            .toString()
       }
     }
   }
@@ -294,7 +343,9 @@ export class ProductsService {
 
   // ───────────── Kiểm dữ liệu ─────────────
   private async validate(tx: DbClient, b: ProductInput, existingIds: string[]) {
-    if (b.type === 'COMBO') throw new DomainError('VALIDATION_FAILED', 'Hàng combo làm ở giai đoạn 2')
+    if (b.type === 'COMBO') await this.validateCombo(tx, b, existingIds)
+    else if (b.components?.length)
+      throw new DomainError('VALIDATION_FAILED', 'Chỉ hàng combo mới có thành phần')
     if (toD(b.basePrice).isNegative()) throw new DomainError('VALIDATION_FAILED', 'Giá bán không được âm')
     const cat = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [
       b.categoryId,
@@ -344,7 +395,45 @@ export class ProductsService {
     }
   }
 
+  /** Gói 4: combo = nhiều hàng bán chung 1 giá; không tồn riêng (xuất kho theo thành phần), không đơn vị quy đổi / lô / serial. */
+  private async validateCombo(tx: DbClient, b: ProductInput, existingIds: string[]) {
+    const comps = b.components ?? []
+    if (!comps.length) throw new DomainError('VALIDATION_FAILED', 'Combo cần ít nhất 1 hàng thành phần')
+    if (comps.length > 50) throw new DomainError('VALIDATION_FAILED', 'Combo tối đa 50 hàng thành phần')
+    if (b.units?.length || b.isLotTracked || b.isSerialTracked)
+      throw new DomainError('VALIDATION_FAILED', 'Combo không có đơn vị quy đổi, lô, serial')
+    const ids = comps.map((c) => c.productId)
+    if (new Set(ids).size !== ids.length)
+      throw new DomainError('VALIDATION_FAILED', 'Combo có hàng thành phần bị trùng')
+    if (ids.some((x) => existingIds.includes(x)))
+      throw new DomainError('VALIDATION_FAILED', 'Combo không chứa chính nó')
+    for (const c of comps)
+      if (!toD(c.quantity || '0').gt(0))
+        throw new DomainError('VALIDATION_FAILED', 'Số lượng thành phần phải > 0')
+    const r = await tx.query<{ id: string; code: string; type: string; deleted: boolean }>(
+      `SELECT id, code, type, deleted_at IS NOT NULL AS deleted FROM products WHERE id = ANY($1::uuid[])`,
+      [ids],
+    )
+    if (r.rowCount !== ids.length || r.rows.some((x) => x.deleted))
+      throw new DomainError('VALIDATION_FAILED', 'Có hàng thành phần không tồn tại / đã xóa')
+    const bad = r.rows.find((x) => x.type === 'COMBO')
+    if (bad) throw new DomainError('VALIDATION_FAILED', `${bad.code} là combo — combo không lồng combo`)
+  }
+
   private async writeChildren(tx: DbClient, id: string, b: ProductInput) {
+    if (b.components) {
+      await tx.query(
+        `DELETE FROM product_formulas WHERE product_id = $1 AND NOT (component_id = ANY($2::uuid[]))`,
+        [id, b.components.map((c) => c.productId)],
+      )
+      for (const c of b.components)
+        await tx.query(
+          `INSERT INTO product_formulas(id, product_id, component_id, quantity) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (product_id, component_id) DO UPDATE SET quantity = EXCLUDED.quantity
+           WHERE product_formulas.quantity <> EXCLUDED.quantity`,
+          [newId(), id, c.productId, c.quantity],
+        )
+    }
     if (b.attributes) {
       await tx.query(
         `DELETE FROM product_attributes WHERE product_id = $1 AND NOT (name = ANY($2::text[]))`,
@@ -675,6 +764,17 @@ export class ProductsService {
     const p = await this.get(id, undefined, tx)
     if (p.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
     const baseId = p.masterUnitId ?? p.id
+    // Gói 4: hàng đang là thành phần của combo chưa xóa → chặn (combo bán ra sẽ thiếu thành phần).
+    const inCombo = await tx.query<{ code: string }>(
+      `SELECT c.code FROM product_formulas f JOIN products c ON c.id = f.product_id
+       WHERE f.component_id = ANY($1::uuid[]) AND c.deleted_at IS NULL ORDER BY c.code LIMIT 5`,
+      [p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)]],
+    )
+    if (inCombo.rowCount)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Hàng đang nằm trong combo ${inCombo.rows.map((x) => x.code).join(', ')} — sửa combo trước khi xóa`,
+      )
     const stock = (await StockQuery.onHand(tx, { productIds: [baseId] })).filter((r) => !r.onHand.isZero())
     if (stock.length)
       throw new DomainError('VALIDATION_FAILED', 'Hàng còn tồn kho — kiểm kho đưa tồn về 0 trước khi xóa', {

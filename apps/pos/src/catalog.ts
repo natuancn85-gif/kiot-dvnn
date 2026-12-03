@@ -384,6 +384,30 @@ export class Catalog {
     return this.stock.get(`${warehouseId}:${baseProductId}`) ?? '0'
   }
 
+  /**
+   * Gói 4: thành phần combo theo đơn vị cơ bản (hàng ghi tồn + SL cơ bản cho 1 combo). Hàng thường → chính nó.
+   * Dùng trừ tồn đệm khi bán offline và tính "tồn" combo = số combo ráp được.
+   */
+  stockParts(p: PosProduct): { baseId: string; qtyPerUnit: string }[] {
+    if (p.type !== 'COMBO')
+      return p.type === 'GOODS' ? [{ baseId: p.baseId, qtyPerUnit: p.conversionValue }] : []
+    return (this.formulas.get(p.id) ?? []).flatMap((f) => {
+      const c = this.products.get(f.componentId)
+      return c && c.type === 'GOODS'
+        ? [{ baseId: c.baseId, qtyPerUnit: toD(f.quantity).times(c.conversionValue).toString() }]
+        : []
+    })
+  }
+
+  /** Tồn theo đơn vị của hàng (combo: số combo ráp được, làm tròn xuống). */
+  available(warehouseId: string, p: PosProduct): string {
+    const parts = this.stockParts(p)
+    if (!parts.length) return '0'
+    const n = parts.map((x) => toD(this.onHand(warehouseId, x.baseId)).div(x.qtyPerUnit))
+    const m = n.reduce((a, b) => (b.lt(a) ? b : a))
+    return (p.type === 'COMBO' ? (m.lt(0) ? toD(0) : m.floor()) : m.toDecimalPlaces(4)).toString()
+  }
+
   setting<T = unknown>(key: SettingKey): T {
     const def = SETTING_DEFS[key]
     const k = `${def.scope}:${key}`
