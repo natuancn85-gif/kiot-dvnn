@@ -29,7 +29,9 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
+import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
@@ -64,6 +66,7 @@ interface PrDetail extends PrListItem {
     returnPrice: string
     returnValue: string
     costAdjustment?: string
+    serials?: string[] | null
   }[]
   vouchers: { id: string; code: string; amount: string; txnTime: string; isReversal: boolean }[]
 }
@@ -80,6 +83,8 @@ interface PrReturnable {
     qtyReturned: string
     remaining: string
     returnPrice: string
+    conversionValue?: string
+    isSerialTracked?: boolean
   }[]
 }
 interface PrPreview {
@@ -142,6 +147,11 @@ function Detail({
                   <td>{l.productCode}</td>
                   <td>
                     {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.serials?.length ? (
+                      <div className="k-muted" data-serials style={{ fontSize: 12 }}>
+                        Serial/IMEI: {l.serials.join(', ')}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="k-num">{formatQty(l.qty)}</td>
                   <td className="k-num">{formatMoney(l.returnPrice)}</td>
@@ -391,12 +401,17 @@ interface QLine {
   remaining?: string
   qty: string
   price: string
+  /** CR-035: Serial/IMEI (trả hết dòng phiếu nhập mà bỏ trống → máy chủ tự lấy serial của dòng). */
+  serialTracked?: boolean
+  conv?: string
+  serials?: string[]
 }
 
 export function PurchaseReturnEditorPage() {
   const nav = useNavigate()
   const toast = useToast()
   const s = useSession()
+  const serialOn = useBranchSetting<boolean>('serial_tracking_enabled') === true
   const [params] = useSearchParams()
   const receiptId = params.get('receiptId')
   const [ret, setRet] = useState<PrReturnable | null>(null)
@@ -435,6 +450,8 @@ export function PurchaseReturnEditorPage() {
             remaining: l.remaining,
             qty: '',
             price: l.returnPrice,
+            serialTracked: l.isSerialTracked,
+            conv: l.conversionValue,
           })),
         )
       })
@@ -449,8 +466,18 @@ export function PurchaseReturnEditorPage() {
         .filter((l) => toD(l.qty || '0').gt(0))
         .map((l) =>
           l.receiptLineId
-            ? { purchaseReceiptLineId: l.receiptLineId, qty: l.qty, returnPrice: l.price || null }
-            : { productId: l.productId, qty: l.qty, returnPrice: l.price || null },
+            ? {
+                purchaseReceiptLineId: l.receiptLineId,
+                qty: l.qty,
+                returnPrice: l.price || null,
+                ...(l.serials?.length ? { serials: l.serials } : {}),
+              }
+            : {
+                productId: l.productId,
+                qty: l.qty,
+                returnPrice: l.price || null,
+                ...(l.serials?.length ? { serials: l.serials } : {}),
+              },
         ),
       refundableCosts: costs || null,
       supplierPaid: paid && toD(paid).gt(0) ? { amount: paid, fundId } : null,
@@ -552,6 +579,8 @@ export function PurchaseReturnEditorPage() {
                     name: p.fullName,
                     qty: '1',
                     price: '',
+                    serialTracked: p.isSerialTracked,
+                    conv: p.conversionValue,
                   },
                 ])
               }
@@ -582,7 +611,30 @@ export function PurchaseReturnEditorPage() {
             return (
               <tr key={l.key}>
                 <td>{l.code}</td>
-                <td>{l.name}</td>
+                <td>
+                  {l.name}
+                  {serialOn && l.serialTracked && (
+                    <SerialBox
+                      label={`Serial/IMEI ${l.code}`}
+                      serials={l.serials ?? []}
+                      onChange={(next) =>
+                        setLines((x) =>
+                          x.map((y, j) =>
+                            j === i
+                              ? {
+                                  ...y,
+                                  serials: next,
+                                  ...(next.length && toD(y.conv || '0').eq(1)
+                                    ? { qty: String(next.length) }
+                                    : {}),
+                                }
+                              : y,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </td>
                 {ret && <td className="k-num">{formatQty(l.remaining ?? '')}</td>}
                 <td className="k-num">
                   <QtyInput

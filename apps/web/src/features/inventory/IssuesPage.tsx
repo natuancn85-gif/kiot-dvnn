@@ -29,7 +29,9 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
+import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import type { BranchUser, IssueDetail, IssueKind, IssueListItem, NamedItem } from './types'
@@ -143,6 +145,11 @@ function Detail({
                   <td>{l.productCode}</td>
                   <td>
                     {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.serials?.length ? (
+                      <div className="k-muted" data-serials style={{ fontSize: 12 }}>
+                        Serial/IMEI: {l.serials.join(', ')}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="k-num">{formatQty(l.qty)}</td>
                   {showCost && <td className="k-num">{formatMoney(l.unitCost ?? '')}</td>}
@@ -377,6 +384,10 @@ interface ELine {
   unitName: string
   qty: string
   note: string
+  /** CR-035: Serial/IMEI. */
+  serialTracked?: boolean
+  conv?: string
+  serials?: string[]
 }
 
 export function IssueEditorPage({ kind }: { kind: IssueKind }) {
@@ -385,6 +396,7 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
   const s = useSession()
   const nav = useNavigate()
   const toast = useToast()
+  const serialOn = useBranchSetting<boolean>('serial_tracking_enabled') === true
   const [warehouses, setWarehouses] = useState<WarehouseDto[]>([])
   const [cats, setCats] = useState<NamedItem[]>([])
   const [users, setUsers] = useState<BranchUser[]>([])
@@ -451,6 +463,8 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
             unitName: l.unitName,
             qty: l.qty,
             note: l.note ?? '',
+            serialTracked: l.isSerialTracked,
+            serials: l.serials ?? undefined,
           })),
         )
       })
@@ -467,7 +481,12 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
     note: note || null,
     lines: lines
       .filter((l) => toD(l.qty || '0').gt(0))
-      .map((l) => ({ productId: l.productId, qty: l.qty, note: l.note || null })),
+      .map((l) => ({
+        productId: l.productId,
+        qty: l.qty,
+        note: l.note || null,
+        ...(l.serials?.length ? { serials: l.serials } : {}),
+      })),
   })
   const save = async (complete: boolean) => {
     setBusy(true)
@@ -588,6 +607,8 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
                   unitName: p.unitName,
                   qty: '1',
                   note: '',
+                  serialTracked: p.isSerialTracked,
+                  conv: p.conversionValue,
                 },
               ]
             })
@@ -618,7 +639,30 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
           {lines.map((l, i) => (
             <tr key={l.key}>
               <td>{l.code}</td>
-              <td>{l.name}</td>
+              <td>
+                {l.name}
+                {serialOn && l.serialTracked && (
+                  <SerialBox
+                    label={`Serial/IMEI ${l.code}`}
+                    serials={l.serials ?? []}
+                    onChange={(next) =>
+                      setLines((x) =>
+                        x.map((y, j) =>
+                          j === i
+                            ? {
+                                ...y,
+                                serials: next,
+                                ...(next.length && toD(y.conv || '0').eq(1)
+                                  ? { qty: String(next.length) }
+                                  : {}),
+                              }
+                            : y,
+                        ),
+                      )
+                    }
+                  />
+                )}
+              </td>
               <td>{l.unitName}</td>
               <td className="k-num">{hints[l.productId] ? formatQty(hints[l.productId]!.onHand) : ''}</td>
               <td className="k-num">

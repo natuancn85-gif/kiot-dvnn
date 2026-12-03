@@ -190,6 +190,13 @@ class IssueLineDto {
   @ApiProperty({ example: '2' }) @IsDecimalString(QTY) qty!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({ type: [String], nullable: true, description: 'Serial / IMEI xuất (CR-035)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class IssueBody {
   @ApiProperty() @IsUuidStr() warehouseId!: string

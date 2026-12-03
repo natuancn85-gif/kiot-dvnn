@@ -2217,45 +2217,6 @@ export const disposals = pgTable("disposals", {
 	check("disposals_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
 ]);
 
-export const disposalLines = pgTable("disposal_lines", {
-	id: uuid().primaryKey().notNull(),
-	disposalId: uuid("disposal_id").notNull(),
-	lineNo: integer("line_no").notNull(),
-	productId: uuid("product_id").notNull(),
-	baseProductId: uuid("base_product_id").notNull(),
-	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
-	qty: numeric({ precision: 18, scale:  4 }).notNull(),
-	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
-	note: text(),
-	lotId: uuid("lot_id"),
-	unitCost: numeric("unit_cost", { precision: 18, scale:  6 }).default('0').notNull(),
-	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.baseProductId],
-			foreignColumns: [products.id],
-			name: "disposal_lines_base_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.disposalId],
-			foreignColumns: [disposals.id],
-			name: "disposal_lines_disposal_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.lotId],
-			foreignColumns: [productLots.id],
-			name: "disposal_lines_lot_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.productId],
-			foreignColumns: [products.id],
-			name: "disposal_lines_product_id_fkey"
-		}),
-	unique("disposal_lines_disposal_id_line_no_key").on(table.disposalId, table.lineNo),
-	check("disposal_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
-	check("disposal_lines_qty_check", sql`qty > (0)::numeric`),
-]);
-
 export const internalIssueTypes = pgTable("internal_issue_types", {
 	id: uuid().primaryKey().notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -2346,45 +2307,6 @@ export const internalIssues = pgTable("internal_issues", {
 	check("internal_issues_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
 ]);
 
-export const internalIssueLines = pgTable("internal_issue_lines", {
-	id: uuid().primaryKey().notNull(),
-	internalIssueId: uuid("internal_issue_id").notNull(),
-	lineNo: integer("line_no").notNull(),
-	productId: uuid("product_id").notNull(),
-	baseProductId: uuid("base_product_id").notNull(),
-	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
-	qty: numeric({ precision: 18, scale:  4 }).notNull(),
-	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
-	note: text(),
-	lotId: uuid("lot_id"),
-	unitCost: numeric("unit_cost", { precision: 18, scale:  6 }).default('0').notNull(),
-	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.baseProductId],
-			foreignColumns: [products.id],
-			name: "internal_issue_lines_base_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.internalIssueId],
-			foreignColumns: [internalIssues.id],
-			name: "internal_issue_lines_internal_issue_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.lotId],
-			foreignColumns: [productLots.id],
-			name: "internal_issue_lines_lot_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.productId],
-			foreignColumns: [products.id],
-			name: "internal_issue_lines_product_id_fkey"
-		}),
-	unique("internal_issue_lines_internal_issue_id_line_no_key").on(table.internalIssueId, table.lineNo),
-	check("internal_issue_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
-	check("internal_issue_lines_qty_check", sql`qty > (0)::numeric`),
-]);
-
 export const transfers = pgTable("transfers", {
 	id: uuid().primaryKey().notNull(),
 	code: text().notNull(),
@@ -2468,6 +2390,86 @@ export const transfers = pgTable("transfers", {
 	check("transfers_check1", sql`(received_at IS NULL) OR (received_at >= sent_at)`),
 	check("transfers_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
 	check("transfers_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'IN_TRANSIT'::text, 'RECEIVED'::text, 'CANCELLED'::text])`),
+]);
+
+export const disposalLines = pgTable("disposal_lines", {
+	id: uuid().primaryKey().notNull(),
+	disposalId: uuid("disposal_id").notNull(),
+	lineNo: integer("line_no").notNull(),
+	productId: uuid("product_id").notNull(),
+	baseProductId: uuid("base_product_id").notNull(),
+	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
+	note: text(),
+	lotId: uuid("lot_id"),
+	unitCost: numeric("unit_cost", { precision: 18, scale:  6 }).default('0').notNull(),
+	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
+	serials: text().array(),
+}, (table) => [
+	foreignKey({
+			columns: [table.baseProductId],
+			foreignColumns: [products.id],
+			name: "disposal_lines_base_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.disposalId],
+			foreignColumns: [disposals.id],
+			name: "disposal_lines_disposal_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.lotId],
+			foreignColumns: [productLots.id],
+			name: "disposal_lines_lot_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "disposal_lines_product_id_fkey"
+		}),
+	unique("disposal_lines_disposal_id_line_no_key").on(table.disposalId, table.lineNo),
+	check("disposal_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
+	check("disposal_lines_qty_check", sql`qty > (0)::numeric`),
+]);
+
+export const internalIssueLines = pgTable("internal_issue_lines", {
+	id: uuid().primaryKey().notNull(),
+	internalIssueId: uuid("internal_issue_id").notNull(),
+	lineNo: integer("line_no").notNull(),
+	productId: uuid("product_id").notNull(),
+	baseProductId: uuid("base_product_id").notNull(),
+	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
+	note: text(),
+	lotId: uuid("lot_id"),
+	unitCost: numeric("unit_cost", { precision: 18, scale:  6 }).default('0').notNull(),
+	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
+	serials: text().array(),
+}, (table) => [
+	foreignKey({
+			columns: [table.baseProductId],
+			foreignColumns: [products.id],
+			name: "internal_issue_lines_base_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.internalIssueId],
+			foreignColumns: [internalIssues.id],
+			name: "internal_issue_lines_internal_issue_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.lotId],
+			foreignColumns: [productLots.id],
+			name: "internal_issue_lines_lot_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "internal_issue_lines_product_id_fkey"
+		}),
+	unique("internal_issue_lines_internal_issue_id_line_no_key").on(table.internalIssueId, table.lineNo),
+	check("internal_issue_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
+	check("internal_issue_lines_qty_check", sql`qty > (0)::numeric`),
 ]);
 
 export const transferDiscrepancies = pgTable("transfer_discrepancies", {

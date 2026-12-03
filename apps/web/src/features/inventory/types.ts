@@ -177,6 +177,9 @@ export interface IssueDetail {
     unitName: string
     qty: string
     note: string | null
+    /** CR-035. */
+    isSerialTracked?: boolean
+    serials?: string[] | null
     unitCost?: string
     value?: string
   }[]

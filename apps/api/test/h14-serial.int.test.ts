@@ -125,6 +125,35 @@ describe('H14 — Serial / IMEI theo chi nhánh', () => {
     await check()
   })
 
+  it('trả một phần dòng: danh sách trả được có serial đã bán; chọn serial nào trả serial đó', async () => {
+    const p = await product()
+    ok(await receive(p, ['VF-M1', 'VF-M2', 'VF-M3']))
+    const inv = ok(await sell(p, ['VF-M1', 'VF-M2', 'VF-M3'], '3'))
+    const r = ok(await T.api('GET', `/api/v1/sales/invoices/${inv.docId}/returnable`, H()), 200)
+    expect([...r.lines[0].soldSerials].sort()).toEqual(['VF-M1', 'VF-M2', 'VF-M3'])
+    const line = r.lines[0].invoiceLineId
+    // Trả 1 / 3 mà không chọn serial → hàng bắt buộc serial bị chặn.
+    expect(
+      (
+        await cmd('POST', '/api/v1/sales/returns', {
+          invoiceId: inv.docId,
+          lines: [{ invoiceLineId: line, qty: '1' }],
+        })
+      ).body.code,
+    ).toBe('SERIAL_REQUIRED')
+    ok(
+      await cmd('POST', '/api/v1/sales/returns', {
+        invoiceId: inv.docId,
+        lines: [{ invoiceLineId: line, qty: '1', serials: ['VF-M2'] }],
+      }),
+    )
+    expect(await serialOf(p, 'VF-M2')).toEqual({ status: 'IN_STOCK', branch_id: T.ids.b1 })
+    expect(await serialOf(p, 'VF-M1')).toEqual({ status: 'SOLD', branch_id: null })
+    const r2 = ok(await T.api('GET', `/api/v1/sales/invoices/${inv.docId}/returnable`, H()), 200)
+    expect([...r2.lines[0].soldSerials].sort()).toEqual(['VF-M1', 'VF-M3'])
+    await check()
+  })
+
   it('hủy phiếu nhập khi serial đã bán → chặn; chưa bán → serial bị xóa', async () => {
     const p = await product()
     const pn = ok(await receive(p, ['VF-C1']))
@@ -218,5 +247,57 @@ describe('H14 — Serial / IMEI theo chi nhánh', () => {
     })
     expect(off.status).toBe(400)
     expect(off.body.message).toMatch(/còn Serial\/IMEI trong kho/)
+  })
+
+  it('trả hàng nhập: trả hết dòng phiếu nhập tự lấy serial; trả nhanh theo serial; hủy → serial về kho', async () => {
+    const p = await product()
+    const pn = ok(await receive(p, ['VF-H1', 'VF-H2']))
+    const rl = (await q(`SELECT id FROM purchase_receipt_lines WHERE receipt_id = $1`, [pn.docId]))[0]
+    const thn = ok(
+      await cmd('POST', '/api/v1/purchasing/purchase-returns', {
+        purchaseReceiptId: pn.docId,
+        lines: [{ purchaseReceiptLineId: rl.id, qty: '2' }],
+      }),
+    )
+    expect(await serialOf(p, 'VF-H1')).toEqual({ status: 'RETURNED_TO_SUPPLIER', branch_id: null })
+    const d = ok(await T.api('GET', `/api/v1/purchasing/purchase-returns/${thn.docId}`, H()), 200)
+    expect([...d.lines[0].serials].sort()).toEqual(['VF-H1', 'VF-H2'])
+    ok(await cmd('POST', `/api/v1/purchasing/purchase-returns/${thn.docId}/cancel`, { reason: 'Thử' }), 200)
+    expect(await serialOf(p, 'VF-H2')).toEqual({ status: 'IN_STOCK', branch_id: T.ids.b1 })
+    // Trả nhanh (không theo phiếu nhập): phải nhập serial.
+    const quick = (serials?: string[]) =>
+      cmd('POST', '/api/v1/purchasing/purchase-returns', {
+        supplierId: sup,
+        warehouseId: w1,
+        lines: [{ productId: p, qty: '1', ...(serials ? { serials } : {}) }],
+      })
+    expect((await quick()).body.code).toBe('SERIAL_REQUIRED')
+    ok(await quick(['VF-H2']))
+    expect(await serialOf(p, 'VF-H2')).toEqual({ status: 'RETURNED_TO_SUPPLIER', branch_id: null })
+    await check()
+  })
+
+  it('xuất hủy: phiếu tạm giữ serial, hoàn thành → đã hủy; thiếu serial bị chặn; hủy phiếu → serial về kho', async () => {
+    const p = await product()
+    ok(await receive(p, ['VF-K1', 'VF-K2']))
+    const reason = (await T.api('GET', '/api/v1/inventory/disposal-reasons', H())).body.items[0].id
+    const body = (serials?: string[]) => ({
+      warehouseId: w1,
+      categoryId: reason,
+      lines: [{ productId: p, qty: '1', ...(serials ? { serials } : {}) }],
+    })
+    expect(
+      (await cmd('POST', '/api/v1/inventory/disposals', { action: 'complete', ...body() })).body.code,
+    ).toBe('SERIAL_REQUIRED')
+    const draft = await cmd('POST', '/api/v1/inventory/disposals', { action: 'draft', ...body(['VF-K1']) })
+    expect([200, 201]).toContain(draft.status)
+    const done = await cmd('POST', `/api/v1/inventory/disposals/${draft.body.docId}/complete`, {})
+    expect([200, 201], JSON.stringify(done.body)).toContain(done.status)
+    expect(await serialOf(p, 'VF-K1')).toEqual({ status: 'DISPOSED', branch_id: null })
+    const d = ok(await T.api('GET', `/api/v1/inventory/disposals/${draft.body.docId}`, H()), 200)
+    expect(d.lines[0].serials).toEqual(['VF-K1'])
+    ok(await cmd('POST', `/api/v1/inventory/disposals/${draft.body.docId}/cancel`, { reason: 'Thử' }), 200)
+    expect(await serialOf(p, 'VF-K1')).toEqual({ status: 'IN_STOCK', branch_id: T.ids.b1 })
+    await check()
   })
 })

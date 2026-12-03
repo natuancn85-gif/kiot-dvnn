@@ -50,6 +50,8 @@ interface Returnable {
     unitName: string
     qty: string
     remaining: string
+    /** CR-035: serial đã bán ở dòng, chưa trả. */
+    soldSerials?: string[]
   }[]
   warnings: { message: string }[]
 }
@@ -85,6 +87,8 @@ export function ReturnScreen({
   const [qCust, setQCust] = useState<PosCustomer | null>(null)
   const [custQ, setCustQ] = useState('')
   const [qtys, setQtys] = useState<Record<string, string>>({})
+  /** CR-035: serial chọn trả theo dòng hóa đơn. */
+  const [picked, setPicked] = useState<Record<string, string[]>>({})
   const [ex, setEx] = useState<{ product: PosProduct; qty: string }[]>([])
   const [showEx, setShowEx] = useState(false)
   const [given, setGiven] = useState('')
@@ -120,6 +124,7 @@ export function ReturnScreen({
       const r = await api.get<Returnable>(`/api/v1/sales/invoices/${id}/returnable`)
       setInv(r)
       setQtys({})
+      setPicked({})
       setEx([])
     } catch (e) {
       setErr(e)
@@ -141,13 +146,17 @@ export function ReturnScreen({
     if (!inv) return null
     const lines = inv.lines
       .filter((l) => toD(qtys[l.invoiceLineId] || '0').gt(0))
-      .map((l) => ({ invoiceLineId: l.invoiceLineId, qty: qtys[l.invoiceLineId]! }))
+      .map((l) => ({
+        invoiceLineId: l.invoiceLineId,
+        qty: qtys[l.invoiceLineId]!,
+        ...(picked[l.invoiceLineId]?.length ? { serials: picked[l.invoiceLineId] } : {}),
+      }))
     return {
       invoiceId: inv.invoice.id,
       lines,
       ...(ex.length ? { exchange: { lines: ex.map((x) => ({ productId: x.product.id, qty: x.qty })) } } : {}),
     }
-  }, [inv, qtys, ex, quick, ql, qCust])
+  }, [inv, qtys, picked, ex, quick, ql, qCust])
   useEffect(() => {
     setQuote(null)
     if (!body?.lines.length) return
@@ -497,6 +506,33 @@ export function ReturnScreen({
                   <td>{l.code}</td>
                   <td>
                     {l.name} <span className="k-muted">({l.unitName})</span>
+                    {!!l.soldSerials?.length && (
+                      <div className="p-serials" data-serials>
+                        {l.soldSerials.map((x) => {
+                          const on = (picked[l.invoiceLineId] ?? []).includes(x)
+                          return (
+                            <label key={x} className="p-chip">
+                              <input
+                                type="checkbox"
+                                aria-label={`Trả serial ${x}`}
+                                checked={on}
+                                onChange={() => {
+                                  const cur = picked[l.invoiceLineId] ?? []
+                                  const next = on ? cur.filter((y) => y !== x) : [...cur, x]
+                                  setPicked((p) => ({ ...p, [l.invoiceLineId]: next }))
+                                  // Chọn serial → SL trả = số serial (đơn vị cơ bản, như khi bán).
+                                  setQtys((q) => ({
+                                    ...q,
+                                    [l.invoiceLineId]: next.length ? String(next.length) : '',
+                                  }))
+                                }}
+                              />
+                              {x}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
                   </td>
                   <td className="k-num">{formatQty(l.remaining)}</td>
                   <td className="k-num">

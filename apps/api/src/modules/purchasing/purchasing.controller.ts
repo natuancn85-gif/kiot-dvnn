@@ -255,6 +255,18 @@ class PurchaseReturnLineDto {
   returnPrice?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({
+    type: [String],
+    nullable: true,
+    description:
+      'Serial / IMEI trả NCC (CR-035); trả theo phiếu nhập mà bỏ trống → tự lấy serial của dòng nếu đủ',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class SupplierPaidDto {
   @ApiProperty() @IsDecimalString(MONEY) amount!: string
