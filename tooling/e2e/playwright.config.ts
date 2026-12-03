@@ -12,6 +12,9 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
+  // Mọi file test dùng chung 1 CSDL, cùng thu ngân / chi nhánh / máy bán và đọc "hóa đơn mới nhất", báo cáo trong ngày, ca đang mở…
+  // Chạy song song nhiều file thì test này thấy hóa đơn / tiền ca / doanh thu của test kia → lỗi ngẫu nhiên trên CI. Chạy lần lượt.
+  workers: 1,
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]]
     : 'list',
