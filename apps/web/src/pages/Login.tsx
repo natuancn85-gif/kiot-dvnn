@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { ApiError } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField } from '@kiot/ui'
 import { api } from '../lib/api'
+import { goPos, usePosUrl } from '../lib/pos-link'
 import { useSession } from '../lib/session'
 
 export function LoginPage() {
@@ -14,6 +15,7 @@ export function LoginPage() {
   const [needOtp, setNeedOtp] = useState(false)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const posUrl = usePosUrl()
   return (
     <div className="w-login">
       <Card>
@@ -21,6 +23,8 @@ export function LoginPage() {
         <form
           onSubmit={async (e) => {
             e.preventDefault()
+            // KV-074: 2 nút như KiotViet — "Đăng nhập" vào Quản lý, "Bán hàng" vào thẳng màn hình bán.
+            const toPos = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-to') === 'pos'
             setBusy(true)
             setErr(null)
             try {
@@ -30,6 +34,10 @@ export function LoginPage() {
               if (!api.branchId) {
                 const b = r.branches.find((x) => x.status === 'ACTIVE') ?? r.branches[0]
                 if (b) await s.switchBranch(b.id)
+              }
+              if (toPos && api.branchId) {
+                await goPos(posUrl, api.branchId)
+                return
               }
               nav('/', { replace: true })
             } catch (x) {
@@ -74,6 +82,17 @@ export function LoginPage() {
           >
             Đăng nhập
           </Button>
+          <Button
+            type="submit"
+            data-to="pos"
+            disabled={busy || !username || !password}
+            style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
+          >
+            Bán hàng
+          </Button>
+          <p className="w-muted" style={{ marginTop: 12, fontSize: 13 }}>
+            Quên mật khẩu: nhờ Chủ cửa hàng đặt lại ở Thiết lập → Người dùng.
+          </p>
         </form>
       </Card>
     </div>

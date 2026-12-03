@@ -127,6 +127,7 @@ export interface AuditLogDto {
   id: string
   at: string
   userId: string | null
+  userName: string | null
   branchId: string | null
   deviceId: string | null
   ip: string | null

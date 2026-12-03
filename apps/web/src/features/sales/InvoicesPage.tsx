@@ -22,7 +22,10 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  downloadText,
+  errorText,
   invoicePrintData,
+  toCsv,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
@@ -425,6 +428,25 @@ function InvoiceDetailModal({
   )
 }
 
+interface InvoiceLineExport {
+  invoiceCode: string
+  txnTime: string
+  status: string
+  branchName: string
+  customerCode: string | null
+  customerName: string
+  productCode: string
+  productName: string
+  unitName: string | null
+  qty: string
+  unitPrice: string
+  lineAmount: string
+  discount: string
+  netAmount: string
+  grossAmount: string
+  note: string | null
+}
+
 export function InvoicesPage() {
   const s = useSession()
   const today = businessDate(new Date())
@@ -445,6 +467,48 @@ export function InvoicesPage() {
   const myBranches = s.me?.branches ?? []
   const multi = branchIds.length > 0 && !(branchIds.length === 1 && branchIds[0] === s.branchId)
   const [open, setOpen] = useState<string | null>(null)
+  const toastX = useToast()
+  // KV-043: "File chi tiết" — mỗi dòng hàng 1 dòng (nút "Xuất file" của bảng vẫn là file tổng quan).
+  const exportLines = async () => {
+    try {
+      const ids = page.rows.slice(0, 500).map((x) => x.id)
+      const r = await api.get<{ items: InvoiceLineExport[] }>('/api/v1/sales/invoices/export-lines', {
+        ids: ids.join(','),
+        ...(branchIds.length ? { branchIds: branchIds.join(',') } : {}),
+      })
+      downloadText(
+        'hoa-don-chi-tiet.csv',
+        toCsv<InvoiceLineExport>(
+          [
+            { key: 'invoiceCode', title: 'Mã hóa đơn' },
+            { key: 'txnTime', title: 'Thời gian', exportValue: (x) => formatDateTime(x.txnTime) },
+            { key: 'branchName', title: 'Chi nhánh' },
+            { key: 'customerCode', title: 'Mã khách' },
+            { key: 'customerName', title: 'Khách hàng' },
+            { key: 'productCode', title: 'Mã hàng' },
+            { key: 'productName', title: 'Tên hàng' },
+            { key: 'unitName', title: 'ĐVT' },
+            { key: 'qty', title: 'Số lượng' },
+            { key: 'unitPrice', title: 'Đơn giá' },
+            { key: 'lineAmount', title: 'Thành tiền' },
+            { key: 'discount', title: 'Giảm giá' },
+            { key: 'netAmount', title: 'Tiền sau giảm' },
+            { key: 'grossAmount', title: 'Tiền hàng (gồm thuế)' },
+            {
+              key: 'status',
+              title: 'Trạng thái',
+              exportValue: (x) => (x.status === 'CANCELLED' ? 'Đã hủy' : 'Hoàn thành'),
+            },
+            { key: 'note', title: 'Ghi chú' },
+          ],
+          r.items,
+        ),
+      )
+      if (page.rows.length > 500) toastX.error('Chỉ xuất 500 hóa đơn đầu — lọc hẹp hơn để xuất phần còn lại')
+    } catch (e) {
+      toastX.error(errorText(e))
+    }
+  }
   const page = usePage<InvoiceListItem>(
     (cursor) =>
       api.get<Page<InvoiceListItem>>('/api/v1/sales/invoices', {
@@ -461,7 +525,18 @@ export function InvoicesPage() {
   const sums = page.sums
   return (
     <div className="k-page">
-      <PageHeader title="Hóa đơn" />
+      <PageHeader
+        title="Hóa đơn"
+        actions={
+          <Button
+            disabled={!page.rows.length}
+            title="Mỗi dòng hàng 1 dòng (mã hàng, SL, giá, giảm giá) cho các hóa đơn đang hiện"
+            onClick={() => void exportLines()}
+          >
+            Xuất file chi tiết
+          </Button>
+        }
+      />
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
         <DateRangePicker value={range} onChange={setRange} />
         {myBranches.length > 1 && (

@@ -168,6 +168,11 @@ class ProductDtoIn {
   @Type(() => ComboComponentIn)
   components?: ComboComponentIn[]
 }
+class SetCategoryDto {
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(1000) @IsUuidStr({ each: true }) ids!: string[]
+  @ApiProperty() @IsUuidStr() categoryId!: string
+}
+
 class BranchIdsDto {
   @ApiPropertyOptional({ type: [String], description: 'Bỏ trống = toàn hệ thống' })
   @IsOptional()
@@ -334,6 +339,16 @@ export class ProductsController {
       if (!acc.permissions.has('catalog.product.update'))
         throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền ở chi nhánh này', { branchId: b })
     }
+  }
+
+  /** KV-041: đổi nhóm hàng hàng loạt (chọn nhiều hàng trong danh sách). */
+  @Post('products/set-category')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  async setCategory(@CurrentAuth() a: AuthContext, @Body() b: SetCategoryDto) {
+    const n = await withTx(this.pool, (tx) => this.products.setCategory(tx, a, b.ids, b.categoryId))
+    this.updater.kick()
+    return { updated: n }
   }
 
   @Post('products/:id/deactivate')

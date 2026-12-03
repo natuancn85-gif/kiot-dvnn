@@ -33,7 +33,7 @@ import {
 } from '@kiot/ui'
 import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
-import { PrintButton } from '../../lib/print'
+import { PrintButton, usePrint } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { FundsDialog } from './FundsDialog'
@@ -77,12 +77,17 @@ function CashDocForm({
   onSaved: (r: PostResultDto) => void
 }) {
   const [f, setF] = useState<CashForm | null>(null)
+  const s = useSession()
+  const { print } = usePrint()
+  // KV-053: tạo nhanh loại thu / chi ngay trong phiếu (như KiotViet), không phải ra màn quỹ.
+  const [moreTypes, setMoreTypes] = useState<VoucherTypeDto[]>([])
+  const [newType, setNewType] = useState('')
   const [suppliers, setSuppliers] = useState<{ id: string; code: string; name: string }[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const key = useMemo(() => crypto.randomUUID(), [open])
   const dir = docType === 'PT' ? 'IN' : 'OUT'
-  const myTypes = types.filter(
+  const myTypes = [...types, ...moreTypes].filter(
     (t) =>
       t.direction === dir &&
       t.status === 'ACTIVE' &&
@@ -127,7 +132,22 @@ function CashDocForm({
   }, [open, f?.partnerType])
   if (!open || !f) return null
   const set = <K extends keyof CashForm>(k: K, v: CashForm[K]) => setF((x) => (x ? { ...x, [k]: v } : x))
-  const save = async () => {
+  const addType = async () => {
+    setErr(null)
+    try {
+      const t = await api.post<VoucherTypeDto>('/api/v1/cashbook/voucher-types', {
+        name: newType.trim(),
+        direction: dir,
+      })
+      setMoreTypes((x) => [...x, t])
+      setNewType('')
+      set('voucherTypeId', t.id)
+      set('businessResult', t.defaultBusinessResult)
+    } catch (e) {
+      setErr(e)
+    }
+  }
+  const save = async (andPrint = false) => {
     setBusy(true)
     setErr(null)
     const body = {
@@ -143,11 +163,25 @@ function CashDocForm({
       allocationMode: 'NONE',
     }
     try {
-      onSaved(
-        edit
-          ? await api.command<PostResultDto>(`/api/v1/cashbook/cash-docs/${edit.id}/replace`, body, key)
-          : await api.command<PostResultDto>('/api/v1/cashbook/cash-docs', body, key),
-      )
+      const r = edit
+        ? await api.command<PostResultDto>(`/api/v1/cashbook/cash-docs/${edit.id}/replace`, body, key)
+        : await api.command<PostResultDto>('/api/v1/cashbook/cash-docs', body, key)
+      // KV-053: "Lưu & In" — in ngay bằng mẫu phiếu thu / chi của chi nhánh.
+      if (andPrint)
+        void print(f.docType, (shop) =>
+          cashDocPrintData(shop, {
+            code: r.code,
+            txnTime: r.txnTime,
+            note: body.note,
+            fundName: funds.find((x) => x.id === f.fundId)?.name ?? '',
+            voucherTypeName: myTypes.find((t) => t.id === f.voucherTypeId)?.name ?? '',
+            method: 'CASH',
+            amount: f.amount,
+            payerPayeeName: body.payerPayeeName,
+            createdByName: s.me?.user.displayName ?? null,
+          }),
+        )
+      onSaved(r)
     } catch (e) {
       setErr(e)
     } finally {
@@ -164,9 +198,15 @@ function CashDocForm({
         <>
           <Button onClick={onClose}>Bỏ qua</Button>
           <Button
+            disabled={busy || !f.amount || !f.fundId || !f.voucherTypeId}
+            onClick={() => void save(true)}
+          >
+            Lưu &amp; In
+          </Button>
+          <Button
             variant="primary"
             disabled={busy || !f.amount || !f.fundId || !f.voucherTypeId}
-            onClick={save}
+            onClick={() => void save()}
           >
             Lưu
           </Button>
@@ -189,6 +229,18 @@ function CashDocForm({
         }}
         options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
       />
+      {s.can('cashbook.fund.manage') && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <TextField
+            label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
+            value={newType}
+            onChange={setNewType}
+          />
+          <Button size="sm" disabled={!newType.trim()} onClick={() => void addType()}>
+            Thêm loại
+          </Button>
+        </div>
+      )}
       <Field label="Số tiền">
         <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
       </Field>

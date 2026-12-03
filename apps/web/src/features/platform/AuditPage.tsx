@@ -12,24 +12,8 @@ import {
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { ACTIONS, ENTITIES, moTaThaoTac } from './audit-text'
 
-const ACTIONS: Record<string, string> = {
-  CREATE: 'Thêm',
-  UPDATE: 'Sửa',
-  DELETE: 'Xóa',
-  CANCEL: 'Hủy',
-  LOGIN: 'Đăng nhập',
-  LOGIN_FAILED: 'Đăng nhập sai',
-  LOGOUT: 'Đăng xuất',
-  EXPORT: 'Xuất file',
-  PRINT: 'In',
-  POST: 'Ghi chứng từ',
-  REPLACE: 'Sửa chứng từ',
-  ACTIVATE: 'Cho hoạt động',
-  DEACTIVATE: 'Ngừng',
-  PERMISSION: 'Phân quyền',
-  LOCK: 'Khóa sổ',
-}
 const json = (v: unknown) => (v === null || v === undefined ? '' : JSON.stringify(v, null, 1))
 
 export function AuditPage() {
@@ -75,13 +59,19 @@ export function AuditPage() {
                 </option>
               ))}
             </select>
-            <input
-              className="k-input"
-              placeholder="Đối tượng (user, branch, setting…)"
+            <select
+              className="k-select"
               aria-label="Đối tượng"
               value={entityType}
               onChange={(e) => setEntityType(e.target.value)}
-            />
+            >
+              <option value="">Mọi tính năng</option>
+              {Object.entries(ENTITIES).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v[0]!.toUpperCase() + v.slice(1)}
+                </option>
+              ))}
+            </select>
           </>
         }
         columns={[
@@ -91,20 +81,37 @@ export function AuditPage() {
             render: (r) => formatDateTime(r.at),
             exportValue: (r) => formatDateTime(r.at),
           },
-          { key: 'userId', title: 'Người dùng', hidden: true },
-          { key: 'module', title: 'Chức năng' },
-          { key: 'action', title: 'Thao tác', render: (r) => ACTIONS[r.action] ?? r.action },
-          { key: 'entityType', title: 'Đối tượng' },
-          { key: 'entityCode', title: 'Mã' },
+          {
+            key: 'userName',
+            title: 'Nhân viên',
+            render: (r) => r.userName ?? '',
+            exportValue: (r) => r.userName ?? '',
+          },
+          {
+            key: 'entityType',
+            title: 'Tính năng',
+            render: (r) => ENTITIES[r.entityType] ?? r.entityType,
+            exportValue: (r) => ENTITIES[r.entityType] ?? r.entityType,
+          },
+          {
+            key: 'detail',
+            title: 'Chi tiết',
+            render: (r) => <span data-testid="audit-detail">{moTaThaoTac(r)}</span>,
+            exportValue: (r) => moTaThaoTac(r),
+          },
+          { key: 'action', title: 'Thao tác', hidden: true, render: (r) => ACTIONS[r.action] ?? r.action },
+          { key: 'entityCode', title: 'Mã', hidden: true },
           {
             key: 'before',
             title: 'Trước',
+            hidden: true,
             render: (r) => <pre className="w-json">{json(r.before)}</pre>,
             exportValue: (r) => json(r.before),
           },
           {
             key: 'after',
             title: 'Sau',
+            hidden: true,
             render: (r) => <pre className="w-json">{json(r.after)}</pre>,
             exportValue: (r) => json(r.after),
           },

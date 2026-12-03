@@ -18,33 +18,39 @@ export const MAIN_MENU: MenuGroup[] = [
     items: [
       { label: 'Danh sách hàng hóa', to: '/products', perm: 'catalog.product.view' },
       { label: 'Thiết lập giá', to: '/price-books', perm: 'catalog.price_book.view' },
-      { label: 'Khuyến mại', to: '/promotions', perm: 'marketing.promotion.view' },
-      { label: 'Voucher', to: '/vouchers', perm: 'marketing.voucher.view' },
       { label: 'Tồn kho', to: '/inventory/stock', perm: 'catalog.product.view' },
       { label: 'Thẻ kho', to: '/inventory/stock-card', perm: 'catalog.product.view' },
+      { label: 'Chuyển hàng', to: '/transfers', perm: 'inventory.transfer.view' },
       { label: 'Kiểm kho', to: '/stocktakes', perm: 'inventory.stocktake.view' },
       { label: 'Xuất hủy', to: '/disposals', perm: 'inventory.disposal.view' },
       { label: 'Xuất dùng nội bộ', to: '/internal-issues', perm: 'inventory.internal_issue.view' },
     ],
   },
+  // KV-038: nhóm theo việc như người dùng quen (Đơn hàng / Mua hàng / Khách hàng), không gom hết vào "Giao dịch".
   {
-    label: 'Giao dịch',
+    label: 'Đơn hàng',
     items: [
       { label: 'Đặt hàng', to: '/orders', perm: 'sales.order.view' },
       { label: 'Hóa đơn', to: '/invoices', perm: 'sales.invoice.view' },
       { label: 'Trả hàng', to: '/returns', perm: 'sales.return.view' },
       { label: 'Bàn giao ca', to: '/shifts', perm: 'sales.invoice.view' },
-      { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
-      { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
-      { label: 'Chuyển hàng', to: '/transfers', perm: 'inventory.transfer.view' },
     ],
   },
   {
-    label: 'Đối tác',
+    label: 'Mua hàng',
+    items: [
+      { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
+      { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
+      { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
+    ],
+  },
+  {
+    label: 'Khách hàng',
     items: [
       { label: 'Khách hàng', to: '/customers', perm: 'partners.customer.view' },
       { label: 'Nhóm khách hàng', to: '/customer-groups', perm: 'partners.customer.view' },
-      { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
+      { label: 'Khuyến mại', to: '/promotions', perm: 'marketing.promotion.view' },
+      { label: 'Voucher', to: '/vouchers', perm: 'marketing.voucher.view' },
     ],
   },
   { label: 'Sổ quỹ', to: '/cashbook', perm: 'cashbook.fund.view' },
@@ -56,6 +62,7 @@ export const MAIN_MENU: MenuGroup[] = [
       { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.inventory.view' },
       { label: 'Công nợ', to: '/reports/debt', perm: 'report.debt.view' },
       { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.profit.view' },
+      { label: 'Kết quả kinh doanh', to: '/reports/business-result', perm: 'report.profit.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },
       {
         label: 'Bán âm kho khi đồng bộ',

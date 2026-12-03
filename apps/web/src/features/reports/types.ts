@@ -23,6 +23,9 @@ export interface DashboardDto {
   hourly: { hour: number; revenue: string; netRevenue: string; invoiceCount: string }[]
   daily: { date: string; netRevenue: string }[]
   topProducts: { productId: string; code: string; name: string; qty: string; netRevenue: string }[]
+  /** KV-042 */
+  topCustomers: { customerId: string; code: string; name: string; netRevenue: string }[]
+  receivable: { amount: string; customerCount: number }
   alerts: {
     transferDiscrepancies: {
       transferId: string

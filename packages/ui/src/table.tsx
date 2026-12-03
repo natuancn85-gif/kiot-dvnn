@@ -44,6 +44,19 @@ export interface DataTableProps<T> {
 }
 
 const LS = (id: string) => `k.table.${id}.cols`
+const LS_SIZE = 'k.table.pageSize'
+/** KV-040: số dòng mỗi trang như KiotViet. */
+export const PAGE_SIZES = [15, 20, 30, 50, 100] as const
+
+function loadSize(): number {
+  try {
+    const n = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(LS_SIZE) : null)
+    if ((PAGE_SIZES as readonly number[]).includes(n)) return n
+  } catch {
+    /* bỏ qua */
+  }
+  return 50
+}
 
 function loadHidden(id: string, cols: Column<unknown>[]): Set<string> {
   try {
@@ -102,8 +115,32 @@ export function DataTable<T>(p: DataTableProps<T>) {
     return () => document.removeEventListener('mousedown', h)
   }, [chooser])
   const visible = useMemo(() => p.columns.filter((c) => !hidden.has(c.key)), [p.columns, hidden])
+  // KV-040: chia trang trên các dòng đã tải; tới trang chưa tải thì tự tải thêm (con trỏ), không mất bộ lọc.
+  const [size, setSize] = useState(loadSize)
+  const [pg, setPg] = useState(0)
+  const [toLast, setToLast] = useState(false)
+  const first = p.rows[0] ? p.rowKey(p.rows[0]) : ''
+  const prev = useRef({ len: 0, first: '' })
+  useEffect(() => {
+    // Danh sách tải lại (đổi bộ lọc / sắp xếp) → về trang đầu.
+    if (p.rows.length < prev.current.len || first !== prev.current.first) setPg(0)
+    prev.current = { len: p.rows.length, first }
+  }, [p.rows.length, first])
+  const known = p.hasMore ? Math.max(p.total ?? 0, p.rows.length + 1) : p.rows.length
+  const pages = Math.max(1, Math.ceil(known / size))
+  useEffect(() => {
+    if (p.loading || !p.hasMore || !p.onLoadMore) return
+    if (toLast || (pg + 1) * size > p.rows.length) p.onLoadMore()
+  }, [pg, size, toLast, p.rows.length, p.hasMore, p.loading])
+  useEffect(() => {
+    if (toLast && !p.hasMore && !p.loading) {
+      setToLast(false)
+      setPg(Math.max(0, Math.ceil(p.rows.length / size) - 1))
+    }
+  }, [toLast, p.hasMore, p.loading, p.rows.length, size])
+  const shown = p.rows.slice(pg * size, (pg + 1) * size)
   const sel = new Set(p.selected ?? [])
-  const allKeys = p.rows.map(p.rowKey)
+  const allKeys = shown.map(p.rowKey)
   const toggle = (k: string) => {
     const n = new Set(sel)
     if (n.has(k)) n.delete(k)
@@ -196,7 +233,7 @@ export function DataTable<T>(p: DataTableProps<T>) {
                 ))}
               </tr>
             )}
-            {p.rows.map((r) => {
+            {shown.map((r) => {
               const k = p.rowKey(r)
               return (
                 <tr
@@ -231,13 +268,58 @@ export function DataTable<T>(p: DataTableProps<T>) {
               ? `${p.rows.length} / ${p.total} dòng`
               : `${p.total ?? p.rows.length} dòng`}
           </span>
-          {p.loading ? (
-            <Spinner />
-          ) : p.hasMore && p.onLoadMore ? (
-            <Button size="sm" onClick={p.onLoadMore}>
-              Xem thêm
-            </Button>
-          ) : null}
+          {(pages > 1 || pg > 0) && (
+            <span className="k-pager" data-testid="pager">
+              <Button size="sm" aria-label="Trang đầu" disabled={pg === 0} onClick={() => setPg(0)}>
+                «
+              </Button>
+              <Button size="sm" aria-label="Trang trước" disabled={pg === 0} onClick={() => setPg(pg - 1)}>
+                ‹
+              </Button>
+              <span data-testid="page-info">
+                {shown.length ? `${pg * size + 1} – ${pg * size + shown.length}` : '0'} trong{' '}
+                {p.hasMore ? (p.total ?? `${p.rows.length}+`) : p.rows.length}
+              </span>
+              <Button
+                size="sm"
+                aria-label="Trang sau"
+                disabled={pg + 1 >= pages}
+                onClick={() => setPg(pg + 1)}
+              >
+                ›
+              </Button>
+              <Button
+                size="sm"
+                aria-label="Trang cuối"
+                disabled={pg + 1 >= pages}
+                onClick={() => (p.hasMore ? setToLast(true) : setPg(pages - 1))}
+              >
+                »
+              </Button>
+            </span>
+          )}
+          <select
+            className="k-select"
+            aria-label="Số dòng mỗi trang"
+            value={size}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              setSize(n)
+              setPg(0)
+              try {
+                localStorage.setItem(LS_SIZE, String(n))
+              } catch {
+                /* bỏ qua */
+              }
+            }}
+          >
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n} dòng / trang
+              </option>
+            ))}
+          </select>
+          {p.loading && <Spinner />}
         </div>
       </div>
     </div>

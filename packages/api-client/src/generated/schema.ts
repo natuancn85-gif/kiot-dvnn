@@ -900,6 +900,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/set-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductsController_setCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{id}/deactivate": {
         parameters: {
             query?: never;
@@ -2276,6 +2292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/invoices/export-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalesController_exportLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/invoices/{id}": {
         parameters: {
             query?: never;
@@ -3556,6 +3588,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/business-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_businessResult"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3784,6 +3832,10 @@ export interface components {
             shelfIds?: string[];
             /** @description Gói 4: thành phần combo (type = COMBO) */
             components?: components["schemas"]["ComboComponentIn"][];
+        };
+        SetCategoryDto: {
+            ids: string[];
+            categoryId: string;
         };
         BranchIdsDto: {
             /** @description Bỏ trống = toàn hệ thống */
@@ -6418,6 +6470,30 @@ export interface operations {
         requestBody?: never;
         responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProductsController_setCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9387,6 +9463,30 @@ export interface operations {
             };
         };
     };
+    SalesController_exportLines: {
+        parameters: {
+            query: {
+                /** @description id hóa đơn, cách nhau dấu phẩy (tối đa 500) */
+                ids: string;
+                branchIds?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SalesController_get: {
         parameters: {
             query?: never;
@@ -11725,6 +11825,32 @@ export interface operations {
                 branchIds?: string;
                 /** @description staff = nhân viên bán, channel = kênh bán (Gói 6) */
                 groupBy?: "day" | "branch" | "product" | "staff" | "channel";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_businessResult: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                period?: "month" | "quarter" | "year";
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

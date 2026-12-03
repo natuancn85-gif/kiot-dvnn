@@ -56,3 +56,15 @@ export async function openPos(base: string, branchId: string, extra: Record<stri
   if (w) w.location.href = url
   else window.location.href = url
 }
+
+/** Vào thẳng màn hình bán hàng ở thẻ đang mở (nút "Bán hàng" trên trang đăng nhập — KV-074). */
+export async function goPos(base: string, branchId: string) {
+  let url = base.replace(/\/+$/, '')
+  try {
+    const { token } = await api.handoff()
+    url += `/#vao=${encodeURIComponent(token)}&cn=${encodeURIComponent(branchId)}`
+  } catch {
+    /* lỗi mạng → trang bán hàng thường (đăng nhập tay) */
+  }
+  window.location.href = url
+}

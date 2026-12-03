@@ -45,6 +45,8 @@ export interface AuditLogDto {
   id: string
   at: string
   userId: string | null
+  /** Tên hiển thị người làm (KV-073). */
+  userName: string | null
   branchId: string | null
   deviceId: string | null
   ip: string | null
@@ -99,14 +101,15 @@ export class AuditService {
     const limit = pageLimit(f.limit)
     const cur = decodeCursor<{ id: string }>(f.cursor)
     const r = await db.query(
-      `SELECT id::text, at, user_id, branch_id, device_id, ip, module, action, entity_type, entity_id, entity_code, before, after
-       FROM audit_logs
-       WHERE ($1::text IS NULL OR entity_type = $1) AND ($2::uuid IS NULL OR entity_id = $2)
-         AND ($3::uuid IS NULL OR user_id = $3) AND ($4::uuid[] IS NULL OR branch_id = ANY($4))
-         AND ($5::text IS NULL OR module = $5) AND ($6::text IS NULL OR action = $6)
-         AND ($7::timestamptz IS NULL OR at >= $7) AND ($8::timestamptz IS NULL OR at < $8)
-         AND ($9::bigint IS NULL OR id < $9)
-       ORDER BY id DESC LIMIT $10`,
+      `SELECT a.id::text, a.at, a.user_id, u.display_name AS user_name, a.branch_id, a.device_id, a.ip, a.module, a.action,
+              a.entity_type, a.entity_id, a.entity_code, a.before, a.after
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id
+       WHERE ($1::text IS NULL OR a.entity_type = $1) AND ($2::uuid IS NULL OR a.entity_id = $2)
+         AND ($3::uuid IS NULL OR a.user_id = $3) AND ($4::uuid[] IS NULL OR a.branch_id = ANY($4))
+         AND ($5::text IS NULL OR a.module = $5) AND ($6::text IS NULL OR a.action = $6)
+         AND ($7::timestamptz IS NULL OR a.at >= $7) AND ($8::timestamptz IS NULL OR a.at < $8)
+         AND ($9::bigint IS NULL OR a.id < $9)
+       ORDER BY a.id DESC LIMIT $10`,
       [
         f.entityType ?? null,
         f.entityId ?? null,
@@ -127,6 +130,7 @@ export class AuditService {
         id: x.id,
         at: (x.at as Date).toISOString(),
         userId: x.user_id,
+        userName: x.user_name ?? null,
         branchId: x.branch_id,
         deviceId: x.device_id,
         ip: x.ip,

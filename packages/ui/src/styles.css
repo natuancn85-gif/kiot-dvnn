@@ -212,6 +212,8 @@ body {
 }
 .k-table__foot {
   display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   padding: 8px 10px;
@@ -520,4 +522,10 @@ body {
 .k-table tr.k-row--sum td {
   font-weight: 600;
   background: var(--k-bg-soft, #f5f8fc);
+}
+
+.k-pager {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
 }

@@ -19,6 +19,7 @@ import { SuppliersPage } from './partners/SuppliersPage'
 import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
 import { PurchaseReturnEditorPage, PurchaseReturnsPage } from './purchasing/PurchaseReturnsPage'
 import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
+import { BusinessResultPage } from './reports/BusinessResultPage'
 import { CancelledDocsPage } from './reports/CancelledDocsPage'
 import { DebtAgingPage } from './reports/DebtAgingPage'
 import { EndOfDayPage } from './reports/EndOfDayPage'
@@ -43,6 +44,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/reports/sales': <SalesReportPage key="sales" />,
   '/reports/inventory': <StockMovementReportPage />,
   '/reports/profit': <SalesReportPage key="profit" profit />,
+  '/reports/business-result': <BusinessResultPage />,
   '/reports/cancelled': <CancelledDocsPage />,
   '/reports/negative-stock': <NegativeAlertsPage />,
   '/reports/offline-review': <OfflineIssuesPage key="review" />,
