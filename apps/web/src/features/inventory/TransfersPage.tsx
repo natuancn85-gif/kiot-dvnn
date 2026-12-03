@@ -33,6 +33,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 
 const API = '/api/v1/inventory/transfers'
@@ -54,6 +55,12 @@ interface TransferListItem {
   hasDiscrepancy: boolean
   overdue: boolean
   note: string | null
+  /** H11 (KV-062) — chỉ có ở danh sách. */
+  receivedQty?: string
+  itemCount?: number
+  createdByName?: string | null
+  sentByName?: string | null
+  receivedByName?: string | null
 }
 interface Discrepancy {
   id: string
@@ -403,6 +410,11 @@ export function TransfersPage() {
     null,
   )
   const open = params.get('open')
+  // H11 (KV-062): lọc tình trạng nhận (khớp / có lệch), người tạo, ngày theo ngày chuyển / ngày nhận.
+  const [match, setMatch] = useState('')
+  const [createdBy, setCreatedBy] = useState('')
+  const [dateBy, setDateBy] = useState<'sent' | 'received'>('sent')
+  const users = useBranchUsers()
   const page = usePage<TransferListItem>(
     (cursor) =>
       api.get<Page<TransferListItem>>(API, {
@@ -411,9 +423,12 @@ export function TransfersPage() {
         to: q ? undefined : range.to,
         status,
         q,
+        ...(match ? { discrepancy: match } : {}),
+        ...(createdBy ? { createdBy } : {}),
+        ...(dateBy === 'received' ? { dateBy } : {}),
         cursor,
       }),
-    [range.from, range.to, dir, status, q, s.branchId],
+    [range.from, range.to, dir, status, q, match, createdBy, dateBy, s.branchId],
   )
   useEffect(() => {
     void api
@@ -450,7 +465,16 @@ export function TransfersPage() {
           { key: 'in', label: 'Chuyển đến' },
         ]}
       />
-      <div style={{ margin: '12px 0' }}>
+      <div style={{ margin: '12px 0', display: 'flex', gap: 12, alignItems: 'flex-end' }}>
+        <select
+          className="k-select"
+          aria-label="Lọc ngày theo"
+          value={dateBy}
+          onChange={(e) => setDateBy(e.target.value as 'sent' | 'received')}
+        >
+          <option value="sent">Theo ngày chuyển</option>
+          <option value="received">Theo ngày nhận</option>
+        </select>
         <DateRangePicker value={range} onChange={setRange} />
       </div>
       <ErrorBanner error={page.error} />
@@ -485,6 +509,17 @@ export function TransfersPage() {
               <option value="RECEIVED">Đã nhận</option>
               <option value="CANCELLED">Đã hủy</option>
             </select>
+            <select
+              className="k-select"
+              aria-label="Tình trạng nhận hàng"
+              value={match}
+              onChange={(e) => setMatch(e.target.value)}
+            >
+              <option value="">Tình trạng nhận: tất cả</option>
+              <option value="false">Khớp</option>
+              <option value="true">Không khớp (có báo lệch)</option>
+            </select>
+            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
           </>
         }
         columns={[
@@ -515,11 +550,40 @@ export function TransfersPage() {
             render: (x) => (x.receivedAt ? formatDateTime(x.receivedAt) : ''),
           },
           {
+            key: 'itemCount',
+            title: 'Số mặt hàng',
+            align: 'right',
+            width: 100,
+            hidden: true,
+            render: (x) => x.itemCount ?? '',
+          },
+          {
             key: 'totalQty',
-            title: 'Tổng SL',
+            title: 'SL chuyển',
             align: 'right',
             width: 90,
             render: (x) => formatQty(x.totalQty),
+          },
+          {
+            key: 'receivedQty',
+            title: 'SL nhận',
+            align: 'right',
+            width: 90,
+            render: (x) => formatQty(x.receivedQty ?? '0'),
+          },
+          {
+            key: 'createdByName',
+            title: 'Người tạo',
+            width: 120,
+            hidden: true,
+            render: (x) => x.createdByName ?? '',
+          },
+          {
+            key: 'receivedByName',
+            title: 'Người nhận',
+            width: 120,
+            hidden: true,
+            render: (x) => x.receivedByName ?? '',
           },
           ...(showCost
             ? [

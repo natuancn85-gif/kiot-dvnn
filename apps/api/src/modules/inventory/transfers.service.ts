@@ -507,6 +507,9 @@ export class TransfersService implements OnModuleInit {
       status?: string
       q?: string
       discrepancy?: boolean
+      /** H11 (KV-062): lọc người tạo; lọc thời gian theo ngày chuyển (mặc định) hoặc ngày nhận. */
+      createdBy?: string
+      dateBy?: 'sent' | 'received'
       cursor?: string
       limit?: number
     },
@@ -517,12 +520,19 @@ export class TransfersService implements OnModuleInit {
     const r = await this.pool.query(
       `SELECT t.id, t.code, t.status, t.txn_time, t.sent_at, t.received_at, t.branch_id, t.to_branch_id,
          fb.name AS from_branch_name, tb.name AS to_branch_name, fw.name AS from_wh_name, tw.name AS to_wh_name,
-         t.total_qty::text, t.total_value::text, t.has_discrepancy, t.note
+         t.total_qty::text, t.total_value::text, t.has_discrepancy, t.note,
+         uc.display_name AS created_by_name, us.display_name AS sent_by_name, ur.display_name AS received_by_name,
+         (SELECT COUNT(DISTINCT l.product_id)::int FROM transfer_lines l WHERE l.transfer_id = t.id) AS item_count
        FROM transfers t JOIN branches fb ON fb.id = t.branch_id JOIN branches tb ON tb.id = t.to_branch_id
        JOIN warehouses fw ON fw.id = t.from_warehouse_id JOIN warehouses tw ON tw.id = t.to_warehouse_id
+       LEFT JOIN users uc ON uc.id = t.created_by LEFT JOIN users us ON us.id = t.sent_by
+       LEFT JOIN users ur ON ur.id = t.received_by
        WHERE (($2 IN ('out','all') AND t.branch_id = $1) OR ($2 IN ('in','all') AND t.to_branch_id = $1 AND t.status <> 'DRAFT'))
-         AND ($3::date IS NULL OR (t.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $3)
-         AND ($4::date IS NULL OR (t.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $4)
+         AND ($3::date IS NULL OR (CASE WHEN $11::text = 'received' THEN t.received_at ELSE t.txn_time END
+              AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $3)
+         AND ($4::date IS NULL OR (CASE WHEN $11::text = 'received' THEN t.received_at ELSE t.txn_time END
+              AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $4)
+         AND ($10::uuid IS NULL OR t.created_by = $10)
          AND ($5::text IS NULL OR t.status = ANY(string_to_array($5, ',')))
          AND ($6::text IS NULL OR t.code ILIKE '%' || $6 || '%' OR t.note ILIKE '%' || $6 || '%'
               OR EXISTS (SELECT 1 FROM transfer_lines l JOIN products p ON p.id = l.product_id
@@ -540,6 +550,8 @@ export class TransfersService implements OnModuleInit {
         q.discrepancy ?? null,
         q.cursor ?? null,
         limit + 1,
+        q.createdBy ?? null,
+        q.dateBy ?? 'sent',
       ],
     )
     const showCost = a.permissions.has('cost.view')
@@ -562,6 +574,12 @@ export class TransfersService implements OnModuleInit {
         totalQty: s(x.total_qty)!,
         ...(showCost ? { totalValue: s(x.total_value)! } : {}),
         hasDiscrepancy: x.has_discrepancy as boolean,
+        /** QĐ-04: nhận đúng số trên phiếu → SL nhận = SL chuyển khi đã nhận (lệch xử lý bằng chứng từ riêng). */
+        receivedQty: x.status === 'RECEIVED' ? s(x.total_qty)! : '0',
+        itemCount: x.item_count as number,
+        createdByName: (x.created_by_name as string) ?? null,
+        sentByName: (x.sent_by_name as string) ?? null,
+        receivedByName: (x.received_by_name as string) ?? null,
         overdue:
           x.status === 'IN_TRANSIT' &&
           !!x.sent_at &&

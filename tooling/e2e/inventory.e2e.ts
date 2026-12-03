@@ -136,6 +136,8 @@ test('xuất hủy: chọn lý do, quét hàng, SL 3 → hoàn thành → tồn 
   await expect(page.getByRole('option', { name: new RegExp(P.cake!.code) })).toBeVisible()
   await page.keyboard.press('Enter')
   await page.getByRole('textbox', { name: `SL ${P.cake!.code}` }).fill('3')
+  // H11 (KV-059): giá vốn / giá trị từng dòng hiện ngay lúc lập phiếu.
+  await expect(page.getByTestId(`gia-tri-${P.cake!.code}`)).toHaveText('15.000')
   await page.getByRole('button', { name: 'Hoàn thành' }).click()
   const dlg = page.getByRole('dialog', { name: /Xuất hủy XH/ })
   await expect(dlg).toBeVisible()

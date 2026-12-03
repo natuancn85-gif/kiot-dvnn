@@ -10229,15 +10229,9 @@
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Một hoặc nhiều (dấu phẩy): ACTIVE / OPEN (đang xử lý), OPEN_ONLY (phiếu tạm chưa giao), DELIVERING, COMPLETED, CANCELLED",
             "schema": {
-              "type": "string",
-              "enum": [
-                "ACTIVE",
-                "OPEN",
-                "DELIVERING",
-                "COMPLETED",
-                "CANCELLED"
-              ]
+              "type": "string"
             }
           },
           {
@@ -10681,6 +10675,28 @@
               "enum": [
                 "true",
                 "false"
+              ]
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người tạo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: lọc ngày theo ngày chuyển / ngày nhận",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sent",
+                "received"
               ]
             }
           },
@@ -11310,6 +11326,44 @@
         ]
       }
     },
+    "/api/v1/inventory/stock-hints": {
+      "get": {
+        "operationId": "InventoryController_stockHints",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": true,
+            "in": "query",
+            "description": "id hàng, cách dấu phẩy (tối đa 200)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/inventory/stock-card": {
       "get": {
         "operationId": "InventoryController_stockCard",
@@ -11488,6 +11542,15 @@
             "name": "warehouseId",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người tạo",
             "schema": {
               "type": "string"
             }
@@ -12093,6 +12156,24 @@
             }
           },
           {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người tạo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "handledBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người xuất",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -12505,6 +12586,24 @@
             "name": "categoryId",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người tạo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "handledBy",
+            "required": false,
+            "in": "query",
+            "description": "H11: người xuất",
             "schema": {
               "type": "string"
             }
