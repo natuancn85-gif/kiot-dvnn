@@ -2710,6 +2710,69 @@
             }
           },
           {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Hàng đã nhập từ NCC này (vòng 5)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "description": "Tạo từ ngày (YYYY-MM-DD)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "description": "Tạo đến ngày (YYYY-MM-DD)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "allowsSale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Sắp xếp (vòng 5); tiền tố - = giảm dần",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "-code",
+                "name",
+                "-name",
+                "price",
+                "-price",
+                "created",
+                "-created"
+              ]
+            }
+          },
+          {
+            "name": "withTotal",
+            "required": false,
+            "in": "query",
+            "description": "true: trả tổng số hàng theo bộ lọc ở trang đầu",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -8498,7 +8561,8 @@
                 "WALLET",
                 "QR",
                 "VOUCHER",
-                "POINTS"
+                "POINTS",
+                "DEPOSIT"
               ]
             }
           },
@@ -8520,6 +8584,45 @@
             "required": false,
             "in": "query",
             "description": "Mã / tên hàng có trong hóa đơn (KV-016)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saleChannelId",
+            "required": false,
+            "in": "query",
+            "description": "Kênh bán (vòng 5)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo / thu ngân (vòng 5)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returned",
+            "required": false,
+            "in": "query",
+            "description": "Có / không có phiếu trả hàng (vòng 5)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            }
+          },
+          {
+            "name": "priceBookId",
+            "required": false,
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -8695,6 +8798,53 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/InvoiceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales/invoices/{id}/info": {
+      "put": {
+        "operationId": "SalesController_updateInfo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceInfoBody"
               }
             }
           }
@@ -15602,6 +15752,22 @@
         "required": [
           "reason"
         ]
+      },
+      "InvoiceInfoBody": {
+        "type": "object",
+        "properties": {
+          "soldBy": {
+            "type": "string"
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
       },
       "ReturnLineDto": {
         "type": "object",

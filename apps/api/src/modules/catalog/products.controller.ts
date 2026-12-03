@@ -193,6 +193,30 @@ class ProductQuery {
   @IsIn(['in', 'out', 'below_min', 'above_max'])
   stock?: 'in' | 'out' | 'below_min' | 'above_max'
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) includeUnits?: string
+  @ApiPropertyOptional({ description: 'Hàng đã nhập từ NCC này (vòng 5)' })
+  @IsOptional()
+  @IsUuidStr()
+  supplierId?: string
+  @ApiPropertyOptional({ description: 'Tạo từ ngày (YYYY-MM-DD)' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdFrom?: string
+  @ApiPropertyOptional({ description: 'Tạo đến ngày (YYYY-MM-DD)' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  createdTo?: string
+  @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) allowsSale?: string
+  @ApiPropertyOptional({
+    enum: ['code', '-code', 'name', '-name', 'price', '-price', 'created', '-created'],
+    description: 'Sắp xếp (vòng 5); tiền tố - = giảm dần',
+  })
+  @IsOptional()
+  @IsIn(['code', '-code', 'name', '-name', 'price', '-price', 'created', '-created'])
+  sort?: string
+  @ApiPropertyOptional({ description: 'true: trả tổng số hàng theo bộ lọc ở trang đầu' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  withTotal?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -238,7 +262,12 @@ export class ProductsController {
   @Get('products')
   @RequirePermission('catalog.product.view')
   list(@CurrentAuth() a: AuthContext, @Query() q: ProductQuery) {
-    return this.products.list(a, { ...q, includeUnits: q.includeUnits === 'true' })
+    return this.products.list(a, {
+      ...q,
+      includeUnits: q.includeUnits === 'true',
+      allowsSale: q.allowsSale === undefined ? undefined : q.allowsSale === 'true',
+      withTotal: q.withTotal === 'true',
+    })
   }
 
   @Get('products/import-template')

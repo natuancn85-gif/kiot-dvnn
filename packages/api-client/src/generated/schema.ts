@@ -2308,6 +2308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/invoices/{id}/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SalesController_updateInfo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/invoices/{id}/copy": {
         parameters: {
             query?: never;
@@ -4199,6 +4215,11 @@ export interface components {
             reason: string;
             /** @description true (mặc định): hủy kèm phiếu thu */
             cancelLinkedVouchers?: boolean;
+        };
+        InvoiceInfoBody: {
+            soldBy?: string;
+            saleChannelId?: string | null;
+            note?: string | null;
         };
         ReturnLineDto: {
             /** @description Trả theo hóa đơn: dòng hóa đơn gốc */
@@ -6160,6 +6181,17 @@ export interface operations {
                 warehouseId?: string;
                 stock?: "in" | "out" | "below_min" | "above_max";
                 includeUnits?: string;
+                /** @description Hàng đã nhập từ NCC này (vòng 5) */
+                supplierId?: string;
+                /** @description Tạo từ ngày (YYYY-MM-DD) */
+                createdFrom?: string;
+                /** @description Tạo đến ngày (YYYY-MM-DD) */
+                createdTo?: string;
+                allowsSale?: string;
+                /** @description Sắp xếp (vòng 5); tiền tố - = giảm dần */
+                sort?: "code" | "-code" | "name" | "-name" | "price" | "-price" | "created" | "-created";
+                /** @description true: trả tổng số hàng theo bộ lọc ở trang đầu */
+                withTotal?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -9148,10 +9180,17 @@ export interface operations {
                 q?: string;
                 customerId?: string;
                 soldBy?: string;
-                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER" | "POINTS";
+                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER" | "POINTS" | "DEPOSIT";
                 source?: "web" | "pos" | "offline";
                 /** @description Mã / tên hàng có trong hóa đơn (KV-016) */
                 product?: string;
+                /** @description Kênh bán (vòng 5) */
+                saleChannelId?: string;
+                /** @description Người tạo / thu ngân (vòng 5) */
+                createdBy?: string;
+                /** @description Có / không có phiếu trả hàng (vòng 5) */
+                returned?: "yes" | "no";
+                priceBookId?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -9265,6 +9304,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InvoiceBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_updateInfo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceInfoBody"];
             };
         };
         responses: {

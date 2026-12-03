@@ -182,6 +182,8 @@ export interface UnitDto {
 export interface ProductDto {
   id: string
   code: string
+  /** Vòng 5 (KV-020): thời gian tạo hàng. */
+  createdAt: string
   barcode: string | null
   name: string
   fullName: string
