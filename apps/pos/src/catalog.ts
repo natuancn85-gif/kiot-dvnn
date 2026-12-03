@@ -8,6 +8,7 @@ import {
   type Decimal,
   GENERAL_PRICE_BOOK,
   type PriceBookMeta,
+  type Promotion,
   isPriceBookApplicable,
   toD,
 } from '@kiot/domain-core'
@@ -107,6 +108,8 @@ export class Catalog {
     address: null,
     phone: null,
   }
+  /** Khuyến mại đang bật (Gói 2) — lọc theo giờ / chi nhánh / nhóm khách lúc tính giỏ (activePromotions). */
+  promotions: Promotion[] = []
   /** Thành phần combo (để hiện; máy chủ đóng băng lúc bán). */
   formulas = new Map<string, { componentId: string; quantity: string }[]>()
 
@@ -294,6 +297,21 @@ export class Catalog {
         valueRatio: strOrNull(s.value_ratio),
         autoApply: s.auto_apply === true,
         refundable: s.refundable === true,
+      }))
+    const iso = (v: unknown) => (v ? new Date(str(v)).toISOString() : null)
+    this.promotions = t('promotions')
+      .filter((x) => x.status === 'ACTIVE')
+      .map((x) => ({
+        id: str(x.id),
+        code: str(x.code),
+        name: str(x.name),
+        kind: str(x.kind) as Promotion['kind'],
+        status: 'ACTIVE' as const,
+        startAt: iso(x.start_at),
+        endAt: iso(x.end_at),
+        branchIds: (x.branch_ids as string[] | null) ?? null,
+        customerGroupIds: (x.customer_group_ids as string[] | null) ?? null,
+        rules: (typeof x.rules === 'string' ? JSON.parse(x.rules) : (x.rules ?? {})) as Promotion['rules'],
       }))
     this.warehouses = t('warehouses')
       .filter((w) => w.branch_id === this.branchId && w.status === 'ACTIVE' && w.allows_direct_sale === true)

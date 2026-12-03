@@ -35,7 +35,7 @@ import { SalesSetupService } from './sales-setup.service'
 import { ShiftsService } from './shifts.service'
 
 const MONEY = { maxScale: 0 }
-const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] as const
+const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR', 'VOUCHER'] as const
 
 export class SaleLineDto {
   @ApiProperty() @IsUuidStr() productId!: string
@@ -58,6 +58,14 @@ export class SaleLineDto {
   lineDiscountRatio?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại',
+  })
+  @IsOptional()
+  @IsUuidStr()
+  promotionId?: string | null
 }
 class SurchargeDto {
   @ApiProperty() @IsUuidStr() surchargeTypeId!: string
@@ -75,6 +83,11 @@ export class SalePaymentDto {
   fundId?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(100) bankRef?:
     string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Phương thức VOUCHER: mã voucher' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  voucherCode?: string | null
 }
 export class QuoteBody {
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = kho mặc định của chi nhánh' })
@@ -120,6 +133,14 @@ export class QuoteBody {
   payments?: SalePaymentDto[]
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
     string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Giảm giá hóa đơn do khuyến mại (máy chủ tính lại)',
+  })
+  @IsOptional()
+  @IsUuidStr()
+  promotionId?: string | null
 }
 export class InvoiceBody extends QuoteBody {
   @ApiProperty({ type: [SalePaymentDto] })

@@ -11,7 +11,9 @@ import {
   type Decimal,
   D,
   GENERAL_PRICE_BOOK,
+  activePromotions,
   allocate,
+  applyPromotions,
   computeInvoice,
   money,
   qty,
@@ -23,6 +25,7 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
 import { CustomerQuery } from '../partners'
+import { PromotionQuery } from '../promotions'
 import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
 import { ShiftsService } from './shifts.service'
@@ -35,6 +38,11 @@ export interface SaleLineInput {
   lineDiscount?: string | null
   lineDiscountRatio?: string | null
   note?: string | null
+  /**
+   * Gói 2: dòng do khuyến mại tạo / giảm. Máy chủ tự áp lại khuyến mại → dòng tặng (giảm 100%) gửi lên bị bỏ, giảm giá
+   * khuyến mại gửi lên bị xóa rồi tính lại (sửa hóa đơn không nhân đôi quà).
+   */
+  promotionId?: string | null
 }
 export interface PaymentInput {
   method: PaymentMethod
@@ -42,6 +50,8 @@ export interface PaymentInput {
   amount: string
   fundId?: string | null
   bankRef?: string | null
+  /** Gói 2: phương thức VOUCHER — mã voucher. */
+  voucherCode?: string | null
 }
 export interface InvoiceInput {
   warehouseId?: string | null
@@ -63,6 +73,8 @@ export interface InvoiceInput {
   /** Số khách cần trả màn hình bán đang hiển thị — lệch → PRICE_CHANGED. */
   expectedTotal?: string | null
   note?: string | null
+  /** Gói 2: giảm giá hóa đơn do khuyến mại (máy chủ tự tính lại). */
+  promotionId?: string | null
 }
 
 export interface QuoteLine {
@@ -82,6 +94,8 @@ export interface QuoteLine {
   vatAmount: string
   grossAmount: string
   netUnitPrice: string
+  /** Gói 2: khuyến mại áp cho dòng (giảm giá hoặc dòng tặng). */
+  promotionId: string | null
 }
 export interface QuoteResult {
   taxMode: 'INCLUSIVE' | 'EXCLUSIVE' | 'NONE'
@@ -98,6 +112,10 @@ export interface QuoteResult {
   cashRounding: string
   payable: string
   warnings: { code: string; message: string }[]
+  /** Gói 2: chương trình khuyến mại đã áp. */
+  promotions: { id: string; code: string; name: string }[]
+  /** Gói 2: khuyến mại của giảm giá hóa đơn (null = giảm tay / không giảm). */
+  discountPromotionId: string | null
 }
 
 export const detId = (key: string, i: number | string) => {
@@ -161,6 +179,104 @@ export class InvoicesService implements OnModuleInit {
     a: AuthContext,
     b: InvoiceInput,
     cashPayment = b.payments?.some((p) => p.method === 'CASH') ?? false,
+  ) {
+    const p = await this.applyPromotions(a, b)
+    const r = await this.quoteRaw(a, p.input, cashPayment, p.applied)
+    return { ...r, input: p.input }
+  }
+
+  /**
+   * Gói 2 — khuyến mại (CR-020): bỏ hiệu lực khuyến mại gửi lên (dòng tặng, giảm giá khuyến mại) rồi áp lại bằng
+   * `applyPromotions` (domain-core — máy bán gọi cùng hàm) → giảm giá dòng / giảm giá hóa đơn / dòng tặng giảm 100%.
+   */
+  async applyPromotions(a: AuthContext, b: InvoiceInput) {
+    const isGift = (l: SaleLineInput) =>
+      !!l.promotionId && nn(l.lineDiscountRatio) !== null && toD(l.lineDiscountRatio!).eq(100)
+    const base: InvoiceInput = {
+      ...b,
+      lines: (b.lines ?? [])
+        .filter((l) => !isGift(l))
+        .map((l) =>
+          l.promotionId ? { ...l, lineDiscount: null, lineDiscountRatio: null, promotionId: null } : l,
+        ),
+      ...(b.promotionId ? { discount: null, discountRatio: null, promotionId: null } : {}),
+    }
+    const none = { input: base, applied: [] as { id: string; code: string; name: string }[] }
+    if (!base.lines.length) return none
+    const all = await PromotionQuery.enabled(this.pool)
+    if (!all.length) return none
+    const groups = base.customerId
+      ? (
+          await this.pool.query<{ group_id: string }>(
+            `SELECT group_id FROM customer_group_members WHERE customer_id = $1`,
+            [base.customerId],
+          )
+        ).rows.map((x) => x.group_id)
+      : null
+    const promos = activePromotions(all, { now: new Date(), branchId: a.branchId!, customerGroupIds: groups })
+    if (!promos.length) return none
+    const products = await CatalogQuery.getProductsForDocument(
+      this.pool,
+      base.lines.map((l) => l.productId),
+      a.branchId!,
+    )
+    const bookId = base.priceBookId ?? GENERAL_PRICE_BOOK
+    const prices =
+      bookId === GENERAL_PRICE_BOOK
+        ? new Map<string, Decimal>()
+        : await PriceQuery.getPrices(this.pool, bookId, [...products.keys()])
+    const res = applyPromotions(
+      base.lines.map((l) => {
+        const p = products.get(l.productId)
+        return {
+          productId: l.productId,
+          categoryId: p?.categoryId ?? '',
+          qty: nn(l.qty) ?? '0',
+          unitPrice: nn(l.unitPrice) ?? prices.get(l.productId) ?? p?.basePrice ?? '0',
+          lineDiscount: nn(l.lineDiscount),
+          lineDiscountRatio: nn(l.lineDiscountRatio),
+        }
+      }),
+      promos,
+      {
+        manualDocDiscount:
+          (nn(base.discount) !== null && toD(base.discount!).gt(0)) ||
+          (nn(base.discountRatio) !== null && toD(base.discountRatio!).gt(0)),
+      },
+    )
+    const input: InvoiceInput = {
+      ...base,
+      lines: [
+        ...base.lines.map((l, i) => {
+          const x = res.lines[i]
+          return x
+            ? { ...l, lineDiscount: s(x.discount), lineDiscountRatio: null, promotionId: x.promotionId }
+            : l
+        }),
+        ...res.gifts.map((g) => ({
+          productId: g.productId,
+          qty: g.qty,
+          lineDiscountRatio: '100',
+          promotionId: g.promotionId,
+          note: 'Hàng tặng',
+        })),
+      ],
+      ...(res.docDiscount
+        ? {
+            discount: s(res.docDiscount.amount),
+            discountRatio: null,
+            promotionId: res.docDiscount.promotionId,
+          }
+        : {}),
+    }
+    return { input, applied: res.applied }
+  }
+
+  private async quoteRaw(
+    a: AuthContext,
+    b: InvoiceInput,
+    cashPayment: boolean,
+    applied: { id: string; code: string; name: string }[],
   ) {
     const branchId = a.branchId!
     if (!b.lines?.length) throw new DomainError('VALIDATION_FAILED', 'Giỏ hàng trống')
@@ -254,13 +370,17 @@ export class InvoicesService implements OnModuleInit {
     // Giới hạn giảm giá theo quyền (thiết lập max_discount_ratio).
     if (!canOverDiscount && maxRatio.lt(100)) {
       for (const [i, x] of r.lines.entries())
-        if (x.lineAmount.gt(0) && x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio))
+        if (
+          !lines[i]!.l.promotionId &&
+          x.lineAmount.gt(0) &&
+          x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio)
+        )
           throw new DomainError(
             'PERMISSION_DENIED',
             `Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`,
           )
       const base = r.totalGoods.minus(r.lineDiscountTotal)
-      if (base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
+      if (!b.promotionId && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
         throw new DomainError('PERMISSION_DENIED', `Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
     }
     const quote: QuoteResult = {
@@ -282,6 +402,7 @@ export class InvoicesService implements OnModuleInit {
         vatAmount: s(x.vatAmount),
         grossAmount: s(x.grossAmount),
         netUnitPrice: s(x.netUnitPrice),
+        promotionId: lines[i]!.l.promotionId ?? null,
       })),
       totalGoods: s(r.totalGoods),
       lineDiscountTotal: s(r.lineDiscountTotal),
@@ -295,6 +416,8 @@ export class InvoicesService implements OnModuleInit {
       cashRounding: s(r.cashRoundingDiff),
       payable: s(r.payable),
       warnings,
+      promotions: applied,
+      discountPromotionId: b.promotionId ?? null,
     }
     return { quote, lines, raw: r, taxMode }
   }
@@ -305,7 +428,13 @@ export class InvoicesService implements OnModuleInit {
     return this.buildDoc(a, key, b, editedFromCode)
   }
 
-  private async buildDoc(a: AuthContext, key: string, b: InvoiceInput, editedFromCode: string | null = null) {
+  private async buildDoc(
+    a: AuthContext,
+    key: string,
+    b: InvoiceInput,
+    editedFromCode: string | null = null,
+    replacingId: string | null = null,
+  ) {
     const branchId = a.branchId!
     this.need(a, 'sales.invoice.create')
     if (b.soldBy && b.soldBy !== a.userId) this.need(a, 'sales.seller.change')
@@ -316,7 +445,7 @@ export class InvoicesService implements OnModuleInit {
       if (customer.status !== 'ACTIVE')
         throw new DomainError('VALIDATION_FAILED', `Khách ${customer.name} đã ngừng hoạt động`)
     }
-    const { quote, lines, raw } = await this.quote(a, b)
+    const { quote, lines, raw, input } = await this.quote(a, b)
     if (nn(b.expectedTotal) !== null && !toD(b.expectedTotal!).eq(quote.payable))
       throw new DomainError('PRICE_CHANGED', `Số tiền đã thay đổi: ${b.expectedTotal} → ${quote.payable}`, {
         quote,
@@ -358,6 +487,7 @@ export class InvoicesService implements OnModuleInit {
         grossAmount: s(x.grossAmount),
         netUnitPrice: s(x.netUnitPrice),
         note: l.l.note ?? null,
+        promotionId: l.l.promotionId ?? null,
         components: comps.map((c, j) => ({
           componentId: detId(key, `${i}:${j}`),
           productId: c.baseProductId,
@@ -378,6 +508,7 @@ export class InvoicesService implements OnModuleInit {
       b,
       payable,
       !!customer,
+      { allowVoucher: true, replacingId },
     )
 
     const doc: SaleDoc = {
@@ -403,7 +534,7 @@ export class InvoicesService implements OnModuleInit {
         totalGoods: quote.totalGoods,
         lineDiscountTotal: quote.lineDiscountTotal,
         discount: quote.discount,
-        discountRatio: nn(b.discount) === null ? nn(b.discountRatio) : null,
+        discountRatio: nn(input.discount) === null ? nn(input.discountRatio) : null,
         preTaxTotal: quote.preTaxTotal,
         vatTotal: quote.vatTotal,
         grossTotal: quote.grossTotal,
@@ -422,10 +553,12 @@ export class InvoicesService implements OnModuleInit {
         fundIsCash: x.fundIsCash,
         amount: s(x.amount),
         bankRef: x.bankRef,
+        voucherId: x.voucherId,
       })),
       collectOldDebt: s(collect),
       note: b.note ?? null,
       editedFromCode,
+      promotionId: input.promotionId ?? null,
       clientUuid: key,
       createdBy: a.userId,
       source: a.deviceId ? 'pos' : 'web',
@@ -449,7 +582,13 @@ export class InvoicesService implements OnModuleInit {
    * Thanh toán → phiếu thu theo quỹ, tiền thừa, nợ (dùng chung hóa đơn online và hóa đơn offline — S19).
    * `hasCustomer` = có khách (khách lẻ không giữ tiền thừa chuyển khoản, không thu nợ cũ).
    */
-  async settlePayments(branchId: string, b: InvoiceInput, payable: Decimal, hasCustomer: boolean) {
+  async settlePayments(
+    branchId: string,
+    b: InvoiceInput,
+    payable: Decimal,
+    hasCustomer: boolean,
+    opt: { allowVoucher?: boolean; replacingId?: string | null } = {},
+  ) {
     const collect = money(nn(b.collectOldDebt) ?? 0)
     if (collect.gt(0) && !hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
     const need = payable.plus(collect)
@@ -458,11 +597,47 @@ export class InvoicesService implements OnModuleInit {
     const pays: {
       method: PaymentMethod
       amount: Decimal
-      fundId: string
+      fundId: string | null
       fundIsCash: boolean
       bankRef: string | null
+      voucherId: string | null
     }[] = []
+    // Gói 2: voucher trừ trước (tối đa mệnh giá, không quá tiền cần trả, không thối lại) — không qua quỹ.
+    let voucherPaid = new D(0)
     for (const p of b.payments ?? []) {
+      if (p.method !== 'VOUCHER') continue
+      if (!opt.allowVoucher)
+        throw new DomainError('VALIDATION_FAILED', 'Voucher chỉ dùng khi máy bán có mạng')
+      if (!nn(p.voucherCode)) throw new DomainError('VALIDATION_FAILED', 'Nhập mã voucher')
+      const v = await PromotionQuery.voucherForSale(
+        this.pool,
+        p.voucherCode!,
+        branchId,
+        new Date(),
+        opt.replacingId,
+      )
+      if (pays.some((x) => x.voucherId === v.id))
+        throw new DomainError('VOUCHER_INVALID', `Voucher ${v.code} nhập 2 lần`)
+      if (payable.lt(v.minInvoiceTotal))
+        throw new DomainError(
+          'VOUCHER_INVALID',
+          `Voucher ${v.code} dùng cho hóa đơn từ ${v.minInvoiceTotal.toString()}đ`,
+        )
+      const amt = money(D.min(v.value, payable.minus(voucherPaid)))
+      if (!amt.gt(0)) throw new DomainError('VOUCHER_INVALID', `Hóa đơn đã trả đủ — bỏ voucher ${v.code}`)
+      voucherPaid = voucherPaid.plus(amt)
+      received = received.plus(amt)
+      pays.push({
+        method: 'VOUCHER',
+        amount: amt,
+        fundId: null,
+        fundIsCash: false,
+        bankRef: v.code,
+        voucherId: v.id,
+      })
+    }
+    for (const p of b.payments ?? []) {
+      if (p.method === 'VOUCHER') continue
       const amt = money(p.amount)
       if (!amt.gt(0)) continue
       if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
@@ -482,7 +657,14 @@ export class InvoicesService implements OnModuleInit {
       const same = pays.find((x) => x.method === p.method && x.fundId === fundId)
       if (same) same.amount = same.amount.plus(amt)
       else
-        pays.push({ method: p.method, amount: amt, fundId, fundIsCash: isCash, bankRef: p.bankRef ?? null })
+        pays.push({
+          method: p.method,
+          amount: amt,
+          fundId,
+          fundIsCash: isCash,
+          bankRef: p.bankRef ?? null,
+          voucherId: null,
+        })
     }
     let change = new D(0)
     if (received.gt(need)) {
@@ -609,7 +791,7 @@ export class InvoicesService implements OnModuleInit {
     if (old.status !== 'COMPLETED')
       throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
     this.einvoiceGuard(old)
-    const { doc, warn } = await this.buildDoc(a, key, b, old.code as string)
+    const { doc, warn } = await this.buildDoc(a, key, b, old.code as string, oldId)
     const r = await this.engine.replace(invoiceHandler, oldId, doc, await this.meta(a, key))
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
@@ -824,6 +1006,14 @@ export class InvoicesService implements OnModuleInit {
       cashierName: users.get(x.cashier_id as string) ?? null,
       taxMode: x.tax_mode as string,
       discountRatio: x.discount_ratio === null ? null : s(x.discount_ratio as string),
+      promotionId: (x.promotion_id as string) ?? null,
+      promotions: (
+        await this.pool.query<{ id: string; code: string; name: string }>(
+          `SELECT id, code, name FROM promotions WHERE id IN (SELECT promotion_id FROM invoice_lines WHERE invoice_id = $1
+             UNION SELECT $2::uuid) ORDER BY code`,
+          [id, (x.promotion_id as string) ?? null],
+        )
+      ).rows,
       note: (x.note as string) ?? null,
       source: x.source as string,
       eInvoiceStatus: x.e_invoice_status as string,
@@ -869,6 +1059,7 @@ export class InvoicesService implements OnModuleInit {
         netUnitPrice: s(l.net_unit_price),
         qtyReturned: s(l.qty_returned),
         note: (l.note as string) ?? null,
+        promotionId: (l.promotion_id as string) ?? null,
         ...(showCost ? { unitCost: s(l.unit_cost), costAmount: s(l.cost_amount) } : {}),
         components: comps.rows
           .filter((c) => c.invoice_line_id === l.id)

@@ -1603,6 +1603,7 @@ export const invoices = pgTable("invoices", {
 	pointsUsed: numeric("points_used", { precision: 18, scale:  2 }).default('0').notNull(),
 	eInvoiceStatus: text("e_invoice_status").default('NONE').notNull(),
 	editedFromCode: text("edited_from_code"),
+	promotionId: uuid("promotion_id"),
 }, (table) => [
 	index("invoices_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
 	index("invoices_customer_idx").using("btree", table.customerId.asc().nullsLast().op("uuid_ops"), table.txnTime.asc().nullsLast().op("timestamptz_ops")),
@@ -1797,6 +1798,7 @@ export const invoicePayments = pgTable("invoice_payments", {
 	fundId: uuid("fund_id"),
 	bankRef: text("bank_ref"),
 	cashVoucherId: uuid("cash_voucher_id"),
+	voucherId: uuid("voucher_id"),
 }, (table) => [
 	foreignKey({
 			columns: [table.fundId],
@@ -3667,4 +3669,98 @@ export const dailyProductStats = pgTable("daily_product_stats", {
 			name: "daily_product_stats_product_id_fkey"
 		}),
 	primaryKey({ columns: [table.businessDate, table.branchId, table.productId], name: "daily_product_stats_pkey"}),
+]);
+
+export const promotions = pgTable("promotions", {
+	id: uuid().primaryKey().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedBy: uuid("updated_by"),
+	code: text().notNull(),
+	name: text().notNull(),
+	kind: text().notNull(),
+	status: text().default('ACTIVE').notNull(),
+	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
+	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
+	branchIds: uuid("branch_ids").array(),
+	customerGroupIds: uuid("customer_group_ids").array(),
+	rules: jsonb().default({}).notNull(),
+	note: text(),
+	txid: xid8("txid").notNull(),
+}, (table) => [
+	index("promotions_txid_idx").using("btree", table.txid.asc().nullsLast().op("xid8_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "promotions_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "promotions_updated_by_fkey"
+		}),
+	unique("promotions_code_key").on(table.code),
+	check("promotions_check", sql`(start_at IS NULL) OR (end_at IS NULL) OR (start_at <= end_at)`),
+	check("promotions_kind_check", sql`kind = ANY (ARRAY['INVOICE_DISCOUNT'::text, 'INVOICE_GIFT'::text, 'PRODUCT_DISCOUNT'::text, 'BUY_GET'::text])`),
+	check("promotions_name_check", sql`length(name) > 0`),
+	check("promotions_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const voucherCampaigns = pgTable("voucher_campaigns", {
+	id: uuid().primaryKey().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedBy: uuid("updated_by"),
+	code: text().notNull(),
+	name: text().notNull(),
+	value: numeric({ precision: 18, scale:  2 }).notNull(),
+	minInvoiceTotal: numeric("min_invoice_total", { precision: 18, scale:  2 }).default('0').notNull(),
+	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
+	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
+	branchIds: uuid("branch_ids").array(),
+	status: text().default('ACTIVE').notNull(),
+	note: text(),
+}, (table) => [
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "voucher_campaigns_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "voucher_campaigns_updated_by_fkey"
+		}),
+	unique("voucher_campaigns_code_key").on(table.code),
+	check("voucher_campaigns_min_invoice_total_check", sql`min_invoice_total >= (0)::numeric`),
+	check("voucher_campaigns_name_check", sql`length(name) > 0`),
+	check("voucher_campaigns_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+	check("voucher_campaigns_value_check", sql`value > (0)::numeric`),
+]);
+
+export const vouchers = pgTable("vouchers", {
+	id: uuid().primaryKey().notNull(),
+	campaignId: uuid("campaign_id").notNull(),
+	code: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	status: text().default('ISSUED').notNull(),
+	usedInvoiceId: uuid("used_invoice_id"),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("vouchers_campaign_idx").using("btree", table.campaignId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.campaignId],
+			foreignColumns: [voucherCampaigns.id],
+			name: "vouchers_campaign_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.usedInvoiceId],
+			foreignColumns: [invoices.id],
+			name: "vouchers_used_invoice_id_fkey"
+		}),
+	unique("vouchers_code_key").on(table.code),
+	check("vouchers_check", sql`(status = 'USED'::text) = (used_invoice_id IS NOT NULL)`),
+	check("vouchers_status_check", sql`status = ANY (ARRAY['ISSUED'::text, 'USED'::text, 'CANCELLED'::text])`),
 ]);

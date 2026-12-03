@@ -5,6 +5,7 @@ import { CashbookModule } from './modules/cashbook'
 import { CatalogModule } from './modules/catalog'
 import { InventoryModule } from './modules/inventory'
 import { PartnersModule } from './modules/partners'
+import { PromotionsModule } from './modules/promotions'
 import { PurchasingModule } from './modules/purchasing'
 import { PlatformModule } from './modules/platform'
 import { ReportsModule } from './modules/reports'
@@ -19,6 +20,7 @@ import { SyncModule } from './modules/sync'
     PartnersModule,
     CashbookModule,
     PurchasingModule,
+    PromotionsModule,
     SalesModule,
     InventoryModule,
     SyncModule,

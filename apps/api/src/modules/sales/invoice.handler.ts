@@ -39,6 +39,8 @@ export interface SaleLine {
   grossAmount: string
   netUnitPrice: string
   note: string | null
+  /** Gói 2: khuyến mại áp cho dòng (giảm giá / dòng tặng). */
+  promotionId?: string | null
   /** Combo: thành phần đóng băng lúc bán (04 C1, 02 B7). */
   components: {
     componentId: string
@@ -50,8 +52,11 @@ export interface SaleLine {
 }
 export interface SalePayment {
   method: PaymentMethod
-  fundId: string
+  /** null = không qua quỹ (voucher — Gói 2): không lập phiếu thu. */
+  fundId: string | null
   fundIsCash: boolean
+  /** Gói 2: voucher dùng để trả (đánh dấu đã dùng khi lưu, trả lại khi hủy). */
+  voucherId?: string | null
   /** Số ghi vào quỹ (đã trừ tiền thừa trả lại). */
   amount: string
   bankRef: string | null
@@ -95,6 +100,8 @@ export interface SaleDoc {
   collectOldDebt: string
   note: string | null
   editedFromCode: string | null
+  /** Gói 2: khuyến mại của giảm giá hóa đơn. */
+  promotionId?: string | null
   /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
   exchangeReturnId?: string | null
   clientUuid: string
@@ -179,7 +186,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
     if (customer && !change.isZero())
       plan.partner.push({ type: 'CUSTOMER', partnerId: customer.id, amountChange: money(change) })
     for (const p of d.payments)
-      if (toD(p.amount).gt(0))
+      if (p.fundId && toD(p.amount).gt(0))
         plan.cash.push({
           fundId: p.fundId,
           direction: 'IN',
@@ -313,12 +320,14 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         a.replacesDocId,
         a.id,
       ])
+    if (d.promotionId)
+      await tx.query(`UPDATE invoices SET promotion_id = $2 WHERE id = $1`, [a.id, d.promotionId])
     for (const [i, l] of d.lines.entries()) {
       await tx.query(
         `INSERT INTO invoice_lines(id, invoice_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note,
            base_price, unit_price, line_amount, line_discount, line_discount_ratio, allocated_doc_discount, net_amount, vat_rate,
-           pre_tax_amount, vat_amount, gross_amount, net_unit_price)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+           pre_tax_amount, vat_amount, gross_amount, net_unit_price, promotion_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
         [
           l.lineId,
           a.id,
@@ -341,6 +350,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
           l.vatAmount,
           l.grossAmount,
           l.netUnitPrice,
+          l.promotionId ?? null,
         ],
       )
       for (const c of l.components)
@@ -356,11 +366,21 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         [a.id, s.surchargeTypeId, s.amount, s.refundable],
       )
     for (const p of d.payments)
-      if (toD(p.amount).gt(0))
+      if (toD(p.amount).gt(0)) {
+        // Voucher: đánh dấu đã dùng có điều kiện (2 quầy cùng quét 1 mã → chỉ 1 hóa đơn thắng).
+        if (p.voucherId) {
+          const u = await tx.query(
+            `UPDATE vouchers SET status = 'USED', used_invoice_id = $2, used_at = now() WHERE id = $1 AND status = 'ISSUED'`,
+            [p.voucherId, a.id],
+          )
+          if (!u.rowCount) throw new DomainError('VOUCHER_INVALID', 'Voucher vừa được dùng ở hóa đơn khác')
+        }
         await tx.query(
-          `INSERT INTO invoice_payments(id, invoice_id, method, amount, fund_id, bank_ref) VALUES (gen_random_uuid(),$1,$2,$3,$4,$5)`,
-          [a.id, p.method, p.amount, p.fundId, p.bankRef],
+          `INSERT INTO invoice_payments(id, invoice_id, method, amount, fund_id, bank_ref, voucher_id)
+           VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6)`,
+          [a.id, p.method, p.amount, p.fundId, p.bankRef, p.voucherId ?? null],
         )
+      }
   },
 
   /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */
@@ -388,5 +408,10 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         throw new DomainError('EINVOICE_PROCESSING', 'Hóa đơn điện tử đang phát hành — thử lại sau')
       throw new DomainError('EINVOICE_ISSUED', 'Hóa đơn đã phát hành HĐĐT — không hủy / sửa được (12 §4.1)')
     }
+    // Gói 2: hủy / sửa hóa đơn → voucher dùng lại được (sửa: bản mới đánh dấu lại ngay sau trong cùng giao dịch).
+    await tx.query(
+      `UPDATE vouchers SET status = 'ISSUED', used_invoice_id = NULL, used_at = NULL WHERE used_invoice_id = $1`,
+      [saved.docId],
+    )
   },
 }

@@ -689,3 +689,11 @@ img.p-tile__img {
 span.p-hit__img {
   background: #f1f5f9;
 }
+/* Gói 2 — khuyến mại */
+.p-promo {
+  color: #2f855a;
+  font-size: 12px;
+}
+.p-gift td {
+  background: #f0fff4;
+}

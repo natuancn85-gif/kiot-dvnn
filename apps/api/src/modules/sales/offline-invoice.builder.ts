@@ -208,6 +208,7 @@ export class OfflineInvoiceBuilder {
         grossAmount: s(x.grossAmount),
         netUnitPrice: s(x.netUnitPrice),
         note: l.l.note ?? null,
+        promotionId: l.l.promotionId ?? null,
         components: comps.map((cc, j) => ({
           componentId: detId(key, `${i}:${j}`),
           productId: cc.baseProductId,
@@ -275,6 +276,7 @@ export class OfflineInvoiceBuilder {
       })),
       collectOldDebt: s(collect),
       note: b.note ?? null,
+      promotionId: b.promotionId ?? null,
       editedFromCode: null,
       clientUuid: key,
       createdBy: o.cashierId,

@@ -21,6 +21,7 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
   RETURN_EXCEEDS_SOLD: 'Số lượng trả vượt số còn trả được của hóa đơn / phiếu nhập',
   RETURN_PERIOD_EXPIRED: 'Hóa đơn đã quá số ngày cho phép trả hàng',
   DEBT_LIMIT_EXCEEDED: 'Vượt hạn mức nợ của khách',
+  VOUCHER_INVALID: 'Voucher không dùng được',
   WALKIN_DEBT_NOT_ALLOWED: 'Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn khách hàng',
   DUPLICATE_PHONE: 'Số điện thoại đã có ở chi nhánh này',
   SERIAL_UNAVAILABLE: 'Serial không còn sẵn',

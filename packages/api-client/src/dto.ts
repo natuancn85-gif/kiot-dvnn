@@ -682,3 +682,59 @@ export interface DebtAgingRowDto {
   unallocatedCredit: string
   total: string
 }
+
+// ───────────── Gói 2 — khuyến mại + voucher (CR-020) ─────────────
+export type PromotionKind = 'INVOICE_DISCOUNT' | 'INVOICE_GIFT' | 'PRODUCT_DISCOUNT' | 'BUY_GET'
+export interface PromotionRulesDto {
+  tiers?: {
+    minTotal: string
+    discount?: string | null
+    discountRatio?: string | null
+    gifts?: { productId: string; qty: string }[]
+  }[]
+  items?: {
+    productId?: string | null
+    categoryId?: string | null
+    minQty?: string | null
+    discount?: string | null
+    discountRatio?: string | null
+    salePrice?: string | null
+  }[]
+  buyGet?: { buyProductId: string; buyQty: string; giftProductId: string; giftQty: string }[]
+}
+export interface PromotionDto {
+  id: string
+  code: string
+  name: string
+  kind: PromotionKind
+  status: 'ACTIVE' | 'INACTIVE'
+  startAt: string | null
+  endAt: string | null
+  branchIds: string[] | null
+  customerGroupIds: string[] | null
+  rules: PromotionRulesDto
+  note: string | null
+  updatedAt: string
+}
+export interface VoucherCampaignDto {
+  id: string
+  code: string
+  name: string
+  value: string
+  minInvoiceTotal: string
+  startAt: string | null
+  endAt: string | null
+  branchIds: string[] | null
+  status: 'ACTIVE' | 'INACTIVE'
+  note: string | null
+  issued: number
+  used: number
+}
+export interface VoucherDto {
+  id: string
+  code: string
+  status: 'ISSUED' | 'USED' | 'CANCELLED'
+  createdAt: string
+  usedAt: string | null
+  usedInvoiceCode: string | null
+}

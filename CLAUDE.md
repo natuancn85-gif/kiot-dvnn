@@ -81,6 +81,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Đổi chi nhánh = cùng máy chuyển `branch_id`, phiên mới, phiên cũ đóng; còn hóa đơn offline chờ gửi → gửi xong mới đổi. Vé `typ: 'handoff'` không dùng làm token.
 - Ca làm việc (từ G2–G4 — CR-018): `shift_required` mặc định tắt (chủ dự án 03/12); máy bán chỉ hiện nút ca khi chi nhánh bật hoặc đang có ca mở.
   Test cần ca thì tự bật thiết lập. Giờ bán chọn tay: `InvoicesService.create` ghi sổ rồi `engine.changeTxnTime` (không tự đặt `txn_time`).
+- Khuyến mại (từ Gói 2 — CR-020): chỉ tính bằng `applyPromotions` (domain-core) ở cả máy bán và máy chủ; khuyến mại = giảm giá dòng / hóa đơn /
+  dòng tặng giảm 100% mang `promotionId`, rồi `computeInvoice` như thường. Máy chủ bỏ hiệu lực khuyến mại gửi lên và áp lại (online); hóa đơn offline giữ
+  nguyên. Voucher: thanh toán `VOUCHER` không qua quỹ (`fund_id` NULL, không phiếu thu), đánh dấu dùng bằng UPDATE có điều kiện trong `saveDocument`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 - Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên

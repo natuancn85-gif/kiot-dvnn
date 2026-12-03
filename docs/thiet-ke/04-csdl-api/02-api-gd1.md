@@ -304,6 +304,21 @@ ReturnInput    { action: 'complete'; type: 'BY_INVOICE'|'QUICK'|'EXCHANGE'; invo
 
 ---
 
+### 7.x Khuyến mại + voucher (Gói 2 — CR-020)
+
+| Route | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET/POST /api/v1/promotions`, `GET/PUT /api/v1/promotions/:id` | `marketing.promotion.view` / `.manage` | `rules` theo `kind`; không đổi `kind` |
+| `GET/POST /api/v1/promotions/voucher-campaigns`, `GET/PUT …/:id` | `marketing.voucher.view` / `.manage` | đợt đã có mã dùng → không đổi mệnh giá |
+| `GET/POST /api/v1/promotions/voucher-campaigns/:id/vouchers` | `marketing.voucher.view` / `.manage` | phát hành `{ count }` (≤ 1.000) hoặc `{ codes }` |
+| `POST /api/v1/promotions/vouchers/:id/cancel` | `marketing.voucher.manage` | chỉ mã chưa dùng · 204 |
+| `GET /api/v1/promotions/vouchers/check?code&branchId&total` | `sales.invoice.create` | máy bán kiểm mã trước khi thanh toán |
+
+Hóa đơn (`quote`, tạo, sửa, đổi hàng): máy chủ bỏ hiệu lực khuyến mại gửi lên (dòng `promotionId` + giảm 100% → bỏ; giảm giá dòng / hóa đơn có
+`promotionId` → xóa) rồi áp lại bằng `applyPromotions` (domain-core, cùng hàm máy bán). Giới hạn % giảm giá không áp cho phần khuyến mại.
+`quote` trả thêm `lines[].promotionId`, `promotions[]`, `discountPromotionId`; chi tiết hóa đơn trả `promotionId`, `promotions[]`, `lines[].promotionId`.
+Thanh toán `{ method: 'VOUCHER', amount: '0', voucherCode }`: trừ `min(mệnh giá, còn phải trả)`, không thối, không qua quỹ; hóa đơn offline không nhận voucher.
+
 ## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
 
 | Method | Đường dẫn | Mô tả | Quyền |
@@ -394,6 +409,8 @@ S18 — đổi thời gian giao dịch (CR-014):
 ---
 
 ## 11. Danh sách khóa quyền GĐ1 (khai ở `contracts/permissions.ts`)
+
+- Gói 2 (CR-020): `marketing.promotion.view|manage`, `marketing.voucher.view|manage` (migration 0012 gán cho vai trò mẫu Quản trị + Quản lý chi nhánh).
 
 `platform.user.{view,create,update,delete,permission}` · `platform.role.{view,create,update,delete}` · `platform.branch.{view,create,update}` · `platform.warehouse.{view,create,update,delete}` · `platform.device.manage` · `platform.settings.update` · `platform.audit.view` · `platform.print_template.manage` · `platform.period_lock.manage` (owner) · `platform.txn_time.change` (owner — QĐ-02) · `platform.doc_cancel.{within_7_days,any_age}` (CR-002)
 `catalog.category.{view,create,update,delete}` · `catalog.product.{view,create,update,delete,import,export,print_label}` · `catalog.price_book.{view,create,update,delete,import,export}` · `cost.view` · `purchasing.price.view`

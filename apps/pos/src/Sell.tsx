@@ -212,7 +212,19 @@ export function Sell({
   const [paper, setPaper] = useState<PaperChoice>(paperSetting())
 
   // ───────────── Danh mục đệm ─────────────
-  const reload = useCallback(async () => setCatalog(await Catalog.load(branchId)), [branchId])
+  /**
+   * Khách vừa thêm / sửa ở máy này (F4). Lần đồng bộ đang chạy có thể đã lấy dữ liệu TRƯỚC khi thêm khách → danh mục tải lại
+   * chưa có khách đó → giỏ hiện "Khách lẻ" tới lần đồng bộ sau. Giữ bản trên máy cho tới khi danh mục có khách.
+   */
+  const localCustomers = useRef(new Map<string, PosCustomer>())
+  const reload = useCallback(async () => {
+    const c = await Catalog.load(branchId)
+    for (const [id, pc] of localCustomers.current) {
+      if (c.customers.has(id)) localCustomers.current.delete(id)
+      else c.customers.set(id, pc)
+    }
+    setCatalog(c)
+  }, [branchId])
   const sync = useCallback(async () => {
     setSyncing(true)
     try {
@@ -298,8 +310,9 @@ export function Sell({
   )
 
   // ───────────── Tính tiền (domain-core, cùng quy tắc máy chủ) ─────────────
+  // Danh mục vừa tải lại có thể được thay đúng lúc hộp F4 đang lưu khách (hộp ghi khách vào danh mục cũ) → tra thêm bản giữ trên máy.
   const customer: PosCustomer | undefined = draft?.customerId
-    ? catalog?.customers.get(draft.customerId)
+    ? (catalog?.customers.get(draft.customerId) ?? localCustomers.current.get(draft.customerId))
     : undefined
   const bookId = useMemo(() => {
     if (!catalog || !draft) return GENERAL_PRICE_BOOK
@@ -500,7 +513,9 @@ export function Sell({
     }
     if (!customer && shortfall.gt(0))
       return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
-    const missingFund = payments.some((p) => p.method !== 'CASH' && toD(p.amount || '0').gt(0) && !p.fundId)
+    const missingFund = payments.some(
+      (p) => p.method !== 'CASH' && p.method !== 'VOUCHER' && toD(p.amount || '0').gt(0) && !p.fundId,
+    )
     if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
     const key = draft.payKey ?? crypto.randomUUID()
     if (!draft.payKey) save({ ...draft, payKey: key })
@@ -593,7 +608,7 @@ export function Sell({
       customerGiven: cashGiven.gt(0) ? cashGiven.toString() : null,
       change: change.toString(),
     },
-    lines: v.lines.map((l, i) => ({
+    lines: [...v.lines, ...v.gifts].map((l, i) => ({
       productCode: l.product?.code ?? '',
       productName: l.product?.name ?? '',
       unitName: l.product?.unitName ?? '',
@@ -649,9 +664,13 @@ export function Sell({
    */
   const payOffline = async () => {
     if (!draft || !view || !catalog) return
+    if (payments.some((p) => p.method === 'VOUCHER'))
+      return toast.error('Mất mạng — chưa dùng được voucher. Bỏ voucher hoặc chờ có mạng')
     if (!customer && shortfall.gt(0))
       return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
-    const missingFund = payments.some((p) => p.method !== 'CASH' && toD(p.amount || '0').gt(0) && !p.fundId)
+    const missingFund = payments.some(
+      (p) => p.method !== 'CASH' && p.method !== 'VOUCHER' && toD(p.amount || '0').gt(0) && !p.fundId,
+    )
     if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
     const deviceCode = await getMeta('deviceCode')
     if (!deviceCode || !me.deviceId)
@@ -666,8 +685,10 @@ export function Sell({
         payments,
         ...(customer ? { overpayHandling: 'CREDIT' as const } : {}),
         ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
+        withPromotions: true,
       })
       const { expectedTotal: _e, ...inv } = base
+      const allLines = [...view.lines, ...view.gifts]
       const body = {
         clientUuid: key,
         deviceSeq: seqNo,
@@ -682,9 +703,9 @@ export function Sell({
           ...inv,
           lines: inv.lines.map((l, i) => ({
             ...l,
-            unitPrice: view.lines[i]!.unitPrice,
-            basePrice: view.lines[i]!.basePrice,
-            vatRate: view.lines[i]!.vatRate,
+            unitPrice: allLines[i]!.unitPrice,
+            basePrice: allLines[i]!.basePrice,
+            vatRate: allLines[i]!.vatRate,
           })),
           surcharges: view.surcharges.map((s) => ({ surchargeTypeId: s.surchargeTypeId, amount: s.amount })),
           taxMode: view.taxMode,
@@ -700,7 +721,7 @@ export function Sell({
       // Trừ tồn đệm theo đơn vị cơ bản; vượt tồn → cảnh báo, vẫn bán.
       const stock: NonNullable<QueuedInvoice['stock']> = []
       const over: string[] = []
-      for (const l of view.lines) {
+      for (const l of [...view.lines, ...view.gifts]) {
         const p = l.product
         if (!p || p.type !== 'GOODS') continue
         const q = toD(l.line.qty).times(p.conversionValue)
@@ -1023,6 +1044,7 @@ export function Sell({
                         {p?.fullName}
                         {short && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
                         {v.outsideBook && <div className="p-warn">Ngoài bảng giá</div>}
+                        {v.promotionName && <div className="p-promo">KM: {v.promotionName}</div>}
                         {l.note !== undefined && (
                           <input
                             className="k-input p-small p-note"
@@ -1142,6 +1164,23 @@ export function Sell({
                     </tr>
                   )
                 })}
+                {view?.gifts.map((g, j) => (
+                  <tr key={`gift-${j}`} className="p-gift" data-gift={g.product?.code}>
+                    <td>🎁</td>
+                    <td>{g.product?.code}</td>
+                    <td>
+                      {g.product?.fullName ?? 'Hàng tặng (chưa có trên máy)'}
+                      <div className="p-promo">Tặng — {g.promotionName}</div>
+                    </td>
+                    <td>{g.product?.unitName}</td>
+                    <td className="k-num">{formatQty(g.line.qty)}</td>
+                    <td className="k-num">
+                      <s className="k-muted">{formatMoney(g.unitPrice)}</s>
+                    </td>
+                    <td className="k-num">0</td>
+                    <td />
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
@@ -1242,6 +1281,17 @@ export function Sell({
               </button>
             </span>
           </div>
+          {view?.docPromotionId && (
+            <div className="p-row p-small p-promo" data-testid="promo-doc">
+              <span>Khuyến mại hóa đơn</span>
+              <span>−{formatMoney(view.quote.docDiscount.toString())}</span>
+            </div>
+          )}
+          {!!view?.promotions.length && (
+            <div className="p-small p-promo" data-testid="promo-list">
+              Đang áp: {view.promotions.map((p) => p.name).join(' · ')}
+            </div>
+          )}
           {view?.surcharges.map((s) => (
             <div className="p-row p-small" key={s.surchargeTypeId}>
               <span>
@@ -1660,6 +1710,10 @@ export function Sell({
           online={online}
           onClose={() => setCustOpen(false)}
           onPick={(c) => {
+            if (c) {
+              localCustomers.current.set(c.id, c)
+              if (!catalog?.customers.has(c.id)) catalog?.customers.set(c.id, c)
+            }
             save({ ...draft, customerId: c?.id ?? null })
             setCustOpen(false)
             focusSearch()
@@ -1671,6 +1725,7 @@ export function Sell({
           open={payOpen}
           catalog={catalog}
           need={need}
+          online={online}
           initial={multiRows ?? payments}
           onClose={() => setPayOpen(false)}
           onDone={(rows) => {
