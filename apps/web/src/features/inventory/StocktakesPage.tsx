@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Page, PostResultDto, WarehouseDto } from '@kiot/api-client'
-import { businessDate } from '@kiot/domain-core'
+import { businessDate, toD } from '@kiot/domain-core'
 import {
   Badge,
   Button,
@@ -26,6 +26,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import type { StocktakeListItem } from './types'
 
@@ -114,7 +115,10 @@ export function StocktakesPage() {
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
   const [status, setStatus] = useState('')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
+  // H11 (KV-058): lọc người tạo.
+  const [createdBy, setCreatedBy] = useState('')
+  const users = useBranchUsers()
   const [selected, setSelected] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const [err, setErr] = useState<unknown>(null)
@@ -125,9 +129,10 @@ export function StocktakesPage() {
         to: range.to,
         status,
         q,
+        ...(createdBy ? { createdBy } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, s.branchId],
+    [range.from, range.to, status, q, createdBy, s.branchId],
   )
   const drafts = page.rows.filter((r) => selected.includes(r.id) && r.status === 'DRAFT')
   const merge = async () => {
@@ -199,6 +204,7 @@ export function StocktakesPage() {
               <option value="COMPLETED">Đã cân bằng kho</option>
               <option value="CANCELLED">Đã hủy</option>
             </select>
+            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
           </>
         }
         columns={[
@@ -243,6 +249,14 @@ export function StocktakesPage() {
             width: 100,
             render: (x) => formatQty(x.totalDecrease),
           },
+          {
+            key: 'totalDiff',
+            title: 'Tổng chênh lệch',
+            align: 'right',
+            width: 120,
+            render: (x) => formatQty(toD(x.totalIncrease).minus(x.totalDecrease).toString()),
+            exportValue: (x) => toD(x.totalIncrease).minus(x.totalDecrease).toString(),
+          },
           ...(showCost
             ? [
                 {
@@ -254,6 +268,21 @@ export function StocktakesPage() {
                 },
               ]
             : []),
+          {
+            key: 'balancedAt',
+            title: 'Ngày cân bằng',
+            width: 150,
+            render: (x) => (x.balancedAt ? formatDateTime(x.balancedAt) : ''),
+            exportValue: (x) => x.balancedAt ?? '',
+          },
+          { key: 'createdByName', title: 'Người tạo', width: 130, render: (x) => x.createdByName ?? '' },
+          {
+            key: 'countedByName',
+            title: 'Người kiểm',
+            width: 130,
+            hidden: true,
+            render: (x) => x.countedByName ?? '',
+          },
           { key: 'note', title: 'Ghi chú', render: (x) => x.note ?? '' },
           {
             key: 'status',

@@ -303,6 +303,9 @@ export interface PriceItemDto {
   generalPrice: string
   price: string | null
   cost?: string
+  /** H11 (KV-055): tồn chi nhánh đang làm; giá nhập cuối (cần quyền xem giá vốn). */
+  onHand?: string
+  lastPurchasePrice?: string | null
 }
 export interface ImportResultDto {
   created: number
@@ -784,6 +787,10 @@ export interface OrderSummaryDto {
   depositUsed: string
   note: string | null
   createdByName: string | null
+  /** H11 (KV-063): SĐT nhận / khách, mã hóa đơn tạo từ phiếu, số ngày chờ (phiếu còn xử lý). */
+  phone: string | null
+  invoiceCodes: string | null
+  waitDays: number | null
 }
 export interface OrderDetailDto extends OrderSummaryDto {
   warehouseId: string

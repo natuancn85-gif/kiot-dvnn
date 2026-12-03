@@ -25,6 +25,7 @@ import {
   PriceInput,
   QtyInput,
   SearchSuggest,
+  Checkbox,
   SelectField,
   TextField,
   formatDateTime,
@@ -656,11 +657,20 @@ function OrderDetailModal({
   )
 }
 
+const ORDER_STATES: [string, string][] = [
+  ['OPEN_ONLY', 'Phiếu tạm'],
+  ['DELIVERING', 'Đang giao'],
+  ['COMPLETED', 'Hoàn thành'],
+  ['CANCELLED', 'Đã hủy'],
+]
+
 export function OrdersPage() {
   const s = useSession()
   // H10: mở từ chi tiết khách (?q=<mã phiếu>) → tìm đúng mã, mọi trạng thái.
   const fromLink = new URLSearchParams(window.location.search).get('q')
-  const [status, setStatus] = useState(() => (fromLink ? '' : 'ACTIVE'))
+  // H11 (KV-063): chọn nhiều trạng thái; mặc định Phiếu tạm + Đang giao.
+  const [statuses, setStatuses] = useState<string[]>(() => (fromLink ? [] : ['OPEN_ONLY', 'DELIVERING']))
+  const status = statuses.join(',')
   const [q, setQ] = useState(() => fromLink ?? '')
   const [rows, setRows] = useState<OrderSummaryDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -703,18 +713,25 @@ export function OrdersPage() {
         onRowClick={(r) => setOpen(r.id)}
         toolbar={
           <div style={{ display: 'flex', gap: 8 }}>
-            <SelectField
-              aria-label="Trạng thái"
-              value={status}
-              onChange={setStatus}
-              options={[
-                { value: 'ACTIVE', label: 'Đang xử lý' },
-                { value: 'DELIVERING', label: 'Đang giao' },
-                { value: 'COMPLETED', label: 'Hoàn thành' },
-                { value: 'CANCELLED', label: 'Đã hủy' },
-                { value: '', label: 'Tất cả' },
-              ]}
-            />
+            <details className="k-branch-multi" data-testid="order-statuses">
+              <summary className="k-select" aria-label="Trạng thái">
+                {statuses.length === 0 || statuses.length === ORDER_STATES.length
+                  ? 'Mọi trạng thái'
+                  : ORDER_STATES.filter(([k]) => statuses.includes(k))
+                      .map(([, v]) => v)
+                      .join(', ')}
+              </summary>
+              <div className="k-branch-multi__list">
+                {ORDER_STATES.map(([k, v]) => (
+                  <Checkbox
+                    key={k}
+                    label={v}
+                    checked={statuses.includes(k)}
+                    onChange={(on) => setStatuses((x) => (on ? [...x, k] : x.filter((y) => y !== k)))}
+                  />
+                ))}
+              </div>
+            </details>
             <TextField
               aria-label="Tìm phiếu đặt"
               placeholder="Mã phiếu, tên / SĐT khách"
@@ -739,6 +756,14 @@ export function OrdersPage() {
           { key: 'total', title: 'Khách cần trả', align: 'right', render: (r) => formatMoney(r.total) },
           { key: 'deposit', title: 'Tiền cọc', align: 'right', render: (r) => formatMoney(r.deposit) },
           { key: 'state', title: 'Trạng thái', render: (r) => <StateBadge s={r.state} /> },
+          {
+            key: 'waitDays',
+            title: 'Số ngày chờ',
+            align: 'right',
+            render: (r) => (r.waitDays === null ? '' : String(r.waitDays)),
+          },
+          { key: 'phone', title: 'Điện thoại', hidden: true, render: (r) => r.phone ?? '' },
+          { key: 'invoiceCodes', title: 'Mã hóa đơn', render: (r) => r.invoiceCodes ?? '' },
           { key: 'createdByName', title: 'Người tạo', hidden: true },
           { key: 'note', title: 'Ghi chú', hidden: true },
         ]}

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Page, PostResultDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
-import { businessDate, toD } from '@kiot/domain-core'
+import { businessDate, money, toD } from '@kiot/domain-core'
 import {
   Button,
   ConfirmDialog,
@@ -30,6 +30,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import type { BranchUser, IssueDetail, IssueKind, IssueListItem, NamedItem } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
@@ -241,16 +242,22 @@ export function IssueListPage({ kind }: { kind: IssueKind }) {
   const [status, setStatus] = useState('')
   const [q, setQ] = useState(params.get('q') ?? '')
   const open = params.get('open')
+  // H11 (KV-059): lọc người tạo, người xuất.
+  const [createdBy, setCreatedBy] = useState('')
+  const [handledBy, setHandledBy] = useState('')
+  const users = useBranchUsers()
   const page = usePage<IssueListItem>(
     (cursor) =>
       api.get<Page<IssueListItem>>(c.api, {
-        from: open ? undefined : range.from,
-        to: open ? undefined : range.to,
+        from: open || params.get('q') ? undefined : range.from,
+        to: open || params.get('q') ? undefined : range.to,
         status,
         q,
+        ...(createdBy ? { createdBy } : {}),
+        ...(handledBy ? { handledBy } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, s.branchId, kind],
+    [range.from, range.to, status, q, createdBy, handledBy, s.branchId, kind],
   )
   const showCost = s.can('cost.view')
   return (
@@ -299,6 +306,8 @@ export function IssueListPage({ kind }: { kind: IssueKind }) {
               <option value="COMPLETED">Hoàn thành</option>
               <option value="CANCELLED">Đã hủy</option>
             </select>
+            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserSelect label={c.handler} users={users} value={handledBy} onChange={setHandledBy} />
           </>
         }
         columns={[
@@ -336,6 +345,14 @@ export function IssueListPage({ kind }: { kind: IssueKind }) {
             width: 140,
             render: (x) => x.relatedDoc?.code ?? '',
             exportValue: (x) => x.relatedDoc?.code ?? '',
+          },
+          { key: 'handledByName', title: c.handler, width: 130, render: (x) => x.handledByName ?? '' },
+          {
+            key: 'createdByName',
+            title: 'Người tạo',
+            width: 130,
+            hidden: true,
+            render: (x) => x.createdByName ?? '',
           },
           { key: 'note', title: 'Ghi chú', render: (x) => x.note ?? '' },
           {
@@ -381,6 +398,26 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const key = useMemo(() => crypto.randomUUID(), [])
+  // H11 (KV-059): tồn + giá vốn từng dòng lúc lập phiếu (giá vốn theo quyền), giá trị = giá vốn × SL (chỉ hiển thị).
+  const showCost = s.can('cost.view')
+  const [hints, setHints] = useState<Record<string, { onHand: string; unitCost?: string }>>({})
+  const idsKey = [...new Set(lines.map((l) => l.productId))].sort().join(',')
+  useEffect(() => {
+    const need = idsKey.split(',').filter((x) => x && !hints[x])
+    if (!need.length) return
+    void api
+      .get<{ items: { productId: string; onHand: string; unitCost?: string }[] }>(
+        '/api/v1/inventory/stock-hints',
+        { ids: need.join(',') },
+      )
+      .then((r) => setHints((h) => ({ ...h, ...Object.fromEntries(r.items.map((x) => [x.productId, x])) })))
+      .catch(() => {})
+  }, [idsKey, s.branchId])
+  const lineValue = (l: ELine) => {
+    const c = hints[l.productId]?.unitCost
+    return c === undefined ? null : money(toD(c).times(l.qty || '0')).toString()
+  }
+  const totalValue = lines.reduce((a, l) => a.plus(lineValue(l) ?? '0'), toD(0)).toString()
   useEffect(() => {
     void api.get<{ items: WarehouseDto[] }>('/api/v1/platform/warehouses').then((r) => {
       const ws = r.items.filter((w) => w.branchId === s.branchId && w.status === 'ACTIVE')
@@ -569,7 +606,10 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
             <th>Mã hàng</th>
             <th>Tên hàng</th>
             <th>ĐVT</th>
+            <th className="k-num">Tồn</th>
             <th className="k-num">SL</th>
+            {showCost && <th className="k-num">Giá vốn</th>}
+            {showCost && <th className="k-num">Giá trị</th>}
             <th>Ghi chú</th>
             <th />
           </tr>
@@ -580,6 +620,7 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
               <td>{l.code}</td>
               <td>{l.name}</td>
               <td>{l.unitName}</td>
+              <td className="k-num">{hints[l.productId] ? formatQty(hints[l.productId]!.onHand) : ''}</td>
               <td className="k-num">
                 <QtyInput
                   aria-label={`SL ${l.code}`}
@@ -588,6 +629,12 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
                   style={{ width: 90 }}
                 />
               </td>
+              {showCost && <td className="k-num">{formatMoney(hints[l.productId]?.unitCost ?? '')}</td>}
+              {showCost && (
+                <td className="k-num" data-testid={`gia-tri-${l.code}`}>
+                  {formatMoney(lineValue(l) ?? '')}
+                </td>
+              )}
               <td>
                 <input
                   className="k-input"
@@ -611,14 +658,21 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
           ))}
           {!lines.length && (
             <tr>
-              <td colSpan={6} className="k-muted">
+              <td colSpan={showCost ? 9 : 7} className="k-muted">
                 Quét hoặc tìm hàng để thêm dòng
               </td>
             </tr>
           )}
         </tbody>
       </table>
-      <p className="k-muted">Giá trị xuất = giá vốn hiện tại lúc hoàn thành (không nhập tay).</p>
+      <p className="k-muted">
+        {showCost && lines.length > 0 && (
+          <>
+            Tổng giá trị ước tính: <b data-testid="issue-total-value">{formatMoney(totalValue)}</b> ·{' '}
+          </>
+        )}
+        Giá trị xuất = giá vốn hiện tại lúc hoàn thành (không nhập tay).
+      </p>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <Button disabled={!ok || busy} onClick={() => void save(false)}>
           Lưu tạm

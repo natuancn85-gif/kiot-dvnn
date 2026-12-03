@@ -13,11 +13,13 @@ import {
   SelectField,
   TextField,
   formatMoney,
+  formatQty,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { flattenCategories, loadCategories } from './shared'
 
 const GENERAL = 'GENERAL'
 const ROUNDING = [
@@ -83,15 +85,24 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
   const [q, setQ] = useState('')
   const [below, setBelow] = useState(false)
   const [draft, setDraft] = useState<Record<string, string | null>>({})
+  // H11 (KV-055): lọc nhóm hàng.
+  const [cats, setCats] = useState<{ id: string; label: string }[]>([])
+  const [cat, setCat] = useState('')
+  useEffect(() => {
+    void loadCategories()
+      .then((c) => setCats(flattenCategories(c)))
+      .catch(() => setCats([]))
+  }, [])
   const page = usePage<PriceItemDto>(
     (cursor) =>
       api.get<Page<PriceItemDto>>(`/api/v1/catalog/price-books/${bookId}/items`, {
         q,
         belowCost: below || undefined,
         onlyInBook: bookId !== GENERAL || undefined,
+        ...(cat ? { categoryId: cat } : {}),
         cursor,
       }),
-    [bookId, q, below, reloadKey],
+    [bookId, q, below, cat, reloadKey],
   )
   useEffect(() => setDraft({}), [bookId, reloadKey])
   const changed = Object.entries(draft)
@@ -105,6 +116,19 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <select
+          className="k-select"
+          aria-label="Nhóm hàng"
+          value={cat}
+          onChange={(e) => setCat(e.target.value)}
+        >
+          <option value="">Mọi nhóm hàng</option>
+          {cats.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
         <Checkbox label="Hàng bán dưới giá vốn" checked={below} onChange={setBelow} />
         <div style={{ flex: 1 }} />
         {canEdit && (
@@ -137,8 +161,10 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
               <th>Mã hàng</th>
               <th>Tên hàng</th>
               <th>ĐVT</th>
+              <th className="k-num">Tồn kho</th>
               <th className="k-num">Giá chung</th>
               {page.rows[0]?.cost !== undefined && <th className="k-num">Giá vốn</th>}
+              {page.rows[0]?.lastPurchasePrice !== undefined && <th className="k-num">Giá nhập cuối</th>}
               <th className="k-num" style={{ width: 170 }}>
                 Giá trong bảng
               </th>
@@ -153,8 +179,12 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
                   <td>{r.code}</td>
                   <td>{r.name}</td>
                   <td>{r.unitName}</td>
+                  <td className="k-num">{formatQty(r.onHand ?? '0')}</td>
                   <td className="k-num">{formatMoney(r.generalPrice)}</td>
                   {r.cost !== undefined && <td className="k-num">{formatMoney(r.cost)}</td>}
+                  {r.lastPurchasePrice !== undefined && (
+                    <td className="k-num">{formatMoney(r.lastPurchasePrice ?? '')}</td>
+                  )}
                   <td>
                     {canEdit && v !== null ? (
                       <PriceInput

@@ -51,6 +51,9 @@ export interface OrderSummaryDto {
   depositUsed: string
   note: string | null
   createdByName: string | null
+  phone: string | null
+  invoiceCodes: string | null
+  waitDays: number | null
 }
 
 export interface OrderDetailDto extends OrderSummaryDto {
@@ -334,7 +337,11 @@ export class OrdersService implements OnModuleInit {
 
   private static readonly SELECT = `
     SELECT o.*, c.name AS customer_name, c.code AS customer_code, u.display_name AS created_by_name,
-      EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.delivered_qty > 0) AS delivering
+      COALESCE(o.receiver_phone, c.phone) AS contact_phone,
+      ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - (o.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) AS wait_days,
+      EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.delivered_qty > 0) AS delivering,
+      (SELECT string_agg(i.code, ', ' ORDER BY i.txn_time) FROM invoices i
+        WHERE i.order_id = o.id AND i.status <> 'CANCELLED') AS invoice_codes
     FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.created_by`
 
   private summary(r: Record<string, unknown>): OrderSummaryDto {
@@ -355,6 +362,10 @@ export class OrdersService implements OnModuleInit {
       depositUsed: s(r.deposit_used as string),
       note: (r.note as string | null) ?? null,
       createdByName: (r.created_by_name as string | null) ?? null,
+      phone: (r.contact_phone as string | null) ?? null,
+      invoiceCodes: (r.invoice_codes as string | null) ?? null,
+      /** H11 (KV-063): số ngày chờ = từ lúc đặt tới nay (phiếu còn xử lý), tính theo ngày giờ VN. */
+      waitDays: status === 'OPEN' ? (r.wait_days as number) : null,
     }
   }
 
@@ -369,12 +380,22 @@ export class OrdersService implements OnModuleInit {
       params.push(v)
       where.push(sql.replace('?', `$${params.length}`))
     }
-    if (q.status === 'DELIVERING')
-      where.push(
-        `o.status = 'OPEN' AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.delivered_qty > 0)`,
-      )
-    else if (q.status === 'ACTIVE') where.push(`o.status = 'OPEN'`)
-    else if (q.status) add('o.status = ?', q.status)
+    // H11 (KV-063): chọn nhiều trạng thái (cách dấu phẩy) — ACTIVE = OPEN.
+    const parts = (q.status ?? '').split(',').filter(Boolean)
+    const conds: string[] = []
+    for (const st of new Set(parts)) {
+      if (st === 'DELIVERING')
+        conds.push(
+          `(o.status = 'OPEN' AND EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.delivered_qty > 0))`,
+        )
+      else if (st === 'OPEN_ONLY')
+        conds.push(
+          `(o.status = 'OPEN' AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = o.id AND l.delivered_qty > 0))`,
+        )
+      else if (st === 'ACTIVE' || st === 'OPEN') conds.push(`o.status = 'OPEN'`)
+      else if (st === 'COMPLETED' || st === 'CANCELLED') conds.push(`o.status = '${st}'`)
+    }
+    if (conds.length) where.push(`(${conds.join(' OR ')})`)
     if (q.customerId) add('o.customer_id = ?', q.customerId)
     if (q.from) add('o.txn_time >= ?', q.from)
     if (q.to) add('o.txn_time < ?', q.to)

@@ -380,6 +380,9 @@ export class IssuesService implements OnModuleInit {
       status?: string
       q?: string
       categoryId?: string
+      /** H11 (KV-059): lọc người tạo, người xuất. */
+      createdBy?: string
+      handledBy?: string
       cursor?: string
       limit?: number
     },
@@ -390,10 +393,10 @@ export class IssuesService implements OnModuleInit {
     const r = await this.pool.query(
       `SELECT d.id, d.code, d.status, d.txn_time, d.warehouse_id, w.name AS warehouse_name, d.${t.categoryCol} AS category_id,
          c.name AS category_name, d.total_value::text, d.note, d.related_doc_type, d.related_doc_id,
-         h.display_name AS handled_by_name,
+         h.display_name AS handled_by_name, uc.display_name AS created_by_name,
          (SELECT COALESCE(sum(l.qty), 0)::text FROM ${t.lines} l WHERE l.${t.fk} = d.id) AS total_qty
        FROM ${t.header} d JOIN warehouses w ON w.id = d.warehouse_id JOIN ${CATEGORY[k].table} c ON c.id = d.${t.categoryCol}
-       LEFT JOIN users h ON h.id = d.${t.handledByCol}
+       LEFT JOIN users h ON h.id = d.${t.handledByCol} LEFT JOIN users uc ON uc.id = d.created_by
        WHERE d.branch_id = $1
          AND ($2::date IS NULL OR (d.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (d.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
@@ -403,6 +406,8 @@ export class IssuesService implements OnModuleInit {
                          WHERE l.${t.fk} = d.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
          AND ($6::uuid IS NULL OR d.${t.categoryCol} = $6)
          AND ($7::text IS NULL OR (d.txn_time, d.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
+         AND ($9::uuid IS NULL OR d.created_by = $9)
+         AND ($10::uuid IS NULL OR d.${t.handledByCol} = $10)
        ORDER BY d.txn_time DESC, d.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -413,6 +418,8 @@ export class IssuesService implements OnModuleInit {
         q.categoryId ?? null,
         q.cursor ?? null,
         limit + 1,
+        q.createdBy ?? null,
+        q.handledBy ?? null,
       ],
     )
     const showCost = a.permissions.has('cost.view')
@@ -432,6 +439,7 @@ export class IssuesService implements OnModuleInit {
           totalQty: s(x.total_qty)!,
           ...(showCost ? { totalValue: s(x.total_value)! } : {}),
           handledByName: (x.handled_by_name as string) ?? null,
+          createdByName: (x.created_by_name as string) ?? null,
           relatedDoc: await relatedDocView(
             this.pool,
             x.related_doc_type as string,

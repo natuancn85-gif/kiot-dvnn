@@ -19,6 +19,43 @@ export class StockService {
     private readonly products: ProductsService,
   ) {}
 
+  /**
+   * H11 (KV-059, KV-055): tồn + giá vốn của vài hàng ở chi nhánh đang làm (theo đơn vị của hàng — quy đổi từ hàng cơ bản),
+   * cho dòng phiếu xuất hủy / xuất dùng nội bộ và bảng giá. Giá vốn chỉ trả khi có quyền `cost.view`. Chỉ đọc.
+   */
+  async hints(a: AuthContext, productIds: string[]) {
+    const ids = [...new Set(productIds)].slice(0, 200)
+    if (!ids.length) return { items: [] }
+    const prods = await this.pool.query<{ id: string; base: string; conv: string }>(
+      `SELECT id, COALESCE(master_unit_id, id) AS base, conversion_value::text AS conv FROM products WHERE id = ANY($1)`,
+      [ids],
+    )
+    const bases = [...new Set(prods.rows.map((x) => x.base))]
+    const cost = await StockQuery.branchCost(this.pool, { branchId: a.branchId!, productIds: bases })
+    const by = new Map(cost.map((c) => [c.productId, c]))
+    const showCost = a.permissions.has('cost.view')
+    return {
+      items: prods.rows.map((x) => {
+        const c = by.get(x.base)
+        return {
+          productId: x.id,
+          onHand: toD(c?.onHand.toString() ?? 0)
+            .div(x.conv)
+            .toDecimalPlaces(4)
+            .toString(),
+          ...(showCost
+            ? {
+                unitCost: toD(c?.avgCost.toString() ?? 0)
+                  .times(x.conv)
+                  .toDecimalPlaces(2)
+                  .toString(),
+              }
+            : {}),
+        }
+      }),
+    }
+  }
+
   /** Chi nhánh người dùng được xem (chủ cửa hàng: tất cả). */
   private async allowedBranches(a: AuthContext): Promise<Set<string> | null> {
     if (a.isOwner) return null

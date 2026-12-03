@@ -2868,6 +2868,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/stock-hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventoryController_stockHints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/stock-card": {
         parameters: {
             query?: never;
@@ -9931,7 +9947,8 @@ export interface operations {
     OrdersController_list: {
         parameters: {
             query?: {
-                status?: "ACTIVE" | "OPEN" | "DELIVERING" | "COMPLETED" | "CANCELLED";
+                /** @description Một hoặc nhiều (dấu phẩy): ACTIVE / OPEN (đang xử lý), OPEN_ONLY (phiếu tạm chưa giao), DELIVERING, COMPLETED, CANCELLED */
+                status?: string;
                 q?: string;
                 customerId?: string;
                 from?: string;
@@ -10137,6 +10154,10 @@ export interface operations {
                 status?: string;
                 q?: string;
                 discrepancy?: "true" | "false";
+                /** @description H11: người tạo */
+                createdBy?: string;
+                /** @description H11: lọc ngày theo ngày chuyển / ngày nhận */
+                dateBy?: "sent" | "received";
                 cursor?: string;
                 limit?: string;
             };
@@ -10458,6 +10479,29 @@ export interface operations {
             };
         };
     };
+    InventoryController_stockHints: {
+        parameters: {
+            query: {
+                /** @description id hàng, cách dấu phẩy (tối đa 200) */
+                ids: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     InventoryController_stockCard: {
         parameters: {
             query: {
@@ -10521,6 +10565,8 @@ export interface operations {
                 status?: string;
                 q?: string;
                 warehouseId?: string;
+                /** @description H11: người tạo */
+                createdBy?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -10826,6 +10872,10 @@ export interface operations {
                 status?: string;
                 q?: string;
                 categoryId?: string;
+                /** @description H11: người tạo */
+                createdBy?: string;
+                /** @description H11: người xuất */
+                handledBy?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -11032,6 +11082,10 @@ export interface operations {
                 status?: string;
                 q?: string;
                 categoryId?: string;
+                /** @description H11: người tạo */
+                createdBy?: string;
+                /** @description H11: người xuất */
+                handledBy?: string;
                 cursor?: string;
                 limit?: string;
             };

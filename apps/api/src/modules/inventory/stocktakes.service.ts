@@ -688,6 +688,8 @@ export class StocktakesService implements OnModuleInit {
       status?: string
       q?: string
       warehouseId?: string
+      /** H11 (KV-058): lọc người tạo. */
+      createdBy?: string
       cursor?: string
       limit?: number
     },
@@ -696,9 +698,10 @@ export class StocktakesService implements OnModuleInit {
     const r = await this.pool.query(
       `SELECT k.id, k.code, k.status, k.txn_time, k.balanced_at, k.is_opening, k.warehouse_id, w.name AS warehouse_name,
          k.total_actual::text, k.total_increase::text, k.total_decrease::text, k.total_diff_value::text, k.note,
-         k.cancel_reason, u.display_name AS created_by_name,
+         k.cancel_reason, u.display_name AS created_by_name, uk.display_name AS counted_by_name,
          (SELECT count(*)::int FROM stocktake_lines l WHERE l.stocktake_id = k.id) AS line_count
        FROM stocktakes k JOIN warehouses w ON w.id = k.warehouse_id LEFT JOIN users u ON u.id = k.created_by
+       LEFT JOIN users uk ON uk.id = k.counted_by
        WHERE k.branch_id = $1
          AND ($2::date IS NULL OR (k.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (k.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
@@ -708,6 +711,7 @@ export class StocktakesService implements OnModuleInit {
                          WHERE l.stocktake_id = k.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
          AND ($6::uuid IS NULL OR k.warehouse_id = $6)
          AND ($7::text IS NULL OR (k.txn_time, k.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
+         AND ($9::uuid IS NULL OR k.created_by = $9)
        ORDER BY k.txn_time DESC, k.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -718,6 +722,7 @@ export class StocktakesService implements OnModuleInit {
         q.warehouseId ?? null,
         q.cursor ?? null,
         limit + 1,
+        q.createdBy ?? null,
       ],
     )
     const showCost = a.permissions.has('cost.view')
@@ -741,6 +746,7 @@ export class StocktakesService implements OnModuleInit {
         note: (x.note as string) ?? null,
         cancelReason: (x.cancel_reason as string) ?? null,
         createdByName: (x.created_by_name as string) ?? null,
+        countedByName: (x.counted_by_name as string) ?? null,
       })),
       nextCursor:
         r.rows.length > limit && last

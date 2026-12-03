@@ -65,6 +65,11 @@ class StockQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(LIMIT) limit?: string
 }
+class StockHintsQuery {
+  @ApiProperty({ description: 'id hàng, cách dấu phẩy (tối đa 200)' })
+  @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,199}$/i)
+  ids!: string
+}
 class StockCardQueryDto {
   @ApiProperty() @IsUuidStr() productId!: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() warehouseId?: string
@@ -173,6 +178,7 @@ class StocktakeListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() warehouseId?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -237,6 +243,8 @@ class IssueListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'H11: người xuất' }) @IsOptional() @IsUuidStr() handledBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -322,6 +330,14 @@ class TransferListQuery {
   @IsOptional()
   @IsIn(['true', 'false'])
   discrepancy?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({
+    enum: ['sent', 'received'],
+    description: 'H11: lọc ngày theo ngày chuyển / ngày nhận',
+  })
+  @IsOptional()
+  @IsIn(['sent', 'received'])
+  dateBy?: 'sent' | 'received'
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -511,6 +527,13 @@ export class InventoryController {
   @RequirePermission('catalog.product.view')
   stockList(@CurrentAuth() a: AuthContext, @Query() q: StockQueryDto) {
     return this.stock.list(a, q)
+  }
+
+  /** H11: tồn + giá vốn (theo quyền) của vài hàng ở chi nhánh đang làm — dòng phiếu xuất hủy / nội bộ, bảng giá. */
+  @Get('stock-hints')
+  @RequirePermission('catalog.product.view')
+  stockHints(@CurrentAuth() a: AuthContext, @Query() q: StockHintsQuery) {
+    return this.stock.hints(a, q.ids.split(',').filter(Boolean))
   }
 
   @Get('stock-card')

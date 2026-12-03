@@ -101,9 +101,14 @@ class OrderCancelBody {
 
 const DATE = /^\d{4}-\d{2}-\d{2}/
 class OrderListQuery {
-  @ApiPropertyOptional({ enum: ['ACTIVE', 'OPEN', 'DELIVERING', 'COMPLETED', 'CANCELLED'] })
+  @ApiPropertyOptional({
+    description:
+      'Một hoặc nhiều (dấu phẩy): ACTIVE / OPEN (đang xử lý), OPEN_ONLY (phiếu tạm chưa giao), DELIVERING, COMPLETED, CANCELLED',
+  })
   @IsOptional()
-  @IsIn(['ACTIVE', 'OPEN', 'DELIVERING', 'COMPLETED', 'CANCELLED'])
+  @Matches(
+    /^(ACTIVE|OPEN|OPEN_ONLY|DELIVERING|COMPLETED|CANCELLED)(,(ACTIVE|OPEN|OPEN_ONLY|DELIVERING|COMPLETED|CANCELLED)){0,5}$/,
+  )
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() customerId?: string

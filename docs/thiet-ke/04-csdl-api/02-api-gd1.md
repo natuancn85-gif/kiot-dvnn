@@ -486,3 +486,11 @@ S18 — đổi thời gian giao dịch (CR-014):
 - `GET /sales/returns`: lọc `customerId`, `type`, `createdBy`, `receivedBy`; dòng thêm `returnFee`, `discount`, `payable`, `createdByName`, `receivedByName`.
 - `GET /purchasing/purchase-returns`: lọc `createdBy`, `returnedBy`; dòng thêm `totalQty`, `itemCount`, `payable`, `createdByName`, `returnedByName`.
 
+### H11 (CR-029)
+
+- `GET /inventory/stock-hints?ids=`: tồn chi nhánh + `unitCost` (cần `cost.view`) theo đơn vị của hàng.
+- `GET /inventory/stocktakes`: lọc `createdBy`; dòng `countedByName`. `GET /inventory/disposals|internal-issues`: lọc `createdBy`, `handledBy`; dòng `createdByName`.
+- `GET /inventory/transfers`: lọc `createdBy`, `dateBy=sent|received`; dòng `receivedQty`, `itemCount`, `createdByName`, `sentByName`, `receivedByName`.
+- `GET /sales/orders?status=a,b`: nhiều trạng thái (+ `OPEN_ONLY`); dòng `phone`, `invoiceCodes`, `waitDays`.
+- `GET /catalog/price-books/:id/items`: dòng `onHand`, `lastPurchasePrice` (cần `cost.view`).
+

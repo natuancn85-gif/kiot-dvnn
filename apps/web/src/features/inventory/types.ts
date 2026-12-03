@@ -76,6 +76,8 @@ export interface StocktakeListItem {
   note: string | null
   cancelReason: string | null
   createdByName: string | null
+  /** H11 (KV-058). */
+  countedByName?: string | null
 }
 export interface StocktakeLine {
   id: string
@@ -139,6 +141,8 @@ export interface IssueListItem {
   totalQty: string
   totalValue?: string
   handledByName: string | null
+  /** H11 (KV-059). */
+  createdByName?: string | null
   relatedDoc: { type: string; id: string; code: string } | null
   note: string | null
 }

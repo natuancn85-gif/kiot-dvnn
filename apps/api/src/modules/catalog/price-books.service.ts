@@ -65,6 +65,8 @@ export interface PriceItemDto {
   generalPrice: string
   price: string | null
   cost?: string
+  onHand?: string
+  lastPurchasePrice?: string | null
 }
 
 const iso = (d: unknown) => (d ? (d as Date).toISOString() : null)
@@ -334,15 +336,35 @@ export class PriceBooksService {
     }))
     const canCost = a.permissions.has('cost.view') && !!a.branchId
     const costMap = new Map<string, string>()
-    if (canCost && rows.length) {
+    // H11 (KV-055): tồn chi nhánh đang làm (theo đơn vị của dòng) + giá nhập cuối (theo quyền giá vốn).
+    const onHandMap = new Map<string, string>()
+    const lastMap = new Map<string, string>()
+    if (a.branchId && rows.length) {
       const costs = await StockQuery.branchCost(this.pool, {
-        branchId: a.branchId!,
+        branchId: a.branchId,
         productIds: [...new Set(rows.map((x) => x.baseId))],
       })
-      const m = new Map(costs.map((c) => [c.productId, c.avgCost]))
+      const m = new Map(costs.map((c) => [c.productId, c]))
       for (const x of rows) {
         const c = m.get(x.baseId)
-        if (c) costMap.set(x.productId, c.times(x.conv).toDecimalPlaces(6).toString())
+        onHandMap.set(
+          x.productId,
+          toD(c?.onHand.toString() ?? 0)
+            .div(x.conv)
+            .toDecimalPlaces(4)
+            .toString(),
+        )
+        if (canCost && c) costMap.set(x.productId, c.avgCost.times(x.conv).toDecimalPlaces(6).toString())
+      }
+      if (canCost) {
+        const last = await this.pool.query<{ product_id: string; price: string }>(
+          `SELECT DISTINCT ON (l.product_id) l.product_id, l.unit_price::text AS price
+             FROM purchase_receipt_lines l JOIN purchase_receipts r ON r.id = l.receipt_id
+            WHERE l.product_id = ANY($1) AND r.branch_id = $2 AND r.status = 'COMPLETED'
+            ORDER BY l.product_id, r.txn_time DESC, r.id DESC`,
+          [rows.map((x) => x.productId), a.branchId],
+        )
+        for (const x of last.rows) lastMap.set(x.product_id, toD(x.price).toString())
       }
     }
     if (q.belowCost) {
@@ -355,9 +377,12 @@ export class PriceBooksService {
     const more = rows.length > limit
     const page = rows.slice(0, limit)
     return {
-      items: page.map(({ baseId: _b, conv: _c, ...x }) =>
-        canCost && costMap.has(x.productId) ? { ...x, cost: costMap.get(x.productId)! } : x,
-      ),
+      items: page.map(({ baseId: _b, conv: _c, ...x }) => ({
+        ...x,
+        ...(onHandMap.has(x.productId) ? { onHand: onHandMap.get(x.productId)! } : {}),
+        ...(canCost && costMap.has(x.productId) ? { cost: costMap.get(x.productId)! } : {}),
+        ...(canCost ? { lastPurchasePrice: lastMap.get(x.productId) ?? null } : {}),
+      })),
       nextCursor: more ? encodeCursor({ code: page[page.length - 1]!.code }) : null,
     }
   }
