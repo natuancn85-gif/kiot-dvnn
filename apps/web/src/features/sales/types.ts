@@ -16,6 +16,9 @@ export interface InvoiceListItem {
   editedFromCode: string | null
   /** Vòng 5 (KV-028): mã phiếu trả hàng của hóa đơn (nối bằng dấu phẩy). */
   returnCodes: string | null
+  /** Vòng 7 (KV-026): chi nhánh của hóa đơn (lọc nhiều chi nhánh). */
+  branchId?: string
+  branchName?: string | null
 }
 export interface InvoiceDetail {
   id: string

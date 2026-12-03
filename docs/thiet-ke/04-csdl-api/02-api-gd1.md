@@ -473,3 +473,8 @@ S18 — đổi thời gian giao dịch (CR-014):
 - `GET /sales/invoices`: thêm `saleChannelId`, `createdBy`, `returned=yes|no`, `priceBookId`, `method=DEPOSIT`; dòng có `returnCodes`; trang đầu có
   `total` + `sums { totalGoods, discount, total, paid, debt }` (chỉ hóa đơn hoàn thành). Chi tiết thêm `saleChannelId`, `saleChannelName`, `orderId`, `returns[]`.
 - `GET /catalog/products`: `sort=code|name|price|created` (tiền tố `-` giảm dần), `supplierId`, `createdFrom`, `createdTo`, `allowsSale`, `withTotal=true` → `total`.
+
+### Vòng 7 (CR-027)
+
+- `GET /catalog/products?withTotal=true`: trang đầu thêm `sums { onHand }` (Σ tồn hàng thường theo bộ lọc, đơn vị cơ bản). `shelfIds` theo chi nhánh đang làm.
+- `GET /sales/invoices?branchIds=<id,…>|all`: nhiều chi nhánh, quyền xét từng chi nhánh; dòng có `branchId`, `branchName`.

@@ -836,6 +836,7 @@ export function ProductsPage() {
               </>
             }
             total={page.total}
+            sums={page.sums && { onHand: formatQty(page.sums.onHand ?? '0') }}
             sort={sort}
             onSort={setSort}
             columns={[

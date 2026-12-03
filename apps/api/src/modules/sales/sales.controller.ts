@@ -236,6 +236,10 @@ class ListQuery {
   @IsIn(['yes', 'no'])
   returned?: 'yes' | 'no'
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() priceBookId?: string
+  @ApiPropertyOptional({ description: 'Vòng 7: nhiều chi nhánh — id cách dấu phẩy hoặc `all`' })
+  @IsOptional()
+  @Matches(/^(all|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99})$/i)
+  branchIds?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

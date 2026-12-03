@@ -82,6 +82,66 @@ const loadProducts = async (q: string): Promise<LookupWithHint[]> => {
     lastPrice: by.get(p.id)?.lastPrice ?? null,
   }))
 }
+/** Vòng 7 (KV-033): các đơn vị tính của một hàng (đơn vị cơ bản + quy đổi) — nhớ theo id để không gọi lại. */
+type UnitOpt = { id: string; code: string; unitName: string; conversionValue: string }
+const unitCache = new Map<string, Promise<UnitOpt[]>>()
+const loadUnits = (productId: string): Promise<UnitOpt[]> => {
+  let p = unitCache.get(productId)
+  if (!p) {
+    p = (async () => {
+      const x = await api.get<ProductDto>(`/api/v1/catalog/products/${productId}`)
+      const m = x.masterUnitId ? await api.get<ProductDto>(`/api/v1/catalog/products/${x.masterUnitId}`) : x
+      const all: UnitOpt[] = [
+        { id: m.id, code: m.code, unitName: m.unitName, conversionValue: '1' },
+        ...m.units
+          .filter((u) => u.status === 'ACTIVE' || u.id === productId)
+          .map((u) => ({ id: u.id, code: u.code, unitName: u.unitName, conversionValue: u.conversionValue })),
+      ]
+      for (const u of all) if (u.id !== productId) unitCache.set(u.id, Promise.resolve(all))
+      return all
+    })().catch(() => {
+      unitCache.delete(productId)
+      return []
+    })
+    unitCache.set(productId, p)
+  }
+  return p
+}
+
+/** Ô chọn ĐVT trên dòng phiếu nhập: hàng chỉ có 1 đơn vị → hiện chữ; đổi đơn vị → đổi hàng và quy đổi đơn giá. */
+function LineUnit({ line, onPick }: { line: Line; onPick: (u: UnitOpt, from: UnitOpt | undefined) => void }) {
+  const [units, setUnits] = useState<UnitOpt[] | null>(null)
+  useEffect(() => {
+    let stale = false
+    void loadUnits(line.productId).then((u) => !stale && setUnits(u))
+    return () => {
+      stale = true
+    }
+  }, [line.productId])
+  if (!units || units.length < 2) return <>{line.unitName}</>
+  return (
+    <select
+      className="k-select"
+      aria-label={`ĐVT ${line.code}`}
+      value={line.productId}
+      onChange={(e) => {
+        const u = units.find((x) => x.id === e.target.value)
+        if (u)
+          onPick(
+            u,
+            units.find((x) => x.id === line.productId),
+          )
+      }}
+    >
+      {units.map((u) => (
+        <option key={u.id} value={u.id}>
+          {u.unitName}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 const loadSuppliers = (q: string) =>
   api
     .get<Page<SupplierDto>>('/api/v1/partners/suppliers', { q, status: 'ACTIVE', limit: '20' })
@@ -470,7 +530,27 @@ export function ReceiptEditorPage() {
                           onChange={(e) => setLine(l.key, { note: e.target.value })}
                         />
                       </td>
-                      <td>{l.unitName}</td>
+                      <td>
+                        <LineUnit
+                          line={l}
+                          onPick={(u, from) =>
+                            setLine(l.key, {
+                              productId: u.id,
+                              code: u.code,
+                              unitName: u.unitName,
+                              // Đơn giá quy đổi theo tỉ lệ đơn vị (vd. lốc 6 lon: giá lon × 6).
+                              unitPrice:
+                                l.unitPrice && from
+                                  ? toD(l.unitPrice)
+                                      .times(u.conversionValue)
+                                      .div(from.conversionValue)
+                                      .toDecimalPlaces(4)
+                                      .toString()
+                                  : l.unitPrice,
+                            })
+                          }
+                        />
+                      </td>
                       <td className="k-num" style={{ width: 100, maxWidth: 100 }}>
                         <QtyInput
                           style={{ width: '100%' }}

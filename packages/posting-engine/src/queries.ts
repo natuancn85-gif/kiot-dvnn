@@ -74,6 +74,19 @@ export const StockQuery = {
     }))
   },
 
+  /** Tổng tồn (đơn vị cơ bản) của danh sách hàng trong kho / chi nhánh — dòng tổng danh sách hàng (vòng 7, KV-021). */
+  async sumOnHand(
+    db: Queryable,
+    q: { warehouseId?: string; branchId?: string; productIds: string[] },
+  ): Promise<Qty> {
+    const r = await db.query<{ s: string }>(
+      `SELECT COALESCE(trim_scale(SUM(on_hand)), 0)::text AS s FROM stock_balances
+       WHERE product_id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR warehouse_id = $2) AND ($3::uuid IS NULL OR branch_id = $3)`,
+      [q.productIds, q.warehouseId ?? null, q.branchId ?? null],
+    )
+    return qty(r.rows[0]?.s ?? '0')
+  },
+
   /** Số mặt hàng có tồn ≠ 0 trong kho (CR-002 — platform kiểm trước khi xóa kho). */
   async nonZeroCount(db: Queryable, warehouseId: string): Promise<number> {
     const r = await db.query<{ n: number }>(

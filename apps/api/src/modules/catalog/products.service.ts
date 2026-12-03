@@ -237,6 +237,14 @@ export class ProductsService {
       ]),
     ]
     if (a.branchId) {
+      // Vòng 7 (KV-025): vị trí theo chi nhánh đang làm (form sửa hàng ghi lại đúng chi nhánh này).
+      const sh = await this.pool.query<{ product_id: string; ids: string[] }>(
+        `SELECT product_id, array_agg(shelf_id ORDER BY shelf_id) AS ids FROM product_shelves
+         WHERE product_id = ANY($1::uuid[]) AND branch_id = $2 GROUP BY product_id`,
+        [list.map((p) => p.id), a.branchId],
+      )
+      const shm = new Map(sh.rows.map((x) => [x.product_id, x.ids]))
+      for (const p of list) p.shelfIds = shm.get(p.id) ?? []
       const rows = await StockQuery.onHand(this.pool, {
         productIds: baseIds,
         warehouseId: o.warehouseId,
@@ -304,7 +312,7 @@ export class ProductsService {
       cursor?: string
       limit?: string
     },
-  ): Promise<Page<ProductDto> & { total?: number }> {
+  ): Promise<Page<ProductDto> & { total?: number; sums?: Record<string, string> }> {
     const limit = pageLimit(q.limit)
     const sortKey = (q.sort ?? 'code').replace(/^-/, '') as keyof typeof SORTS
     const sort = SORTS[sortKey] ?? SORTS.code
@@ -383,6 +391,24 @@ export class ProductsService {
         ? ((await this.pool.query(`SELECT count(*)::int AS n FROM products p ${where}`, params)).rows[0]
             ?.n as number)
         : undefined
+    // Vòng 7 (KV-021): dòng tổng tồn kho (đơn vị cơ bản, hàng thường — không tính đơn vị quy đổi, combo, dịch vụ).
+    let sums: Record<string, string> | undefined
+    if (total !== undefined && a.branchId) {
+      const ids = (
+        await this.pool.query<{ id: string }>(
+          `SELECT p.id FROM products p ${where} AND p.master_unit_id IS NULL AND p.type = 'GOODS'`,
+          params,
+        )
+      ).rows.map((x) => x.id)
+      const onHand = ids.length
+        ? await StockQuery.sumOnHand(this.pool, {
+            productIds: ids,
+            warehouseId: q.warehouseId,
+            branchId: q.warehouseId ? undefined : a.branchId,
+          })
+        : '0'
+      sums = { onHand: onHand.toString() }
+    }
     return {
       items,
       nextCursor:
@@ -390,6 +416,7 @@ export class ProductsService {
           ? encodeCursor({ code: lastItem.code, v: sortV.get(lastItem.id) ?? lastItem.code })
           : null,
       ...(total !== undefined ? { total } : {}),
+      ...(sums ? { sums } : {}),
     }
   }
 

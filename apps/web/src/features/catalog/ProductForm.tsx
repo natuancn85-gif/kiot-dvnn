@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { NamedDto, ProductDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
+import type { NamedDto, PriceBookDto, ProductDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
 import { toD } from '@kiot/domain-core'
 import {
   Button,
@@ -38,6 +38,10 @@ interface FormState {
   minQty: string
   maxQty: string
   description: string
+  /** Vòng 7 (KV-025): trọng lượng (gram), vị trí ở chi nhánh đang làm, chi nhánh ngừng bán. */
+  weight: string
+  shelfIds: string[]
+  inactiveBranchIds: string[]
   allowsSale: boolean
   barcodes: string
   attributes: { name: string; value: string }[]
@@ -59,6 +63,9 @@ const fromProduct = (p?: ProductDto): FormState => ({
   minQty: p?.minQty ?? '',
   maxQty: p?.maxQty ?? '',
   description: p?.description ?? '',
+  weight: p?.weight ?? '',
+  shelfIds: p?.shelfIds ?? [],
+  inactiveBranchIds: p?.inactiveBranchIds ?? [],
   allowsSale: p?.allowsSale ?? true,
   barcodes: (p?.barcodes ?? []).join(', '),
   attributes: p?.attributes ?? [],
@@ -121,16 +128,62 @@ export function ProductForm({
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const [image, setImage] = useState<string | null>(null)
+  const [shelves, setShelves] = useState<NamedDto[]>([])
+  const [books, setBooks] = useState<PriceBookDto[]>([])
+  /** Vòng 7 (KV-025): giá theo bảng giá khi thêm hàng (id bảng giá → giá). */
+  const [bookPrices, setBookPrices] = useState<Record<string, string>>({})
+  const canBooks = s.can('catalog.price_book.update')
+  const myBranches = s.me?.branches ?? []
   useEffect(() => {
     if (!open) return
     setImage(product?.imageUrl ?? null)
     setF(copyFrom ? fromCopy(copyFrom) : fromProduct(product))
     setCost('')
     setOpenQty('')
+    setBookPrices({})
     setErr(null)
     void loadCategories().then((c) => setCats(flattenCategories(c)))
     void api.get<{ items: NamedDto[] }>('/api/v1/catalog/brands').then((r) => setBrands(r.items))
-  }, [open, product, copyFrom])
+    void api
+      .get<{ items: NamedDto[] }>('/api/v1/catalog/shelves')
+      .then((r) => setShelves(r.items))
+      .catch(() => setShelves([]))
+    if (!product && canBooks)
+      void api
+        .get<{ items: PriceBookDto[] }>('/api/v1/catalog/price-books', { status: 'ACTIVE' })
+        .then((r) => setBooks(r.items))
+        .catch(() => setBooks([]))
+  }, [open, product, copyFrom, canBooks])
+  const addShelf = async () => {
+    const name = window.prompt('Tên vị trí mới')?.trim()
+    if (!name) return
+    try {
+      const sh = await api.post<NamedDto>('/api/v1/catalog/shelves', { name })
+      setShelves((x) => [...x, sh])
+      set('shelfIds', [...f.shelfIds, sh.id])
+    } catch (e) {
+      setErr(e)
+    }
+  }
+  /** Sau khi lưu: chi nhánh ngừng bán (đổi so với trước) + giá theo bảng giá (chỉ khi thêm mới). */
+  const writeExtras = async (r: ProductDto) => {
+    const before = new Set(product?.inactiveBranchIds ?? [])
+    const after = new Set(f.inactiveBranchIds)
+    const stop = [...after].filter((b) => !before.has(b))
+    const start = [...before].filter((b) => !after.has(b))
+    try {
+      if (stop.length) await api.post(`/api/v1/catalog/products/${r.id}/deactivate`, { branchIds: stop })
+      if (start.length) await api.post(`/api/v1/catalog/products/${r.id}/activate`, { branchIds: start })
+      if (!product)
+        for (const [bookId, price] of Object.entries(bookPrices))
+          if (price)
+            await api.put(`/api/v1/catalog/price-books/${bookId}/items`, [{ productId: r.id, price }])
+    } catch (e) {
+      toast.error(
+        `Đã lưu hàng nhưng chưa ghi được chi nhánh / bảng giá: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+  }
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((x) => ({ ...x, [k]: v }))
   /** Tồn đầu khi thêm hàng: phiếu kiểm kho đầu kỳ ở kho mặc định của chi nhánh (giá vốn = giá nhập). */
   const writeOpening = async (productId: string) => {
@@ -172,6 +225,8 @@ export function ProductForm({
         minQty: f.minQty || null,
         maxQty: f.maxQty || null,
         description: f.description || null,
+        weight: f.weight || null,
+        shelfIds: f.shelfIds,
         allowsSale: f.allowsSale,
         barcodes: f.barcodes
           .split(',')
@@ -193,6 +248,7 @@ export function ProductForm({
         ? await api.put<ProductDto>(`/api/v1/catalog/products/${product.id}`, body)
         : await api.post<ProductDto>('/api/v1/catalog/products', body)
       await writeOpening(r.id)
+      await writeExtras(r)
       toast.success(product ? 'Đã lưu hàng hóa' : `Đã tạo ${r.code}`)
       if (again) {
         // Giữ nhóm / thương hiệu / đơn vị / loại như KiotViet để nhập liền nhiều hàng cùng nhóm.
@@ -205,6 +261,7 @@ export function ProductForm({
         })
         setCost('')
         setOpenQty('')
+        setBookPrices({})
         setImage(null)
         document.querySelector<HTMLInputElement>('[data-autofocus="product-code"] input')?.focus()
       }
@@ -355,7 +412,89 @@ export function ProductForm({
           value={f.barcodes}
           onChange={(v) => set('barcodes', v)}
         />
+        {f.type !== 'SERVICE' && (
+          <Field label="Trọng lượng (gram)">
+            <QtyInput aria-label="Trọng lượng" value={f.weight} onChange={(v) => set('weight', v)} />
+          </Field>
+        )}
+        {f.type !== 'SERVICE' && (
+          <Field label="Vị trí (chi nhánh đang làm)">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {f.shelfIds.map((id) => (
+                <span key={id} className="k-chip" data-testid="shelf-chip">
+                  {shelves.find((x) => x.id === id)?.name ?? '…'}{' '}
+                  <button
+                    type="button"
+                    aria-label="Bỏ vị trí"
+                    onClick={() =>
+                      set(
+                        'shelfIds',
+                        f.shelfIds.filter((x) => x !== id),
+                      )
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <select
+                className="k-select"
+                aria-label="Thêm vị trí"
+                value=""
+                onChange={(e) => e.target.value && set('shelfIds', [...f.shelfIds, e.target.value])}
+              >
+                <option value="">Chọn vị trí…</option>
+                {shelves
+                  .filter((x) => !f.shelfIds.includes(x.id))
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+              </select>
+              <Button size="sm" onClick={() => void addShelf()} aria-label="Tạo vị trí mới">
+                +
+              </Button>
+            </div>
+          </Field>
+        )}
       </div>
+      {myBranches.length > 1 && (
+        <fieldset className="k-fieldset" data-testid="product-branches">
+          <legend>Chi nhánh kinh doanh</legend>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            {myBranches.map((b) => (
+              <Checkbox
+                key={b.id}
+                label={b.name}
+                checked={!f.inactiveBranchIds.includes(b.id)}
+                onChange={(v) =>
+                  set(
+                    'inactiveBranchIds',
+                    v ? f.inactiveBranchIds.filter((x) => x !== b.id) : [...f.inactiveBranchIds, b.id],
+                  )
+                }
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {!product && books.length > 0 && f.type !== 'COMBO' && (
+        <fieldset className="k-fieldset" data-testid="product-book-prices">
+          <legend>Giá theo bảng giá (để trống = theo công thức của bảng giá)</legend>
+          <div className="k-grid2">
+            {books.map((b) => (
+              <Field key={b.id} label={b.name}>
+                <PriceInput
+                  aria-label={`Giá ${b.name}`}
+                  value={bookPrices[b.id] ?? ''}
+                  onChange={(v) => setBookPrices((x) => ({ ...x, [b.id]: v }))}
+                />
+              </Field>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <Checkbox
         label="Bán trực tiếp (hiện trên màn hình bán hàng)"
         checked={f.allowsSale}

@@ -137,7 +137,7 @@ test('hàng hóa: Lưu & tạo thêm có tồn ban đầu, hàng mới tạo n�
   await expect(form.getByLabel('Nhóm hàng *').locator('option:checked')).toHaveText(catName)
   await form.getByRole('button', { name: 'Bỏ qua' }).click()
 
-  const first = page.locator('table.k-table tbody tr').first()
+  const first = page.locator('table.k-table tbody tr:not([data-testid="sum-row"])').first()
   await expect(first).toContainText(name)
   await expect(first).toContainText('7')
 })

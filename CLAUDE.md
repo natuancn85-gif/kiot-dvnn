@@ -97,6 +97,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Vòng 6 (CR-026): phiếu nhập có `supplier_invoice_no` (sửa qua `PATCH …/info`); gợi ý hàng lúc nhập dùng `GET /purchasing/purchase-receipts/product-hints`
   (tồn + giá nhập gần nhất). Thẻ kho trả `partnerName` / `txnPrice` đọc từ bảng chứng từ (không đọc bảng sổ ngoài `*Query`). Danh sách khách lọc theo
   nợ / tổng bán qua `PartnerQuery.customerStats`, mặc định mới tạo lên đầu.
+- Vòng 7 (CR-027): danh sách nhiều chi nhánh (vd. `GET /sales/invoices?branchIds=`) xét quyền **từng** chi nhánh (`PermissionService.branchAccess`);
+  tổng tồn danh sách hàng qua `StockQuery.sumOnHand`. Vị trí hàng (`shelfIds`) luôn theo chi nhánh đang làm.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

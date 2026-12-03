@@ -38,6 +38,7 @@
 | H6      | Gói 6: báo cáo theo nhân viên, kênh bán, xuất nhập tồn theo kỳ                                                                           | 6   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H6.md`, CR-024                                  |
 | H7      | Vòng 5: sửa / sao chép hóa đơn, sửa người bán / kênh / ghi chú, thêm hàng có tồn ban đầu, lọc + sắp xếp + dòng tổng                      | 7   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H7.md`, CR-025                                  |
 | H8      | Vòng 6: thẻ kho + tồn theo chi nhánh, phiếu nhập (số HĐ đầu vào, gợi ý giá nhập, ghi chú dòng, Excel), lọc khách hàng + sổ quỹ           | 7   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H8.md`, CR-026                                  |
+| H9      | Vòng 7: form hàng (trọng lượng, vị trí, chi nhánh kinh doanh, giá theo bảng giá), tổng tồn, hóa đơn nhiều chi nhánh, ĐVT phiếu nhập      | 7   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/H9.md`, CR-027                                  |
 | S22–S23 | Chuyển dữ liệu KiotViet, chạy thử                                                                                                        | 3   | ⬜                                                |                                                                |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
