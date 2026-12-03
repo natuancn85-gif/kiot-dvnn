@@ -1,6 +1,6 @@
 /**
  * Báo cáo bán hàng (S17, tối thiểu lát 2): theo ngày / chi nhánh / hàng hóa, khoảng ngày ≤ 1 năm, chi nhánh này hoặc toàn
- * chuỗi. `profit` = cùng dữ liệu, mở sẵn cột giá vốn / lợi nhuận gộp (chỉ khi có quyền xem giá vốn).
+ * chuỗi; Gói 6: theo nhân viên bán / kênh bán. `profit` = cùng dữ liệu, mở sẵn cột giá vốn / lợi nhuận gộp (chỉ khi có quyền xem giá vốn).
  */
 import { useEffect, useState } from 'react'
 import { businessDate, toD } from '@kiot/domain-core'
@@ -19,7 +19,7 @@ import { useSession } from '../../lib/session'
 import { BarChart } from './BarChart'
 import { RECALC_NOTE, type SalesReportRow } from './types'
 
-type GroupBy = 'day' | 'branch' | 'product'
+type GroupBy = 'day' | 'branch' | 'product' | 'staff' | 'channel'
 interface SalesReportDto {
   from: string
   to: string
@@ -37,6 +37,14 @@ const money = (key: keyof SalesReportRow, title: string): Column<SalesReportRow>
   render: (x) => formatMoney(x[key] as string | undefined),
 })
 
+const LABEL: Record<GroupBy, string> = {
+  day: 'Ngày',
+  branch: 'Chi nhánh',
+  product: 'Hàng hóa',
+  staff: 'Nhân viên bán',
+  channel: 'Kênh bán',
+}
+
 export function SalesReportPage({ profit = false }: { profit?: boolean }) {
   const s = useSession()
   const today = businessDate(new Date())
@@ -47,6 +55,8 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
   useEffect(() => {
+    // Đổi "Xem theo" nhanh: bỏ kết quả của lần tải cũ về muộn (trước đây bảng hiện số theo ngày dưới tiêu đề "Hàng hóa").
+    let stale = false
     setErr(null)
     setLoading(true)
     void api
@@ -56,9 +66,12 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
         groupBy,
         branchIds: scope,
       })
-      .then(setD)
-      .catch(setErr)
-      .finally(() => setLoading(false))
+      .then((x) => !stale && setD(x))
+      .catch((e) => !stale && setErr(e))
+      .finally(() => !stale && setLoading(false))
+    return () => {
+      stale = true
+    }
   }, [range.from, range.to, groupBy, scope, s.branchId, profit])
   const rows = d?.items ?? []
   const total = (k: keyof SalesReportRow) =>
@@ -66,7 +79,7 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
   const cols: Column<SalesReportRow>[] = [
     {
       key: 'label',
-      title: groupBy === 'day' ? 'Ngày' : groupBy === 'branch' ? 'Chi nhánh' : 'Hàng hóa',
+      title: LABEL[groupBy],
       render: (x) => (groupBy === 'day' ? x.label.split('-').reverse().join('/') : x.label),
     },
     ...(groupBy === 'product'
@@ -132,6 +145,8 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
               <option value="day">Theo ngày</option>
               <option value="branch">Theo chi nhánh</option>
               <option value="product">Theo hàng hóa</option>
+              <option value="staff">Theo nhân viên</option>
+              <option value="channel">Theo kênh bán</option>
             </select>
             {(s.me?.branches.length ?? 0) > 1 && (
               <select

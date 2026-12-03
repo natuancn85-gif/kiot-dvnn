@@ -105,4 +105,13 @@ test('Tổng quan, cuối ngày, chứng từ đã hủy, bán hàng theo hàng'
   await page.goto('/reports/sales')
   await page.getByLabel('Xem theo').selectOption('product')
   await expect(page.locator('tr', { hasText: NAME })).toContainText(keepNet)
+
+  // Gói 6: theo nhân viên bán (admin lập), xuất nhập tồn của hàng (bán 5, hủy 2 → xuất 3).
+  await page.getByLabel('Xem theo').selectOption('staff')
+  await expect(page.getByRole('columnheader', { name: 'Nhân viên bán' })).toBeVisible()
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+  await page.goto('/reports/inventory')
+  await expect(page.getByRole('heading', { name: 'Xuất nhập tồn' })).toBeVisible()
+  await page.getByLabel('Tìm hàng').fill(NAME)
+  await expect(page.locator('tr', { hasText: NAME })).toBeVisible()
 })

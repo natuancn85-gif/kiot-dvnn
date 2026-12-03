@@ -4,7 +4,7 @@
  */
 import { Controller, Get, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
-import { IsIn, IsOptional, IsString, Matches } from 'class-validator'
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator'
 import { DOC_TYPES } from '@kiot/contracts'
 import { type AuthContext, BranchScope, CurrentAuth, IsUuidStr } from '../platform'
 import { ReportsService } from './reports.service'
@@ -47,10 +47,23 @@ class SalesQuery {
   @IsOptional()
   @IsString()
   branchIds?: string
-  @ApiPropertyOptional({ enum: ['day', 'branch', 'product'] })
+  @ApiPropertyOptional({
+    enum: ['day', 'branch', 'product', 'staff', 'channel'],
+    description: 'staff = nhân viên bán, channel = kênh bán (Gói 6)',
+  })
   @IsOptional()
-  @IsIn(['day', 'branch', 'product'])
-  groupBy?: 'day' | 'branch' | 'product'
+  @IsIn(['day', 'branch', 'product', 'staff', 'channel'])
+  groupBy?: 'day' | 'branch' | 'product' | 'staff' | 'channel'
+}
+class StockMovementQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({ description: 'mã / tên hàng' }) @IsOptional() @IsString() @MaxLength(100) q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
 }
 
 @ApiTags('reports')
@@ -107,6 +120,19 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       ...(q.groupBy ? { groupBy: q.groupBy } : {}),
+    })
+  }
+
+  /** Gói 6: xuất nhập tồn theo kỳ (tồn đầu, nhập, xuất, tồn cuối theo hàng; giá trị khi có cost.view). */
+  @Get('stock-movement')
+  @BranchScope()
+  async stockMovement(@CurrentAuth() a: AuthContext, @Query() q: StockMovementQuery) {
+    const sc = await this.reports.scope(a, 'report.inventory.view', q.branchIds)
+    return this.reports.stockMovement(sc, {
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.q ? { q: q.q } : {}),
+      ...(q.categoryId ? { categoryId: q.categoryId } : {}),
     })
   }
 
