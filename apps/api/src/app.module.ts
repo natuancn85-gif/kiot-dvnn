@@ -3,6 +3,7 @@ import { DbModule } from './db.module'
 import { HealthController } from './health/health.controller'
 import { CashbookModule } from './modules/cashbook'
 import { CatalogModule } from './modules/catalog'
+import { HrModule } from './modules/hr'
 import { InventoryModule } from './modules/inventory'
 import { PartnersModule } from './modules/partners'
 import { PromotionsModule } from './modules/promotions'
@@ -25,6 +26,7 @@ import { SyncModule } from './modules/sync'
     InventoryModule,
     SyncModule,
     ReportsModule,
+    HrModule,
   ],
   controllers: [HealthController],
 })

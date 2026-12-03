@@ -897,6 +897,166 @@ export const cashFunds = pgTable("cash_funds", {
 	check("cash_funds_type_check", sql`type = ANY (ARRAY['CASH'::text, 'BANK'::text, 'WALLET'::text])`),
 ]);
 
+export const commissionTables = pgTable("commission_tables", {
+	id: uuid().primaryKey().notNull(),
+	name: text().notNull(),
+	status: text().default('ACTIVE').notNull(),
+	branchIds: uuid("branch_ids").array(),
+	note: text(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	check("commission_tables_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const commissionTableItems = pgTable("commission_table_items", {
+	id: uuid().primaryKey().notNull(),
+	tableId: uuid("table_id").notNull(),
+	productId: uuid("product_id"),
+	categoryId: uuid("category_id"),
+	kind: text().notNull(),
+	value: numeric({ precision: 18, scale:  4 }).notNull(),
+}, (table) => [
+	uniqueIndex("commission_items_category_uq").using("btree", table.tableId.asc().nullsLast().op("uuid_ops"), table.categoryId.asc().nullsLast().op("uuid_ops")).where(sql`(category_id IS NOT NULL)`),
+	uniqueIndex("commission_items_product_uq").using("btree", table.tableId.asc().nullsLast().op("uuid_ops"), table.productId.asc().nullsLast().op("uuid_ops")).where(sql`(product_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.categoryId],
+			foreignColumns: [categories.id],
+			name: "commission_table_items_category_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "commission_table_items_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.tableId],
+			foreignColumns: [commissionTables.id],
+			name: "commission_table_items_table_id_fkey"
+		}).onDelete("cascade"),
+	check("commission_table_items_check", sql`(product_id IS NULL) <> (category_id IS NULL)`),
+	check("commission_table_items_check1", sql`(kind = 'AMOUNT'::text) OR (value <= (100)::numeric)`),
+	check("commission_table_items_kind_check", sql`kind = ANY (ARRAY['PERCENT'::text, 'AMOUNT'::text])`),
+	check("commission_table_items_value_check", sql`value >= (0)::numeric`),
+]);
+
+export const employees = pgTable("employees", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	attendanceCode: text("attendance_code"),
+	name: text().notNull(),
+	phone: text(),
+	idNumber: text("id_number"),
+	birthDate: date("birth_date"),
+	gender: text(),
+	email: text(),
+	address: text(),
+	department: text(),
+	jobTitle: text("job_title"),
+	startDate: date("start_date"),
+	userId: uuid("user_id"),
+	payBranchId: uuid("pay_branch_id").notNull(),
+	status: text().default('ACTIVE').notNull(),
+	note: text(),
+	salaryBasis: text("salary_basis"),
+	baseRate: numeric("base_rate", { precision: 18, scale:  2 }).default('0').notNull(),
+	standardDays: integer("standard_days").default(26).notNull(),
+	overtimePerHour: numeric("overtime_per_hour", { precision: 18, scale:  2 }).default('0').notNull(),
+	bonusTiers: jsonb("bonus_tiers").default([]).notNull(),
+	allowances: jsonb().default([]).notNull(),
+	deductions: jsonb().default([]).notNull(),
+	commissionTableId: uuid("commission_table_id"),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	uniqueIndex("employees_attendance_code_uq").using("btree", table.attendanceCode.asc().nullsLast().op("text_ops")).where(sql`((attendance_code IS NOT NULL) AND (deleted_at IS NULL))`),
+	index("employees_pay_branch_idx").using("btree", table.payBranchId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.commissionTableId],
+			foreignColumns: [commissionTables.id],
+			name: "employees_commission_table_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "employees_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.payBranchId],
+			foreignColumns: [branches.id],
+			name: "employees_pay_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "employees_user_id_fkey"
+		}),
+	unique("employees_code_key").on(table.code),
+	unique("employees_user_id_key").on(table.userId),
+	check("employees_base_rate_check", sql`(base_rate >= (0)::numeric) AND (base_rate = trunc(base_rate))`),
+	check("employees_gender_check", sql`gender = ANY (ARRAY['MALE'::text, 'FEMALE'::text])`),
+	check("employees_overtime_per_hour_check", sql`overtime_per_hour >= (0)::numeric`),
+	check("employees_salary_basis_check", sql`salary_basis = ANY (ARRAY['SHIFT'::text, 'HOUR'::text, 'STANDARD_DAY'::text, 'FIXED'::text])`),
+	check("employees_standard_days_check", sql`(standard_days >= 1) AND (standard_days <= 31)`),
+	check("employees_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const workShifts = pgTable("work_shifts", {
+	id: uuid().primaryKey().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	name: text().notNull(),
+	startTime: text("start_time").notNull(),
+	endTime: text("end_time").notNull(),
+	status: text().default('ACTIVE').notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("work_shifts_branch_idx").using("btree", table.branchId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "work_shifts_branch_id_fkey"
+		}),
+	check("work_shifts_end_time_check", sql`end_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text`),
+	check("work_shifts_start_time_check", sql`start_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text`),
+	check("work_shifts_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const workSchedules = pgTable("work_schedules", {
+	id: uuid().primaryKey().notNull(),
+	employeeId: uuid("employee_id").notNull(),
+	shiftId: uuid("shift_id").notNull(),
+	branchId: uuid("branch_id").notNull(),
+	workDate: date("work_date").notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("work_schedules_branch_date_idx").using("btree", table.branchId.asc().nullsLast().op("date_ops"), table.workDate.asc().nullsLast().op("date_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "work_schedules_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "work_schedules_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.employeeId],
+			foreignColumns: [employees.id],
+			name: "work_schedules_employee_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.shiftId],
+			foreignColumns: [workShifts.id],
+			name: "work_schedules_shift_id_fkey"
+		}),
+	unique("work_schedules_employee_id_shift_id_work_date_key").on(table.employeeId, table.shiftId, table.workDate),
+]);
+
 export const cashVoucherTypes = pgTable("cash_voucher_types", {
 	id: uuid().primaryKey().notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -922,6 +1082,55 @@ export const cashVoucherTypes = pgTable("cash_voucher_types", {
 	unique("cash_voucher_types_system_code_key").on(table.systemCode),
 	check("cash_voucher_types_direction_check", sql`direction = ANY (ARRAY['IN'::text, 'OUT'::text])`),
 	check("cash_voucher_types_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const attendances = pgTable("attendances", {
+	id: uuid().primaryKey().notNull(),
+	employeeId: uuid("employee_id").notNull(),
+	shiftId: uuid("shift_id").notNull(),
+	branchId: uuid("branch_id").notNull(),
+	workDate: date("work_date").notNull(),
+	status: text().notNull(),
+	checkIn: text("check_in"),
+	checkOut: text("check_out"),
+	workedMinutes: integer("worked_minutes").default(0).notNull(),
+	lateMinutes: integer("late_minutes").default(0).notNull(),
+	earlyMinutes: integer("early_minutes").default(0).notNull(),
+	overtimeMinutes: integer("overtime_minutes").default(0).notNull(),
+	note: text(),
+	updatedBy: uuid("updated_by").notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("attendances_branch_date_idx").using("btree", table.branchId.asc().nullsLast().op("date_ops"), table.workDate.asc().nullsLast().op("uuid_ops")),
+	index("attendances_employee_date_idx").using("btree", table.employeeId.asc().nullsLast().op("uuid_ops"), table.workDate.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "attendances_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.employeeId],
+			foreignColumns: [employees.id],
+			name: "attendances_employee_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.shiftId],
+			foreignColumns: [workShifts.id],
+			name: "attendances_shift_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "attendances_updated_by_fkey"
+		}),
+	unique("attendances_employee_id_shift_id_work_date_key").on(table.employeeId, table.shiftId, table.workDate),
+	check("attendances_check_in_check", sql`check_in ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text`),
+	check("attendances_check_out_check", sql`check_out ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text`),
+	check("attendances_early_minutes_check", sql`early_minutes >= 0`),
+	check("attendances_late_minutes_check", sql`late_minutes >= 0`),
+	check("attendances_overtime_minutes_check", sql`overtime_minutes >= 0`),
+	check("attendances_status_check", sql`status = ANY (ARRAY['WORKED'::text, 'LEAVE_PAID'::text, 'LEAVE_UNPAID'::text])`),
+	check("attendances_worked_minutes_check", sql`worked_minutes >= 0`),
 ]);
 
 export const saleChannels = pgTable("sale_channels", {
@@ -990,6 +1199,52 @@ export const shifts = pgTable("shifts", {
 		}),
 	unique("shifts_code_key").on(table.code),
 	check("shifts_status_check", sql`status = ANY (ARRAY['OPEN'::text, 'CLOSED'::text])`),
+]);
+
+export const paysheets = pgTable("paysheets", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	name: text().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	periodStart: date("period_start").notNull(),
+	periodEnd: date("period_end").notNull(),
+	status: text().default('DRAFT').notNull(),
+	total: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	note: text(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	calculatedAt: timestamp("calculated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	lockedAt: timestamp("locked_at", { withTimezone: true, mode: 'string' }),
+	lockedBy: uuid("locked_by"),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelledBy: uuid("cancelled_by"),
+}, (table) => [
+	index("paysheets_branch_idx").using("btree", table.branchId.asc().nullsLast().op("date_ops"), table.periodStart.desc().nullsFirst().op("date_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "paysheets_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.cancelledBy],
+			foreignColumns: [users.id],
+			name: "paysheets_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "paysheets_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.lockedBy],
+			foreignColumns: [users.id],
+			name: "paysheets_locked_by_fkey"
+		}),
+	unique("paysheets_code_key").on(table.code),
+	check("paysheets_check", sql`period_end >= period_start`),
+	check("paysheets_check1", sql`(status = 'CANCELLED'::text) = (cancelled_at IS NOT NULL)`),
+	check("paysheets_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'LOCKED'::text, 'CANCELLED'::text])`),
 ]);
 
 export const cashDocs = pgTable("cash_docs", {
@@ -1086,6 +1341,48 @@ export const cashDocAllocations = pgTable("cash_doc_allocations", {
 			name: "cash_doc_allocations_cash_doc_id_fkey"
 		}),
 	check("cash_doc_allocations_amount_check", sql`amount > (0)::numeric`),
+]);
+
+export const payslips = pgTable("payslips", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	paysheetId: uuid("paysheet_id").notNull(),
+	employeeId: uuid("employee_id").notNull(),
+	workShifts: integer("work_shifts").default(0).notNull(),
+	workDays: integer("work_days").default(0).notNull(),
+	workMinutes: integer("work_minutes").default(0).notNull(),
+	lateCount: integer("late_count").default(0).notNull(),
+	earlyCount: integer("early_count").default(0).notNull(),
+	overtimeMinutes: integer("overtime_minutes").default(0).notNull(),
+	revenue: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	baseSalary: numeric("base_salary", { precision: 18, scale:  2 }).default('0').notNull(),
+	overtimePay: numeric("overtime_pay", { precision: 18, scale:  2 }).default('0').notNull(),
+	bonus: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	commission: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	allowance: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	deduction: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	extraBonus: numeric("extra_bonus", { precision: 18, scale:  2 }).default('0').notNull(),
+	extraDeduction: numeric("extra_deduction", { precision: 18, scale:  2 }).default('0').notNull(),
+	total: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	setup: jsonb().default({}).notNull(),
+	note: text(),
+}, (table) => [
+	index("payslips_employee_idx").using("btree", table.employeeId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.employeeId],
+			foreignColumns: [employees.id],
+			name: "payslips_employee_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.paysheetId],
+			foreignColumns: [paysheets.id],
+			name: "payslips_paysheet_id_fkey"
+		}),
+	unique("payslips_code_key").on(table.code),
+	unique("payslips_paysheet_id_employee_id_key").on(table.paysheetId, table.employeeId),
+	check("payslips_check", sql`total = (((((((base_salary + overtime_pay) + bonus) + commission) + allowance) + extra_bonus) - deduction) - extra_deduction)`),
+	check("payslips_extra_bonus_check", sql`extra_bonus >= (0)::numeric`),
+	check("payslips_extra_deduction_check", sql`extra_deduction >= (0)::numeric`),
 ]);
 
 export const paymentDiscounts = pgTable("payment_discounts", {
@@ -3504,6 +3801,24 @@ export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 			name: "user_product_group_scopes_user_id_fkey"
 		}),
 	primaryKey({ columns: [table.userId, table.categoryId], name: "user_product_group_scopes_pkey"}),
+]);
+
+export const employeeBranches = pgTable("employee_branches", {
+	employeeId: uuid("employee_id").notNull(),
+	branchId: uuid("branch_id").notNull(),
+}, (table) => [
+	index("employee_branches_branch_idx").using("btree", table.branchId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "employee_branches_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.employeeId],
+			foreignColumns: [employees.id],
+			name: "employee_branches_employee_id_fkey"
+		}).onDelete("cascade"),
+	primaryKey({ columns: [table.employeeId, table.branchId], name: "employee_branches_pkey"}),
 ]);
 
 export const purchaseCostTypeBranches = pgTable("purchase_cost_type_branches", {

@@ -90,6 +90,16 @@ export {
   userPermissionOverrides,
   customerGroupMembers,
   invariantRuns,
+  // G1 (CR-038): nhân viên.
+  commissionTables,
+  commissionTableItems,
+  employees,
+  employeeBranches,
+  workShifts,
+  workSchedules,
+  attendances,
+  paysheets,
+  payslips,
 } from './generated/schema'
 export { auditLogs } from './audit-logs'
 export { xid8 } from './types'

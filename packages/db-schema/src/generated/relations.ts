@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, userProductGroupScopes, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, brands, products, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, commissionTableItems, commissionTables, employees, workShifts, workSchedules, cashVoucherTypes, attendances, saleChannels, shifts, paysheets, cashDocs, cashDocAllocations, payslips, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakeLines, stocktakes, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, userProductGroupScopes, employeeBranches, purchaseCostTypeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -131,12 +131,20 @@ export const usersRelations = relations(users, ({one, many}) => ({
 	cashFunds_updatedBy: many(cashFunds, {
 		relationName: "cashFunds_updatedBy_users_id"
 	}),
+	employees_createdBy: many(employees, {
+		relationName: "employees_createdBy_users_id"
+	}),
+	employees_userId: many(employees, {
+		relationName: "employees_userId_users_id"
+	}),
+	workSchedules: many(workSchedules),
 	cashVoucherTypes_createdBy: many(cashVoucherTypes, {
 		relationName: "cashVoucherTypes_createdBy_users_id"
 	}),
 	cashVoucherTypes_updatedBy: many(cashVoucherTypes, {
 		relationName: "cashVoucherTypes_updatedBy_users_id"
 	}),
+	attendances: many(attendances),
 	saleChannels_createdBy: many(saleChannels, {
 		relationName: "saleChannels_createdBy_users_id"
 	}),
@@ -148,6 +156,15 @@ export const usersRelations = relations(users, ({one, many}) => ({
 	}),
 	shifts_userId: many(shifts, {
 		relationName: "shifts_userId_users_id"
+	}),
+	paysheets_cancelledBy: many(paysheets, {
+		relationName: "paysheets_cancelledBy_users_id"
+	}),
+	paysheets_createdBy: many(paysheets, {
+		relationName: "paysheets_createdBy_users_id"
+	}),
+	paysheets_lockedBy: many(paysheets, {
+		relationName: "paysheets_lockedBy_users_id"
 	}),
 	cashDocs_cancelledBy: many(cashDocs, {
 		relationName: "cashDocs_cancelledBy_users_id"
@@ -353,7 +370,12 @@ export const branchesRelations = relations(branches, ({one, many}) => ({
 	customers: many(customers),
 	suppliers: many(suppliers),
 	cashFunds: many(cashFunds),
+	employees: many(employees),
+	workShifts: many(workShifts),
+	workSchedules: many(workSchedules),
+	attendances: many(attendances),
 	shifts: many(shifts),
+	paysheets: many(paysheets),
 	cashDocs: many(cashDocs),
 	paymentDiscounts: many(paymentDiscounts),
 	purchaseReceipts: many(purchaseReceipts),
@@ -384,6 +406,7 @@ export const branchesRelations = relations(branches, ({one, many}) => ({
 	postedDocMetrics: many(postedDocMetrics),
 	customerSaleEntries: many(customerSaleEntries),
 	orders: many(orders),
+	employeeBranches: many(employeeBranches),
 	purchaseCostTypeBranches: many(purchaseCostTypeBranches),
 	productShelves: many(productShelves),
 	cashFundBranches: many(cashFundBranches),
@@ -565,6 +588,7 @@ export const categoriesRelations = relations(categories, ({one, many}) => ({
 		relationName: "categories_updatedBy_users_id"
 	}),
 	products: many(products),
+	commissionTableItems: many(commissionTableItems),
 	userProductGroupScopes: many(userProductGroupScopes),
 }));
 
@@ -629,6 +653,7 @@ export const productsRelations = relations(products, ({one, many}) => ({
 	priceHistories: many(priceHistory),
 	productLots: many(productLots),
 	productSerials: many(productSerials),
+	commissionTableItems: many(commissionTableItems),
 	purchaseReceiptLines_baseProductId: many(purchaseReceiptLines, {
 		relationName: "purchaseReceiptLines_baseProductId_products_id"
 	}),
@@ -954,6 +979,79 @@ export const cashFundsRelations = relations(cashFunds, ({one, many}) => ({
 	fundDailies: many(fundDaily),
 }));
 
+export const commissionTableItemsRelations = relations(commissionTableItems, ({one}) => ({
+	category: one(categories, {
+		fields: [commissionTableItems.categoryId],
+		references: [categories.id]
+	}),
+	product: one(products, {
+		fields: [commissionTableItems.productId],
+		references: [products.id]
+	}),
+	commissionTable: one(commissionTables, {
+		fields: [commissionTableItems.tableId],
+		references: [commissionTables.id]
+	}),
+}));
+
+export const commissionTablesRelations = relations(commissionTables, ({many}) => ({
+	commissionTableItems: many(commissionTableItems),
+	employees: many(employees),
+}));
+
+export const employeesRelations = relations(employees, ({one, many}) => ({
+	commissionTable: one(commissionTables, {
+		fields: [employees.commissionTableId],
+		references: [commissionTables.id]
+	}),
+	user_createdBy: one(users, {
+		fields: [employees.createdBy],
+		references: [users.id],
+		relationName: "employees_createdBy_users_id"
+	}),
+	branch: one(branches, {
+		fields: [employees.payBranchId],
+		references: [branches.id]
+	}),
+	user_userId: one(users, {
+		fields: [employees.userId],
+		references: [users.id],
+		relationName: "employees_userId_users_id"
+	}),
+	workSchedules: many(workSchedules),
+	attendances: many(attendances),
+	payslips: many(payslips),
+	employeeBranches: many(employeeBranches),
+}));
+
+export const workShiftsRelations = relations(workShifts, ({one, many}) => ({
+	branch: one(branches, {
+		fields: [workShifts.branchId],
+		references: [branches.id]
+	}),
+	workSchedules: many(workSchedules),
+	attendances: many(attendances),
+}));
+
+export const workSchedulesRelations = relations(workSchedules, ({one}) => ({
+	branch: one(branches, {
+		fields: [workSchedules.branchId],
+		references: [branches.id]
+	}),
+	user: one(users, {
+		fields: [workSchedules.createdBy],
+		references: [users.id]
+	}),
+	employee: one(employees, {
+		fields: [workSchedules.employeeId],
+		references: [employees.id]
+	}),
+	workShift: one(workShifts, {
+		fields: [workSchedules.shiftId],
+		references: [workShifts.id]
+	}),
+}));
+
 export const cashVoucherTypesRelations = relations(cashVoucherTypes, ({one, many}) => ({
 	user_createdBy: one(users, {
 		fields: [cashVoucherTypes.createdBy],
@@ -967,6 +1065,25 @@ export const cashVoucherTypesRelations = relations(cashVoucherTypes, ({one, many
 	}),
 	cashDocs: many(cashDocs),
 	cashVouchers: many(cashVouchers),
+}));
+
+export const attendancesRelations = relations(attendances, ({one}) => ({
+	branch: one(branches, {
+		fields: [attendances.branchId],
+		references: [branches.id]
+	}),
+	employee: one(employees, {
+		fields: [attendances.employeeId],
+		references: [employees.id]
+	}),
+	workShift: one(workShifts, {
+		fields: [attendances.shiftId],
+		references: [workShifts.id]
+	}),
+	user: one(users, {
+		fields: [attendances.updatedBy],
+		references: [users.id]
+	}),
 }));
 
 export const saleChannelsRelations = relations(saleChannels, ({one, many}) => ({
@@ -1011,6 +1128,29 @@ export const shiftsRelations = relations(shifts, ({one, many}) => ({
 	shiftTotals: many(shiftTotals),
 }));
 
+export const paysheetsRelations = relations(paysheets, ({one, many}) => ({
+	branch: one(branches, {
+		fields: [paysheets.branchId],
+		references: [branches.id]
+	}),
+	user_cancelledBy: one(users, {
+		fields: [paysheets.cancelledBy],
+		references: [users.id],
+		relationName: "paysheets_cancelledBy_users_id"
+	}),
+	user_createdBy: one(users, {
+		fields: [paysheets.createdBy],
+		references: [users.id],
+		relationName: "paysheets_createdBy_users_id"
+	}),
+	user_lockedBy: one(users, {
+		fields: [paysheets.lockedBy],
+		references: [users.id],
+		relationName: "paysheets_lockedBy_users_id"
+	}),
+	payslips: many(payslips),
+}));
+
 export const cashDocsRelations = relations(cashDocs, ({one, many}) => ({
 	branch: one(branches, {
 		fields: [cashDocs.branchId],
@@ -1053,6 +1193,17 @@ export const cashDocAllocationsRelations = relations(cashDocAllocations, ({one})
 	cashDoc: one(cashDocs, {
 		fields: [cashDocAllocations.cashDocId],
 		references: [cashDocs.id]
+	}),
+}));
+
+export const payslipsRelations = relations(payslips, ({one}) => ({
+	employee: one(employees, {
+		fields: [payslips.employeeId],
+		references: [employees.id]
+	}),
+	paysheet: one(paysheets, {
+		fields: [payslips.paysheetId],
+		references: [paysheets.id]
 	}),
 }));
 
@@ -2211,6 +2362,17 @@ export const userProductGroupScopesRelations = relations(userProductGroupScopes,
 	user: one(users, {
 		fields: [userProductGroupScopes.userId],
 		references: [users.id]
+	}),
+}));
+
+export const employeeBranchesRelations = relations(employeeBranches, ({one}) => ({
+	branch: one(branches, {
+		fields: [employeeBranches.branchId],
+		references: [branches.id]
+	}),
+	employee: one(employees, {
+		fields: [employeeBranches.employeeId],
+		references: [employees.id]
 	}),
 }));
 
