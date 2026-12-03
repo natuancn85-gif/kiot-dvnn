@@ -1,15 +1,32 @@
 import type { NotificationDto, Page } from '@kiot/api-client'
-import { Button, DataTable, ErrorBanner, PageHeader, formatDateTime } from '@kiot/ui'
+import { Badge, Button, DataTable, ErrorBanner, PageHeader, formatDateTime } from '@kiot/ui'
+import { useNavigate } from 'react-router'
 import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { showNotification } from './notification-text'
 
-/** Tên mẫu thông báo → câu hiển thị. Module gửi thông báo thêm mẫu vào đây. */
-export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
-  NEG_STOCK: (d) => `Cảnh báo bán âm kho${d.code ? `: ${d.code}` : ''}`,
-  TRANSFER_DISCREPANCY: (d) => `Phiếu chuyển ${d.code ?? ''} có báo lệch`,
+export { NOTIFICATION_TEXT, showNotification } from './notification-text'
+
+/** Mở trang của thông báo: đánh dấu đã đọc, đổi sang chi nhánh của thông báo nếu khác chi nhánh đang làm. */
+export function useOpenNotification() {
+  const s = useSession()
+  const nav = useNavigate()
+  const branchName = (id: unknown) => s.me?.branches.find((b) => b.id === id)?.name ?? 'chi nhánh khác'
+  const open = async (n: NotificationDto) => {
+    if (!n.readAt)
+      await api.post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false }).catch(() => {})
+    const to = showNotification(n, { branchName }).to
+    if (!to) return
+    if (n.branchId && n.branchId !== s.branchId && s.me?.branches.some((b) => b.id === n.branchId))
+      await s.switchBranch(n.branchId)
+    void nav(to)
+  }
+  return { open, branchName }
 }
 
 export function NotificationsPage() {
+  const { open, branchName } = useOpenNotification()
   const page = usePage<NotificationDto>(
     (cursor) =>
       api.get<Page<NotificationDto>>('/api/v1/platform/notifications', { cursor }, { branch: false }),
@@ -38,26 +55,39 @@ export function NotificationsPage() {
         loading={page.loading}
         hasMore={page.hasMore}
         onLoadMore={page.loadMore}
+        empty="Chưa có thông báo"
         onRowClick={async (n) => {
-          if (!n.readAt) {
-            await api.post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false })
-            page.setRows((r) =>
-              r.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)),
-            )
-          }
+          page.setRows((r) => r.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)))
+          await open(n)
         }}
         columns={[
-          { key: 'createdAt', title: 'Thời gian', render: (n) => formatDateTime(n.createdAt) },
+          { key: 'createdAt', title: 'Thời gian', width: 150, render: (n) => formatDateTime(n.createdAt) },
           {
             key: 'template',
             title: 'Nội dung',
-            render: (n) => (
-              <span style={{ fontWeight: n.readAt ? 400 : 600 }}>
-                {NOTIFICATION_TEXT[n.template]?.(n.data) ?? n.template}
-              </span>
-            ),
+            render: (n) => {
+              const x = showNotification(n, { branchName })
+              return (
+                <span style={{ fontWeight: n.readAt ? 400 : 600 }}>
+                  {x.title}
+                  {x.detail && <span className="k-muted"> · {x.detail}</span>}
+                </span>
+              )
+            },
+            exportValue: (n) => showNotification(n, { branchName }).title,
           },
-          { key: 'readAt', title: 'Đã đọc', render: (n) => (n.readAt ? '✓' : '') },
+          {
+            key: 'branchId',
+            title: 'Chi nhánh',
+            width: 180,
+            render: (n) => (n.branchId ? branchName(n.branchId) : ''),
+          },
+          {
+            key: 'readAt',
+            title: 'Trạng thái',
+            width: 110,
+            render: (n) => (n.readAt ? <span className="k-muted">Đã đọc</span> : <Badge tone="info">Mới</Badge>),
+          },
         ]}
       />
     </div>

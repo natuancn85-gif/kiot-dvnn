@@ -10,6 +10,8 @@ import { type AuthContext, BranchScope, CurrentAuth, IsUuidStr } from '../platfo
 import { ReportsService } from './reports.service'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const BRANCH_LIST = /^(all|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99})$/i
+const GROUPS = ['day', 'branch', 'product', 'category', 'staff', 'channel'] as const
 class DashboardQuery {
   @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
   @IsOptional()
@@ -35,8 +37,16 @@ class EndOfDayQuery {
 class CancelledQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
   @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @Matches(BRANCH_LIST)
+  branchId?: string
   @ApiPropertyOptional({ enum: DOC_TYPES }) @IsOptional() @IsIn(DOC_TYPES) docType?: string
+  @ApiPropertyOptional({ description: 'mã chứng từ / lý do / người hủy' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -48,12 +58,21 @@ class SalesQuery {
   @IsString()
   branchIds?: string
   @ApiPropertyOptional({
-    enum: ['day', 'branch', 'product', 'staff', 'channel'],
-    description: 'staff = nhân viên bán, channel = kênh bán (Gói 6)',
+    enum: GROUPS,
+    description: 'staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng',
   })
   @IsOptional()
-  @IsIn(['day', 'branch', 'product', 'staff', 'channel'])
-  groupBy?: 'day' | 'branch' | 'product' | 'staff' | 'channel'
+  @IsIn(GROUPS)
+  groupBy?: (typeof GROUPS)[number]
+  @ApiPropertyOptional({ description: 'Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string
+  @ApiPropertyOptional({ description: 'Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con)' })
+  @IsOptional()
+  @IsUuidStr()
+  categoryId?: string
 }
 class BusinessResultQuery {
   @ApiPropertyOptional({ example: '2026-01-01' }) @IsOptional() @Matches(DAY) from?: string
@@ -118,6 +137,7 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       ...(q.docType ? { docType: q.docType } : {}),
+      ...(q.q?.trim() ? { q: q.q.trim() } : {}),
       ...(q.cursor ? { cursor: q.cursor } : {}),
       ...(q.limit ? { limit: Number.parseInt(q.limit, 10) } : {}),
     })
@@ -132,6 +152,8 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       ...(q.groupBy ? { groupBy: q.groupBy } : {}),
+      ...(q.q?.trim() ? { q: q.q.trim() } : {}),
+      ...(q.categoryId ? { categoryId: q.categoryId } : {}),
     })
   }
 
@@ -157,6 +179,8 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       groupBy: q.groupBy ?? 'product',
+      ...(q.q?.trim() ? { q: q.q.trim() } : {}),
+      ...(q.categoryId ? { categoryId: q.categoryId } : {}),
     })
   }
 

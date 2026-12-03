@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState, type ComponentType } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 import {
   BarChart3,
   Bell as BellIcon,
@@ -17,7 +17,9 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { Spinner } from '@kiot/ui'
+import type { NotificationDto, Page } from '@kiot/api-client'
+import { Spinner, formatDateTime } from '@kiot/ui'
+import { showNotification, useOpenNotification } from '../features/platform/NotificationsPage'
 import { api } from '../lib/api'
 import { SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
@@ -26,34 +28,106 @@ import './shell.css'
 
 export { guessPosUrl }
 
+/** Chuông thông báo: số chưa đọc (1 phút / lần) + bảng 8 thông báo mới nhất bằng tiếng Việt, bấm để mở chứng từ. */
 function Bell() {
   const [n, setN] = useState(0)
-  useEffect(() => {
-    let stop = false
-    const tick = async () => {
-      try {
-        const r = await api.get<{ unreadCount: number }>(
-          '/api/v1/platform/notifications',
-          { unread: true, limit: 1 },
-          { branch: false },
-        )
-        if (!stop) setN(r.unreadCount)
-      } catch {
-        /* bỏ qua */
-      }
-    }
-    void tick()
-    const t = setInterval(tick, 60_000)
-    return () => {
-      stop = true
-      clearInterval(t)
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<NotificationDto[] | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  const loc = useLocation()
+  const { open: openOne, branchName } = useOpenNotification()
+  const tick = useCallback(async () => {
+    try {
+      const r = await api.get<{ unreadCount: number }>(
+        '/api/v1/platform/notifications',
+        { unread: true, limit: 1 },
+        { branch: false },
+      )
+      setN(r.unreadCount)
+    } catch {
+      /* bỏ qua */
     }
   }, [])
+  useEffect(() => {
+    void tick()
+    const t = setInterval(() => void tick(), 60_000)
+    return () => clearInterval(t)
+  }, [tick])
+  useEffect(() => setOpen(false), [loc.pathname])
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    setItems(null)
+    void api
+      .get<Page<NotificationDto>>('/api/v1/platform/notifications', { limit: 8 }, { branch: false })
+      .then((r) => setItems(r.items))
+      .catch(() => setItems([]))
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
   return (
-    <Link to="/notifications" className="w-bell" title="Thông báo" aria-label={`Thông báo (${n} chưa đọc)`}>
-      <BellIcon size={18} strokeWidth={2} />
-      {n > 0 && <b>{n > 99 ? '99+' : n}</b>}
-    </Link>
+    <div className="w-bell-wrap" ref={ref}>
+      <button
+        type="button"
+        className="w-bell"
+        title="Thông báo"
+        aria-label={`Thông báo (${n} chưa đọc)`}
+        aria-expanded={open}
+        onClick={() => setOpen((x) => !x)}
+      >
+        <BellIcon size={18} strokeWidth={2} />
+        {n > 0 && <b>{n > 99 ? '99+' : n}</b>}
+      </button>
+      {open && (
+        <div className="w-bell-panel" role="dialog" aria-label="Thông báo mới">
+          <div className="w-bell-panel__head">
+            <b>Thông báo</b>
+            {n > 0 && (
+              <button
+                type="button"
+                className="w-bell-panel__link"
+                onClick={async () => {
+                  await api.post('/api/v1/platform/notifications/read-all', undefined, { branch: false })
+                  setItems((x) => x?.map((i) => ({ ...i, readAt: i.readAt ?? new Date().toISOString() })) ?? x)
+                  setN(0)
+                }}
+              >
+                Đánh dấu đã đọc hết
+              </button>
+            )}
+          </div>
+          {items === null && <div className="w-bell-panel__empty">Đang tải…</div>}
+          {items?.length === 0 && <div className="w-bell-panel__empty">Chưa có thông báo</div>}
+          {items?.map((x) => {
+            const t = showNotification(x, { branchName })
+            return (
+              <button
+                type="button"
+                key={x.id}
+                className={`w-bell-item${x.readAt ? '' : ' is-unread'}${t.tone === 'warning' ? ' is-warning' : ''}`}
+                onClick={async () => {
+                  setOpen(false)
+                  await openOne(x)
+                  void tick()
+                }}
+              >
+                <span className="w-bell-item__title">{t.title}</span>
+                {t.detail && <span className="w-bell-item__detail">{t.detail}</span>}
+                <span className="w-bell-item__time">
+                  {formatDateTime(x.createdAt)}
+                  {x.branchId ? ` · ${branchName(x.branchId)}` : ''}
+                </span>
+              </button>
+            )
+          })}
+          <Link to="/notifications" className="w-bell-panel__all">
+            Xem tất cả thông báo
+          </Link>
+        </div>
+      )}
+    </div>
   )
 }
 

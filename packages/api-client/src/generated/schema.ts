@@ -11843,8 +11843,11 @@ export interface operations {
             query?: {
                 from?: string;
                 to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchId?: string;
                 docType?: "HD" | "HDO" | "TH" | "PN" | "THN" | "CH" | "CHN" | "KK" | "XH" | "XD" | "SX" | "PT" | "PC" | "CKTT" | "DCN" | "KC" | "DH" | "DHN";
+                /** @description mã chứng từ / lý do / người hủy */
+                q?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -11872,8 +11875,12 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6) */
-                groupBy?: "day" | "branch" | "product" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
+                q?: string;
+                /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */
+                categoryId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -11927,8 +11934,12 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6) */
-                groupBy?: "day" | "branch" | "product" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
+                q?: string;
+                /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */
+                categoryId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

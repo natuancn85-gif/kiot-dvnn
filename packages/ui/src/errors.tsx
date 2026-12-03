@@ -54,15 +54,94 @@ export const ERROR_TEXT: Record<ClientErrorCode, string> = {
 export function errorText(e: unknown): string {
   if (typeof e === 'string' && e) return e
   if (e instanceof ApiError) return e.message || ERROR_TEXT[e.code] || ERROR_TEXT.INTERNAL_ERROR
-  if (e instanceof Error && e.message) return e.message
+  if (e instanceof TypeError) return ERROR_TEXT.NETWORK_ERROR
+  if (e instanceof Error && e.message) return /[À-ỹ]/.test(e.message) ? e.message : ERROR_TEXT.INTERNAL_ERROR
   return ERROR_TEXT.INTERNAL_ERROR
+}
+
+/** Tên trường gửi lên máy chủ → tên tiếng Việt (để câu lỗi không lộ tên tiếng Anh). */
+const FIELD_NAMES: Record<string, string> = {
+  name: 'Tên',
+  fullName: 'Tên đầy đủ',
+  code: 'Mã',
+  phone: 'Số điện thoại',
+  email: 'Email',
+  address: 'Địa chỉ',
+  note: 'Ghi chú',
+  description: 'Mô tả',
+  reason: 'Lý do',
+  qty: 'Số lượng',
+  quantity: 'Số lượng',
+  price: 'Giá',
+  unitPrice: 'Đơn giá',
+  unitCost: 'Giá nhập',
+  cost: 'Giá vốn',
+  amount: 'Số tiền',
+  discount: 'Giảm giá',
+  discountValue: 'Giảm giá',
+  discountPercent: 'Giảm giá (%)',
+  surcharge: 'Thu khác',
+  barcode: 'Mã vạch',
+  productId: 'Hàng hóa',
+  unitId: 'Đơn vị tính',
+  unitName: 'Đơn vị tính',
+  categoryId: 'Nhóm hàng',
+  customerId: 'Khách hàng',
+  supplierId: 'Nhà cung cấp',
+  branchId: 'Chi nhánh',
+  branchIds: 'Chi nhánh',
+  warehouseId: 'Kho',
+  fundId: 'Quỹ',
+  method: 'Hình thức thanh toán',
+  payments: 'Thanh toán',
+  lines: 'Dòng hàng',
+  items: 'Danh sách',
+  username: 'Tên đăng nhập',
+  password: 'Mật khẩu',
+  displayName: 'Tên hiển thị',
+  roleId: 'Vai trò',
+  from: 'Từ ngày',
+  to: 'Đến ngày',
+  date: 'Ngày',
+  txnTime: 'Thời gian',
+  serials: 'Serial/IMEI',
+  debtLimit: 'Hạn mức nợ',
+  taxCode: 'Mã số thuế',
+  birthday: 'Ngày sinh',
+  gender: 'Giới tính',
+  groupId: 'Nhóm',
+  priceBookId: 'Bảng giá',
+  minStock: 'Tồn ít nhất',
+  maxStock: 'Tồn nhiều nhất',
+  weight: 'Trọng lượng',
+  status: 'Trạng thái',
+  type: 'Loại',
+  value: 'Giá trị',
+  points: 'Điểm',
+  voucherCode: 'Mã voucher',
+}
+
+/** "lines.0.qty" → "Dòng hàng 1 · Số lượng". */
+export function fieldLabel(path: string): string {
+  const out: string[] = []
+  for (const part of path.split('.')) {
+    if (/^\d+$/.test(part) && out.length) out[out.length - 1] += ` ${Number.parseInt(part, 10) + 1}`
+    else out.push(FIELD_NAMES[part] ?? part)
+  }
+  return out.join(' · ')
 }
 
 /** Chi tiết lỗi kiểm dữ liệu (VALIDATION_FAILED → details.fields). */
 export function errorFields(e: unknown): string[] {
   if (!(e instanceof ApiError) || e.code !== 'VALIDATION_FAILED') return []
   const f = (e.details?.fields ?? {}) as Record<string, string[]>
-  return Object.entries(f).flatMap(([k, msgs]) => msgs.map((m) => (m.startsWith(k) ? m : `${k}: ${m}`)))
+  return Object.entries(f).flatMap(([k, msgs]) => {
+    const last = k.split('.').pop() ?? k
+    return msgs.map((m) => {
+      const body = m.startsWith(`${last} `) ? m.slice(last.length + 1) : m
+      return `${fieldLabel(k)}: ${body}`
+    })
+  })
 }
 
 export function ErrorBanner({ error, children }: { error: unknown; children?: ReactNode }) {
