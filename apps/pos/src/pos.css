@@ -343,3 +343,177 @@
   cursor: pointer;
   font-size: 16px;
 }
+
+/* ───────────── G1 (đối chiếu KiotViet) ───────────── */
+.p-search-box .k-suggest__list {
+  min-width: 560px;
+}
+.p-hit {
+  grid-template-columns: 90px 1fr auto 80px 24px;
+}
+.p-hit__stock {
+  font-size: 12px;
+  color: var(--k-muted);
+  text-align: right;
+}
+.p-hit__stock--out {
+  color: var(--k-danger);
+}
+.p-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.p-step {
+  border: 1px solid var(--k-border);
+  background: none;
+  border-radius: 4px;
+  width: 22px;
+  height: 26px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--k-muted);
+  padding: 0;
+}
+.p-step:hover {
+  color: var(--k-text);
+}
+.p-price,
+.p-menu {
+  position: relative;
+  display: inline-block;
+}
+.p-price__btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border-bottom: 1px dashed var(--k-border);
+  padding: 2px 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.p-price__btn s {
+  font-size: 11px;
+}
+.p-price__pop,
+.p-menu__list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  background: var(--k-surface, #fff);
+  border: 1px solid var(--k-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  text-align: left;
+}
+.p-price__pop {
+  width: 270px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 6px;
+}
+.p-price__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.p-price__row .k-input {
+  width: 120px;
+}
+.p-menu__list {
+  min-width: 140px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+}
+.p-menu__list button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 6px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+.p-menu__list button:hover {
+  background: var(--k-primary-soft, #f2f4f7);
+}
+.p-acts {
+  white-space: nowrap;
+}
+.p-note {
+  margin-top: 4px;
+  width: 100%;
+}
+.p-methods {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.p-method {
+  border: 1px solid var(--k-border);
+  background: none;
+  border-radius: 4px;
+  padding: 4px 2px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.p-method--on {
+  border-color: var(--k-primary, #1677ff);
+  background: var(--k-primary, #1677ff);
+  color: #fff;
+}
+.p-pay__btns {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+.p-pay__btns .p-pay__print {
+  height: 52px;
+}
+.p-pay__btns .p-pay__btn {
+  flex: 1;
+}
+/* Màn 1280–1366px: giỏ hàng co lại (cuộn ngang trong khung) thay vì đẩy khung thanh toán ra ngoài màn hình. */
+.p-body {
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+.p-cart {
+  overflow: auto;
+}
+.p-foot {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  padding: 2px 12px;
+}
+.p-foot > span {
+  white-space: nowrap;
+}
+.p-app {
+  grid-template-rows: 52px minmax(0, 1fr) auto;
+}
+.p-app {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Thanh trên không đẩy cả màn hình rộng ra: ô tìm co lại, dải tab hóa đơn cuộn ngang. */
+.p-top .p-search-box {
+  flex: 0 1 380px;
+  min-width: 220px;
+}
+.p-top .p-tabs {
+  flex: 1 1 auto;
+  min-width: 120px;
+  overflow-x: auto;
+}
+.p-top > * {
+  flex-shrink: 0;
+}
+.p-top > .p-search-box,
+.p-top > .p-tabs {
+  flex-shrink: 1;
+}

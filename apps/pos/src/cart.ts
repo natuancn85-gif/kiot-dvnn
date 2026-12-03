@@ -51,6 +51,25 @@ export interface CartView {
   warnings: string[]
 }
 
+/**
+ * Giảm giá dòng thực áp. Ô "Giá bán" (KV-008, như KiotViet): giảm = round((đơn giá − giá bán) × SL), giá bán ≥ đơn giá → 0;
+ * đổi SL / đơn giá tự tính lại. Không có giá bán → theo ô giảm giá (VNĐ cả dòng hoặc %).
+ */
+export function lineDiscountOf(
+  l: Pick<DraftLine, 'qty' | 'discount' | 'discountIsRatio' | 'salePrice'>,
+  unitPrice: string,
+): { amount: string } | { ratio: string } | null {
+  if (l.salePrice !== undefined && l.salePrice !== '') {
+    const per = toD(unitPrice).minus(toD(l.salePrice))
+    const qty = toD(l.qty || '0')
+    if (!per.gt(0) || !qty.gt(0)) return null
+    return { amount: roundMoney(per.times(qty)).toString() }
+  }
+  const d = toD(l.discount || '0')
+  if (!d.gt(0)) return null
+  return l.discountIsRatio ? { ratio: d.toString() } : { amount: d.toString() }
+}
+
 export function taxModeOf(c: Catalog): TaxMode {
   if (!c.setting<boolean>('vat_enabled')) return 'NONE'
   if (c.setting<string>('vat_method') === 'DIRECT') return 'NONE'
@@ -93,7 +112,7 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
         : p?.vatRateSale !== null && p?.vatRateSale !== undefined
           ? toD(p.vatRateSale)
           : vatDefault
-    const disc = toD(l.discount || '0')
+    const disc = lineDiscountOf(l, unitPrice)
     return { l, p, basePrice, unitPrice, vatRate, disc, outsideBook }
   })
   const cashRounding: CashRounding = x.cashPayment
@@ -105,10 +124,10 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
       lines: rows.map((r) => ({
         qty: toD(r.l.qty || '0').gt(0) ? r.l.qty : '0',
         unitPrice: r.unitPrice,
-        ...(r.disc.gt(0)
-          ? r.l.discountIsRatio
-            ? { lineDiscountRatio: r.disc }
-            : { lineDiscount: r.disc }
+        ...(r.disc
+          ? 'ratio' in r.disc
+            ? { lineDiscountRatio: r.disc.ratio }
+            : { lineDiscount: r.disc.amount }
           : {}),
         vatRate: r.vatRate,
       })),
@@ -184,17 +203,20 @@ export function invoiceBody(
     warehouseId: x.warehouseId,
     customerId: d.customerId,
     priceBookId: v.bookId,
-    lines: d.lines.map((l) => ({
-      productId: l.productId,
-      qty: l.qty,
-      ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
-      ...(toD(l.discount || '0').gt(0)
-        ? l.discountIsRatio
-          ? { lineDiscountRatio: l.discount }
-          : { lineDiscount: l.discount }
-        : {}),
-      ...(l.note ? { note: l.note } : {}),
-    })),
+    lines: d.lines.map((l, i) => {
+      const disc = lineDiscountOf(l, v.lines[i]?.unitPrice ?? l.unitPrice ?? '0')
+      return {
+        productId: l.productId,
+        qty: l.qty,
+        ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
+        ...(disc
+          ? 'ratio' in disc
+            ? { lineDiscountRatio: disc.ratio }
+            : { lineDiscount: disc.amount }
+          : {}),
+        ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+      }
+    }),
     ...(docDisc.gt(0) ? (d.discountIsRatio ? { discountRatio: d.discount } : { discount: d.discount }) : {}),
     surcharges: v.surcharges.map((s) => ({
       surchargeTypeId: s.surchargeTypeId,

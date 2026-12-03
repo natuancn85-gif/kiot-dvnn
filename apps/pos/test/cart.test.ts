@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { GENERAL_PRICE_BOOK } from '@kiot/domain-core'
-import { invoiceBody, priceCart, suggestCash } from '../src/cart'
+import { invoiceBody, lineDiscountOf, priceCart, suggestCash } from '../src/cart'
 import { Catalog, fold } from '../src/catalog'
 import type { DraftInvoice } from '../src/db'
 
@@ -226,5 +226,38 @@ describe('giỏ hàng POS = máy chủ (S11 / S12)', () => {
   it('gợi ý tiền khách đưa: 450.000 → có 500.000 (04 C1 nghiệm thu 2)', () => {
     expect(suggestCash('450000')).toEqual(['450000', '460000', '500000', '600000'])
     expect(suggestCash('0')).toEqual([])
+  })
+
+  it('"Giá bán" sau giảm (KV-008): giảm = (đơn giá − giá bán) × SL; đổi SL tự tính lại; gửi máy chủ đúng số', () => {
+    // 3 × 10.000, giá bán 9.500 → giảm 1.500 → 28.500.
+    const d = draft([line(P.soda, '3', { salePrice: '9500' })])
+    const v = priceCart(d, ctx(catalog()))
+    expect(v.lines[0]!.lineDiscount).toBe('1500')
+    expect(v.quote.payable.toString()).toBe('28500')
+    expect(invoiceBody(d, v, { warehouseId: WH, payments: [] }).lines[0]).toMatchObject({
+      lineDiscount: '1500',
+    })
+    // Đổi SL 5 → giảm 2.500.
+    const d5 = draft([line(P.soda, '5', { salePrice: '9500' })])
+    expect(priceCart(d5, ctx(catalog())).quote.payable.toString()).toBe('47500')
+    // Hàng cân: 0,335 × (10.005 − 9.000) = 336,675 → 337; 3.352 − 337 = 3.015.
+    const w = priceCart(draft([line(P.pork, '0.335', { salePrice: '9000' })]), ctx(catalog()))
+    expect([w.lines[0]!.lineDiscount, w.quote.payable.toString()]).toEqual(['337', '3015'])
+    // Giá bán ≥ đơn giá → không giảm; ô giảm giá bị bỏ qua khi có giá bán.
+    expect(
+      lineDiscountOf({ qty: '2', discount: '0', discountIsRatio: false, salePrice: '11000' }, '10000'),
+    ).toBe(null)
+    expect(
+      lineDiscountOf({ qty: '2', discount: '10', discountIsRatio: true, salePrice: '9000' }, '10000'),
+    ).toEqual({ amount: '2000' })
+    expect(lineDiscountOf({ qty: '2', discount: '10', discountIsRatio: true }, '10000')).toEqual({
+      ratio: '10',
+    })
+  })
+  it('ghi chú dòng (KV-009) gửi lines[].note; dòng trống không gửi', () => {
+    const d = draft([line(P.soda, '1', { note: '  ít đá ' }), line(P.candy, '1', { lineId: 'x', note: ' ' })])
+    const body = invoiceBody(d, priceCart(d, ctx(catalog())), { warehouseId: WH, payments: [] })
+    expect(body.lines[0]).toMatchObject({ note: 'ít đá' })
+    expect(body.lines[1]).not.toHaveProperty('note')
   })
 })

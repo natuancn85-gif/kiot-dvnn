@@ -57,11 +57,21 @@ export async function templateFor(docType: string, paper: string): Promise<strin
 }
 
 /** HTML hóa đơn từ mẫu (hàm thuần — test được). */
-export const receiptHtml = (tpl: string, shop: ShopInfo, d: InvoicePrintInput, reprint = false): string =>
-  renderTemplate(tpl, invoicePrintData(shop, d, { reprint }))
+export const receiptHtml = (
+  tpl: string,
+  shop: ShopInfo,
+  d: InvoicePrintInput,
+  reprint = false,
+  provisional = false,
+): string => renderTemplate(tpl, invoicePrintData(shop, d, { reprint, provisional }))
 
 export async function printInvoiceDoc(shop: ShopInfo, d: InvoicePrintInput, reprint = false): Promise<void> {
   printHtml(receiptHtml(await templateFor('HD', paperSetting()), shop, d, reprint))
+}
+
+/** Phiếu tạm tính (KV-015): cùng mẫu hóa đơn, tiêu đề "PHIẾU TẠM TÍNH", chưa lập hóa đơn. */
+export async function printProvisionalDoc(shop: ShopInfo, d: InvoicePrintInput): Promise<void> {
+  printHtml(receiptHtml(await templateFor('HD', paperSetting()), shop, d, false, true))
 }
 
 export async function printShiftDoc(shop: ShopInfo, s: ShiftPrintInput): Promise<void> {

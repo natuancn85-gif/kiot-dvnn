@@ -14,7 +14,8 @@ export const METHOD_LABEL: Record<PaymentInput['method'], string> = {
   CARD: 'Thẻ',
   WALLET: 'Ví điện tử',
 }
-const fundTypeOf = (m: PaymentInput['method']) => (m === 'WALLET' ? 'WALLET' : m === 'CASH' ? 'CASH' : 'BANK')
+export const fundTypeOf = (m: PaymentInput['method']) =>
+  m === 'WALLET' ? 'WALLET' : m === 'CASH' ? 'CASH' : 'BANK'
 
 export function PayDialog({
   open,

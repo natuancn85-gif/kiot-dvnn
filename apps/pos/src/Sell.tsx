@@ -1,7 +1,9 @@
 /**
  * Màn hình bán hàng online (S12, 04 C1): danh mục đệm trên máy (đồng bộ gia tăng), nhiều tab hóa đơn (giữ khi tải lại),
  * Bán nhanh / Bán thường, quét mã "thêm 1" ↔ nhập SL (F6), khách (F4), bảng giá theo QĐ-07, giảm giá theo quyền, thu khác,
- * thanh toán 1 hoặc nhiều phương thức, gợi ý mệnh giá, tiền thừa, xử lý PRICE_CHANGED, in K80 (F10 in lại).
+ * thanh toán 1 hoặc nhiều phương thức, gợi ý mệnh giá, tiền thừa, xử lý PRICE_CHANGED, in K80 (Ctrl+P in lại).
+ * Gói G1 (đối chiếu KiotViet): tồn trên gợi ý, nút − / + và phím ↑ ↓ Enter Shift+Enter ở ô SL, bảng giá nhỏ (Giá bán),
+ * menu ⋮ dòng (ghi chú, chi tiết), + dòng mới cùng hàng, F2 / F7 / F11, nút chọn phương thức, in tạm tính.
  * Mất mạng → tự chuyển Offline (S19): hóa đơn lưu trên máy với mã HDO-<mã máy>-<số>, trừ tồn đệm, tự gửi khi có mạng;
  * tắt chức năng cần máy chủ (trả hàng, mở / kết ca, thu nợ cũ); hóa đơn chưa gửi chỉ xem / in lại; chờ gửi > 24 giờ → nhắc đỏ.
  */
@@ -13,7 +15,6 @@ import {
   Modal,
   MoneyInput,
   PercentInput,
-  PriceInput,
   QtyInput,
   type InvoicePrintInput,
   errorText,
@@ -26,7 +27,7 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from './api'
-import { type PaymentInput, invoiceBody, priceCart, suggestCash } from './cart'
+import { type CartView, type PaymentInput, invoiceBody, priceCart, suggestCash } from './cart'
 import { Catalog, type PosCustomer, type PosProduct } from './catalog'
 import { clockStamp, serverNow } from './clock'
 import { CustomerDialog } from './CustomerDialog'
@@ -42,8 +43,15 @@ import {
 } from './db'
 import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, useOfflineQueue } from './offline'
 import { useOnline } from './online'
-import { METHOD_LABEL, PayDialog } from './PayDialog'
-import { type PaperChoice, paperSetting, printInvoiceDoc, setPaperSetting } from './print'
+import { METHOD_LABEL, PayDialog, fundTypeOf } from './PayDialog'
+import {
+  type PaperChoice,
+  paperSetting,
+  printInvoiceDoc,
+  printProvisionalDoc,
+  setPaperSetting,
+} from './print'
+import { LineMenu, LinePriceBox, ProductDetailDialog } from './CartLine'
 import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './ShiftPanel'
 import { ProductBox } from './ProductBox'
 import { OfflineQueueDialog } from './OfflineQueueDialog'
@@ -142,6 +150,9 @@ export function Sell({
   // Thanh toán theo tab: paid = "Khách thanh toán" tiền mặt ('' = đúng số cần trả); multi = nhiều phương thức.
   const [paid, setPaid] = useState<Record<string, string>>({})
   const [multi, setMulti] = useState<Record<string, PaymentInput[]>>({})
+  // Phương thức 1 chạm (KV-013): Tiền mặt / Chuyển khoản / Thẻ / Ví + tài khoản nhận; trống = tiền mặt.
+  const [quick, setQuick] = useState<Record<string, { method: PaymentInput['method']; fundId?: string }>>({})
+  const [detailOf, setDetailOf] = useState<PosProduct | null>(null)
   const [collect, setCollect] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<(PriceChanged & { retry: (payable: string) => void }) | null>(null)
@@ -270,7 +281,10 @@ export function Sell({
     )
   }, [catalog, draft, lastBook, branchId, me.user.id, customer, now])
   const multiRows = draft ? multi[draft.id] : undefined
-  const cashPayment = !multiRows || multiRows.some((r) => r.method === 'CASH' && toD(r.amount || '0').gt(0))
+  const quickPay = (draft && quick[draft.id]) || { method: 'CASH' as const }
+  const cashPayment = multiRows
+    ? multiRows.some((r) => r.method === 'CASH' && toD(r.amount || '0').gt(0))
+    : quickPay.method === 'CASH'
   const view = useMemo(
     () =>
       catalog && draft
@@ -287,8 +301,14 @@ export function Sell({
     if (!draft) return []
     if (multiRows) return multiRows
     const v = paid[draft.id]
-    return [{ method: 'CASH', amount: v === undefined || v === '' ? need : v }]
-  }, [draft, multiRows, paid, need])
+    return [
+      {
+        method: quickPay.method,
+        amount: v === undefined || v === '' ? need : v,
+        ...(quickPay.method !== 'CASH' && quickPay.fundId ? { fundId: quickPay.fundId } : {}),
+      },
+    ]
+  }, [draft, multiRows, paid, need, quickPay.method, quickPay.fundId])
   const cashGiven = payments
     .filter((p) => p.method === 'CASH')
     .reduce((t, p) => t.plus(toD(p.amount || '0')), toD(0))
@@ -307,7 +327,7 @@ export function Sell({
   const addProduct = (p: PosProduct) => {
     if (!draft) return
     const same = draft.lines.find(
-      (l) => l.productId === p.id && l.unitPrice === null && !toD(l.discount || '0').gt(0),
+      (l) => l.productId === p.id && l.unitPrice === null && !toD(l.discount || '0').gt(0) && !l.salePrice,
     )
     let lineId: string
     if (same && scanAdd1) {
@@ -350,6 +370,34 @@ export function Sell({
     draft && save({ ...draft, lines: draft.lines.map((l) => (l.lineId === lineId ? { ...l, ...p } : l)) })
   const removeLine = (lineId: string) =>
     draft && save({ ...draft, lines: draft.lines.filter((l) => l.lineId !== lineId) })
+  const focusQty = (lineId: string | undefined) =>
+    lineId &&
+    setTimeout(() => {
+      const el = document.querySelector<HTMLInputElement>(`[data-qty="${lineId}"]`)
+      el?.focus()
+      el?.select()
+    }, 0)
+  /** Nút − / + và phím ↑ ↓ (KV-007): ±1, không xuống ≤ 0 (bỏ dòng bằng ✕). */
+  const stepQty = (l: DraftLine, d: 1 | -1) => {
+    const next = toD(l.qty || '0').plus(d)
+    if (!next.gt(0)) return
+    setLine(l.lineId, { qty: next.toString() })
+  }
+  /** Nút + trên dòng (KV-010): thêm dòng riêng cùng hàng ngay dưới (bán giá / ghi chú khác). */
+  const addLineAfter = (l: DraftLine) => {
+    if (!draft) return
+    const line: DraftLine = {
+      lineId: crypto.randomUUID(),
+      productId: l.productId,
+      qty: '1',
+      unitPrice: null,
+      discount: '0',
+      discountIsRatio: false,
+    }
+    const i = draft.lines.findIndex((x) => x.lineId === l.lineId)
+    save({ ...draft, lines: [...draft.lines.slice(0, i + 1), line, ...draft.lines.slice(i + 1)] })
+    focusQty(line.lineId)
+  }
 
   // ───────────── Bảng giá vừa dùng (QĐ-07) ─────────────
   const chooseBook = (id: string) => {
@@ -432,14 +480,9 @@ export function Sell({
       for (const w of r.warnings ?? []) toast.show(w.message)
       setLastInvoice(r.docId)
       lsSet('lastInvoice', r.docId)
-      setPaid((x) => ({ ...x, [draft.id]: '' }))
-      setMulti((x) => {
-        const n = { ...x }
-        delete n[draft.id]
-        return n
-      })
+      resetPay(draft.id)
       await closeTab(draft.id)
-      if (autoPrint) void printInvoice(r.docId).catch(() => toast.error('In lỗi — bấm F10 để in lại'))
+      if (autoPrint) void printInvoice(r.docId).catch(() => toast.error('In lỗi — bấm Ctrl+P để in lại'))
       if (drawer && cashGiven.gt(0))
         void openCashDrawer().catch(() => toast.error('Không mở được ngăn kéo tiền — kiểm tra cáp máy in'))
       void sync()
@@ -477,6 +520,78 @@ export function Sell({
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Bản in từ giỏ hàng trên máy (hóa đơn offline + phiếu tạm tính KV-015). */
+  const printInput = (d: DraftInvoice, v: CartView, code: string): InvoicePrintInput => ({
+    code,
+    txnTime: new Date().toISOString(),
+    note: d.note ?? null,
+    taxMode: v.taxMode,
+    customer: customer ? { code: customer.code, name: customer.name, phone: customer.phone } : null,
+    cashierName: me.user.displayName,
+    soldByName: sellers.find((s) => s.id === d.soldBy)?.name ?? null,
+    totals: {
+      totalGoods: v.quote.totalGoods.toString(),
+      lineDiscountTotal: v.quote.lineDiscountTotal.toString(),
+      discount: v.quote.docDiscount.toString(),
+      surchargeTotal: v.quote.surchargeTotal.toString(),
+      cashRounding: v.quote.cashRoundingDiff.toString(),
+      vatTotal: v.quote.vatTotal.toString(),
+      total: v.quote.payable.toString(),
+      paid: received.minus(change).toString(),
+      debt: shortfall.toString(),
+      customerGiven: cashGiven.gt(0) ? cashGiven.toString() : null,
+      change: change.toString(),
+    },
+    lines: v.lines.map((l, i) => ({
+      productCode: l.product?.code ?? '',
+      productName: l.product?.name ?? '',
+      unitName: l.product?.unitName ?? '',
+      qty: l.line.qty,
+      unitPrice: l.unitPrice,
+      lineDiscount: v.quote.lines[i]!.lineDiscount.toString(),
+      grossAmount: l.grossAmount,
+      note: l.line.note?.trim() || null,
+    })),
+    payments: payments
+      .filter((p) => toD(p.amount || '0').gt(0))
+      .map((p) => ({ method: p.method, amount: p.amount })),
+  })
+  /** In tạm tính (KV-015): cho khách xem trước khi trả tiền — chưa lập hóa đơn. */
+  const printProvisional = () => {
+    if (!draft || !view || !draft.lines.length) return toast.show('Giỏ hàng trống')
+    void printProvisionalDoc(shop, printInput(draft, view, draft.title)).catch((e) =>
+      toast.error(errorText(e)),
+    )
+  }
+  const resetPay = (id: string) => {
+    setPaid((x) => ({ ...x, [id]: '' }))
+    setMulti((x) => {
+      const n = { ...x }
+      delete n[id]
+      return n
+    })
+    setQuick((x) => {
+      const n = { ...x }
+      delete n[id]
+      return n
+    })
+  }
+  /** Chọn phương thức 1 chạm (KV-013): tiền mặt bỏ chia nhiều phương thức; khác → tài khoản nhận đầu tiên. */
+  const chooseMethod = (m: PaymentInput['method']) => {
+    if (!draft || !catalog) return
+    setMulti((x) => {
+      const n = { ...x }
+      delete n[draft.id]
+      return n
+    })
+    setPaid((x) => ({ ...x, [draft.id]: '' }))
+    const funds = catalog.funds.filter((f) => f.type === fundTypeOf(m))
+    setQuick((x) => ({
+      ...x,
+      [draft.id]: m === 'CASH' ? { method: m } : { method: m, fundId: funds[0]?.id },
+    }))
   }
 
   /**
@@ -543,44 +658,7 @@ export function Sell({
         if (q.gt(catalog.onHand(wh, p.baseId))) over.push(p.code)
         stock.push({ warehouseId: wh, productId: p.baseId, qty: q.toString() })
       }
-      const cash = payments
-        .filter((p) => p.method === 'CASH')
-        .reduce((s, p) => s.plus(toD(p.amount || '0')), toD(0))
-      const paidAmt = received.minus(change)
-      const print: InvoicePrintInput = {
-        code,
-        txnTime: new Date().toISOString(),
-        note: draft.note ?? null,
-        taxMode: view.taxMode,
-        customer: customer ? { code: customer.code, name: customer.name, phone: customer.phone } : null,
-        cashierName: me.user.displayName,
-        soldByName: sellers.find((s) => s.id === draft.soldBy)?.name ?? null,
-        totals: {
-          totalGoods: view.quote.totalGoods.toString(),
-          lineDiscountTotal: view.quote.lineDiscountTotal.toString(),
-          discount: view.quote.docDiscount.toString(),
-          surchargeTotal: view.quote.surchargeTotal.toString(),
-          cashRounding: view.quote.cashRoundingDiff.toString(),
-          vatTotal: view.quote.vatTotal.toString(),
-          total: view.quote.payable.toString(),
-          paid: paidAmt.toString(),
-          debt: shortfall.toString(),
-          customerGiven: cash.gt(0) ? cash.toString() : null,
-          change: change.toString(),
-        },
-        lines: view.lines.map((l, i) => ({
-          productCode: l.product?.code ?? '',
-          productName: l.product?.name ?? '',
-          unitName: l.product?.unitName ?? '',
-          qty: l.line.qty,
-          unitPrice: l.unitPrice,
-          lineDiscount: view.quote.lines[i]!.lineDiscount.toString(),
-          grossAmount: l.grossAmount,
-        })),
-        payments: payments
-          .filter((p) => toD(p.amount || '0').gt(0))
-          .map((p) => ({ method: p.method, amount: p.amount })),
-      }
+      const print = printInput(draft, view, code)
       await enqueue({
         id: key,
         code,
@@ -596,15 +674,10 @@ export function Sell({
       if (over.length) toast.show(`Vượt tồn trên máy (${over.join(', ')}) — vẫn bán, máy chủ sẽ báo quản lý`)
       setLastInvoice(key)
       lsSet('lastInvoice', key)
-      setPaid((x) => ({ ...x, [draft.id]: '' }))
-      setMulti((x) => {
-        const n = { ...x }
-        delete n[draft.id]
-        return n
-      })
+      resetPay(draft.id)
       await closeTab(draft.id)
       void queue.refresh()
-      if (autoPrint) void printInvoice(key).catch(() => toast.error('In lỗi — bấm F10 để in lại'))
+      if (autoPrint) void printInvoice(key).catch(() => toast.error('In lỗi — bấm Ctrl+P để in lại'))
       if (drawer && cashGiven.gt(0))
         void openCashDrawer().catch(() => toast.error('Không mở được ngăn kéo tiền — kiểm tra cáp máy in'))
       focusSearch()
@@ -645,10 +718,28 @@ export function Sell({
         el?.select()
       },
       F9: () => void pay(),
-      F10: () => {
+      // KV-011: phím như KiotViet — F2 in tự động, F7 mở két, F11 toàn màn hình; in lại chuyển sang Ctrl+P.
+      F2: () =>
+        setAutoPrint((v) => {
+          lsSet('autoPrint', v ? '0' : '1')
+          toast.show(v ? 'Tắt in tự động' : 'Bật in tự động')
+          return !v
+        }),
+      F7: () => {
+        if (!cashDrawerSupported())
+          return toast.show('Trình duyệt này không mở được két tiền (dùng Chrome / Edge)')
+        void openCashDrawer(!drawer).catch(() => toast.error('Không mở được két tiền — kiểm tra cáp máy in'))
+      },
+      F11: () => {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+        else void document.documentElement.requestFullscreen().catch(() => {})
+      },
+      'Ctrl+P': () => {
         if (lastInvoice) void printInvoice(lastInvoice, true).catch((e) => toast.error(errorText(e)))
         else toast.show('Chưa có hóa đơn vừa bán')
       },
+      // Home (ngoài ô nhập): sửa SL dòng cuối.
+      Home: () => focusQty(draft?.lines[draft.lines.length - 1]?.lineId),
     },
     !returnOpen,
   )
@@ -682,6 +773,11 @@ export function Sell({
           priceOf={priceOf}
           onPick={addProduct}
           onNotFound={(q) => toast.error(`Không tìm thấy hàng "${q}"`)}
+          stockOf={(p) =>
+            catalog && p.type === 'GOODS'
+              ? toD(catalog.onHand(wh, p.baseId)).div(p.conversionValue).toDecimalPlaces(4).toString()
+              : null
+          }
           pinned={pinned}
           onTogglePin={(id) =>
             setPinned((x) => {
@@ -883,7 +979,6 @@ export function Sell({
                   <th>ĐVT</th>
                   <th className="k-num">SL</th>
                   <th className="k-num">Đơn giá</th>
-                  <th className="k-num">Giảm giá</th>
                   <th className="k-num">Thành tiền</th>
                   <th />
                 </tr>
@@ -902,6 +997,19 @@ export function Sell({
                         {p?.fullName}
                         {short && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
                         {v.outsideBook && <div className="p-warn">Ngoài bảng giá</div>}
+                        {l.note !== undefined && (
+                          <input
+                            className="k-input p-small p-note"
+                            aria-label={`Ghi chú dòng ${i + 1}`}
+                            data-note={l.lineId}
+                            placeholder="Ghi chú cho hàng này (in ra hóa đơn)"
+                            maxLength={200}
+                            value={l.note}
+                            onChange={(e) => setLine(l.lineId, { note: e.target.value })}
+                            onBlur={(e) => !e.target.value.trim() && setLine(l.lineId, { note: undefined })}
+                            onKeyDown={(e) => e.key === 'Enter' && focusSearch()}
+                          />
+                        )}
                       </td>
                       <td>
                         {units.length > 1 ? (
@@ -924,60 +1032,79 @@ export function Sell({
                         )}
                       </td>
                       <td className="k-num">
-                        <QtyInput
-                          aria-label={`Số lượng dòng ${i + 1}`}
-                          data-qty={l.lineId}
-                          value={l.qty}
-                          onChange={(q) => setLine(l.lineId, { qty: q })}
-                          onKeyDown={(e) => e.key === 'Enter' && focusSearch()}
-                          style={{ width: 80 }}
-                        />
+                        <span className="p-qty">
+                          <button
+                            type="button"
+                            className="p-step"
+                            tabIndex={-1}
+                            aria-label={`Bớt 1 dòng ${i + 1}`}
+                            onClick={() => stepQty(l, -1)}
+                          >
+                            −
+                          </button>
+                          <QtyInput
+                            aria-label={`Số lượng dòng ${i + 1}`}
+                            data-qty={l.lineId}
+                            value={l.qty}
+                            onChange={(q) => setLine(l.lineId, { qty: q })}
+                            onKeyDown={(e) => {
+                              // KV-007: ↑ / ↓ tăng giảm SL; Enter xuống dòng dưới (dòng cuối → ô tìm hàng); Shift+Enter lên dòng trên.
+                              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                stepQty(l, e.key === 'ArrowUp' ? 1 : -1)
+                              } else if (e.key === 'Enter') {
+                                e.preventDefault()
+                                const lines = draft.lines
+                                if (e.shiftKey) focusQty(lines[i - 1]?.lineId ?? l.lineId)
+                                else if (lines[i + 1]) focusQty(lines[i + 1]!.lineId)
+                                else focusSearch()
+                              }
+                            }}
+                            style={{ width: 64 }}
+                          />
+                          <button
+                            type="button"
+                            className="p-step"
+                            tabIndex={-1}
+                            aria-label={`Thêm 1 dòng ${i + 1}`}
+                            onClick={() => stepQty(l, 1)}
+                          >
+                            +
+                          </button>
+                        </span>
                       </td>
                       <td className="k-num">
-                        {perms.has('sales.price.edit') ? (
-                          <PriceInput
-                            aria-label={`Đơn giá dòng ${i + 1}`}
-                            value={v.unitPrice}
-                            onChange={(pr) =>
-                              setLine(l.lineId, {
-                                unitPrice: pr === '' || toD(pr).eq(v.basePrice) ? null : pr,
-                              })
-                            }
-                            style={{ width: 100 }}
-                          />
-                        ) : (
-                          formatMoney(v.unitPrice)
-                        )}
-                      </td>
-                      <td className="k-num p-disc">
-                        {l.discountIsRatio ? (
-                          <PercentInput
-                            aria-label={`Giảm giá % dòng ${i + 1}`}
-                            value={l.discount === '0' ? '' : l.discount}
-                            onChange={(x) => setLine(l.lineId, { discount: x || '0' })}
-                            style={{ width: 60 }}
-                          />
-                        ) : (
-                          <MoneyInput
-                            aria-label={`Giảm giá dòng ${i + 1}`}
-                            value={l.discount === '0' ? '' : l.discount}
-                            onChange={(x) => setLine(l.lineId, { discount: x || '0' })}
-                            style={{ width: 80 }}
-                          />
-                        )}
-                        <button
-                          className="p-unit"
-                          title="Đổi VNĐ / %"
-                          aria-label={`Đổi kiểu giảm giá dòng ${i + 1}`}
-                          onClick={() =>
-                            setLine(l.lineId, { discountIsRatio: !l.discountIsRatio, discount: '0' })
-                          }
-                        >
-                          {l.discountIsRatio ? '%' : 'đ'}
-                        </button>
+                        <LinePriceBox
+                          view={v}
+                          index={i}
+                          canEditPrice={perms.has('sales.price.edit')}
+                          onChange={(x) => setLine(l.lineId, x)}
+                        />
                       </td>
                       <td className="k-num">{formatMoney(v.grossAmount)}</td>
-                      <td>
+                      <td className="p-acts">
+                        <button
+                          className="p-del"
+                          title="Thêm dòng mới cùng hàng"
+                          aria-label={`Thêm dòng cùng hàng dòng ${i + 1}`}
+                          onClick={() => addLineAfter(l)}
+                        >
+                          +
+                        </button>
+                        <LineMenu
+                          index={i}
+                          onNote={() => {
+                            if (l.note === undefined) setLine(l.lineId, { note: '' })
+                            setTimeout(
+                              () =>
+                                document
+                                  .querySelector<HTMLInputElement>(`[data-note="${l.lineId}"]`)
+                                  ?.focus(),
+                              0,
+                            )
+                          }}
+                          onDetail={() => p && setDetailOf(p)}
+                        />
                         <button
                           className="p-del"
                           aria-label={`Xóa dòng ${i + 1}`}
@@ -1167,6 +1294,53 @@ export function Sell({
               <span>{formatMoney(customer.debt)}</span>
             </label>
           )}
+          <div className="p-methods" role="radiogroup" aria-label="Phương thức thanh toán">
+            {(Object.keys(METHOD_LABEL) as PaymentInput['method'][]).map((m) => {
+              const on = !multiRows && quickPay.method === m
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={'p-method' + (on ? ' p-method--on' : '')}
+                  onClick={() => chooseMethod(m)}
+                >
+                  {METHOD_LABEL[m]}
+                </button>
+              )
+            })}
+          </div>
+          {!multiRows && quickPay.method !== 'CASH' && catalog && (
+            <div className="p-row p-small">
+              <span>{quickPay.method === 'BANK_TRANSFER' ? 'Tài khoản nhận' : 'Nhận vào'}</span>
+              {(() => {
+                const funds = catalog.funds.filter((f) => f.type === fundTypeOf(quickPay.method))
+                return funds.length ? (
+                  <select
+                    className="k-input p-small"
+                    aria-label="Tài khoản nhận"
+                    value={quickPay.fundId ?? ''}
+                    onChange={(e) =>
+                      setQuick((x) => ({
+                        ...x,
+                        [draft.id]: { method: quickPay.method, fundId: e.target.value || undefined },
+                      }))
+                    }
+                  >
+                    {funds.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                        {f.accountNumber ? ` · ${f.accountNumber}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="p-debt">Chưa có tài khoản — thêm ở Sổ quỹ</span>
+                )
+              })()}
+            </div>
+          )}
           <div className="p-row">
             <span>Khách thanh toán (F8)</span>
             {multiRows ? (
@@ -1190,7 +1364,7 @@ export function Sell({
               </div>
             )}
           </div>
-          {!multiRows && toD(need).gt(0) && (
+          {!multiRows && quickPay.method === 'CASH' && toD(need).gt(0) && (
             <div className="p-cash" aria-label="Gợi ý tiền khách đưa">
               {suggestCash(need).map((s) => (
                 <button
@@ -1242,7 +1416,7 @@ export function Sell({
                   lsSet('autoPrint', e.target.checked ? '1' : '0')
                 }}
               />{' '}
-              In hóa đơn khi thanh toán
+              In hóa đơn khi thanh toán (F2)
             </span>
             <span className="k-muted">{scanAdd1 ? 'Quét: thêm 1' : 'Quét: nhập SL'} (F6)</span>
           </label>
@@ -1298,14 +1472,24 @@ export function Sell({
               </select>
             </label>
           )}
-          <Button
-            variant="primary"
-            className="p-pay__btn"
-            disabled={busy || !draft.lines.length || !!view?.errors.length}
-            onClick={() => void pay()}
-          >
-            {busy ? 'Đang lập hóa đơn…' : 'Thanh toán (F9)'}
-          </Button>
+          <div className="p-pay__btns">
+            <Button
+              className="p-pay__print"
+              disabled={!draft.lines.length}
+              title="In phiếu tạm tính cho khách xem trước khi trả tiền"
+              onClick={printProvisional}
+            >
+              In tạm tính
+            </Button>
+            <Button
+              variant="primary"
+              className="p-pay__btn"
+              disabled={busy || !draft.lines.length || !!view?.errors.length}
+              onClick={() => void pay()}
+            >
+              {busy ? 'Đang lập hóa đơn…' : 'Thanh toán (F9)'}
+            </Button>
+          </div>
           <div className="k-muted p-small">{branch?.name}</div>
         </aside>
       </section>
@@ -1317,7 +1501,12 @@ export function Sell({
           ['F6', 'Quét thêm 1 / nhập SL'],
           ['F8', 'Khách thanh toán'],
           ['F9', 'Thanh toán'],
-          ['F10', 'In lại'],
+          ['F2', 'Bật / tắt in tự động'],
+          ['F7', 'Mở két tiền'],
+          ['F11', 'Toàn màn hình'],
+          ['↑ ↓', 'Tăng / giảm SL'],
+          ['Enter', 'Dòng dưới (Shift: dòng trên)'],
+          ['Ctrl+P', 'In lại'],
           ['Ctrl+Tab', 'Đổi hóa đơn'],
         ].map(([k, t]) => (
           <span key={k}>
@@ -1357,17 +1546,21 @@ export function Sell({
           open={payOpen}
           catalog={catalog}
           need={need}
-          initial={multiRows ?? [{ method: 'CASH', amount: paid[draft.id] || need }]}
+          initial={multiRows ?? payments}
           onClose={() => setPayOpen(false)}
           onDone={(rows) => {
+            const one = rows.length === 1 ? rows[0]! : null
             setMulti((x) => {
               const n = { ...x }
-              if (rows.length === 1 && rows[0]!.method === 'CASH') {
-                delete n[draft.id]
-                setPaid((y) => ({ ...y, [draft.id]: rows[0]!.amount }))
-              } else n[draft.id] = rows
+              if (one) delete n[draft.id]
+              else n[draft.id] = rows
               return n
             })
+            // 1 phương thức → về hàng nút 1 chạm (giữ tài khoản nhận + số tiền đã nhập).
+            if (one) {
+              setQuick((x) => ({ ...x, [draft.id]: { method: one.method, fundId: one.fundId } }))
+              setPaid((y) => ({ ...y, [draft.id]: toD(one.amount || '0').eq(need) ? '' : one.amount }))
+            }
             setPayOpen(false)
           }}
         />
@@ -1392,6 +1585,15 @@ export function Sell({
           void shiftState.refresh()
         }}
       />
+      {catalog && (
+        <ProductDetailDialog
+          product={detailOf}
+          catalog={catalog}
+          price={detailOf ? priceOf(detailOf) : '0'}
+          online={online}
+          onClose={() => setDetailOf(null)}
+        />
+      )}
       <OfflineQueueDialog
         open={queueOpen}
         onClose={() => setQueueOpen(false)}

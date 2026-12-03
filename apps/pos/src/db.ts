@@ -22,6 +22,9 @@ export interface DraftLine {
   /** Giảm giá dòng: VNĐ hoặc %. */
   discount: string
   discountIsRatio: boolean
+  /** "Giá bán" sau giảm cho 1 đơn vị (KV-008) — có thì giảm giá dòng = (đơn giá − giá bán) × SL, bỏ qua `discount`. */
+  salePrice?: string
+  /** Ghi chú dòng (KV-009) — gửi `lines[].note`, in ra hóa đơn. */
   note?: string
 }
 export interface DraftInvoice {

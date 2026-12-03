@@ -51,4 +51,11 @@ describe('in hóa đơn trên máy bán (mẫu chuẩn S16)', () => {
   it('in lại: tiêu đề có (IN LẠI)', () => {
     expect(receiptHtml(builtinTemplate('HD').html, { branchName: 'CN1' }, d, true)).toContain('(IN LẠI)')
   })
+  it('phiếu tạm tính (KV-015): tiêu đề PHIẾU TẠM TÍNH; ghi chú dòng in sau tên hàng (KV-009)', () => {
+    const t = { ...d, lines: [{ ...d.lines[0]!, note: 'thái mỏng' }] }
+    const html = receiptHtml(builtinTemplate('HD').html, { branchName: 'CN1' }, t, false, true)
+    expect(html).toContain('PHIẾU TẠM TÍNH')
+    expect(html).not.toContain('HÓA ĐƠN BÁN HÀNG')
+    expect(html).toContain('Thịt heo (thái mỏng)')
+  })
 })

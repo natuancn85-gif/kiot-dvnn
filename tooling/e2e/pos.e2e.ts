@@ -125,11 +125,13 @@ test('bán bằng bàn phím: quét 3 lần, hàng cân, giảm %, thuế, tab g
   await page.keyboard.type('0,335')
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeFocused()
-  // Giảm 10% dòng hàng cân (đổi kiểu đ → % bằng phím Space).
+  // Giảm 10% dòng hàng cân: bấm đơn giá mở bảng nhỏ (KV-008), đổi kiểu đ → % bằng phím Space.
+  await page.getByRole('button', { name: 'Sửa giá dòng 2' }).click()
   await page.getByRole('button', { name: 'Đổi kiểu giảm giá dòng 2' }).focus()
   await page.keyboard.press('Space')
   await page.getByRole('textbox', { name: 'Giảm giá % dòng 2' }).focus()
   await page.keyboard.type('10')
+  await page.keyboard.press('Escape')
   // 30.000 + làm tròn(0,335 × 10.005 = 3.352) − 335 = 33.017 (thuế 8% đã gồm trong giá).
   await expect(payable(page)).toHaveText('33.017')
   const q = await call('POST', '/api/v1/sales/invoices/quote', {
@@ -249,6 +251,88 @@ test('khách lẻ trả thiếu bị chặn → F4 thêm khách → ghi nợ; ch
   expect(
     d2.vouchers.map((v: { method: string; amount: string }) => `${v.method}:${v.amount}`).sort(),
   ).toEqual(['BANK_TRANSFER:60000', 'CASH:100000'])
+})
+
+test('G1 giống KiotViet: tồn trên gợi ý, − / + và ↑ ↓, giá bán, ghi chú dòng, dòng mới cùng hàng, in tạm tính, chuyển khoản 1 chạm', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printed: string[] }
+    w.__printed = []
+    new MutationObserver((ms) =>
+      ms.forEach((m) =>
+        m.addedNodes.forEach((n) => {
+          if (n instanceof HTMLIFrameElement) w.__printed.push(n.contentDocument?.body?.textContent ?? '')
+        }),
+      ),
+    ).observe(document, { childList: true, subtree: true })
+  })
+  await loginPos(page)
+  await page.keyboard.press('F1')
+  // KV-005: gợi ý có "Tồn".
+  await page.keyboard.press('F3')
+  await page.keyboard.type(`Nước ngọt POS ${RUN}`)
+  await expect(page.getByRole('option').first().getByTestId('hit-stock')).toContainText('Tồn:')
+  await page.keyboard.press('Enter')
+  // KV-007: nút + / − và phím ↑ ↓ trên ô SL.
+  const qty1 = page.getByRole('textbox', { name: 'Số lượng dòng 1' })
+  await page.getByRole('button', { name: 'Thêm 1 dòng 1' }).click()
+  await page.getByRole('button', { name: 'Thêm 1 dòng 1' }).click()
+  await expect(qty1).toHaveValue('3')
+  await qty1.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(qty1).toHaveValue('2')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(qty1).toHaveValue('4')
+  await page.getByRole('button', { name: 'Bớt 1 dòng 1' }).click()
+  await expect(qty1).toHaveValue('3')
+  // KV-008: gõ "Giá bán" 9.000 → giảm 1.000 × 3 = 3.000 → 27.000.
+  await page.getByRole('button', { name: 'Sửa giá dòng 1' }).click()
+  await page.getByRole('textbox', { name: 'Giá bán dòng 1' }).fill('9000')
+  await page.keyboard.press('Enter')
+  await expect(payable(page)).toHaveText('27.000')
+  // KV-010: + thêm dòng riêng cùng hàng (giá gốc) → 37.000.
+  await page.getByRole('button', { name: 'Thêm dòng cùng hàng dòng 1' }).click()
+  await expect(page.locator('tr[data-line]')).toHaveCount(2)
+  await expect(page.getByRole('textbox', { name: 'Số lượng dòng 2' })).toBeFocused()
+  await expect(payable(page)).toHaveText('37.000')
+  // KV-009: ⋮ → Ghi chú dòng 2.
+  await page.getByRole('button', { name: 'Thêm thao tác dòng 2' }).click()
+  await page.getByRole('menuitem', { name: 'Ghi chú' }).click()
+  await expect(page.getByRole('textbox', { name: 'Ghi chú dòng 2' })).toBeFocused()
+  await page.keyboard.type('ướp lạnh')
+  // ⋮ → Xem chi tiết.
+  await page.getByRole('button', { name: 'Thêm thao tác dòng 1' }).click()
+  await page.getByRole('menuitem', { name: 'Xem chi tiết' }).click()
+  const det = page.getByRole('dialog', { name: 'Chi tiết hàng' })
+  await expect(det).toContainText(P.soda!.barcode)
+  await det.getByRole('button', { name: 'Đóng' }).last().click()
+  // KV-015: in tạm tính.
+  await page.getByRole('button', { name: 'In tạm tính' }).click()
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __printed: string[] }).__printed.join('\n')))
+    .toContain('PHIẾU TẠM TÍNH')
+  // KV-013: Chuyển khoản 1 chạm → tài khoản nhận hiện ngay → F9.
+  await page.getByRole('radio', { name: 'Chuyển khoản' }).click()
+  await expect(page.getByRole('combobox', { name: 'Tài khoản nhận' })).toBeVisible()
+  await page
+    .getByRole('combobox', { name: 'Tài khoản nhận' })
+    .selectOption({ label: `VCB quầy ${RUN} · 0071000123` })
+  await page.keyboard.press('F9')
+  await expect(page.getByText(/Đã lập hóa đơn HD/)).toBeVisible()
+  const items: { id: string; total: string }[] = (await call('GET', '/api/v1/sales/invoices?limit=10')).items
+  const inv = items.find((x) => x.total === '37000')!
+  const d = await call('GET', `/api/v1/sales/invoices/${inv.id}`)
+  expect(d.lines.map((l: { lineDiscount: string; note: string | null }) => [l.lineDiscount, l.note])).toEqual(
+    [
+      ['3000', null],
+      ['0', 'ướp lạnh'],
+    ],
+  )
+  expect(d.vouchers.map((v: { method: string; amount: string }) => `${v.method}:${v.amount}`)).toEqual([
+    'BANK_TRANSFER:37000',
+  ])
 })
 
 test('kết ca (S16): tiền mặt dự kiến = đầu ca + thu − chi; nhập thực tế → ca đóng, có chênh lệch, in phiếu bàn giao', async ({
