@@ -7,6 +7,7 @@ export function usePage<T>(load: (cursor?: string) => Promise<Page<T>>, deps: un
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [meta, setMeta] = useState<{ total?: number; sums?: Record<string, string> }>({})
   const seq = useRef(0)
   const run = useCallback(
     async (more: boolean) => {
@@ -18,6 +19,7 @@ export function usePage<T>(load: (cursor?: string) => Promise<Page<T>>, deps: un
         if (my !== seq.current) return
         setRows((r) => (more ? [...r, ...p.items] : p.items))
         setCursor(p.nextCursor)
+        if (!more) setMeta({ total: p.total, sums: p.sums })
       } catch (e) {
         if (my === seq.current) setError(e)
       } finally {
@@ -35,6 +37,9 @@ export function usePage<T>(load: (cursor?: string) => Promise<Page<T>>, deps: un
     loading,
     error,
     hasMore: !!cursor,
+    /** KV-021: tổng số dòng + dòng tổng của trang đầu (nếu API trả). */
+    total: meta.total,
+    sums: meta.sums,
     loadMore: () => run(true),
     reload: () => run(false),
   }

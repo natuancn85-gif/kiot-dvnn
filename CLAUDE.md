@@ -91,6 +91,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Đặt hàng (từ Gói 5 — CR-023): phiếu đặt `DH` ghi sổ chỉ phần quỹ (phiếu thu cọc `ORDER_DEPOSIT`); hủy = đảo phiếu thu tại ngày hủy, chặn khi đã giao.
   Hóa đơn có `orderId` trừ cọc bằng thanh toán `DEPOSIT` (`fund_id` NULL) và cộng `order_lines.delivered_qty` bằng UPDATE có điều kiện trong `saveDocument`;
   hủy / sửa hóa đơn trả lại trong `onCancelled`. Khách lẻ không đặt cọc. Bất biến 14.
+- Vòng 5 (CR-025): người bán / kênh bán / ghi chú hóa đơn sửa bằng `PUT /sales/invoices/:id/info` (không ghi sổ, có audit) — mọi thay đổi tiền /
+  hàng vẫn qua `replace`. Máy bán mở hóa đơn từ trang quản lý bằng `sua=` / `chep=` trong địa chỉ (`open-request.ts`); sửa thì tiền đã trả chuyển
+  sang bằng `carriedPayments`. Danh sách lớn: `total` / `sums` ở trang đầu, `DataTable` có `sums`, `total`, `onSort`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

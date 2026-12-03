@@ -23,12 +23,12 @@ import {
   toD,
 } from '@kiot/domain-core'
 import { CashQuery, type PostResult, type PostingEngine } from '@kiot/posting-engine'
-import { DB_POOL, type DbPool } from '../../db.provider'
+import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
-import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import { AuditService, type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
 import { ShiftsService } from './shifts.service'
 
@@ -140,6 +140,7 @@ export class InvoicesService implements OnModuleInit {
     private readonly funds: FundsService,
     private readonly priceBooks: PriceBooksService,
     private readonly shifts: ShiftsService,
+    private readonly audit: AuditService,
   ) {}
 
   onModuleInit(): void {
@@ -993,6 +994,56 @@ export class InvoicesService implements OnModuleInit {
     }
   }
 
+  /**
+   * Vòng 5 (KV-027): sửa thông tin không ảnh hưởng sổ — người bán, kênh bán, ghi chú — ngay trong chi tiết hóa đơn
+   * (KiotViet cho sửa rồi bấm Lưu). Không đổi tiền / hàng / giờ nên không qua bộ ghi sổ; ghi nhật ký thao tác.
+   */
+  async updateInfo(
+    a: AuthContext,
+    id: string,
+    b: { soldBy?: string; saleChannelId?: string | null; note?: string | null },
+  ) {
+    this.need(a, 'sales.invoice.update')
+    const old = await this.row(id)
+    if (old.branch_id !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    if (old.status !== 'COMPLETED')
+      throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
+    const soldBy = b.soldBy ?? (old.sold_by as string)
+    if (soldBy !== old.sold_by) {
+      this.need(a, 'sales.seller.change')
+      const ok = await this.pool.query(
+        `SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+           AND (u.is_owner OR EXISTS (SELECT 1 FROM user_branch_roles r WHERE r.user_id = u.id AND r.branch_id = $2))`,
+        [soldBy, old.branch_id],
+      )
+      if (!ok.rowCount) throw new DomainError('VALIDATION_FAILED', 'Người bán không làm ở chi nhánh này')
+    }
+    const channelId =
+      b.saleChannelId === undefined ? ((old.sale_channel_id as string) ?? null) : b.saleChannelId
+    if (channelId && channelId !== old.sale_channel_id) {
+      const ok = await this.pool.query(`SELECT 1 FROM sale_channels WHERE id = $1`, [channelId])
+      if (!ok.rowCount) throw new DomainError('VALIDATION_FAILED', 'Kênh bán không tồn tại')
+    }
+    const note = b.note === undefined ? ((old.note as string) ?? null) : b.note?.trim() || null
+    await withTx(this.pool, async (tx) => {
+      await tx.query(
+        `UPDATE invoices SET sold_by = $2, sale_channel_id = $3, note = $4, updated_at = now() WHERE id = $1`,
+        [id, soldBy, channelId, note],
+      )
+      await this.audit.write(tx, a, {
+        module: 'sales',
+        action: 'UPDATE',
+        entityType: 'invoice',
+        entityId: id,
+        entityCode: old.code as string,
+        before: { soldBy: old.sold_by, saleChannelId: old.sale_channel_id ?? null, note: old.note ?? null },
+        after: { soldBy, saleChannelId: channelId, note },
+      })
+    })
+    return this.get(a, id)
+  }
+
   /** Sao chép: dữ liệu để mở giỏ hàng mới (giá lấy lại theo bảng giá hiện tại). */
   async copy(a: AuthContext, id: string): Promise<InvoiceInput> {
     const x = await this.get(a, id)
@@ -1032,6 +1083,11 @@ export class InvoicesService implements OnModuleInit {
       source?: string
       /** KV-016: mã / tên hàng có trong hóa đơn. */
       product?: string
+      /** Vòng 5 (KV-026): kênh bán, người tạo (thu ngân), có / không trả hàng, bảng giá. */
+      saleChannelId?: string
+      createdBy?: string
+      returned?: 'yes' | 'no'
+      priceBookId?: string
       cursor?: string
       limit?: number
     },
@@ -1040,11 +1096,8 @@ export class InvoicesService implements OnModuleInit {
     // Thu ngân không có quyền xem giao dịch nhân viên khác chỉ thấy hóa đơn của mình (04 C2) — trừ khi gõ đúng mã hóa đơn
     // (khách cầm hóa đơn quay lại trả hàng ở quầy khác).
     const onlyMine = !a.isOwner && !a.permissions.has('sales.other_staff.view')
-    const r = await this.pool.query(
-      `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,
-         i.total_goods::text, i.line_discount_total::text, i.discount::text, i.total::text, i.paid::text, i.debt::text,
-         i.sold_by, u.display_name AS sold_by_name, i.source, i.edited_from_code
-       FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id LEFT JOIN users u ON u.id = i.sold_by
+    // Điều kiện lọc dùng chung cho trang dữ liệu và dòng tổng (KV-021). $12 = con trỏ trang, chỉ dùng ở truy vấn trang.
+    const where = `FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id LEFT JOIN users u ON u.id = i.sold_by
        WHERE i.branch_id = $1
          AND ($2::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
@@ -1054,27 +1107,58 @@ export class InvoicesService implements OnModuleInit {
          AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = $8))
          AND ($9::text IS NULL OR i.source = $9)
          AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
+         AND ($13::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
+               WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $13 || '%' OR pr.name ILIKE '%' || $13 || '%')))
+         AND ($14::uuid IS NULL OR i.sale_channel_id = $14)
+         AND ($15::uuid IS NULL OR i.cashier_id = $15)
+         AND ($16::text IS NULL OR ($16 = 'yes') = EXISTS (SELECT 1 FROM sales_returns sr
+               WHERE sr.invoice_id = i.id AND sr.status <> 'CANCELLED'))
+         AND ($17::uuid IS NULL OR i.price_book_id = $17)`
+    const params: unknown[] = [
+      a.branchId,
+      q.from ?? null,
+      q.to ?? null,
+      q.status || null,
+      q.q || null,
+      q.customerId ?? null,
+      q.soldBy ?? null,
+      q.method ?? null,
+      q.source ?? null,
+      onlyMine,
+      a.userId,
+      null,
+      q.product?.trim() || null,
+      q.saleChannelId ?? null,
+      q.createdBy ?? null,
+      q.returned ?? null,
+      q.priceBookId ?? null,
+    ]
+    const r = await this.pool.query(
+      `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,
+         i.total_goods::text, i.line_discount_total::text, i.discount::text, i.total::text, i.paid::text, i.debt::text,
+         i.sold_by, u.display_name AS sold_by_name, i.source, i.edited_from_code,
+         (SELECT string_agg(sr.code, ', ' ORDER BY sr.code) FROM sales_returns sr
+           WHERE sr.invoice_id = i.id AND sr.status <> 'CANCELLED') AS return_codes
+       ${where}
          AND ($12::text IS NULL OR (i.txn_time, i.id) < (split_part($12, '|', 1)::timestamptz, split_part($12, '|', 2)::uuid))
-         AND ($14::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
-               WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $14 || '%' OR pr.name ILIKE '%' || $14 || '%')))
-       ORDER BY i.txn_time DESC, i.id DESC LIMIT $13`,
-      [
-        a.branchId,
-        q.from ?? null,
-        q.to ?? null,
-        q.status || null,
-        q.q || null,
-        q.customerId ?? null,
-        q.soldBy ?? null,
-        q.method ?? null,
-        q.source ?? null,
-        onlyMine,
-        a.userId,
-        q.cursor ?? null,
-        limit + 1,
-        q.product?.trim() || null,
-      ],
+       ORDER BY i.txn_time DESC, i.id DESC LIMIT $18`,
+      [...params.slice(0, 11), q.cursor ?? null, ...params.slice(12), limit + 1],
     )
+    // KV-021: dòng tổng + tổng số hóa đơn theo bộ lọc — chỉ tính ở trang đầu. Hóa đơn đã hủy không cộng vào tổng tiền.
+    const sums = q.cursor
+      ? null
+      : (
+          await this.pool.query(
+            `SELECT count(*)::int AS n,
+               COALESCE(sum(i.total_goods) FILTER (WHERE i.status = 'COMPLETED'), 0)::text AS total_goods,
+               COALESCE(sum(i.line_discount_total + i.discount) FILTER (WHERE i.status = 'COMPLETED'), 0)::text AS discount,
+               COALESCE(sum(i.total) FILTER (WHERE i.status = 'COMPLETED'), 0)::text AS total,
+               COALESCE(sum(i.paid) FILTER (WHERE i.status = 'COMPLETED'), 0)::text AS paid,
+               COALESCE(sum(i.debt) FILTER (WHERE i.status = 'COMPLETED'), 0)::text AS debt
+             ${where} AND $12::text IS NULL`,
+            params,
+          )
+        ).rows[0]
     const rows = r.rows.slice(0, limit)
     const last = rows[rows.length - 1]
     return {
@@ -1095,7 +1179,20 @@ export class InvoicesService implements OnModuleInit {
         soldByName: (x.sold_by_name as string) ?? null,
         source: x.source as string,
         editedFromCode: (x.edited_from_code as string) ?? null,
+        returnCodes: (x.return_codes as string) ?? null,
       })),
+      ...(sums
+        ? {
+            total: sums.n as number,
+            sums: {
+              totalGoods: s(sums.total_goods),
+              discount: s(sums.discount),
+              total: s(sums.total),
+              paid: s(sums.paid),
+              debt: s(sums.debt),
+            },
+          }
+        : {}),
       nextCursor:
         r.rows.length > limit && last ? `${(last.txn_time as Date).toISOString()}|${last.id}` : null,
     }
@@ -1141,6 +1238,14 @@ export class InvoicesService implements OnModuleInit {
       ).rows.map((u) => [u.id as string, u.display_name as string]),
     )
     const vouchers = await CashQuery.docVouchers(this.pool, { docType: 'HD', docId: id })
+    const channel = x.sale_channel_id
+      ? ((await this.pool.query(`SELECT name FROM sale_channels WHERE id = $1`, [x.sale_channel_id])).rows[0]
+          ?.name as string | undefined)
+      : undefined
+    const returns = await this.pool.query<{ id: string; code: string; status: string }>(
+      `SELECT id, code, status FROM sales_returns WHERE invoice_id = $1 ORDER BY txn_time`,
+      [id],
+    )
     return {
       id,
       code: x.code,
@@ -1160,6 +1265,10 @@ export class InvoicesService implements OnModuleInit {
       soldBy: x.sold_by as string,
       soldByName: users.get(x.sold_by as string) ?? null,
       cashierName: users.get(x.cashier_id as string) ?? null,
+      saleChannelId: (x.sale_channel_id as string) ?? null,
+      saleChannelName: channel ?? null,
+      orderId: (x.order_id as string) ?? null,
+      returns: returns.rows,
       taxMode: x.tax_mode as string,
       discountRatio: x.discount_ratio === null ? null : s(x.discount_ratio as string),
       promotionId: (x.promotion_id as string) ?? null,

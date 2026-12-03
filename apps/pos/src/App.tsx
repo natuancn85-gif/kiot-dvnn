@@ -9,6 +9,7 @@ import { ApiError, type BranchOfUser, type MeDto } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField, ToastProvider } from '@kiot/ui'
 import { api, deviceName, installId } from './api'
 import { flushBeforeSwitch } from './offline'
+import { keepOpenRequest } from './open-request'
 import { Sell } from './Sell'
 import './pos.css'
 
@@ -32,8 +33,16 @@ const rememberedMe = (): MeDto | null => {
 
 /** Vé chuyển phiên từ trang quản lý: `#vao=<vé>&cn=<chi nhánh>` — đọc 1 lần rồi xóa khỏi địa chỉ. */
 function takeHandoff(): { token: string; branchId: string } | null {
-  if (typeof window === 'undefined' || !window.location.hash.startsWith('#vao=')) return null
-  const p = new URLSearchParams(window.location.hash.slice(1))
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash
+  if (/^#(sua|chep)=/.test(hash)) {
+    keepOpenRequest(new URLSearchParams(hash.slice(1)))
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    return null
+  }
+  if (!hash.startsWith('#vao=')) return null
+  const p = new URLSearchParams(hash.slice(1))
+  keepOpenRequest(p)
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
   const token = p.get('vao')
   const branchId = p.get('cn')

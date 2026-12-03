@@ -16,6 +16,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator'
 import {
@@ -212,7 +213,10 @@ class ListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() customerId?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() soldBy?: string
-  @ApiPropertyOptional({ enum: METHODS }) @IsOptional() @IsIn(METHODS) method?: string
+  @ApiPropertyOptional({ enum: [...METHODS, 'DEPOSIT'] })
+  @IsOptional()
+  @IsIn([...METHODS, 'DEPOSIT'])
+  method?: string
   @ApiPropertyOptional({ enum: ['web', 'pos', 'offline'] })
   @IsOptional()
   @IsIn(['web', 'pos', 'offline'])
@@ -222,8 +226,33 @@ class ListQuery {
   @IsString()
   @MaxLength(100)
   product?: string
+  @ApiPropertyOptional({ description: 'Kênh bán (vòng 5)' }) @IsOptional() @IsUuidStr() saleChannelId?: string
+  @ApiPropertyOptional({ description: 'Người tạo / thu ngân (vòng 5)' })
+  @IsOptional()
+  @IsUuidStr()
+  createdBy?: string
+  @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'Có / không có phiếu trả hàng (vòng 5)' })
+  @IsOptional()
+  @IsIn(['yes', 'no'])
+  returned?: 'yes' | 'no'
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() priceBookId?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+/** Vòng 5 (KV-027): sửa thông tin không ảnh hưởng sổ của hóa đơn. */
+class InvoiceInfoBody {
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() soldBy?: string
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsUuidStr()
+  saleChannelId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MaxLength(1000)
+  note?: string | null
 }
 class SurchargeTypeBody {
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -470,6 +499,13 @@ export class SalesController {
     @Body() b: InvoiceBody,
   ) {
     return this.invoices.replace(a, key, id, b)
+  }
+
+  /** Vòng 5 (KV-027): đổi người bán / kênh bán / ghi chú — không đổi tiền, hàng, giờ (không ghi sổ lại). */
+  @Put('invoices/:id/info')
+  @RequirePermission('sales.invoice.update')
+  updateInfo(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: InvoiceInfoBody) {
+    return this.invoices.updateInfo(a, id, b)
   }
 
   /** Sao chép: dữ liệu mở giỏ hàng mới (giá lấy lại theo bảng giá hiện tại). */

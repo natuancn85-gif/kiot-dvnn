@@ -1,6 +1,8 @@
 /**
  * Hóa đơn (S13, 04 C2): danh sách lọc thời gian / trạng thái / tìm; chi tiết (dòng, thu khác, phiếu thu, bản sửa),
  * Hủy (QĐ-11 = B, có lý do, hủy kèm / giữ phiếu thu), Trả hàng, In lại (mẫu in của chi nhánh — S16).
+ * Vòng 5 (đối chiếu KiotViet): lọc người bán / người tạo / kênh bán / phương thức / trả hàng, mặc định Tháng này, dòng tổng,
+ * cột Mã trả hàng; chi tiết sửa người bán / kênh bán / ghi chú rồi Lưu; Sửa hóa đơn / Sao chép mở giỏ ở máy bán.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -24,11 +26,130 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { openPos, usePosUrl } from '../../lib/pos-link'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { INVOICE_STATUS, type InvoiceDetail, type InvoiceListItem, METHOD } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
+
+type Opt = { id: string; name: string }
+/** Danh sách người bán + kênh bán của chi nhánh (cho bộ lọc và ô sửa trong chi tiết). */
+function useLookups(branchId: string | null) {
+  const [sellers, setSellers] = useState<Opt[]>([])
+  const [channels, setChannels] = useState<Opt[]>([])
+  useEffect(() => {
+    void api
+      .get<Opt[]>('/api/v1/sales/sellers')
+      .then(setSellers)
+      .catch(() => setSellers([]))
+    void api
+      .get<Opt[]>('/api/v1/sales/sale-channels')
+      .then(setChannels)
+      .catch(() => setChannels([]))
+  }, [branchId])
+  return { sellers, channels }
+}
+
+/** KV-027: người bán / kênh bán / ghi chú sửa ngay trong chi tiết (không đổi tiền, không ghi sổ lại). */
+function InfoEditor({ d, onSaved }: { d: InvoiceDetail; onSaved: (x: InvoiceDetail) => void }) {
+  const s = useSession()
+  const toast = useToast()
+  const { sellers, channels } = useLookups(s.branchId)
+  const [soldBy, setSoldBy] = useState(d.soldBy)
+  const [channel, setChannel] = useState(d.saleChannelId ?? '')
+  const [note, setNote] = useState(d.note ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  useEffect(() => {
+    setSoldBy(d.soldBy)
+    setChannel(d.saleChannelId ?? '')
+    setNote(d.note ?? '')
+  }, [d])
+  const canEdit = d.status === 'COMPLETED' && s.can('sales.invoice.update')
+  const canSeller = canEdit && s.can('sales.seller.change')
+  const dirty = soldBy !== d.soldBy || channel !== (d.saleChannelId ?? '') || note !== (d.note ?? '')
+  const sellerOpts = sellers.some((x) => x.id === d.soldBy)
+    ? sellers
+    : [{ id: d.soldBy, name: d.soldByName ?? '—' }, ...sellers]
+  const channelOpts =
+    d.saleChannelId && !channels.some((x) => x.id === d.saleChannelId)
+      ? [{ id: d.saleChannelId, name: d.saleChannelName ?? '—' }, ...channels]
+      : channels
+  return (
+    <div className="k-inv-info">
+      <ErrorBanner error={err} />
+      <label>
+        <span>Người bán</span>
+        <select
+          className="k-select"
+          aria-label="Người bán"
+          value={soldBy}
+          disabled={!canSeller}
+          onChange={(e) => setSoldBy(e.target.value)}
+        >
+          {sellerOpts.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Kênh bán</span>
+        <select
+          className="k-select"
+          aria-label="Kênh bán"
+          value={channel}
+          disabled={!canEdit}
+          onChange={(e) => setChannel(e.target.value)}
+        >
+          <option value="">— Không chọn —</option>
+          {channelOpts.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="k-inv-info__note">
+        <span>Ghi chú</span>
+        <textarea
+          className="k-input"
+          aria-label="Ghi chú hóa đơn"
+          rows={2}
+          value={note}
+          disabled={!canEdit}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      {canEdit && (
+        <Button
+          disabled={!dirty || busy}
+          onClick={async () => {
+            setBusy(true)
+            setErr(null)
+            try {
+              const x = await api.put<InvoiceDetail>(`/api/v1/sales/invoices/${d.id}/info`, {
+                ...(soldBy !== d.soldBy ? { soldBy } : {}),
+                saleChannelId: channel || null,
+                note: note.trim() || null,
+              })
+              toast.success('Đã lưu thông tin hóa đơn')
+              onSaved(x)
+            } catch (e) {
+              setErr(e)
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          Lưu
+        </Button>
+      )}
+    </div>
+  )
+}
 
 function InvoiceDetailModal({
   id,
@@ -42,6 +163,7 @@ function InvoiceDetailModal({
   const s = useSession()
   const nav = useNavigate()
   const toast = useToast()
+  const posUrl = usePosUrl()
   const [d, setD] = useState<InvoiceDetail | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [cancel, setCancel] = useState(false)
@@ -55,6 +177,7 @@ function InvoiceDetailModal({
   }, [id])
   if (!id) return null
   const issued = !!d && !['NONE', 'DRAFT', 'ERROR'].includes(d.eInvoiceStatus)
+  const liveReturns = d ? d.returns.filter((r) => r.status !== 'CANCELLED').length : 0
   return (
     <Modal open wide title={d ? `Hóa đơn ${d.code}` : 'Hóa đơn'} onClose={onClose}>
       <ErrorBanner error={err} />
@@ -75,9 +198,19 @@ function InvoiceDetailModal({
               <tr>
                 <th>Khách hàng</th>
                 <td>{d.customer ? `${d.customer.code} — ${d.customer.name}` : 'Khách lẻ'}</td>
-                <th>Người bán</th>
-                <td>{d.soldByName}</td>
+                <th>Người tạo</th>
+                <td>{d.cashierName}</td>
               </tr>
+              {d.returns.length > 0 && (
+                <tr>
+                  <th>Trả hàng</th>
+                  <td colSpan={3}>
+                    {d.returns
+                      .map((r) => (r.status === 'CANCELLED' ? `${r.code} (đã hủy)` : r.code))
+                      .join(', ')}
+                  </td>
+                </tr>
+              )}
               {(d.replaces || d.replacedBy) && (
                 <tr>
                   <th>Sửa</th>
@@ -97,6 +230,13 @@ function InvoiceDetailModal({
               )}
             </tbody>
           </table>
+          <InfoEditor
+            d={d}
+            onSaved={(x) => {
+              setD(x)
+              onChanged()
+            }}
+          />
           <table className="k-table">
             <thead>
               <tr>
@@ -214,6 +354,29 @@ function InvoiceDetailModal({
                 Hủy hóa đơn
               </Button>
             )}
+            {d.status === 'COMPLETED' && s.can('sales.invoice.update') && (
+              <Button
+                disabled={issued || liveReturns > 0}
+                title={
+                  issued
+                    ? 'Đã phát hành HĐĐT — không sửa được'
+                    : liveReturns > 0
+                      ? 'Hóa đơn đã có phiếu trả hàng — hủy phiếu trả trước khi sửa'
+                      : 'Mở hóa đơn ở màn hình bán hàng để sửa hàng / tiền (lưu thành mã .01)'
+                }
+                onClick={() => void openPos(posUrl, s.branchId!, { sua: d.id })}
+              >
+                Sửa hóa đơn
+              </Button>
+            )}
+            {s.can('sales.invoice.create') && (
+              <Button
+                title="Mở giỏ hàng mới ở màn hình bán hàng với cùng khách và hàng (giá theo bảng giá hiện tại)"
+                onClick={() => void openPos(posUrl, s.branchId!, { chep: d.id })}
+              >
+                Sao chép
+              </Button>
+            )}
             {d.status === 'COMPLETED' && s.can('sales.return.create') && (
               <Button onClick={() => nav(`/returns/new?invoiceId=${d.id}`)}>Trả hàng</Button>
             )}
@@ -265,15 +428,18 @@ function InvoiceDetailModal({
 export function InvoicesPage() {
   const s = useSession()
   const today = businessDate(new Date())
+  const fromLink = new URLSearchParams(window.location.search).get('q')
+  // KV-026: mặc định Tháng này như KiotViet (trước: Hôm nay).
   const [range, setRange] = useState<DateRange>(() => ({
-    from: new URLSearchParams(window.location.search).get('q') ? '2020-01-01' : today,
+    from: fromLink ? '2020-01-01' : today.slice(0, 8) + '01',
     to: today,
   }))
-  const [status, setStatus] = useState(() =>
-    new URLSearchParams(window.location.search).get('q') ? '' : 'COMPLETED',
-  )
+  const [status, setStatus] = useState(() => (fromLink ? '' : 'COMPLETED'))
   // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
-  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
+  const [q, setQ] = useState(() => fromLink ?? '')
+  const [f, setF] = useState({ soldBy: '', createdBy: '', saleChannelId: '', method: '', returned: '' })
+  const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  const { sellers, channels } = useLookups(s.branchId)
   const [open, setOpen] = useState<string | null>(null)
   const page = usePage<InvoiceListItem>(
     (cursor) =>
@@ -282,10 +448,12 @@ export function InvoicesPage() {
         to: range.to,
         status,
         q,
+        ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)),
         cursor,
       }),
-    [range.from, range.to, status, q, s.branchId],
+    [range.from, range.to, status, q, f, s.branchId],
   )
+  const sums = page.sums
   return (
     <div className="k-page">
       <PageHeader title="Hóa đơn" />
@@ -322,7 +490,85 @@ export function InvoicesPage() {
               <option value="CANCELLED">Đã hủy</option>
               <option value="COMPLETED,CANCELLED">Tất cả</option>
             </select>
+            <select
+              className="k-select"
+              aria-label="Trả hàng"
+              value={f.returned}
+              onChange={(e) => setFilter('returned', e.target.value)}
+            >
+              <option value="">Trả hàng: tất cả</option>
+              <option value="no">Không trả hàng</option>
+              <option value="yes">Có trả hàng</option>
+            </select>
+            <select
+              className="k-select"
+              aria-label="Phương thức thanh toán"
+              value={f.method}
+              onChange={(e) => setFilter('method', e.target.value)}
+            >
+              <option value="">Thanh toán: tất cả</option>
+              {Object.entries(METHOD).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            {sellers.length > 0 && (
+              <>
+                <select
+                  className="k-select"
+                  aria-label="Người bán"
+                  value={f.soldBy}
+                  onChange={(e) => setFilter('soldBy', e.target.value)}
+                >
+                  <option value="">Người bán: tất cả</option>
+                  {sellers.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="k-select"
+                  aria-label="Người tạo"
+                  value={f.createdBy}
+                  onChange={(e) => setFilter('createdBy', e.target.value)}
+                >
+                  <option value="">Người tạo: tất cả</option>
+                  {sellers.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {channels.length > 0 && (
+              <select
+                className="k-select"
+                aria-label="Kênh bán"
+                value={f.saleChannelId}
+                onChange={(e) => setFilter('saleChannelId', e.target.value)}
+              >
+                <option value="">Kênh bán: tất cả</option>
+                {channels.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </>
+        }
+        total={page.total}
+        sums={
+          sums && {
+            totalGoods: formatMoney(sums.totalGoods ?? '0'),
+            discount: formatMoney(sums.discount ?? '0'),
+            total: formatMoney(sums.total ?? '0'),
+            paid: formatMoney(sums.paid ?? '0'),
+            debt: formatMoney(sums.debt ?? '0'),
+          }
         }
         columns={[
           { key: 'code', title: 'Mã hóa đơn', width: 140 },
@@ -333,6 +579,7 @@ export function InvoicesPage() {
             render: (x) => formatDateTime(x.txnTime),
             exportValue: (x) => x.txnTime,
           },
+          { key: 'returnCodes', title: 'Mã trả hàng', width: 120, render: (x) => x.returnCodes ?? '' },
           {
             key: 'customer',
             title: 'Khách hàng',

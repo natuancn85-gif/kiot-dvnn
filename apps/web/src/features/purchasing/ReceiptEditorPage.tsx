@@ -9,6 +9,7 @@ import type {
   FundDto,
   Page,
   PostResultDto,
+  ProductDto,
   ProductLookupDto,
   PurchaseCostTypeDto,
   PurchaseReceiptDto,
@@ -233,6 +234,22 @@ export function ReceiptEditorPage() {
       ]
     })
   }, [])
+  // Vòng 5 (KV-022): "Nhập hàng" từ chi tiết hàng hóa → phiếu mới có sẵn hàng đó (`?productId=`).
+  useEffect(() => {
+    const pid = !id ? new URLSearchParams(window.location.search).get('productId') : null
+    if (!pid) return
+    void api
+      .get<ProductDto>(`/api/v1/catalog/products/${pid}`)
+      .then((p) =>
+        addProduct({
+          id: p.id,
+          code: p.code,
+          fullName: p.fullName,
+          unitName: p.unitName,
+        } as ProductLookupDto),
+      )
+      .catch(setErr)
+  }, [id, addProduct])
   const setLine = (key: string, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
 

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type {
   CategoryNode,
   ImportResultDto,
+  NamedDto,
   Page,
   ProductDto,
   StockCardRowDto,
@@ -41,6 +43,9 @@ function CategoryTree({
   const s = useSession()
   const toast = useToast()
   const [tree, setTree] = useState<CategoryNode[]>([])
+  // Vòng 5 (KV-019): cây gọn như KiotViet — chỉ mở nhánh đang chọn / bấm ▸, ô tìm nhóm; nút sửa chỉ hiện ở nhóm đang chọn.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set())
+  const [find, setFind] = useState('')
   const load = () => loadCategories().then(setTree)
   useEffect(() => {
     void load()
@@ -54,11 +59,39 @@ function CategoryTree({
       toast.error(e)
     }
   }
+  const fold = (x: string) =>
+    x
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+  const term = fold(find.trim())
+  const matches = (n: CategoryNode): boolean =>
+    !term || fold(n.name).includes(term) || n.children.some(matches)
+  const toggle = (id: string) =>
+    setOpenIds((x) => {
+      const n = new Set(x)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
   const render = (nodes: CategoryNode[]) => (
     <ul style={{ listStyle: 'none', margin: 0, paddingLeft: 12 }}>
-      {nodes.map((n) => (
+      {nodes.filter(matches).map((n) => (
         <li key={n.id}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {n.children.length > 0 ? (
+              <button
+                className="k-btn k-btn--ghost k-btn--sm"
+                aria-label={openIds.has(n.id) || term ? `Thu gọn ${n.name}` : `Mở ${n.name}`}
+                style={{ width: 22, padding: 0 }}
+                onClick={() => toggle(n.id)}
+              >
+                {openIds.has(n.id) || term ? '▾' : '▸'}
+              </button>
+            ) : (
+              <span style={{ width: 22 }} />
+            )}
             <button
               className="k-btn k-btn--ghost k-btn--sm"
               style={{
@@ -69,7 +102,7 @@ function CategoryTree({
             >
               {n.name} <span className="k-muted">({n.productCount})</span>
             </button>
-            {s.can('catalog.category.update') && (
+            {s.can('catalog.category.update') && value === n.id && (
               <span style={{ marginLeft: 'auto', display: 'flex' }}>
                 {n.level < 3 && s.can('catalog.category.create') && (
                   <button
@@ -112,7 +145,7 @@ function CategoryTree({
               </span>
             )}
           </div>
-          {n.children.length > 0 && render(n.children)}
+          {n.children.length > 0 && (openIds.has(n.id) || !!term) && render(n.children)}
         </li>
       ))}
     </ul>
@@ -133,6 +166,14 @@ function CategoryTree({
           </Button>
         )}
       </div>
+      <input
+        className="k-input"
+        placeholder="Tìm nhóm hàng"
+        aria-label="Tìm nhóm hàng"
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+        style={{ width: '100%', marginBottom: 6 }}
+      />
       <button
         className="k-btn k-btn--ghost k-btn--sm"
         style={{ fontWeight: value === '' ? 700 : 400 }}
@@ -140,7 +181,7 @@ function CategoryTree({
       >
         Tất cả
       </button>
-      {render(tree)}
+      <div style={{ maxHeight: 420, overflowY: 'auto' }}>{render(tree)}</div>
     </div>
   )
 }
@@ -156,7 +197,10 @@ function ProductDetail({
 }) {
   const s = useSession()
   const toast = useToast()
+  const nav = useNavigate()
   const [p, setP] = useState<ProductDto | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [labels, setLabels] = useState(false)
   const [tab, setTab] = useState<'info' | 'stock' | 'card'>('info')
   const [stock, setStock] = useState<StockRowDto[]>([])
   const [card, setCard] = useState<StockCardRowDto[]>([])
@@ -221,7 +265,13 @@ function ProductDetail({
                   </tr>
                   <tr>
                     <th>Loại</th>
-                    <td>{p.type === 'SERVICE' ? 'Dịch vụ' : p.type === 'COMBO' ? 'Combo – đóng gói' : 'Hàng hóa'}</td>
+                    <td>
+                      {p.type === 'SERVICE'
+                        ? 'Dịch vụ'
+                        : p.type === 'COMBO'
+                          ? 'Combo – đóng gói'
+                          : 'Hàng hóa'}
+                    </td>
                     <th>Trạng thái</th>
                     <td>
                       <StatusBadge status={p.status} />{' '}
@@ -244,6 +294,24 @@ function ProductDetail({
                     <th>Giá vốn</th>
                     <td>{p.cost !== undefined ? formatMoney(p.cost) : '—'}</td>
                   </tr>
+                  <tr>
+                    <th>Định mức tồn</th>
+                    <td>
+                      {p.minQty || p.maxQty
+                        ? `${p.minQty ? formatQty(p.minQty) : '0'} – ${p.maxQty ? formatQty(p.maxQty) : '∞'}`
+                        : '—'}
+                    </td>
+                    <th>Bán trực tiếp</th>
+                    <td>{p.allowsSale ? 'Có' : 'Không'}</td>
+                  </tr>
+                  {p.description && (
+                    <tr>
+                      <th>Mô tả</th>
+                      <td colSpan={3} style={{ whiteSpace: 'pre-wrap' }}>
+                        {p.description}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
               {p.units.length > 0 && (
@@ -275,7 +343,29 @@ function ProductDetail({
                   </table>
                 </>
               )}
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  justifyContent: 'flex-end',
+                  marginTop: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                {s.can('catalog.product.create') && (
+                  <Button
+                    title="Tạo hàng mới từ hàng này (mã hàng, mã vạch để trống)"
+                    onClick={() => setCopying(true)}
+                  >
+                    Sao chép
+                  </Button>
+                )}
+                {s.can('catalog.product.print_label') && (
+                  <Button onClick={() => setLabels(true)}>In tem mã</Button>
+                )}
+                {p.type === 'GOODS' && s.can('purchasing.receipt.create') && (
+                  <Button onClick={() => nav(`/purchase-receipts/new?productId=${p.id}`)}>Nhập hàng</Button>
+                )}
                 {s.can('catalog.product.delete') && (
                   <Button variant="danger" onClick={() => setConfirm('delete')}>
                     Xóa
@@ -368,6 +458,17 @@ function ProductDetail({
               </tbody>
             </table>
           )}
+          <ProductForm
+            open={copying}
+            copyFrom={p}
+            onClose={() => setCopying(false)}
+            onSaved={(np, again) => {
+              if (!again) setCopying(false)
+              onChanged()
+              if (!again) setP(np)
+            }}
+          />
+          {labels && <LabelPrintDialog products={[p]} onClose={() => setLabels(false)} />}
           <ProductForm
             open={edit}
             product={p}
@@ -516,12 +617,43 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
   )
 }
 
+/** Cột bảng → tham số `sort` của API (vòng 5). */
+const SORT_PARAM: Record<string, string> = {
+  code: 'code',
+  fullName: 'name',
+  basePrice: 'price',
+  createdAt: 'created',
+}
+
 export function ProductsPage() {
   const s = useSession()
   const [cat, setCat] = useState('')
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('ACTIVE')
   const [stock, setStock] = useState('')
+  // Vòng 5 (KV-019, KV-020): thêm lọc thương hiệu / loại / NCC / thời gian tạo / bán trực tiếp; mặc định mới tạo lên đầu.
+  const [f, setF] = useState({
+    brandId: '',
+    type: '',
+    supplierId: '',
+    allowsSale: '',
+    createdFrom: '',
+    createdTo: '',
+  })
+  const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'createdAt', dir: 'desc' })
+  const [brands, setBrands] = useState<NamedDto[]>([])
+  const [suppliers, setSuppliers] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    void api
+      .get<{ items: NamedDto[] }>('/api/v1/catalog/brands')
+      .then((r) => setBrands(r.items))
+      .catch(() => setBrands([]))
+    void api
+      .get<Page<{ id: string; name: string }>>('/api/v1/partners/suppliers', { limit: 200 })
+      .then((r) => setSuppliers(r.items))
+      .catch(() => setSuppliers([]))
+  }, [s.branchId])
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -529,8 +661,17 @@ export function ProductsPage() {
   const [labels, setLabels] = useState<ProductDto[] | null>(null)
   const page = usePage<ProductDto>(
     (cursor) =>
-      api.get<Page<ProductDto>>('/api/v1/catalog/products', { q, categoryId: cat, status, stock, cursor }),
-    [q, cat, status, stock, s.branchId],
+      api.get<Page<ProductDto>>('/api/v1/catalog/products', {
+        q,
+        categoryId: cat,
+        status,
+        stock,
+        ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)),
+        sort: `${sort.dir === 'desc' ? '-' : ''}${SORT_PARAM[sort.key] ?? 'code'}`,
+        withTotal: true,
+        cursor,
+      }),
+    [q, cat, status, stock, f, sort.key, sort.dir, s.branchId],
   )
   const showCost = s.can('cost.view')
   return (
@@ -617,14 +758,87 @@ export function ProductsPage() {
                   <option value="below_min">Dưới định mức</option>
                   <option value="above_max">Vượt định mức</option>
                 </select>
+                <select
+                  className="k-select"
+                  aria-label="Loại hàng"
+                  value={f.type}
+                  onChange={(e) => setFilter('type', e.target.value)}
+                >
+                  <option value="">Loại hàng: tất cả</option>
+                  <option value="GOODS">Hàng hóa</option>
+                  <option value="SERVICE">Dịch vụ</option>
+                  <option value="COMBO">Combo – đóng gói</option>
+                </select>
+                {brands.length > 0 && (
+                  <select
+                    className="k-select"
+                    aria-label="Thương hiệu"
+                    value={f.brandId}
+                    onChange={(e) => setFilter('brandId', e.target.value)}
+                  >
+                    <option value="">Thương hiệu: tất cả</option>
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {suppliers.length > 0 && (
+                  <select
+                    className="k-select"
+                    aria-label="Nhà cung cấp"
+                    value={f.supplierId}
+                    onChange={(e) => setFilter('supplierId', e.target.value)}
+                  >
+                    <option value="">Nhà cung cấp: tất cả</option>
+                    {suppliers.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <select
+                  className="k-select"
+                  aria-label="Bán trực tiếp"
+                  value={f.allowsSale}
+                  onChange={(e) => setFilter('allowsSale', e.target.value)}
+                >
+                  <option value="">Bán trực tiếp: tất cả</option>
+                  <option value="true">Có</option>
+                  <option value="false">Không</option>
+                </select>
+                <label className="k-muted" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                  Tạo từ
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Tạo từ ngày"
+                    value={f.createdFrom}
+                    onChange={(e) => setFilter('createdFrom', e.target.value)}
+                  />
+                  đến
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Tạo đến ngày"
+                    value={f.createdTo}
+                    onChange={(e) => setFilter('createdTo', e.target.value)}
+                  />
+                </label>
               </>
             }
+            total={page.total}
+            sort={sort}
+            onSort={setSort}
             columns={[
-              { key: 'code', title: 'Mã hàng' },
+              { key: 'code', title: 'Mã hàng', sortable: true },
               { key: 'barcode', title: 'Mã vạch', hidden: true },
               {
                 key: 'fullName',
                 title: 'Tên hàng',
+                sortable: true,
                 render: (p) => (
                   <>
                     {p.fullName} {p.units.length > 0 && <Badge>{p.units.length + 1} đơn vị</Badge>}
@@ -633,7 +847,13 @@ export function ProductsPage() {
               },
               { key: 'categoryName', title: 'Nhóm hàng' },
               { key: 'unitName', title: 'ĐVT' },
-              { key: 'basePrice', title: 'Giá bán', align: 'right', render: (p) => formatMoney(p.basePrice) },
+              {
+                key: 'basePrice',
+                title: 'Giá bán',
+                align: 'right',
+                sortable: true,
+                render: (p) => formatMoney(p.basePrice),
+              },
               ...(showCost
                 ? [
                     {
@@ -651,6 +871,13 @@ export function ProductsPage() {
                 render: (p) => (p.type === 'SERVICE' ? '' : formatQty(p.onHand)),
               },
               {
+                key: 'createdAt',
+                title: 'Thời gian tạo',
+                sortable: true,
+                render: (p) => formatDateTime(p.createdAt),
+                exportValue: (p) => p.createdAt,
+              },
+              {
                 key: 'status',
                 title: 'Trạng thái',
                 hidden: true,
@@ -663,8 +890,8 @@ export function ProductsPage() {
       <ProductForm
         open={creating}
         onClose={() => setCreating(false)}
-        onSaved={() => {
-          setCreating(false)
+        onSaved={(_p, again) => {
+          if (!again) setCreating(false)
           void page.reload()
         }}
       />

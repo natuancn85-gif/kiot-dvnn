@@ -82,6 +82,7 @@ export interface UnitDto {
 export interface ProductDto {
   id: string
   code: string
+  createdAt: string
   barcode: string | null
   name: string
   fullName: string
@@ -142,6 +143,14 @@ const COLS = `p.*, p.conversion_value::text AS conv, p.base_price::text AS price
 
 const FROM = `FROM products p JOIN categories c ON c.id = p.category_id LEFT JOIN brands b ON b.id = p.brand_id`
 
+/** Vòng 5 (KV-020): cột sắp xếp danh sách hàng (giá trị cố định — không ghép chuỗi người dùng gửi lên). */
+const SORTS = {
+  code: { expr: 'p.code', type: 'text' },
+  name: { expr: 'lower(p.full_name)', type: 'text' },
+  price: { expr: 'p.base_price', type: 'numeric' },
+  created: { expr: 'p.created_at', type: 'timestamptz' },
+} as const
+
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v))
 const toDto = (x: Record<string, unknown>): ProductDto => ({
   id: x.id as string,
@@ -175,6 +184,7 @@ const toDto = (x: Record<string, unknown>): ProductDto => ({
   description: s(x.description),
   imageUrl: (x.image_url as string | null) ?? null,
   status: x.status as ProductDto['status'],
+  createdAt: (x.created_at as Date).toISOString(),
   deleted: x.deleted_at !== null,
   units: x.units as UnitDto[],
   attributes: x.attributes as ProductDto['attributes'],
@@ -280,22 +290,30 @@ export class ProductsService {
       warehouseId?: string
       stock?: 'in' | 'out' | 'below_min' | 'above_max'
       includeUnits?: boolean
+      /** Vòng 5 (KV-019): hàng đã nhập từ NCC này (phiếu nhập hoàn thành). */
+      supplierId?: string
+      /** Vòng 5 (KV-019): thời gian tạo (ngày, giờ VN). */
+      createdFrom?: string
+      createdTo?: string
+      /** Vòng 5 (KV-019): bán trực tiếp có / không. */
+      allowsSale?: boolean
+      /** Vòng 5 (KV-020): sắp xếp — `code` (mặc định), `name`, `price`, `created`; tiền tố `-` = giảm dần. */
+      sort?: string
+      /** Vòng 5 (KV-021): trả `total` (số hàng theo bộ lọc) ở trang đầu. */
+      withTotal?: boolean
       cursor?: string
       limit?: string
     },
-  ): Promise<Page<ProductDto>> {
+  ): Promise<Page<ProductDto> & { total?: number }> {
     const limit = pageLimit(q.limit)
-    const cur = decodeCursor<{ code: string }>(q.cursor)
+    const sortKey = (q.sort ?? 'code').replace(/^-/, '') as keyof typeof SORTS
+    const sort = SORTS[sortKey] ?? SORTS.code
+    const desc = (q.sort ?? '').startsWith('-')
+    const cur = decodeCursor<{ code: string; v?: string | null }>(q.cursor)
     const term = q.q?.trim().toLowerCase() || null
     // Lọc tồn: tính trên tồn của chi nhánh / kho (đơn vị cơ bản), qua StockQuery cho từng trang → lấy dư rồi lọc.
     const stockFilter = q.stock && a.branchId ? q.stock : undefined
-    const out: ProductDto[] = []
-    let after = cur?.code ?? null
-    let more = true
-    while (out.length <= limit && more) {
-      const r = await this.pool.query(
-        `SELECT ${COLS} ${FROM}
-         WHERE p.deleted_at IS NULL AND ($1::bool OR p.master_unit_id IS NULL)
+    const where = `WHERE p.deleted_at IS NULL AND ($1::bool OR p.master_unit_id IS NULL)
            AND ($2::text IS NULL OR lower(p.code) LIKE '%' || $2 || '%' OR lower(p.full_name) LIKE '%' || $2 || '%' OR p.barcode = $2
                 OR EXISTS (SELECT 1 FROM product_barcodes x WHERE x.product_id = p.id AND x.barcode = $2))
            AND ($3::uuid IS NULL OR p.category_id IN (
@@ -303,25 +321,48 @@ export class ProductsService {
                  SELECT id FROM t))
            AND ($4::uuid IS NULL OR p.brand_id = $4) AND ($5::text IS NULL OR p.type = $5)
            AND ($6::text IS NULL OR $6 = 'ALL' OR p.status = $6)
-           AND ($7::text IS NULL OR p.code > $7)
-         ORDER BY p.code LIMIT $8`,
-        [
-          q.includeUnits ?? false,
-          term,
-          q.categoryId ?? null,
-          q.brandId ?? null,
-          q.type ?? null,
-          q.status ?? 'ACTIVE',
-          after,
-          limit + 1,
-        ],
+           AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM purchase_receipt_lines rl JOIN purchase_receipts r ON r.id = rl.receipt_id
+                 WHERE r.supplier_id = $7 AND r.status = 'COMPLETED' AND rl.base_product_id = COALESCE(p.master_unit_id, p.id)))
+           AND ($8::date IS NULL OR (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $8)
+           AND ($9::date IS NULL OR (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $9)
+           AND ($10::bool IS NULL OR p.allows_sale = $10)`
+    const params: unknown[] = [
+      q.includeUnits ?? false,
+      term,
+      q.categoryId ?? null,
+      q.brandId ?? null,
+      q.type ?? null,
+      q.status ?? 'ACTIVE',
+      q.supplierId ?? null,
+      q.createdFrom ?? null,
+      q.createdTo ?? null,
+      q.allowsSale ?? null,
+    ]
+    const cmp = desc ? '<' : '>'
+    const dir = desc ? 'DESC' : 'ASC'
+    const out: ProductDto[] = []
+    const sortV = new Map<string, string>()
+    let after: { code: string; v: string | null } | null = cur
+      ? { code: cur.code, v: cur.v ?? cur.code }
+      : null
+    let more = true
+    while (out.length <= limit && more) {
+      const r = await this.pool.query(
+        `SELECT ${COLS}, (${sort.expr})::text AS sort_v ${FROM}
+         ${where}
+           AND ($11::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($11::${sort.type}, $12::text))
+         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $13`,
+        [...params, after?.v ?? null, after?.code ?? null, limit + 1],
       )
       const page = r.rows.map(toDto)
+      for (const x of r.rows) sortV.set(x.id as string, x.sort_v as string)
       more = r.rows.length > limit
       if (!page.length) break
-      after = page[page.length - 1]!.code
-      await this.decorate(page, a, { warehouseId: q.warehouseId })
-      for (const p of page) {
+      const lastRow = r.rows[Math.min(r.rows.length, limit) - 1] ?? r.rows[r.rows.length - 1]
+      after = { code: lastRow.code as string, v: lastRow.sort_v as string }
+      const pageRows = page.slice(0, limit)
+      await this.decorate(pageRows, a, { warehouseId: q.warehouseId })
+      for (const p of pageRows) {
         if (stockFilter) {
           const oh = toD(p.onHand ?? '0')
           if (stockFilter === 'in' && !oh.gt(0)) continue
@@ -335,9 +376,20 @@ export class ProductsService {
     }
     const items = out.slice(0, limit)
     const hasMore = out.length > limit || more
+    const lastItem = items[items.length - 1]
+    // Tổng số hàng theo bộ lọc (không tính bộ lọc tồn — tồn tính sau theo từng trang).
+    const total =
+      q.withTotal && !q.cursor && !stockFilter
+        ? ((await this.pool.query(`SELECT count(*)::int AS n FROM products p ${where}`, params)).rows[0]
+            ?.n as number)
+        : undefined
     return {
       items,
-      nextCursor: hasMore && items.length ? encodeCursor({ code: items[items.length - 1]!.code }) : null,
+      nextCursor:
+        hasMore && lastItem
+          ? encodeCursor({ code: lastItem.code, v: sortV.get(lastItem.id) ?? lastItem.code })
+          : null,
+      ...(total !== undefined ? { total } : {}),
     }
   }
 

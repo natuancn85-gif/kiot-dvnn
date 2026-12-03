@@ -6,6 +6,10 @@
 export interface Page<T> {
   items: T[]
   nextCursor: string | null
+  /** Vòng 5 (KV-021): tổng số dòng theo bộ lọc — chỉ trang đầu, chỉ ở danh sách có hỗ trợ. */
+  total?: number
+  /** Vòng 5 (KV-021): dòng tổng (tiền / SL dạng chuỗi) — chỉ trang đầu. */
+  sums?: Record<string, string>
 }
 
 export interface BranchOfUser {
@@ -178,6 +182,8 @@ export interface UnitDto {
 export interface ProductDto {
   id: string
   code: string
+  /** Vòng 5 (KV-020): thời gian tạo hàng. */
+  createdAt: string
   barcode: string | null
   name: string
   fullName: string

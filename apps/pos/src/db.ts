@@ -49,6 +49,11 @@ export interface DraftInvoice {
   saleChannelId?: string | null
   /** KV-003: giờ bán chọn tay (ISO, cần quyền sales.invoice.change_time); trống = lúc bấm Thanh toán. */
   saleTime?: string | null
+  /**
+   * Vòng 5 (KV-027): giỏ đang SỬA hóa đơn đã lập (mở từ trang quản lý) — Thanh toán gọi `replace` (hủy bản cũ + lập `.01`).
+   * `paid`: tiền khách đã trả ở hóa đơn cũ, chuyển sang hóa đơn mới (chỉ thu thêm / trả lại phần chênh).
+   */
+  edit?: { id: string; code: string; paid: { method: string; amount: string; fundId?: string }[] }
   /** Gói 5: giỏ mở từ phiếu đặt hàng — thanh toán tự trừ cọc còn lại (máy chủ tính lại khi lập hóa đơn). */
   order?: { id: string; code: string; depositLeft: string }
   /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
