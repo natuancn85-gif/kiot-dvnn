@@ -7,6 +7,7 @@
  * Mất mạng → tự chuyển Offline (S19): hóa đơn lưu trên máy với mã HDO-<mã máy>-<số>, trừ tồn đệm, tự gửi khi có mạng;
  * tắt chức năng cần máy chủ (trả hàng, mở / kết ca, thu nợ cũ); hóa đơn chưa gửi chỉ xem / in lại; chờ gửi > 24 giờ → nhắc đỏ.
  */
+import { ScanBarcode } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, type MeDto, type OrderDetailDto } from '@kiot/api-client'
 import { GENERAL_PRICE_BOOK, pickPriceBook, toD } from '@kiot/domain-core'
@@ -1416,7 +1417,10 @@ export function Sell({
             </table>
           )}
           {catalog && !draft.lines.length && (
-            <div className="k-empty">Chưa có hàng — tìm hàng (F3) hoặc quét mã vạch.</div>
+            <div className="p-empty-cart">
+              <ScanBarcode size={56} strokeWidth={1.4} />
+              <div>Chưa có hàng — tìm hàng (F3) hoặc quét mã vạch.</div>
+            </div>
           )}
         </div>
         {/* KV-004: Bán thường như KiotViet — giỏ hàng bên trái, lưới hàng hóa bên phải (phân trang). */}

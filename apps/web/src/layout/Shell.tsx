@@ -1,4 +1,21 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState, type ComponentType } from 'react'
+import {
+  BarChart3,
+  Bell as BellIcon,
+  BookOpen,
+  ChevronDown,
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Settings,
+  ShoppingCart,
+  Store,
+  Truck,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { Spinner } from '@kiot/ui'
 import { api } from '../lib/api'
@@ -34,9 +51,27 @@ function Bell() {
   }, [])
   return (
     <Link to="/notifications" className="w-bell" title="Thông báo" aria-label={`Thông báo (${n} chưa đọc)`}>
-      🔔{n > 0 && <b>{n}</b>}
+      <BellIcon size={18} strokeWidth={2} />
+      {n > 0 && <b>{n > 99 ? '99+' : n}</b>}
     </Link>
   )
+}
+
+const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
+  'Tổng quan': LayoutDashboard,
+  'Hàng hóa': Package,
+  'Đơn hàng': ClipboardList,
+  'Giao dịch': ClipboardList,
+  'Mua hàng': Truck,
+  'Khách hàng': Users,
+  'Đối tác': Users,
+  'Sổ quỹ': Wallet,
+  'Báo cáo': BarChart3,
+  'Bán online': BookOpen,
+}
+function NavIcon({ label }: { label: string }) {
+  const I = NAV_ICONS[label]
+  return I ? <I size={16} /> : null
 }
 
 /** Khung màn hình quản lý: thanh trên (menu theo quyền, chi nhánh, Bán hàng, thông báo, tài khoản). */
@@ -62,13 +97,20 @@ export function Shell() {
     <div>
       <header className="w-top">
         <Link to="/" className="w-brand">
-          Quản lý cửa hàng
+          <span className="w-brand__logo">
+            <Store size={18} />
+          </span>
+          <span className="w-brand__text">Quản lý cửa hàng</span>
         </Link>
         <nav className="w-nav" aria-label="Menu chính">
           {menu.map((g) =>
             g.items ? (
               <div key={g.label} className="w-nav__group">
-                <button className="w-nav__btn">{g.label} ▾</button>
+                <button className="w-nav__btn">
+                  <NavIcon label={g.label} />
+                  {g.label}
+                  <ChevronDown size={14} className="w-caret" />
+                </button>
                 <div className="w-nav__drop">
                   {g.items.map((i) => (
                     <NavLink key={i.to} to={i.to}>
@@ -79,6 +121,7 @@ export function Shell() {
               </div>
             ) : (
               <NavLink key={g.label} to={g.to!} end className="w-nav__btn">
+                <NavIcon label={g.label} />
                 {g.label}
               </NavLink>
             ),
@@ -94,10 +137,12 @@ export function Shell() {
                 void openPos(posUrl, s.branchId!)
               }}
             >
+              <ShoppingCart size={16} />
               Bán hàng
             </a>
           )}
           <select
+            className="w-branch"
             aria-label="Chi nhánh đang làm việc"
             value={s.branchId}
             onChange={(e) => void s.switchBranch(e.target.value)}
@@ -113,7 +158,8 @@ export function Shell() {
           {settings.length > 0 && (
             <div className="w-nav__group" style={{ height: 48 }}>
               <button className="w-nav__btn" aria-label="Thiết lập">
-                ⚙ Thiết lập
+                <Settings size={16} />
+                <span className="w-hide-md">Thiết lập</span>
               </button>
               <div className="w-nav__drop" style={{ right: 0, left: 'auto' }}>
                 {settings.map((i) => (
@@ -126,10 +172,16 @@ export function Shell() {
           )}
           <div className="w-nav__group" style={{ height: 48 }}>
             <button className="w-nav__btn" aria-label="Tài khoản">
-              {s.me.user.displayName} ▾
+              <span className="w-avatar">
+                <UserRound size={14} />
+              </span>
+              <span className="w-hide-md">{s.me.user.displayName}</span>
+              <ChevronDown size={14} className="w-caret" />
             </button>
             <div className="w-nav__drop" style={{ right: 0, left: 'auto' }}>
-              <Link to="/account">Tài khoản</Link>
+              <Link to="/account">
+                <UserRound size={15} /> Tài khoản
+              </Link>
               <a
                 href="/login"
                 onClick={async (e) => {
@@ -138,14 +190,22 @@ export function Shell() {
                   nav('/login')
                 }}
               >
-                Đăng xuất
+                <LogOut size={15} /> Đăng xuất
               </a>
             </div>
           </div>
         </div>
       </header>
-      <main>
-        <Outlet />
+      <main className="w-main">
+        <Suspense
+          fallback={
+            <div className="k-empty">
+              <Spinner />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

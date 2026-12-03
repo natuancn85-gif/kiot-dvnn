@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { ToastProvider } from '@kiot/ui'
 import { Shell } from './layout/Shell'
@@ -8,16 +8,32 @@ import { ChooseBranchPage } from './pages/ChooseBranch'
 import { LoginPage } from './pages/Login'
 import { DashboardPage } from './features/reports/DashboardPage'
 import { Forbidden, NotFoundPage, PlaceholderPage } from './pages/Simple'
-import { AccountPage } from './features/platform/AccountPage'
-import { AuditPage } from './features/platform/AuditPage'
-import { BranchesPage } from './features/platform/BranchesPage'
-import { NotificationsPage } from './features/platform/NotificationsPage'
-import { PrintTemplatesPage } from './features/platform/PrintTemplatesPage'
-import { RolesPage } from './features/platform/RolesPage'
-import { SettingsPage } from './features/platform/SettingsPage'
-import { UsersPage } from './features/platform/UsersPage'
-import { DevicesPage, WarehousesPage } from './features/platform/WarehousesPage'
 import { FEATURE_ROUTES } from './features/routes'
+
+const AccountPage = lazy(() =>
+  import('./features/platform/AccountPage').then((m) => ({ default: m.AccountPage })),
+)
+const AuditPage = lazy(() => import('./features/platform/AuditPage').then((m) => ({ default: m.AuditPage })))
+const BranchesPage = lazy(() =>
+  import('./features/platform/BranchesPage').then((m) => ({ default: m.BranchesPage })),
+)
+const NotificationsPage = lazy(() =>
+  import('./features/platform/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+)
+const PrintTemplatesPage = lazy(() =>
+  import('./features/platform/PrintTemplatesPage').then((m) => ({ default: m.PrintTemplatesPage })),
+)
+const RolesPage = lazy(() => import('./features/platform/RolesPage').then((m) => ({ default: m.RolesPage })))
+const SettingsPage = lazy(() =>
+  import('./features/platform/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const UsersPage = lazy(() => import('./features/platform/UsersPage').then((m) => ({ default: m.UsersPage })))
+const DevicesPage = lazy(() =>
+  import('./features/platform/WarehousesPage').then((m) => ({ default: m.DevicesPage })),
+)
+const WarehousesPage = lazy(() =>
+  import('./features/platform/WarehousesPage').then((m) => ({ default: m.WarehousesPage })),
+)
 
 /** Chặn trang khi không có quyền ở chi nhánh đang chọn. */
 function Guard({ perm, children }: { perm?: string; children: ReactNode }) {

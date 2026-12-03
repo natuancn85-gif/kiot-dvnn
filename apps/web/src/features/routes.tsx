@@ -2,34 +2,88 @@
  * Trang của các module nghiệp vụ (S07 trở đi thêm vào đây): đường dẫn → màn hình.
  * Đường dẫn có trong menu (lib/menu.ts) tự được chặn theo quyền của mục menu.
  */
-import type { ReactNode } from 'react'
-import { CashbookPage } from './cashbook/CashbookPage'
-import { PriceBooksPage } from './catalog/PriceBooksPage'
-import { ProductsPage } from './catalog/ProductsPage'
-import { IssueEditorPage, IssueListPage } from './inventory/IssuesPage'
-import { StockCardPage } from './inventory/StockCardPage'
-import { StockPage } from './inventory/StockPage'
-import { StocktakeEditorPage } from './inventory/StocktakeEditorPage'
-import { StocktakesPage } from './inventory/StocktakesPage'
-import { TransferEditorPage, TransfersPage } from './inventory/TransfersPage'
-import { CustomerGroupsPage } from './partners/CustomerGroupsPage'
-import { PromotionsPage, VouchersPage } from './sales/PromotionsPage'
-import { CustomersPage } from './partners/CustomersPage'
-import { SuppliersPage } from './partners/SuppliersPage'
-import { PurchaseReceiptsPage } from './purchasing/PurchaseReceiptsPage'
-import { PurchaseReturnEditorPage, PurchaseReturnsPage } from './purchasing/PurchaseReturnsPage'
-import { ReceiptEditorPage } from './purchasing/ReceiptEditorPage'
-import { BusinessResultPage } from './reports/BusinessResultPage'
-import { CancelledDocsPage } from './reports/CancelledDocsPage'
-import { DebtAgingPage } from './reports/DebtAgingPage'
-import { EndOfDayPage } from './reports/EndOfDayPage'
-import { SalesReportPage } from './reports/SalesReportPage'
-import { InvoicesPage } from './sales/InvoicesPage'
-import { StockMovementReportPage } from './reports/StockMovementReportPage'
-import { OrdersPage } from './sales/OrdersPage'
-import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
-import { ShiftsPage } from './sales/ShiftsPage'
-import { NegativeAlertsPage, OfflineIssuesPage } from './sync/OfflinePages'
+import { lazy, type ReactNode } from 'react'
+
+// Tải trang khi cần (chia nhỏ gói JS → mở web lần đầu nhanh hơn).
+const CashbookPage = lazy(() => import('./cashbook/CashbookPage').then((m) => ({ default: m.CashbookPage })))
+const PriceBooksPage = lazy(() =>
+  import('./catalog/PriceBooksPage').then((m) => ({ default: m.PriceBooksPage })),
+)
+const ProductsPage = lazy(() => import('./catalog/ProductsPage').then((m) => ({ default: m.ProductsPage })))
+const IssueEditorPage = lazy(() =>
+  import('./inventory/IssuesPage').then((m) => ({ default: m.IssueEditorPage })),
+)
+const IssueListPage = lazy(() => import('./inventory/IssuesPage').then((m) => ({ default: m.IssueListPage })))
+const StockCardPage = lazy(() =>
+  import('./inventory/StockCardPage').then((m) => ({ default: m.StockCardPage })),
+)
+const StockPage = lazy(() => import('./inventory/StockPage').then((m) => ({ default: m.StockPage })))
+const StocktakeEditorPage = lazy(() =>
+  import('./inventory/StocktakeEditorPage').then((m) => ({ default: m.StocktakeEditorPage })),
+)
+const StocktakesPage = lazy(() =>
+  import('./inventory/StocktakesPage').then((m) => ({ default: m.StocktakesPage })),
+)
+const TransferEditorPage = lazy(() =>
+  import('./inventory/TransfersPage').then((m) => ({ default: m.TransferEditorPage })),
+)
+const TransfersPage = lazy(() =>
+  import('./inventory/TransfersPage').then((m) => ({ default: m.TransfersPage })),
+)
+const CustomerGroupsPage = lazy(() =>
+  import('./partners/CustomerGroupsPage').then((m) => ({ default: m.CustomerGroupsPage })),
+)
+const PromotionsPage = lazy(() =>
+  import('./sales/PromotionsPage').then((m) => ({ default: m.PromotionsPage })),
+)
+const VouchersPage = lazy(() => import('./sales/PromotionsPage').then((m) => ({ default: m.VouchersPage })))
+const CustomersPage = lazy(() =>
+  import('./partners/CustomersPage').then((m) => ({ default: m.CustomersPage })),
+)
+const SuppliersPage = lazy(() =>
+  import('./partners/SuppliersPage').then((m) => ({ default: m.SuppliersPage })),
+)
+const PurchaseReceiptsPage = lazy(() =>
+  import('./purchasing/PurchaseReceiptsPage').then((m) => ({ default: m.PurchaseReceiptsPage })),
+)
+const PurchaseReturnEditorPage = lazy(() =>
+  import('./purchasing/PurchaseReturnsPage').then((m) => ({ default: m.PurchaseReturnEditorPage })),
+)
+const PurchaseReturnsPage = lazy(() =>
+  import('./purchasing/PurchaseReturnsPage').then((m) => ({ default: m.PurchaseReturnsPage })),
+)
+const ReceiptEditorPage = lazy(() =>
+  import('./purchasing/ReceiptEditorPage').then((m) => ({ default: m.ReceiptEditorPage })),
+)
+const BusinessResultPage = lazy(() =>
+  import('./reports/BusinessResultPage').then((m) => ({ default: m.BusinessResultPage })),
+)
+const CancelledDocsPage = lazy(() =>
+  import('./reports/CancelledDocsPage').then((m) => ({ default: m.CancelledDocsPage })),
+)
+const DebtAgingPage = lazy(() =>
+  import('./reports/DebtAgingPage').then((m) => ({ default: m.DebtAgingPage })),
+)
+const EndOfDayPage = lazy(() => import('./reports/EndOfDayPage').then((m) => ({ default: m.EndOfDayPage })))
+const SalesReportPage = lazy(() =>
+  import('./reports/SalesReportPage').then((m) => ({ default: m.SalesReportPage })),
+)
+const InvoicesPage = lazy(() => import('./sales/InvoicesPage').then((m) => ({ default: m.InvoicesPage })))
+const StockMovementReportPage = lazy(() =>
+  import('./reports/StockMovementReportPage').then((m) => ({ default: m.StockMovementReportPage })),
+)
+const OrdersPage = lazy(() => import('./sales/OrdersPage').then((m) => ({ default: m.OrdersPage })))
+const ReturnEditorPage = lazy(() =>
+  import('./sales/ReturnsPage').then((m) => ({ default: m.ReturnEditorPage })),
+)
+const ReturnsPage = lazy(() => import('./sales/ReturnsPage').then((m) => ({ default: m.ReturnsPage })))
+const ShiftsPage = lazy(() => import('./sales/ShiftsPage').then((m) => ({ default: m.ShiftsPage })))
+const NegativeAlertsPage = lazy(() =>
+  import('./sync/OfflinePages').then((m) => ({ default: m.NegativeAlertsPage })),
+)
+const OfflineIssuesPage = lazy(() =>
+  import('./sync/OfflinePages').then((m) => ({ default: m.OfflineIssuesPage })),
+)
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
