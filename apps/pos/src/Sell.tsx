@@ -514,7 +514,12 @@ export function Sell({
     if (!customer && shortfall.gt(0))
       return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
     const missingFund = payments.some(
-      (p) => p.method !== 'CASH' && p.method !== 'VOUCHER' && toD(p.amount || '0').gt(0) && !p.fundId,
+      (p) =>
+        p.method !== 'CASH' &&
+        p.method !== 'VOUCHER' &&
+        p.method !== 'POINTS' &&
+        toD(p.amount || '0').gt(0) &&
+        !p.fundId,
     )
     if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
     const key = draft.payKey ?? crypto.randomUUID()
@@ -664,12 +669,17 @@ export function Sell({
    */
   const payOffline = async () => {
     if (!draft || !view || !catalog) return
-    if (payments.some((p) => p.method === 'VOUCHER'))
-      return toast.error('Mất mạng — chưa dùng được voucher. Bỏ voucher hoặc chờ có mạng')
+    if (payments.some((p) => p.method === 'VOUCHER' || p.method === 'POINTS'))
+      return toast.error('Mất mạng — chưa dùng được voucher / điểm. Bỏ dòng đó hoặc chờ có mạng')
     if (!customer && shortfall.gt(0))
       return toast.error('Khách lẻ không được ghi nợ — thu đủ tiền hoặc chọn / thêm khách (F4)')
     const missingFund = payments.some(
-      (p) => p.method !== 'CASH' && p.method !== 'VOUCHER' && toD(p.amount || '0').gt(0) && !p.fundId,
+      (p) =>
+        p.method !== 'CASH' &&
+        p.method !== 'VOUCHER' &&
+        p.method !== 'POINTS' &&
+        toD(p.amount || '0').gt(0) &&
+        !p.fundId,
     )
     if (missingFund) return toast.error('Chọn tài khoản nhận cho chuyển khoản / thẻ / ví')
     const deviceCode = await getMeta('deviceCode')
@@ -1225,6 +1235,7 @@ export function Sell({
             <div className={'p-row p-small' + (overdue || overLimit ? ' p-debt' : '')}>
               <span>
                 Nợ hiện tại {formatMoney(customer.debt)}
+                {catalog?.setting<boolean>('loyalty_enabled') ? ` · Điểm: ${formatQty(customer.points)}` : ''}
                 {overdue ? ' · quá hạn' : ''}
                 {overLimit ? ' · vượt hạn mức' : ''}
               </span>
@@ -1726,6 +1737,7 @@ export function Sell({
           catalog={catalog}
           need={need}
           online={online}
+          customerPoints={customer && !customer.temp ? customer.points : null}
           initial={multiRows ?? payments}
           onClose={() => setPayOpen(false)}
           onDone={(rows) => {

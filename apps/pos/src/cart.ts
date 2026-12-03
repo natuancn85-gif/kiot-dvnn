@@ -284,11 +284,13 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
 }
 
 export interface PaymentInput {
-  method: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'VOUCHER'
+  method: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'VOUCHER' | 'POINTS'
   amount: string
   fundId?: string
   /** Gói 2: mã voucher (chỉ khi có mạng). */
   voucherCode?: string
+  /** Gói 3: số điểm đổi (chỉ khi có mạng, khách có hồ sơ). */
+  points?: string
 }
 
 /** Thân lệnh `POST /sales/invoices` — máy chủ tính lại; `expectedTotal` = số khách thấy. */
@@ -379,6 +381,7 @@ export function invoiceBody(
         amount: p.amount || '0',
         ...(p.fundId ? { fundId: p.fundId } : {}),
         ...(p.voucherCode ? { voucherCode: p.voucherCode } : {}),
+        ...(p.method === 'POINTS' && p.points ? { points: p.points, amount: '0' } : {}),
       })),
     ...(x.collectOldDebt && toD(x.collectOldDebt).gt(0) ? { collectOldDebt: x.collectOldDebt } : {}),
     ...(x.overpayHandling ? { overpayHandling: x.overpayHandling } : {}),

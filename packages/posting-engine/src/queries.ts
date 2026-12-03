@@ -311,6 +311,8 @@ export const PartnerQuery = {
   },
 
   ledger: (db: Queryable, q: Parameters<typeof partnerLedger>[1]) => partnerLedger(db, q),
+  /** Gói 3: lịch sử điểm của khách (mới nhất trước). */
+  points: (db: Queryable, q: Parameters<typeof pointLedger>[1]) => pointLedger(db, q),
 
   /**
    * Tuổi nợ theo TỪNG chứng từ còn nợ (06): 0–30, 31–60, 61–90, > 90 ngày tính đến `asOf`; khoản có chưa phân bổ riêng — CR-007.
@@ -458,6 +460,60 @@ export async function partnerLedger(
       docCode: x.doc_code,
       amountChange: money(x.amount_change),
       balanceAfter: money(x.balance_after),
+      isReversal: x.rev,
+    })),
+    nextCursor: r.rows.length > limit ? rows[rows.length - 1]!.seq : null,
+  }
+}
+
+/** Gói 3 (CR-021): sổ điểm của khách — tích, đổi, trừ khi trả hàng, đảo khi hủy. */
+export async function pointLedger(
+  db: Queryable,
+  q: { customerId: string; cursor?: string; limit?: number },
+): Promise<{
+  items: {
+    id: string
+    txnTime: Date
+    docType: string
+    docId: string
+    docCode: string | null
+    pointsChange: Decimal
+    balanceAfter: Decimal
+    reason: string
+    isReversal: boolean
+  }[]
+  nextCursor: string | null
+}> {
+  const limit = Math.min(q.limit ?? 50, 500)
+  const r = await db.query<{
+    id: string
+    seq: string
+    txn_time: Date
+    doc_type: string
+    doc_id: string
+    doc_code: string | null
+    points_change: string
+    balance_after: string
+    reason: string
+    rev: boolean
+  }>(
+    `SELECT l.id, l.seq::text, l.txn_time, l.doc_type, l.doc_id, d.code AS doc_code, l.points_change::text,
+       l.balance_after::text, l.reason, l.reverses_entry_id IS NOT NULL AS rev
+     FROM point_ledger l LEFT JOIN posted_documents d ON d.doc_type = l.doc_type AND d.doc_id = l.doc_id
+     WHERE l.customer_id = $1 AND ($2::bigint IS NULL OR l.seq < $2) ORDER BY l.seq DESC LIMIT $3`,
+    [q.customerId, q.cursor ?? null, limit + 1],
+  )
+  const rows = r.rows.slice(0, limit)
+  return {
+    items: rows.map((x) => ({
+      id: x.id,
+      txnTime: x.txn_time,
+      docType: x.doc_type,
+      docId: x.doc_id,
+      docCode: x.doc_code,
+      pointsChange: toD(x.points_change),
+      balanceAfter: toD(x.balance_after),
+      reason: x.reason,
       isReversal: x.rev,
     })),
     nextCursor: r.rows.length > limit ? rows[rows.length - 1]!.seq : null,

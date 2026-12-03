@@ -397,6 +397,32 @@ export class CustomersController {
     }
   }
 
+  /** Gói 3: lịch sử điểm (tích / đổi / trừ khi trả / đảo khi hủy), mới nhất trước. */
+  @Get('customers/:id/points')
+  @RequirePermission('partners.customer.view')
+  async points(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: LedgerQuery) {
+    await this.own(a, id)
+    const page = await PartnerQuery.points(this.pool, {
+      customerId: id,
+      cursor: q.cursor,
+      limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
+    })
+    return {
+      items: page.items.map((x) => ({
+        id: x.id,
+        txnTime: x.txnTime.toISOString(),
+        docType: x.docType,
+        docId: x.docId,
+        docCode: x.docCode,
+        pointsChange: x.pointsChange.toString(),
+        balanceAfter: x.balanceAfter.toString(),
+        reason: x.reason,
+        isReversal: x.isReversal,
+      })),
+      nextCursor: page.nextCursor,
+    }
+  }
+
   /** Phân tích (GĐ1: chỉ số tích lũy; phân tích chi tiết theo hóa đơn ở báo cáo — S17). */
   @Get('customers/:id/analysis')
   @RequirePermission('partners.customer.debt.view')

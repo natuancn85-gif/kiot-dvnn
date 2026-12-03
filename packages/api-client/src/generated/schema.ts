@@ -1428,6 +1428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/partners/customers/{id}/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomersController_points"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/partners/customers/{id}/analysis": {
         parameters: {
             query?: never;
@@ -4030,7 +4046,7 @@ export interface components {
         };
         SalePaymentDto: {
             /** @enum {string} */
-            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER";
+            method: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER" | "POINTS";
             /** @example 100000 */
             amount: string;
             /** @description Tài khoản nhận (không phải tiền mặt) */
@@ -4038,6 +4054,8 @@ export interface components {
             bankRef?: string | null;
             /** @description Phương thức VOUCHER: mã voucher */
             voucherCode?: string | null;
+            /** @description Phương thức POINTS: số điểm đổi (số nguyên) */
+            points?: string | null;
         };
         QuoteBody: {
             /** @description Trống = kho mặc định của chi nhánh */
@@ -7323,6 +7341,31 @@ export interface operations {
             };
         };
     };
+    CustomersController_points: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CustomersController_analysis: {
         parameters: {
             query?: never;
@@ -8982,7 +9025,7 @@ export interface operations {
                 q?: string;
                 customerId?: string;
                 soldBy?: string;
-                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER";
+                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER" | "POINTS";
                 source?: "web" | "pos" | "offline";
                 /** @description Mã / tên hàng có trong hóa đơn (KV-016) */
                 product?: string;

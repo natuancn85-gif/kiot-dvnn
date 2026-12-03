@@ -41,6 +41,8 @@ export interface SaleLine {
   note: string | null
   /** Gói 2: khuyến mại áp cho dòng (giảm giá / dòng tặng). */
   promotionId?: string | null
+  /** Gói 3: điểm tích của dòng (trả hàng trừ lại). */
+  pointsEarned?: string
   /** Combo: thành phần đóng băng lúc bán (04 C1, 02 B7). */
   components: {
     componentId: string
@@ -57,6 +59,8 @@ export interface SalePayment {
   fundIsCash: boolean
   /** Gói 2: voucher dùng để trả (đánh dấu đã dùng khi lưu, trả lại khi hủy). */
   voucherId?: string | null
+  /** Gói 3: POINTS — số điểm đổi. */
+  points?: string
   /** Số ghi vào quỹ (đã trừ tiền thừa trả lại). */
   amount: string
   bankRef: string | null
@@ -102,6 +106,9 @@ export interface SaleDoc {
   editedFromCode: string | null
   /** Gói 2: khuyến mại của giảm giá hóa đơn. */
   promotionId?: string | null
+  /** Gói 3: điểm tích / điểm đổi (khách có hồ sơ). */
+  pointsEarned?: string
+  pointsUsed?: string
   /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
   exchangeReturnId?: string | null
   clientUuid: string
@@ -198,6 +205,22 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
             ? { partner: { ...customer, ...(d.customerName ? { name: d.customerName } : {}) } }
             : { payerPayeeName: 'Khách lẻ' }),
         })
+    // Gói 3: sổ điểm — đổi (trừ) và tích (cộng) theo dòng.
+    if (customer && toD(d.pointsUsed ?? '0').gt(0))
+      plan.points.push({
+        customerId: customer.id,
+        pointsChange: toD(d.pointsUsed!).neg(),
+        reason: 'Thanh toán bằng điểm',
+      })
+    if (customer)
+      for (const l of d.lines)
+        if (toD(l.pointsEarned ?? '0').gt(0))
+          plan.points.push({
+            customerId: customer.id,
+            pointsChange: toD(l.pointsEarned!),
+            reason: 'Tích điểm',
+            docLineId: l.lineId,
+          })
     if (customer)
       plan.customerSales = [
         {
@@ -245,8 +268,20 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
   },
 
   /** Online cấm bán vượt tồn (QĐ-03) — kiểm SAU khi khóa nên 2 quầy không cùng thấy "còn hàng". Offline luôn nhận. */
-  checkConstraints(_d, plan, snap, ctx): Violation[] {
-    return checkStockAvailable(plan, snap, ctx.source)
+  checkConstraints(d, plan, snap, ctx): Violation[] {
+    const v = checkStockAvailable(plan, snap, ctx.source)
+    // Gói 3: đủ điểm để đổi — kiểm SAU khi khóa số dư khách (2 quầy cùng đổi điểm 1 khách → 1 bên thiếu).
+    const used = toD(d.pointsUsed ?? '0')
+    if (d.customerId && used.gt(0)) {
+      const have = snap.partner('CUSTOMER', d.customerId).points
+      if (have.lt(used))
+        v.push({
+          code: 'POINTS_NOT_ENOUGH',
+          message: `Khách chỉ còn ${have.toString()} điểm — không đổi được ${used.toString()} điểm`,
+          details: { points: have.toString() },
+        })
+    }
+    return v
   },
 
   async saveDocument(tx, d, a) {
@@ -322,12 +357,18 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
       ])
     if (d.promotionId)
       await tx.query(`UPDATE invoices SET promotion_id = $2 WHERE id = $1`, [a.id, d.promotionId])
+    if (toD(d.pointsEarned ?? '0').gt(0) || toD(d.pointsUsed ?? '0').gt(0))
+      await tx.query(`UPDATE invoices SET points_earned = $2, points_used = $3 WHERE id = $1`, [
+        a.id,
+        d.pointsEarned ?? '0',
+        d.pointsUsed ?? '0',
+      ])
     for (const [i, l] of d.lines.entries()) {
       await tx.query(
         `INSERT INTO invoice_lines(id, invoice_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note,
            base_price, unit_price, line_amount, line_discount, line_discount_ratio, allocated_doc_discount, net_amount, vat_rate,
-           pre_tax_amount, vat_amount, gross_amount, net_unit_price, promotion_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+           pre_tax_amount, vat_amount, gross_amount, net_unit_price, promotion_id, points_earned)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
         [
           l.lineId,
           a.id,
@@ -351,6 +392,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
           l.grossAmount,
           l.netUnitPrice,
           l.promotionId ?? null,
+          l.pointsEarned ?? '0',
         ],
       )
       for (const c of l.components)
@@ -378,7 +420,14 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         await tx.query(
           `INSERT INTO invoice_payments(id, invoice_id, method, amount, fund_id, bank_ref, voucher_id)
            VALUES (gen_random_uuid(),$1,$2,$3,$4,$5,$6)`,
-          [a.id, p.method, p.amount, p.fundId, p.bankRef, p.voucherId ?? null],
+          [
+            a.id,
+            p.method,
+            p.amount,
+            p.fundId,
+            p.points ? `${p.points} điểm` : p.bankRef,
+            p.voucherId ?? null,
+          ],
         )
       }
   },

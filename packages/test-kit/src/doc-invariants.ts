@@ -297,7 +297,37 @@ export const invariant12InventoryDocs: InvariantCheck = {
   },
 }
 
+/** 13 (Gói 3 — CR-021): điểm khách = Σ sổ điểm; điểm hóa đơn = Σ điểm dòng; sổ điểm gốc của hóa đơn = tích − đổi. */
+export const invariant13Points: InvariantCheck = {
+  id: '13',
+  name: 'Điểm tích lũy khớp sổ điểm',
+  async run(db) {
+    return [
+      ...(await rows(
+        db,
+        '13',
+        'Điểm khách ≠ Σ sổ điểm',
+        `SELECT s.customer_id, s.points::text, COALESCE(l.p, 0)::text AS ledger
+         FROM customer_stats s LEFT JOIN (SELECT customer_id, SUM(points_change) AS p FROM point_ledger GROUP BY customer_id) l
+           ON l.customer_id = s.customer_id
+         WHERE s.points <> COALESCE(l.p, 0)`,
+      )),
+      ...(await rows(
+        db,
+        '13',
+        'Điểm hóa đơn ≠ Σ điểm dòng, hoặc sổ điểm gốc ≠ tích − đổi',
+        `SELECT i.code, i.points_earned::text, i.points_used::text
+         FROM invoices i
+         WHERE i.points_earned <> (SELECT COALESCE(SUM(points_earned), 0) FROM invoice_lines WHERE invoice_id = i.id)
+            OR i.points_earned - i.points_used <> COALESCE((SELECT SUM(points_change) FROM point_ledger
+                 WHERE doc_type IN ('HD','HDO') AND doc_id = i.id AND reverses_entry_id IS NULL), 0)`,
+      )),
+    ]
+  },
+}
+
 export const docInvariants: InvariantCheck[] = [
+  invariant13Points,
   invariant4aDebtDocs,
   invariant5aCashDocs,
   invariant6Invoice,

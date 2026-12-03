@@ -35,7 +35,7 @@ import { SalesSetupService } from './sales-setup.service'
 import { ShiftsService } from './shifts.service'
 
 const MONEY = { maxScale: 0 }
-const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR', 'VOUCHER'] as const
+const METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR', 'VOUCHER', 'POINTS'] as const
 
 export class SaleLineDto {
   @ApiProperty() @IsUuidStr() productId!: string
@@ -88,6 +88,14 @@ export class SalePaymentDto {
   @IsString()
   @MaxLength(30)
   voucherCode?: string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Phương thức POINTS: số điểm đổi (số nguyên)',
+  })
+  @IsOptional()
+  @IsDecimalString({ maxScale: 0 })
+  points?: string | null
 }
 export class QuoteBody {
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Trống = kho mặc định của chi nhánh' })

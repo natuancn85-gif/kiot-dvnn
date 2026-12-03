@@ -312,7 +312,19 @@ function CustomerDetail({
   const s = useSession()
   const toast = useToast()
   const [c, setC] = useState<CustomerDto | null>(null)
-  const [tab, setTab] = useState<'info' | 'debt' | 'history'>('info')
+  const [tab, setTab] = useState<'info' | 'debt' | 'history' | 'points'>('info')
+  const [pts, setPts] = useState<
+    {
+      id: string
+      txnTime: string
+      docType: string
+      docCode: string | null
+      pointsChange: string
+      balanceAfter: string
+      reason: string
+      isReversal: boolean
+    }[]
+  >([])
   const [debt, setDebt] = useState<PartnerDebtDto | null>(null)
   const [hist, setHist] = useState<PartnerHistoryRowDto[]>([])
   const [edit, setEdit] = useState(false)
@@ -322,6 +334,7 @@ function CustomerDetail({
   const load = async () => {
     if (!id) return
     setC(await api.get<CustomerDto>(`/api/v1/partners/customers/${id}`))
+    setPts((await api.get<Page<(typeof pts)[number]>>(`/api/v1/partners/customers/${id}/points`)).items)
     if (s.can('partners.customer.debt.view')) {
       setDebt(await api.get<PartnerDebtDto>(`/api/v1/partners/customers/${id}/debt`))
       setHist((await api.get<Page<PartnerHistoryRowDto>>(`/api/v1/partners/customers/${id}/history`)).items)
@@ -370,6 +383,7 @@ function CustomerDetail({
                     { key: 'history' as const, label: 'Lịch sử công nợ' },
                   ]
                 : []),
+              { key: 'points' as const, label: `Lịch sử điểm (${c.points})` },
             ]}
           />
           {tab === 'info' && (
@@ -536,6 +550,39 @@ function CustomerDetail({
                     <td className="k-num">{formatMoney(h.balanceAfter)}</td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          )}
+          {tab === 'points' && (
+            <table className="k-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Chứng từ</th>
+                  <th>Nội dung</th>
+                  <th className="k-num">Điểm</th>
+                  <th className="k-num">Điểm sau</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pts.map((h) => (
+                  <tr key={h.id}>
+                    <td>{formatDateTime(h.txnTime)}</td>
+                    <td>
+                      {h.docCode} {h.isReversal && <Badge tone="danger">Hủy</Badge>}
+                    </td>
+                    <td>{h.reason}</td>
+                    <td className="k-num">{h.pointsChange}</td>
+                    <td className="k-num">{h.balanceAfter}</td>
+                  </tr>
+                ))}
+                {!pts.length && (
+                  <tr>
+                    <td colSpan={5} className="k-muted">
+                      Chưa có giao dịch điểm
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}

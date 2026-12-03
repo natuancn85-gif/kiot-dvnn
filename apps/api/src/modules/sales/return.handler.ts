@@ -194,6 +194,16 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
           expectQtyReturned: toD(c.expectQtyReturned),
         })
     }
+    // Gói 3: trả hàng trừ lại điểm đã tích (theo dòng hóa đơn gốc).
+    if (customer)
+      for (const l of d.lines)
+        if (toD(l.points).gt(0))
+          plan.points.push({
+            customerId: customer.id,
+            pointsChange: toD(l.points).neg(),
+            reason: 'Trả hàng — trừ điểm',
+            ...(l.invoiceLineId ? { docLineId: l.invoiceLineId } : {}),
+          })
     if (customer)
       plan.customerSales = [
         {

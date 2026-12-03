@@ -354,3 +354,18 @@ describe('Gói 2 — khuyến mại trên máy bán (cùng hàm với máy chủ
     ])
   })
 })
+
+describe('Gói 3 — đổi điểm ở máy bán', () => {
+  it('gửi số điểm, số tiền để máy chủ tính', () => {
+    const d = draft([line(P.soda, '1')])
+    const v = priceCart(d, ctx(catalog()))
+    const b = invoiceBody(d, v, {
+      warehouseId: WH,
+      payments: [
+        { method: 'POINTS', amount: '5000', points: '5' },
+        { method: 'CASH', amount: '5000' },
+      ],
+    })
+    expect(b.payments[0]).toEqual({ method: 'POINTS', amount: '0', points: '5' })
+  })
+})

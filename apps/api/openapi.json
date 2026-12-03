@@ -5165,6 +5165,59 @@
         ]
       }
     },
+    "/api/v1/partners/customers/{id}/points": {
+      "get": {
+        "operationId": "CustomersController_points",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "partners/customers"
+        ]
+      }
+    },
     "/api/v1/partners/customers/{id}/analysis": {
       "get": {
         "operationId": "CustomersController_analysis",
@@ -8444,7 +8497,8 @@
                 "CARD",
                 "WALLET",
                 "QR",
-                "VOUCHER"
+                "VOUCHER",
+                "POINTS"
               ]
             }
           },
@@ -14937,7 +14991,8 @@
               "CARD",
               "WALLET",
               "QR",
-              "VOUCHER"
+              "VOUCHER",
+              "POINTS"
             ]
           },
           "amount": {
@@ -14957,6 +15012,11 @@
             "type": "string",
             "nullable": true,
             "description": "Phương thức VOUCHER: mã voucher"
+          },
+          "points": {
+            "type": "string",
+            "nullable": true,
+            "description": "Phương thức POINTS: số điểm đổi (số nguyên)"
           }
         },
         "required": [

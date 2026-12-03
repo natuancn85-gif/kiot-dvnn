@@ -319,6 +319,15 @@ Hóa đơn (`quote`, tạo, sửa, đổi hàng): máy chủ bỏ hiệu lực k
 `quote` trả thêm `lines[].promotionId`, `promotions[]`, `discountPromotionId`; chi tiết hóa đơn trả `promotionId`, `promotions[]`, `lines[].promotionId`.
 Thanh toán `{ method: 'VOUCHER', amount: '0', voucherCode }`: trừ `min(mệnh giá, còn phải trả)`, không thối, không qua quỹ; hóa đơn offline không nhận voucher.
 
+### 7.y Tích điểm / đổi điểm (Gói 3 — CR-021)
+
+- Hóa đơn của khách có hồ sơ (thiết lập `loyalty_enabled`): `points_earned` = ⌊tiền khách trả cho hàng tích điểm × (1 − phần trả bằng điểm / voucher) ÷
+  `loyalty_earn_amount`⌋, chia xuống dòng (`invoice_lines.points_earned`). Offline cũng tích.
+- Thanh toán `{ method: 'POINTS', amount: '0', points }` (online, khách có hồ sơ, `loyalty_redeem_enabled`): tiền = điểm × `loyalty_point_value`,
+  không qua quỹ; thiếu điểm (kiểm sau khi khóa) → `POINTS_NOT_ENOUGH` 422.
+- Trả hàng trừ lại điểm của dòng theo tỉ lệ (lần trả cuối trừ hết phần còn lại); hủy / sửa hóa đơn đảo sổ điểm.
+- `GET /api/v1/partners/customers/:id/points` (`partners.customer.view`): lịch sử điểm. Chi tiết hóa đơn trả `pointsEarned`, `pointsUsed`, `lines[].pointsEarned`.
+
 ## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
 
 | Method | Đường dẫn | Mô tả | Quyền |

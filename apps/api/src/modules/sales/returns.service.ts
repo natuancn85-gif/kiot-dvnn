@@ -98,6 +98,7 @@ interface InvoiceLineRow {
   refunded_pre_tax: string
   refunded_vat: string
   refunded_points: string
+  points_earned: string
   code: string
   name: string
   unit_name: string
@@ -139,7 +140,7 @@ export class ReturnsService implements OnModuleInit {
       await this.pool.query<InvoiceLineRow>(
         `SELECT l.id, l.line_no, l.product_id, l.base_product_id, l.conversion_value::text, l.qty::text, l.qty_returned::text,
            l.gross_amount::text, l.pre_tax_amount::text, l.vat_amount::text, l.net_unit_price::text, l.vat_rate::text,
-           l.unit_cost::text, l.refunded_gross::text, l.refunded_pre_tax::text, l.refunded_vat::text, l.refunded_points::text,
+           l.unit_cost::text, l.refunded_gross::text, l.refunded_pre_tax::text, l.refunded_vat::text, l.refunded_points::text, l.points_earned::text,
            p.code, p.full_name AS name, p.unit_name, p.type
          FROM invoice_lines l JOIN products p ON p.id = l.product_id WHERE l.invoice_id = $1 ORDER BY l.line_no`,
         [id],
@@ -283,7 +284,7 @@ export class ReturnsService implements OnModuleInit {
             preTaxAmount: money(l.pre_tax_amount),
             vatAmount: money(l.vat_amount),
             netUnitPrice: unitCost(l.net_unit_price),
-            points: 0, // tích điểm: GĐ2
+            points: l.points_earned, // Gói 3: trả hàng trừ lại điểm đã tích của dòng
           },
           {
             qty: l.qty_returned,
