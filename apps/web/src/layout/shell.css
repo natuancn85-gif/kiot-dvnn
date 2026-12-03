@@ -983,9 +983,12 @@ button.w-bell {
 .k-donut {
   margin: 0;
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 20px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 14px;
+}
+.k-donut__legend {
+  width: 100%;
 }
 .k-donut svg {
   width: 160px;
@@ -1141,10 +1144,6 @@ button.w-bell {
   .k-bento--even {
     grid-template-columns: 1fr;
   }
-  .k-donut {
-    grid-template-columns: 1fr;
-    justify-items: center;
-  }
 }
 
 .k-stat__sub--up {
@@ -1246,4 +1245,7 @@ button.w-bell {
   gap: 10px 12px;
   align-items: flex-end;
   margin-bottom: 14px;
+}
+.k-bento--one {
+  grid-template-columns: minmax(0, 1fr);
 }

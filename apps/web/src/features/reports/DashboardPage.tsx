@@ -206,16 +206,20 @@ export function DashboardPage() {
             </Card>
             <Card>
               <CardHead title="Doanh thu thuần theo giờ" note="Hôm nay" />
-              <BarChart
-                title="Doanh thu thuần theo giờ"
-                labelEvery={3}
-                bars={d.hourly.map((h) => ({
-                  key: String(h.hour),
-                  label: `${h.hour}h`,
-                  value: h.netRevenue,
-                  tip: `${h.hour}:00–${h.hour}:59 · ${formatMoney(h.netRevenue)} · ${h.invoiceCount} hóa đơn`,
-                }))}
-              />
+              {d.hourly.every((h) => toD(h.netRevenue).isZero()) ? (
+                <p className="k-muted">Hôm nay chưa có hóa đơn.</p>
+              ) : (
+                <BarChart
+                  title="Doanh thu thuần theo giờ"
+                  labelEvery={3}
+                  bars={d.hourly.map((h) => ({
+                    key: String(h.hour),
+                    label: `${h.hour}h`,
+                    value: h.netRevenue,
+                    tip: `${h.hour}:00–${h.hour}:59 · ${formatMoney(h.netRevenue)} · ${h.invoiceCount} hóa đơn`,
+                  }))}
+                />
+              )}
             </Card>
           </div>
           <div className="k-bento k-bento--3">
@@ -283,7 +287,7 @@ export function DashboardPage() {
               />
             </Card>
           </div>
-          <div className="k-bento">
+          <div className="k-bento k-bento--one">
             <Card>
               <CardHead title="Cảnh báo" />
               <p data-testid="receivable">

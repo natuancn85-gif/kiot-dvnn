@@ -102,7 +102,14 @@ describe('Hiển thị lỗi theo mã', () => {
       fields: { username: ['username phải có 3 ký tự'] },
     })
     render(<ErrorBanner error={e} />)
-    expect(screen.getByRole('alert').textContent).toContain('username phải có 3 ký tự')
+    expect(screen.getByRole('alert').textContent).toContain('Tên đăng nhập: phải có 3 ký tự')
+  })
+  it('tên trường tiếng Anh đổi sang tiếng Việt, dòng đánh số từ 1', () => {
+    const e = new ApiError(400, 'VALIDATION_FAILED', 'Dữ liệu không hợp lệ', {
+      fields: { 'lines.0.qty': ['tối đa 4 số lẻ'] },
+    })
+    render(<ErrorBanner error={e} />)
+    expect(screen.getByRole('alert').textContent).toContain('Dòng hàng 1 · Số lượng: tối đa 4 số lẻ')
   })
 })
 

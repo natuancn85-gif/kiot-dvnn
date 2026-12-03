@@ -36,6 +36,7 @@ import { api } from '../../lib/api'
 import { PrintButton, usePrint } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { DOC_NAMES } from '../reports/types'
 import { FundsDialog } from './FundsDialog'
 
 const PARTNER_TYPES = [
@@ -445,7 +446,7 @@ function VoucherDetail({
           <ul>
             {doc.allocations.map((a) => (
               <li key={a.docId}>
-                {a.docType}: {formatMoney(a.amount)}
+                {DOC_NAMES[a.docType] ?? a.docType}: {formatMoney(a.amount)}
               </li>
             ))}
           </ul>

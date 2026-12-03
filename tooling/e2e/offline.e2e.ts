@@ -76,14 +76,14 @@ test('rút mạng giữa lúc bán, bán 5 hóa đơn, cắm lại mạng → m�
   device = await posDeviceCode(page, call)
   await ensureShiftOpen(page)
   const net = page.getByRole('status', { name: 'Trạng thái mạng' })
-  await expect(net).toHaveText('Online')
+  await expect(net).toHaveText('Có mạng')
   // Đang bán dở thì rút mạng.
   await page.keyboard.press('F3')
   await page.keyboard.type(barcode)
   await page.keyboard.press('Enter')
   await expect(page.locator('tr[data-line]')).toHaveCount(1)
   await context.setOffline(true)
-  await expect(net).toHaveText('Offline', { timeout: 20_000 })
+  await expect(net).toHaveText('Mất mạng', { timeout: 20_000 })
   await expect(page.getByText('Đang bán offline')).toBeVisible()
 
   for (let i = 1; i <= 5; i++) {
