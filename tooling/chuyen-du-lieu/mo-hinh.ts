@@ -58,6 +58,16 @@ export interface NguonKhach {
   diem: string
   /** `NguonChiNhanh.khoa`; rỗng = chi nhánh đầu tiên. */
   chiNhanh: string
+  /** KV-048 (CR-033): ngày phát sinh khoản nợ cũ nhất còn mở (YYYY-MM-DD) — tính từ hóa đơn KiotViet; rỗng = không rõ. */
+  noTuNgay?: string
+}
+
+/** KV-071: người dùng KiotViet (chỉ thông tin tài khoản — Public API không trả vai trò / chi nhánh). */
+export interface NguonNguoiDung {
+  tenDangNhap: string
+  ten: string
+  dienThoai: string
+  email: string
 }
 
 export interface NguonNcc {
@@ -84,6 +94,8 @@ export interface DuLieuNguon {
   ncc: NguonNcc[]
   /** Tên mọi nhóm khách bên KiotViet, kể cả nhóm chưa có khách (KV-050). Không có = chỉ biết nhóm qua từng khách. */
   nhomKhach?: string[]
+  /** KV-071: tài khoản người dùng KiotViet (chỉ có khi đọc qua API). */
+  nguoiDung?: NguonNguoiDung[]
   /** Ghi chú cho người dùng (dữ liệu bị bỏ qua / sửa lại). */
   canhBao: string[]
 }
@@ -191,4 +203,23 @@ export function chuanNgay(v: unknown): string {
   m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s)
   if (m) return `${m[3]}-${m[2]!.padStart(2, '0')}-${m[1]!.padStart(2, '0')}`
   return ''
+}
+
+/**
+ * KV-048 (CR-033): "nợ từ ngày" theo cách cũ trước (khách trả tiền thì trừ vào khoản nợ cũ nhất trước — giống app):
+ * cộng dồn tiền hóa đơn từ mới về cũ đến khi đủ số nợ hiện tại → ngày của hóa đơn đó. Chưa đủ (nợ có từ trước các hóa đơn đọc được)
+ * → ngày hóa đơn cũ nhất. `hoaDon` theo thứ tự bất kỳ; `tong` là chuỗi số đồng.
+ */
+export function tinhNoTuNgay(no: string, hoaDon: { ngay: string; tong: string }[]): string {
+  if (!/^\d+$/.test(no) || no === '0' || !hoaDon.length) return ''
+  const can = BigInt(no)
+  const ds = hoaDon
+    .filter((h) => h.ngay && /^-?\d+$/.test(h.tong))
+    .sort((a, b) => (a.ngay < b.ngay ? 1 : a.ngay > b.ngay ? -1 : 0))
+  let cong = 0n
+  for (const h of ds) {
+    cong += BigInt(h.tong)
+    if (cong >= can) return h.ngay
+  }
+  return ds.at(-1)?.ngay ?? ''
 }

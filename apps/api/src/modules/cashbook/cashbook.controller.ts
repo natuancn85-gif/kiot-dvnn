@@ -114,6 +114,15 @@ class AdjustDto {
   @ApiProperty({ description: 'Giá trị nợ sau điều chỉnh (âm = đối tác đang có tiền dư)' })
   @IsDecimalString({ maxScale: 0, allowNegative: true })
   newDebt!: string
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2023-05-20',
+    description: 'Nợ từ ngày (CR-033): ngày phát sinh gốc của khoản nợ nhập đầu kỳ — tính "số ngày nợ"; ngày phiếu giữ nguyên',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Nợ từ ngày dạng YYYY-MM-DD' })
+  debtSince?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
     string | null
 }

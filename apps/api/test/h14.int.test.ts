@@ -132,3 +132,33 @@ describe('H14 — cho phép giao dịch khi hết tồn kho', () => {
     }
   })
 })
+
+describe('H14 — nợ từ ngày (CR-033, KV-048)', () => {
+  it('phiếu điều chỉnh nợ mang ngày nợ gốc: ngày phiếu giữ nguyên, số ngày nợ tính từ ngày gốc', async () => {
+    const c = ok(
+      await T.api('POST', '/api/v1/partners/customers', { ...H(), body: { name: 'Khách nợ cũ H14' } }),
+    ).id as string
+    const r = ok(
+      await cmd('POST', '/api/v1/cashbook/debt-adjustments', {
+        partnerType: 'CUSTOMER',
+        partnerId: c,
+        newDebt: '500000',
+        debtSince: '2023-01-15',
+      }),
+    )
+    const doc = (await q(`SELECT txn_time, debt_since::text FROM debt_adjustments WHERE id = $1`, [r.docId]))[0]
+    expect(doc.debt_since).toBe('2023-01-15')
+    expect(Date.now() - (doc.txn_time as Date).getTime()).toBeLessThan(3600_000) // ngày phiếu = hôm nay
+    const d = ok(await T.api('GET', `/api/v1/partners/customers/${c}`, H()), 200)
+    expect(d.oldestOpenDebtAt.slice(0, 10)).toBe('2023-01-14') // 00:00 giờ VN = 17:00 UTC hôm trước
+    // Ngày tương lai bị chặn.
+    const bad = await cmd('POST', '/api/v1/cashbook/debt-adjustments', {
+      partnerType: 'CUSTOMER',
+      partnerId: c,
+      newDebt: '600000',
+      debtSince: '2999-01-01',
+    })
+    expect(bad.status).toBe(400)
+    await check()
+  })
+})

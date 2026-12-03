@@ -178,7 +178,26 @@ export function taoDuLieuGia(soHang = 250) {
     { id: 1, name: 'Khách sỉ' },
     { id: 2, name: 'Khách VIP (chưa có khách)' },
   ]
-  return { branches, categories, products, customers, suppliers, customerGroups }
+  // KV-048: hóa đơn của khách đang nợ (mỗi 30 ngày 1 hóa đơn 60.000, mới nhất cách đây 5 ngày) → "nợ từ ngày".
+  const invoices: any[] = []
+  const ngay = (truoc: number) => new Date(Date.now() - truoc * 86_400_000).toISOString().slice(0, 19)
+  for (const c of customers)
+    if (c.debt > 0)
+      for (let j = 0; j < 4; j++)
+        invoices.push({
+          code: `HD${c.id}${j}`,
+          customerCode: c.code,
+          purchaseDate: ngay(5 + 30 * j),
+          total: 60000,
+          status: 1,
+        })
+  // KV-071: người dùng.
+  const users = [
+    { id: 1, userName: 'admin', givenName: 'Chủ gian hàng' },
+    { id: 2, userName: 'THUNGANKV1', givenName: 'Thu ngân thử 1', mobilePhone: '+84 909 111 222' },
+    { id: 3, userName: 'kho.kv', givenName: 'Kho thử', mobilePhone: '' },
+  ]
+  return { branches, categories, products, customers, suppliers, customerGroups, invoices, users }
 }
 
 export function chayKiotVietGia(port: number, soHang = 250): Promise<Server> {
@@ -190,6 +209,7 @@ export function chayKiotVietGia(port: number, soHang = 250): Promise<Server> {
     '/customers': d.customers,
     '/suppliers': d.suppliers,
     '/customers/group': d.customerGroups,
+    '/users': d.users,
   }
   const srv = createServer((req, res) => {
     const u = new URL(req.url!, 'http://x')
@@ -201,7 +221,13 @@ export function chayKiotVietGia(port: number, soHang = 250): Promise<Server> {
       return json(200, { access_token: 'tok-gia', expires_in: 86400 })
     if (req.headers.authorization !== 'Bearer tok-gia') return json(401, { message: 'Unauthorized' })
     if (!req.headers.retailer) return json(400, { message: 'Retailer is required' })
-    const all = sets[u.pathname]
+    const cc = u.searchParams.get('customerCode')
+    const all =
+      u.pathname === '/invoices'
+        ? d.invoices
+            .filter((x) => !cc || x.customerCode === cc)
+            .sort((a, b) => (a.purchaseDate < b.purchaseDate ? 1 : -1))
+        : sets[u.pathname]
     if (!all) return json(404, { message: 'not found' })
     const size = Math.min(Number(u.searchParams.get('pageSize') ?? 20), 100)
     const cur = Number(u.searchParams.get('currentItem') ?? 0)

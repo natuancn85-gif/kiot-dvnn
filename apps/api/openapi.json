@@ -15743,6 +15743,12 @@
             "type": "string",
             "description": "Giá trị nợ sau điều chỉnh (âm = đối tác đang có tiền dư)"
           },
+          "debtSince": {
+            "type": "string",
+            "nullable": true,
+            "example": "2023-05-20",
+            "description": "Nợ từ ngày (CR-033): ngày phát sinh gốc của khoản nợ nhập đầu kỳ — tính \"số ngày nợ\"; ngày phiếu giữ nguyên"
+          },
           "note": {
             "type": "string",
             "nullable": true

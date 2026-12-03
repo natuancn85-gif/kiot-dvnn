@@ -347,7 +347,7 @@ Khối CT (code `PT…`/`PC…`; status IN ('COMPLETED','CANCELLED')) +
 Khối CT (code `CKTT…`) + `partner_type text NN IN ('CUSTOMER','SUPPLIER')` · `partner_id uuid NN` · `amount money NN CHECK > 0` · `allocation_mode text NN DEFAULT 'NONE'`.
 
 ### 4.7 `debt_adjustments` — điều chỉnh công nợ (DCN)
-Khối CT (code `DCN…`) + `partner_type` · `partner_id` · `new_debt money NN` (giá trị nợ sau điều chỉnh) · `delta money NN` ⚙ (posting-engine ghi = mới − cũ lúc ghi sổ).
+Khối CT (code `DCN…`) + `partner_type` · `partner_id` · `new_debt money NN` (giá trị nợ sau điều chỉnh) · `delta money NN` ⚙ (posting-engine ghi = mới − cũ lúc ghi sổ). · `debt_since date NULL` (CR-033: "nợ từ ngày" — ngày phát sinh gốc khi nhập nợ đầu kỳ; khoản nợ mở `open_debt_items.doc_time` lấy ngày này, ngày phiếu giữ nguyên).
 
 ---
 

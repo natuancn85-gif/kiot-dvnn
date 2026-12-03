@@ -49,6 +49,7 @@ import {
 import { docKiotVietApi } from './kiotviet-api'
 import { docKiotVietExcel } from './kiotviet-excel'
 import { chuanSo, congSo, type DuLieuNguon, laSoKhong } from './mo-hinh'
+import { matKhauTam, nguoiDungCanTao } from './nguoi-dung'
 
 const { values: o } = parseArgs({
   options: {
@@ -62,6 +63,9 @@ const { values: o } = parseArgs({
     'chi-nhanh-cu': { type: 'string' },
     'bo-chi-nhanh-cu': { type: 'boolean', default: false },
     'bat-2fa': { type: 'boolean', default: false },
+    'vai-tro-nguoi-dung': { type: 'string', default: 'Thu ngân' },
+    'chi-nhanh-nguoi-dung': { type: 'string' },
+    'sua-ngay-no': { type: 'boolean', default: false },
     ra: { type: 'string' },
   },
 })
@@ -98,6 +102,8 @@ async function docNguon(): Promise<DuLieuNguon> {
     clientSecret,
     urlXacThuc: process.env.KV_URL_XAC_THUC,
     urlApi: process.env.KV_URL_API,
+    // KV_NO_TU_NGAY=0: không đọc hóa đơn để tính "nợ từ ngày" (nhanh hơn; số ngày nợ tính từ ngày chuyển).
+    noTuNgay: process.env.KV_NO_TU_NGAY !== '0',
     log,
   })
 }
@@ -411,6 +417,8 @@ async function main() {
     }
 
     // 4. Nợ đầu kỳ.
+    let canSuaNgay = 0
+    let daSuaNgay = 0
     for (const [loai, ds, path] of [
       ['SUPPLIER', nguon.ncc, '/partners/suppliers'],
       ['CUSTOMER', nguon.khach, '/partners/customers'],
@@ -434,17 +442,50 @@ async function main() {
           }
           // `debt` của app đã là số nợ ròng (âm = khách / NCC đang có tiền dư); `unallocatedCredit` chỉ là phần trong đó.
           const hienTai = chuanSo(String(p.debt ?? '0'), 0) || '0'
-          if (hienTai === x.no) continue
+          const ngay: string | undefined = 'noTuNgay' in x ? (x.noTuNgay as string | undefined) : undefined
+          const body = {
+            partnerType: loai,
+            partnerId: p.id,
+            newDebt: x.no,
+            ...(ngay ? { debtSince: ngay } : {}),
+            note: 'Nợ đầu kỳ chuyển từ KiotViet',
+          }
+          // Khóa cũ (chưa có ngày) giữ nguyên để chạy lại không tạo phiếu trùng.
+          const khoaMoi = ngay
+            ? khoaCoDinh('no-dau', loai, p.id, x.no, ngay)
+            : khoaCoDinh('no-dau', loai, p.id, x.no)
+          if (hienTai === x.no) {
+            // KV-048: nợ đã nhập ở lần chạy trước nhưng chưa có "nợ từ ngày" → số ngày nợ = 0. `--sua-ngay-no`: hủy phiếu cũ
+            // (ghi đảo hôm nay) rồi lập lại với ngày nợ gốc — số nợ không đổi.
+            const cu = p.oldestOpenDebtAt ? ngayVN(String(p.oldestOpenDebtAt)) : ''
+            if (!ngay || !cu || cu <= ngay) continue
+            canSuaNgay++
+            if (!o['sua-ngay-no']) continue
+            const idCu = khoaCoDinh('no-dau', loai, p.id, x.no)
+            try {
+              await app.call('POST', `/cashbook/debt-adjustments/${idCu}/cancel`, {
+                branch: bid,
+                key: khoaCoDinh('huy-no-dau', idCu),
+                body: { reason: 'Lập lại với "nợ từ ngày" theo KiotViet' },
+                what: `Hủy phiếu nợ đầu ${x.ma}`,
+              })
+              await app.call('POST', '/cashbook/debt-adjustments', {
+                branch: bid,
+                key: khoaCoDinh('no-dau-sua-ngay', loai, p.id, x.no, ngay),
+                body,
+                what: `Nợ đầu ${x.ma} (nợ từ ${ngay})`,
+              })
+              daSuaNgay++
+            } catch (e) {
+              loi.push(moTaLoi(e))
+            }
+            continue
+          }
           try {
             await app.call('POST', '/cashbook/debt-adjustments', {
               branch: bid,
-              key: khoaCoDinh('no-dau', loai, p.id, x.no),
-              body: {
-                partnerType: loai,
-                partnerId: p.id,
-                newDebt: x.no,
-                note: 'Nợ đầu kỳ chuyển từ KiotViet',
-              },
+              key: khoaMoi,
+              body,
               what: `Nợ đầu ${x.ma}`,
             })
             n++
@@ -458,6 +499,69 @@ async function main() {
         `Nợ đầu ${loai === 'SUPPLIER' ? 'nhà cung cấp' : 'khách hàng'}: **${n}** phiếu điều chỉnh công nợ`,
       )
     }
+    if (canSuaNgay)
+      ketQua.push(
+        o['sua-ngay-no']
+          ? `Nợ từ ngày (KV-048): lập lại **${daSuaNgay}/${canSuaNgay}** phiếu nợ đầu với ngày nợ gốc`
+          : `Nợ từ ngày (KV-048): **${canSuaNgay}** khách đã nhập nợ nhưng số ngày nợ đang tính từ ngày chuyển — chạy thêm \`--sua-ngay-no\` để lập lại phiếu với ngày nợ gốc`,
+      )
+  }
+
+  // ── Người dùng (KV-071) ──
+  if (nguon.nguoiDung && matKhau) {
+    const cn0 = cnApp('') ?? appCN[0]
+    const daCo = cn0 ? (await app.tatCa('/platform/users', cn0.id)).map((u) => String(u.username)) : []
+    const { tao, boQua } = nguoiDungCanTao(nguon.nguoiDung, daCo)
+    canhBao.push(...boQua)
+    md('## Người dùng (KV-071)')
+    md()
+    md(
+      `KiotViet ${nguon.nguoiDung.length} tài khoản · app đã có ${nguon.nguoiDung.length - tao.length - boQua.length} · ` +
+        `${ghi ? 'tạo' : 'sẽ tạo'} **${tao.length}** (ngừng hoạt động, chưa có mật khẩu dùng được).`,
+    )
+    md()
+    if (ghi && tao.length) {
+      const chon = o['chi-nhanh-nguoi-dung']
+      const bUser = chon
+        ? appCN.find(
+            (b) => b.code.toLowerCase() === chon.toLowerCase() || b.name.toLowerCase() === chon.toLowerCase(),
+          )
+        : cn0
+      if (!bUser) throw new Error(`--chi-nhanh-nguoi-dung "${chon}": không thấy chi nhánh này trong app`)
+      const roles = (await app.call('GET', '/platform/roles', { branch: bUser.id })).items as {
+        id: string
+        name: string
+      }[]
+      const role = roles.find((r) => r.name.toLowerCase() === o['vai-tro-nguoi-dung']!.toLowerCase())
+      if (!role)
+        throw new Error(`--vai-tro-nguoi-dung "${o['vai-tro-nguoi-dung']}": app không có vai trò này`)
+      let n = 0
+      for (const u of tao)
+        try {
+          const r = await app.call('POST', '/platform/users', {
+            branch: bUser.id,
+            body: {
+              username: u.tenDangNhap,
+              password: matKhauTam(),
+              displayName: u.ten,
+              ...(u.dienThoai ? { phone: u.dienThoai } : {}),
+              ...(u.email ? { email: u.email } : {}),
+              branchRoles: [{ branchId: bUser.id, roleId: role.id }],
+            },
+            what: `Tạo người dùng ${u.tenDangNhap}`,
+          })
+          await app.call('POST', `/platform/users/${r.id}/deactivate`, { branch: bUser.id })
+          n++
+        } catch (e) {
+          loi.push(moTaLoi(e))
+        }
+      log(`Người dùng: tạo ${n} (ngừng hoạt động)`)
+      ketQua.push(
+        `Người dùng: tạo **${n}** tài khoản ở trạng thái ngừng hoạt động (chi nhánh ${bUser.name}, vai trò ${role.name}). ` +
+          'Vào Thiết lập › Người dùng: gán chi nhánh + vai trò, đặt mật khẩu, rồi cho hoạt động.',
+      )
+    } else if (tao.length) md(tao.map((u) => `- ${u.tenDangNhap}`).join('\n'))
+    md()
   }
 
   // ── Đối chiếu ── (chạy thử: chỉ cho xem app đang có gì, chưa đánh giá khớp)
@@ -602,3 +706,8 @@ main().catch((e) => {
   console.error('❌ ' + moTaLoi(e))
   process.exit(1)
 })
+
+/** Ngày (YYYY-MM-DD) theo giờ Việt Nam của một mốc ISO. */
+function ngayVN(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+}

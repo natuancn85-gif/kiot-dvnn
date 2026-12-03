@@ -237,7 +237,13 @@ export class CashDocsService implements OnModuleInit {
   async debtAdjustment(
     a: AuthContext,
     clientUuid: string,
-    b: { partnerType: 'CUSTOMER' | 'SUPPLIER'; partnerId: string; newDebt: string; note?: string | null },
+    b: {
+      partnerType: 'CUSTOMER' | 'SUPPLIER'
+      partnerId: string
+      newDebt: string
+      debtSince?: string | null
+      note?: string | null
+    },
   ) {
     this.need(
       a,
@@ -250,6 +256,7 @@ export class CashDocsService implements OnModuleInit {
       partnerType: b.partnerType,
       partnerId: b.partnerId,
       newDebt: b.newDebt,
+      ...(b.debtSince ? { debtSince: b.debtSince } : {}),
       note: b.note ?? null,
       clientUuid,
       createdBy: a.userId,
