@@ -2,6 +2,13 @@
 
 Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mục dở (dừng ở bước nào), số khác biệt mới theo mức, vướng mắc, việc vòng sau.
 
+## Vòng 7 — 03/12/2026 (sửa điểm còn lại, không đối chiếu mới)
+
+- Làm ở PR #43 (nhánh `h9-con-lai`, CR-027): G8 / KV-025 (form hàng: trọng lượng, vị trí, chi nhánh kinh doanh, giá theo bảng giá khi
+  thêm mới); phần còn thiếu của KV-021 (dòng tổng tồn ở danh sách hàng), KV-026 (hóa đơn nhiều chi nhánh), KV-033 (đổi ĐVT trên dòng phiếu nhập).
+- Còn chờ chủ dự án: chọn ngày nhập / tự gõ mã phiếu nhập (đổi giờ chứng từ — QĐ-02), KV-029 (lịch sử hóa đơn).
+- Vòng sau: mở lại các màn đã sửa ở #41 → #43 trên cả hai bên sau khi chủ dự án gộp PR và cập nhật Mac mini, xác nhận đã giống.
+
 ## Thông tin dùng chung
 
 - KiotViet: `https://congtydvnn.kiotviet.vn` (trang quản lý `/man/`, bán hàng `/sale/`). Chủ dự án tự đăng nhập trong trình duyệt của Claude.
