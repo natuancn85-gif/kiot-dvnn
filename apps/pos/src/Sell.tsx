@@ -213,7 +213,19 @@ export function Sell({
   const [paper, setPaper] = useState<PaperChoice>(paperSetting())
 
   // ───────────── Danh mục đệm ─────────────
-  const reload = useCallback(async () => setCatalog(await Catalog.load(branchId)), [branchId])
+  /**
+   * Khách vừa thêm / sửa ở máy này (F4). Lần đồng bộ đang chạy có thể đã lấy dữ liệu TRƯỚC khi thêm khách → danh mục tải lại
+   * chưa có khách đó → giỏ hiện "Khách lẻ" tới lần đồng bộ sau. Giữ bản trên máy cho tới khi danh mục có khách.
+   */
+  const localCustomers = useRef(new Map<string, PosCustomer>())
+  const reload = useCallback(async () => {
+    const c = await Catalog.load(branchId)
+    for (const [id, pc] of localCustomers.current) {
+      if (c.customers.has(id)) localCustomers.current.delete(id)
+      else c.customers.set(id, pc)
+    }
+    setCatalog(c)
+  }, [branchId])
   const sync = useCallback(async () => {
     setSyncing(true)
     try {
@@ -1809,6 +1821,7 @@ export function Sell({
           online={online}
           onClose={() => setCustOpen(false)}
           onPick={(c) => {
+            if (c) localCustomers.current.set(c.id, c)
             save({ ...draft, customerId: c?.id ?? null })
             setCustOpen(false)
             focusSearch()
