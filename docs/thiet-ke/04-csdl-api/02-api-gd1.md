@@ -17,7 +17,7 @@
 | Chi tiết | `GET /<docs>/:id` | kèm dòng, thanh toán, lịch sử |
 | Tạo phiếu tạm | `POST /<docs>` `{ action: "draft", … }` | |
 | Tạo và hoàn thành | `POST /<docs>` `{ action: "complete", … }` | ghi sổ |
-| Sửa phiếu tạm | `PUT /<docs>/:id` + `If-Match` | |
+| Sửa phiếu tạm | `PUT /<docs>/:id` + `If-Match: <updatedAt>` | S21: `updatedAt` lấy từ GET chi tiết (PUT trả `updatedAt` mới); phiếu đã được người khác lưu sau đó → 409 `VERSION_CONFLICT`; không gửi → không kiểm. Đã làm: phiếu nhập, chuyển hàng, xuất hủy, xuất nội bộ |
 | Hoàn thành phiếu tạm | `POST /<docs>/:id/complete` | |
 | Hủy | `POST /<docs>/:id/cancel` `{ reason, cancelLinkedVouchers }` | QĐ-11 = B |
 | Sửa chứng từ đã hoàn thành | `POST /<docs>/:id/replace` `{ … }` | hóa đơn → `.01`; phiếu nhập → giữ mã |
@@ -46,8 +46,10 @@ LineView       extends LineInput { id: Id; lineNo: number; productCode; productN
 | POST | `/api/v1/auth/login` | `{ username, password, deviceCode? }` → `{ accessToken, refreshToken, user, branches[] }` | — (không cần token) |
 | POST | `/api/v1/auth/refresh` | đổi token | — |
 | POST | `/api/v1/auth/logout` | | — |
-| GET | `/api/v1/auth/me` | user + chi nhánh làm việc + quyền theo chi nhánh đang chọn | — |
+| GET | `/api/v1/auth/me` | user + chi nhánh làm việc + quyền theo chi nhánh đang chọn; S21: `twoFactorRequired` (Chủ cửa hàng chưa bật 2FA mà máy chủ bắt buộc) | — |
 | POST | `/api/v1/auth/2fa/setup`, `/verify` | 2FA | — |
+| — | (S21) sai mật khẩu / mã 2FA 5 lần trong 15 phút (tính từ lần đăng nhập đúng gần nhất) | `login` → 429 `LOGIN_LOCKED` `details.retryAfterMinutes` | — |
+| — | (S21) `OWNER_2FA_REQUIRED=1`: Chủ cửa hàng chưa bật 2FA | mọi route trừ `logout`, `me`, `2fa/*`, `password` → 403 `TWO_FACTOR_SETUP_REQUIRED` | — |
 | POST | `/api/v1/auth/password` | `{ currentPassword, newPassword }` — tự đổi mật khẩu; phiên khác bị đăng xuất (CR-003) | — |
 | GET | `/api/v1/time` | giờ máy chủ (máy bán đo lệch đồng hồ) | — |
 

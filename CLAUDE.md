@@ -78,6 +78,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   → xếp hàng, không tính ngay. Thân lệnh tối đa 10 MB (`BODY_LIMIT`); phiếu tối đa 1.000 dòng. Pool CSDL có người nghe `error` cho cả kết nối đang dùng.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
+- Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên
+  bảng mới: thêm cột có mặc định / bảng mới; bỏ / đổi tên cột thì tách 2 lần cập nhật). Việc nền (`RECALC_WORKER`, `NIGHTLY_CHECK`, `OUTBOX_WORKER`)
+  chỉ bật ở dịch vụ `viec-nen`. Biến môi trường mới cho app → thêm vào `infra/compose.yml` (khối `x-app`) + `infra/.env.example`. Route mới mà Chủ
+  cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
+  `checkDraftVersion` sau khi khóa dòng phiếu.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
@@ -107,19 +112,20 @@ packages/test-kit        CSDL test, hàm tạo dữ liệu, bộ kiểm bất bi
 
 ## 6. Lệnh thường dùng
 
-| Lệnh                                | Việc                                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pnpm install`                      | cài đặt                                                                                                    |
-| `pnpm db:up`                        | bật PostgreSQL + Redis bằng Docker                                                                         |
-| `pnpm db:migrate` · `pnpm db:seed`  | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`)                           |
-| `pnpm dev`                          | chạy API :3000, web :5173, POS :5174                                                                       |
-| `pnpm typecheck` · `pnpm lint`      | kiểm kiểu · ESLint + dependency-cruiser                                                                    |
-| `pnpm test` · `pnpm test:int`       | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker)                           |
-| `pnpm openapi`                      | sinh lại `apps/api/openapi.json` (CI bắt phải commit)                                                      |
-| `pnpm gen:api`                      | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit)            |
-| `pnpm e2e`                          | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`) |
-| `pnpm tai`                          | thử tải: CSDL `kiot_tai`, API thật, 50 chi nhánh × 3 máy, báo p95 / chờ khóa / deadlock / bất biến (S20)   |
-| `pnpm --filter @kiot/db-schema gen` | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate)                                       |
+| Lệnh                                   | Việc                                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                         | cài đặt                                                                                                                     |
+| `pnpm db:up`                           | bật PostgreSQL + Redis bằng Docker                                                                                          |
+| `pnpm db:migrate` · `pnpm db:seed`     | chạy migration · tạo dữ liệu demo (admin / quanly / thungan — mật khẩu `123456`)                                            |
+| `pnpm dev`                             | chạy API :3000, web :5173, POS :5174                                                                                        |
+| `pnpm typecheck` · `pnpm lint`         | kiểm kiểu · ESLint + dependency-cruiser                                                                                     |
+| `pnpm test` · `pnpm test:int`          | test đơn vị · test tích hợp (cần `TEST_DATABASE_URL` + `REDIS_URL`, hoặc Docker)                                            |
+| `pnpm openapi`                         | sinh lại `apps/api/openapi.json` (CI bắt phải commit)                                                                       |
+| `pnpm gen:api`                         | sinh lại openapi.json + kiểu `packages/api-client/src/generated/schema.ts` (CI bắt phải commit)                             |
+| `pnpm e2e`                             | test giao diện Playwright (tự tạo CSDL `kiot_e2e`; máy không tải được trình duyệt: `PW_CHROMIUM=<chrome>`)                  |
+| `pnpm tai`                             | thử tải: CSDL `kiot_tai`, API thật, 50 chi nhánh × 3 máy, báo p95 / chờ khóa / deadlock / bất biến (S20)                    |
+| `pnpm --filter @kiot/db-schema gen`    | sinh lại schema Drizzle sau khi thêm migration (cần CSDL đã migrate)                                                        |
+| `bash infra/scripts/trien-khai.sh thu` | cập nhật bản đang chạy thật không gián đoạn (`chinh` / `thu`); tình trạng: `trang-thai.sh`, khôi phục: `khoi-phuc.sh` (S21) |
 
 ## 7. Thêm thay đổi CSDL
 

@@ -39,6 +39,9 @@ export const ERROR_CODES = {
   SHIFT_NOT_OPEN: 422,
   SHIFT_ALREADY_OPEN: 422,
   SHIFT_CLOSED: 422,
+  // S21 (CR-016, thêm vào): bảo mật đăng nhập
+  LOGIN_LOCKED: 429,
+  TWO_FACTOR_SETUP_REQUIRED: 403,
   INTERNAL_ERROR: 500,
 } as const
 export type ErrorCode = keyof typeof ERROR_CODES

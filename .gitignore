@@ -9,3 +9,8 @@ playwright-report/
 dump.rdb
 tooling/tai/ket-qua/
 tooling/chuyen-du-lieu/ket-qua/
+infra/.env.*
+!infra/.env.example
+infra/sao-luu/
+infra/.phien-ban-*
+infra/.thu-cap-nhat

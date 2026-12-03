@@ -12,7 +12,15 @@ import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, PriceBookUpdater, PriceBooksService, PriceSources } from '../catalog'
 import { PartnerDirectory } from '../partners'
-import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes, SettingsService } from '../platform'
+import {
+  AuditService,
+  type AuthContext,
+  checkDraftVersion,
+  draftUpdatedAt,
+  POSTING_ENGINE,
+  PlatformCodes,
+  SettingsService,
+} from '../platform'
 import { type ReceiptCostInput, type ReceiptLineInput, computeReceipt } from './calc'
 import { type PurchaseDoc, purchaseReceiptHandler, writeReceipt } from './handler'
 import { PurchaseQuery } from './purchase.query'
@@ -261,8 +269,13 @@ export class PurchaseReceiptsService implements OnModuleInit {
     }
   }
 
-  /** Sửa phiếu tạm (ghi đè toàn bộ). */
-  async updateDraft(a: AuthContext, id: string, b: ReceiptInput): Promise<PostResult> {
+  /** Sửa phiếu tạm (ghi đè toàn bộ). If-Match (updatedAt lúc mở) khác bản đang lưu → VERSION_CONFLICT (S21). */
+  async updateDraft(
+    a: AuthContext,
+    id: string,
+    b: ReceiptInput,
+    expectedUpdatedAt?: string | null,
+  ): Promise<PostResult & { updatedAt: string }> {
     this.need(a, 'purchasing.receipt.create')
     const x = await this.row(id)
     this.own(a, x)
@@ -273,10 +286,11 @@ export class PurchaseReceiptsService implements OnModuleInit {
       clientUuid: x.client_uuid as string,
       lineKey: `${id}:${Date.now()}`,
     })
-    await withTx(this.pool, async (tx) => {
+    const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await tx.query(`SELECT status FROM purchase_receipts WHERE id = $1 FOR UPDATE`, [id])
       if (cur.rows[0]?.status !== 'DRAFT')
         throw new DomainError('DOC_STATUS_INVALID', 'Phiếu không còn là phiếu tạm')
+      await checkDraftVersion(tx, 'purchase_receipts', id, expectedUpdatedAt)
       await writeReceipt(tx, doc, {
         id,
         code: x.code,
@@ -293,8 +307,9 @@ export class PurchaseReceiptsService implements OnModuleInit {
         entityCode: x.code,
         branchId: a.branchId,
       })
+      return draftUpdatedAt(tx, 'purchase_receipts', id)
     })
-    return this.draftResult(id)
+    return { ...(await this.draftResult(id)), updatedAt }
   }
 
   /** Hoàn thành phiếu tạm: giữ id + mã đã cấp. */
@@ -577,6 +592,8 @@ export class PurchaseReceiptsService implements OnModuleInit {
       code: x.code,
       versionNo: x.version_no as number,
       status: x.status,
+      /** S21: gửi lại trong header If-Match khi lưu phiếu tạm để báo khi người khác vừa sửa. */
+      updatedAt: (x.updated_at as Date).toISOString(),
       txnTime: (x.txn_time as Date).toISOString(),
       branchId: x.branch_id,
       warehouseId: x.warehouse_id as string,

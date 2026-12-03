@@ -1,0 +1,73 @@
+# Cổng vào duy nhất của app (S21). HTTPS do Cloudflare Tunnel lo; trong mạng nội bộ dùng http://<máy chủ>:<cổng>.
+{
+	# Cổng quản trị Caddy chỉ trong container (caddy reload dùng); số liệu cho dịch vụ cảnh báo mở riêng ở :9180 (không ra ngoài máy)
+	metrics
+	log {
+		output stdout
+		format json
+		level WARN
+	}
+}
+
+(chung) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+	# 2 bản API thay phiên: 1 bản đang khởi động lại → mọi yêu cầu sang bản kia (cập nhật không gián đoạn).
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy api-a:3000 api-b:3000 {
+			lb_policy round_robin
+			lb_try_duration 30s
+			lb_try_interval 250ms
+			fail_duration 10s
+			health_uri /health
+			health_interval 2s
+			health_timeout 2s
+			transport http {
+				dial_timeout 2s
+			}
+		}
+	}
+}
+
+# Trang quản lý
+:80 {
+	import chung
+	handle {
+		root * /www/web
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# địa chỉ màn hình bán hàng (infra/scripts/ghi-dia-chi-ban-hang.sh) — không có thì trả 404, trang tự đoán
+		@cauhinh path /cau-hinh.json
+		handle @cauhinh {
+			header Cache-Control "no-cache"
+			file_server
+		}
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Màn hình bán hàng (PWA)
+:81 {
+	import chung
+	handle {
+		root * /www/pos
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@sw path /sw.js /registerSW.js /manifest.webmanifest /index.html
+		header @sw Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Số liệu thời gian trả lời / lỗi (Prometheus) cho dịch vụ cảnh báo — chỉ trong mạng Docker, không công bố ra máy chủ
+:9180 {
+	metrics /metrics
+}
