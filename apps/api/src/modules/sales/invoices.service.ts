@@ -49,6 +49,8 @@ export interface InvoiceInput {
   priceBookId?: string | null
   soldBy?: string | null
   saleChannelId?: string | null
+  /** KV-003: giờ bán do thu ngân chọn (ISO). Lệch giờ máy chủ > 60 giây → cần quyền sales.invoice.change_time. */
+  saleTime?: string | null
   lines: SaleLineInput[]
   discount?: string | null
   discountRatio?: string | null
@@ -540,11 +542,60 @@ export class InvoicesService implements OnModuleInit {
   }
 
   async create(a: AuthContext, key: string, b: InvoiceInput): Promise<PostResult> {
+    const saleTime = this.saleTime(a, b.saleTime)
     const done = await this.prior(key)
-    if (done) return done
+    if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done
     const { doc, warn } = await this.buildDoc(a, key, b)
     const r = await this.engine.post(invoiceHandler, doc, await this.meta(a, key))
-    return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+    const out = warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+    return saleTime ? this.applySaleTime(a, key, out, saleTime) : out
+  }
+
+  /**
+   * KV-003 (QĐ-02 sửa 02/12): giờ bán chọn trên máy bán. Lệch ≤ 60 giây coi như "bây giờ". Lệch hơn → cần quyền
+   * `sales.invoice.change_time`, không được ở tương lai. Ghi sổ theo giờ hiện tại rồi dời giờ bằng bộ đổi giờ (S18) —
+   * cùng đường tính lại giá vốn như màn hình đổi giờ của chủ cửa hàng.
+   */
+  private saleTime(a: AuthContext, v: string | null | undefined): Date | null {
+    if (!v) return null
+    const d = new Date(v)
+    if (Number.isNaN(d.getTime())) throw new DomainError('VALIDATION_FAILED', 'Giờ bán không hợp lệ')
+    const diff = d.getTime() - Date.now()
+    if (Math.abs(diff) <= 60_000) return null
+    this.need(a, 'sales.invoice.change_time')
+    if (diff > 0) throw new DomainError('VALIDATION_FAILED', 'Giờ bán không được ở tương lai')
+    return d
+  }
+
+  private async applySaleTime(a: AuthContext, key: string, r: PostResult, t: Date): Promise<PostResult> {
+    if (Math.abs(new Date(r.txnTime).getTime() - t.getTime()) < 1000) return r
+    // Khóa đổi giờ suy ra từ khóa hóa đơn → gửi lại lệnh không đổi giờ hai lần.
+    const h = createHash('sha256').update(`sale-time:${key}`).digest('hex')
+    const uuid = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`
+    try {
+      const c = await this.engine.changeTxnTime('HD', r.docId, t, {
+        clientUuid: uuid,
+        actorId: a.userId,
+        reason: 'Chọn giờ bán khi lập hóa đơn',
+      })
+      return {
+        ...r,
+        txnTime: c.timeChange?.newTime ?? t.toISOString(),
+        warnings: [...r.warnings, ...c.warnings],
+      }
+    } catch (e) {
+      if (!(e instanceof DomainError)) throw e
+      return {
+        ...r,
+        warnings: [
+          ...r.warnings,
+          {
+            code: 'SALE_TIME_NOT_CHANGED',
+            message: `Đã lưu hóa đơn theo giờ hiện tại — không đổi được giờ bán: ${e.message}`,
+          },
+        ],
+      }
+    }
   }
 
   /** Sửa (04 C2, QĐ-11): hủy bản cũ + lập bản mới mã `.01` trong cùng giao dịch, cả hai mang thời điểm sửa. */
@@ -641,6 +692,8 @@ export class InvoicesService implements OnModuleInit {
       soldBy?: string
       method?: string
       source?: string
+      /** KV-016: mã / tên hàng có trong hóa đơn. */
+      product?: string
       cursor?: string
       limit?: number
     },
@@ -664,6 +717,8 @@ export class InvoicesService implements OnModuleInit {
          AND ($9::text IS NULL OR i.source = $9)
          AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($12::text IS NULL OR (i.txn_time, i.id) < (split_part($12, '|', 1)::timestamptz, split_part($12, '|', 2)::uuid))
+         AND ($14::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
+               WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $14 || '%' OR pr.name ILIKE '%' || $14 || '%')))
        ORDER BY i.txn_time DESC, i.id DESC LIMIT $13`,
       [
         a.branchId,
@@ -679,6 +734,7 @@ export class InvoicesService implements OnModuleInit {
         a.userId,
         q.cursor ?? null,
         limit + 1,
+        q.product?.trim() || null,
       ],
     )
     const rows = r.rows.slice(0, limit)

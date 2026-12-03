@@ -52,7 +52,7 @@ export const SETTING_DEFS = {
   lot_tracking_enabled: bool('SYSTEM', false),
   serial_tracking_enabled: bool('SYSTEM', false),
   purchase_cost_enabled: bool('SYSTEM', true),
-  shift_required: bool('BRANCH', true),
+  shift_required: bool('BRANCH', false),
   shift_open_time_editable: bool('SYSTEM', false),
   product_group_scope_enabled: bool('SYSTEM', false),
   owner_manager_mode: bool('SYSTEM', false),

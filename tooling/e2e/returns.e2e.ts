@@ -121,7 +121,7 @@ test('máy bán: trả hàng + F7 đổi hàng → khách trả thêm 200.000 �
   await ensureShiftOpen(page)
   await page.getByRole('button', { name: 'Trả hàng' }).click()
   await page.getByRole('textbox', { name: 'Tìm hóa đơn cần trả' }).fill(inv.code)
-  await expect(page.getByRole('option', { name: new RegExp(inv.code) })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Chọn ${inv.code}` })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('textbox', { name: 'SL trả dòng 1' })).toBeFocused()
   await page.keyboard.type('1')

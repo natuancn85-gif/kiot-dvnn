@@ -71,6 +71,7 @@ const ACTIONS: Record<string, string> = {
   edit: 'Sửa giá bán',
   limit: 'Giảm giá',
   change: 'Đổi',
+  change_time: 'Sửa giờ bán khi lập hóa đơn',
   view_others: 'Xem của người khác',
   within_7_days: 'Trong 7 ngày gần nhất',
   any_age: 'Mọi chứng từ (kể cả quá 7 ngày)',

@@ -1,5 +1,5 @@
 /**
- * S16: máy bán yêu cầu mở ca (thiết lập shift_required, mặc định bật). Sau khi đăng nhập: nếu hiện hộp "Mở ca làm việc"
+ * S16: máy bán yêu cầu mở ca (thiết lập shift_required — mặc định tắt từ 03/12, prepare.ts bật cho CSDL e2e). Sau khi đăng nhập: nếu hiện hộp "Mở ca làm việc"
  * → nhập tiền đầu ca và mở; ca đang mở sẵn (lần chạy trước) → bỏ qua.
  */
 import { type Page, expect } from '@playwright/test'

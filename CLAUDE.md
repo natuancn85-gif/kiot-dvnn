@@ -18,7 +18,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 ## 2. Quyết định đã chốt (1 dòng / QĐ)
 
 - QĐ-01 Giá vốn bình quân di động theo hàng × chi nhánh; tồn theo kho.
-- QĐ-02 Không đổi thời gian giao dịch về quá khứ, trừ Chủ cửa hàng; đổi thì tính lại giá vốn (mở ở lát 3).
+- QĐ-02 Không đổi thời gian giao dịch về quá khứ, trừ Chủ cửa hàng; đổi thì tính lại giá vốn (mở ở lát 3). Sửa 03/12 (CR-018): chọn giờ bán lúc lập hóa đơn theo quyền `sales.invoice.change_time` (gán cho vai trò).
 - QĐ-03 Online cấm bán âm kho; hóa đơn offline luôn được nhận + Cảnh báo bán âm kho.
 - QĐ-04 Chuyển hàng nhận đúng số trên phiếu; lệch → "Báo lệch", xử lý bằng chứng từ.
 - QĐ-05 Kiểm kho: hàng không có trong phiếu giữ nguyên tồn; lệch = thực tế − tồn lúc đếm.
@@ -79,6 +79,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Máy bán (từ KV01 — CR-017): không khai báo mã máy. POS vào bằng `POST /auth/handoff/exchange` (vé 60 giây từ trang quản lý, `#vao=…&cn=…`)
   hoặc `POST /auth/pos-session` (sau đăng nhập / đổi chi nhánh); máy tìm theo `installId` (localStorage `kiot.pos.installId`), chưa có → tự tạo M….
   Đổi chi nhánh = cùng máy chuyển `branch_id`, phiên mới, phiên cũ đóng; còn hóa đơn offline chờ gửi → gửi xong mới đổi. Vé `typ: 'handoff'` không dùng làm token.
+- Ca làm việc (từ G2–G4 — CR-018): `shift_required` mặc định tắt (chủ dự án 03/12); máy bán chỉ hiện nút ca khi chi nhánh bật hoặc đang có ca mở.
+  Test cần ca thì tự bật thiết lập. Giờ bán chọn tay: `InvoicesService.create` ghi sổ rồi `engine.changeTxnTime` (không tự đặt `txn_time`).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 - Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên

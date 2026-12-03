@@ -97,6 +97,12 @@ beforeAll(async () => {
     body: { permissions: [...perms, 'cashbook.payment.create'] },
   })
   expect(up.status, JSON.stringify(up.body)).toBe(200)
+  // Ca mặc định tắt (03/12) — bật cho chi nhánh 1 để kiểm luồng bắt buộc mở ca.
+  const st = await T.api('PUT', '/api/v1/platform/settings', {
+    ...H(),
+    body: [{ scope: 'BRANCH', branchId: T.ids.b1, key: 'shift_required', value: true }],
+  })
+  expect(st.status, JSON.stringify(st.body)).toBeLessThan(300)
   const dev = (await T.api('POST', '/api/v1/platform/devices', { ...H(), body: { name: 'Quầy ca' } })).body
   const lg = await T.login('thungan', undefined, { deviceCode: dev.code })
   expect(lg.status, JSON.stringify(lg.body)).toBe(200)

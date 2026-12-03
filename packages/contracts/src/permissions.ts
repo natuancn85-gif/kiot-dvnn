@@ -40,6 +40,8 @@ export const PERMISSIONS = [
   'inventory.transfer_discrepancy.resolve',
   ...expand('inventory.negative_alert', ['view', 'resolve']),
   ...expand('sales.invoice', ['view', 'create', 'update', 'cancel', 'reprint', 'export']),
+  /** KV-003 (chủ dự án chọn 02/12): sửa ngày giờ hóa đơn ngay lúc bán — gán được cho vai trò. */
+  'sales.invoice.change_time',
   ...expand('sales.return', ['view', 'create', 'update', 'cancel']),
   'sales.price.edit',
   'sales.discount.limit',

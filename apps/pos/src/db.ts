@@ -43,6 +43,10 @@ export interface DraftInvoice {
   note?: string
   /** Người bán khác thu ngân (S16 — cần quyền sales.seller.change); trống = người đăng nhập. */
   soldBy?: string
+  /** KV-002: kênh bán (trống = kênh mặc định của máy chủ). */
+  saleChannelId?: string | null
+  /** KV-003: giờ bán chọn tay (ISO, cần quyền sales.invoice.change_time); trống = lúc bấm Thanh toán. */
+  saleTime?: string | null
   /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
   payKey?: string
   updatedAt: string

@@ -3895,6 +3895,8 @@ export interface components {
             collectOldDebt?: string | null;
             /** @description Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED */
             expectedTotal?: string | null;
+            /** @description Giờ bán (ISO) — lệch giờ máy chủ > 60 giây cần quyền sales.invoice.change_time (KV-003); chỉ dùng khi lập mới */
+            saleTime?: string | null;
         };
         InvoiceCancelBody: {
             reason: string;
@@ -4181,6 +4183,8 @@ export interface components {
             collectOldDebt?: string | null;
             /** @description Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED */
             expectedTotal?: string | null;
+            /** @description Giờ bán (ISO) — lệch giờ máy chủ > 60 giây cần quyền sales.invoice.change_time (KV-003); chỉ dùng khi lập mới */
+            saleTime?: string | null;
             /** @enum {string} */
             taxMode: "INCLUSIVE" | "EXCLUSIVE" | "NONE";
             /** @enum {string} */
@@ -8432,6 +8436,8 @@ export interface operations {
                 soldBy?: string;
                 method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
                 source?: "web" | "pos" | "offline";
+                /** @description Mã / tên hàng có trong hóa đơn (KV-016) */
+                product?: string;
                 cursor?: string;
                 limit?: string;
             };

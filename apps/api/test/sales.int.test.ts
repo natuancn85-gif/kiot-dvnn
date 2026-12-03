@@ -336,6 +336,59 @@ describe('S11 — hóa đơn bán online', () => {
     expect(await onHand(p.id)).toBe('5')
   })
 
+  it('KV-003: chọn giờ bán lúc lập → cần quyền; tương lai bị chặn; giờ lùi ghi đúng; gửi lại không đổi 2 lần', async () => {
+    const p = await product('Kẹo dẻo', '10000')
+    const pn = await cmd('POST', '/api/v1/purchasing/purchase-receipts', {
+      action: 'complete',
+      warehouseId: wh,
+      supplierId: sup,
+      lines: [{ productId: p.id, qty: '5', unitPrice: '6000' }],
+    })
+    // Phiếu nhập dời về 3 giờ trước để bán lùi 2 giờ không làm âm kho.
+    const mv = await cmd('POST', '/api/v1/platform/txn-time/change', {
+      docType: 'PN',
+      docId: pn.body.docId,
+      newTime: new Date(Date.now() - 3 * 3600_000).toISOString(),
+    })
+    expect(mv.status, JSON.stringify(mv.body)).toBe(200)
+    const past = new Date(Date.now() - 2 * 3600_000).toISOString()
+    const body = sale([{ productId: p.id, qty: '1' }], [cashPay('10000')], { saleTime: past })
+    // Thu ngân chưa được gán quyền → 403, không ghi gì.
+    const r0 = await cmd('POST', INV, body, { token: cashier })
+    expect(r0.status, JSON.stringify(r0.body)).toBe(403)
+    expect(await onHand(p.id)).toBe('5')
+    // Giờ tương lai → lỗi.
+    const fut = sale([{ productId: p.id, qty: '1' }], [cashPay('10000')], {
+      saleTime: new Date(Date.now() + 3600_000).toISOString(),
+    })
+    expect((await cmd('POST', INV, fut)).body.code).toBe('VALIDATION_FAILED')
+    // Lệch ≤ 60 giây coi như bây giờ, không cần quyền.
+    const near = sale([{ productId: p.id, qty: '1' }], [cashPay('10000')], {
+      saleTime: new Date(Date.now() - 20_000).toISOString(),
+    })
+    expect((await cmd('POST', INV, near, { token: cashier })).status).toBe(201)
+    // Chủ cửa hàng: hóa đơn mang giờ đã chọn; gửi lại cùng khóa → cùng kết quả.
+    const key = randomUUID()
+    const r1 = await cmd('POST', INV, body, {}, key)
+    expect(r1.status, JSON.stringify(r1.body)).toBe(201)
+    expect(r1.body.warnings, JSON.stringify(r1.body)).toEqual([])
+    expect(new Date(r1.body.txnTime).toISOString()).toBe(past)
+    const row = (await q(`SELECT txn_time FROM invoices WHERE id = $1`, [r1.body.docId]))[0]
+    expect(new Date(row.txn_time).toISOString()).toBe(past)
+    const r2 = await cmd('POST', INV, body, {}, key)
+    expect(r2.status).toBe(201)
+    expect(r2.body.docId).toBe(r1.body.docId)
+    expect(new Date(r2.body.txnTime).toISOString()).toBe(past)
+    expect(await onHand(p.id)).toBe('3')
+    // KV-016: lọc hóa đơn theo mã / tên hàng (màn trả hàng).
+    const byName = (await T.api('GET', `${INV}?product=${encodeURIComponent('kẹo dẻo')}`, H())).body.items
+    expect(byName.map((x: any) => x.id)).toContain(r1.body.docId)
+    const byCode = (await T.api('GET', `${INV}?product=${p.code}`, H())).body.items
+    expect(byCode.length).toBe(2)
+    expect((await T.api('GET', `${INV}?product=khong-co-hang-nay`, H())).body.items).toEqual([])
+    await check()
+  })
+
   it('quyền: thu ngân không sửa giá, không giảm vượt giới hạn; được bán giá bảng giá', async () => {
     const p = await product('Bột giặt', '50000')
     await receive(p.id, '5', '40000')

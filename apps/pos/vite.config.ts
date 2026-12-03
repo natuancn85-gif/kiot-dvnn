@@ -23,7 +23,12 @@ export default defineConfig({
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
-      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/health/] },
+      workbox: {
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/health/],
+        // Thư viện đọc Excel (~1 MB, chỉ dùng khi Import giỏ hàng) không tải sẵn vào máy bán.
+        globIgnores: ['**/node_modules/**/*', '**/exceljs*.js'],
+      },
     }),
   ],
   server: {

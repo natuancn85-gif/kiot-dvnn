@@ -7,6 +7,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -146,6 +147,15 @@ export class InvoiceBody extends QuoteBody {
   @IsOptional()
   @IsDecimalString(MONEY)
   expectedTotal?: string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Giờ bán (ISO) — lệch giờ máy chủ > 60 giây cần quyền sales.invoice.change_time (KV-003); chỉ dùng khi lập mới',
+  })
+  @IsOptional()
+  @IsISO8601()
+  saleTime?: string | null
 }
 class InvoiceCancelBody {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string
@@ -170,6 +180,11 @@ class ListQuery {
   @IsOptional()
   @IsIn(['web', 'pos', 'offline'])
   source?: string
+  @ApiPropertyOptional({ description: 'Mã / tên hàng có trong hóa đơn (KV-016)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  product?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

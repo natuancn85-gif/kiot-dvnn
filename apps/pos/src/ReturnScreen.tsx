@@ -2,6 +2,8 @@
  * Màn trả hàng trên máy bán (S13, 04 C3): tìm hóa đơn của chi nhánh → nhập SL trả → (F7) thêm hàng đổi → F9 hoàn tất.
  * Tiền hoàn / chênh lệch đổi hàng do máy chủ tính (`POST /sales/returns/quote`) — màn hình chỉ hiện.
  * Khách lẻ: hoàn tiền ngay (QĐ-13). Cần mạng (trả hàng offline bị chặn — 12 §4.2).
+ * KV-016 (đối chiếu KiotViet): mở ra là danh sách hóa đơn 1 tháng gần nhất + bộ lọc (mã HĐ, khách / SĐT, mã / tên hàng,
+ * khoảng ngày); nút "Trả nhanh" trả hàng không cần hóa đơn (chọn hàng + giá trả, khách tùy chọn).
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { Page } from '@kiot/api-client'
@@ -11,6 +13,7 @@ import {
   ErrorBanner,
   Modal,
   MoneyInput,
+  PriceInput,
   QtyInput,
   errorText,
   formatDateTime,
@@ -20,8 +23,15 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from './api'
-import type { Catalog, PosProduct } from './catalog'
+import type { Catalog, PosCustomer, PosProduct } from './catalog'
 import { ProductBox } from './ProductBox'
+import { todayVN } from './PosMenu'
+
+const daysAgo = (today: string, n: number) => {
+  const d = new Date(`${today}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString().slice(0, 10)
+}
 
 interface InvoiceItem {
   id: string
@@ -29,6 +39,7 @@ interface InvoiceItem {
   txnTime: string
   customer: { name: string } | null
   total: string
+  soldByName: string | null
 }
 interface Returnable {
   invoice: { id: string; code: string; txnTime: string; customer: { name: string } | null }
@@ -62,8 +73,17 @@ export function ReturnScreen({
 }) {
   const toast = useToast()
   const [q, setQ] = useState('')
+  const [prodQ, setProdQ] = useState('')
+  const [from, setFrom] = useState(() => daysAgo(todayVN(), 30))
+  const [to, setTo] = useState(() => todayVN())
   const [found, setFound] = useState<InvoiceItem[]>([])
+  const [loading, setLoading] = useState(false)
   const [inv, setInv] = useState<Returnable | null>(null)
+  // Trả nhanh (không theo hóa đơn).
+  const [quick, setQuick] = useState(false)
+  const [ql, setQl] = useState<{ product: PosProduct; qty: string; unitPrice: string }[]>([])
+  const [qCust, setQCust] = useState<PosCustomer | null>(null)
+  const [custQ, setCustQ] = useState('')
   const [qtys, setQtys] = useState<Record<string, string>>({})
   const [ex, setEx] = useState<{ product: PosProduct; qty: string }[]>([])
   const [showEx, setShowEx] = useState(false)
@@ -71,25 +91,29 @@ export function ReturnScreen({
   const [quote, setQuote] = useState<Quote | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const key = useMemo(() => crypto.randomUUID(), [inv?.invoice.id])
+  const key = useMemo(() => crypto.randomUUID(), [inv?.invoice.id, quick])
 
   useEffect(() => {
-    if (!q.trim()) return setFound([])
+    if (inv || quick) return
+    setLoading(true)
     const t = setTimeout(
       () =>
         void api
           .get<Page<InvoiceItem>>('/api/v1/sales/invoices', {
-            q: q.trim(),
+            ...(q.trim() ? { q: q.trim() } : {}),
+            ...(prodQ.trim() ? { product: prodQ.trim() } : {}),
             status: 'COMPLETED',
-            from: '2000-01-01',
-            limit: 20,
+            // Gõ đúng mã hóa đơn cũ hơn khoảng ngày → vẫn tìm được.
+            ...(q.trim() && /^HD/i.test(q.trim()) ? {} : { from, to }),
+            limit: 50,
           })
           .then((r) => setFound(r.items))
-          .catch(setErr),
+          .catch(setErr)
+          .finally(() => setLoading(false)),
       250,
     )
     return () => clearTimeout(t)
-  }, [q])
+  }, [q, prodQ, from, to, inv, quick])
   const pick = async (id: string) => {
     setErr(null)
     try {
@@ -102,6 +126,18 @@ export function ReturnScreen({
     }
   }
   const body = useMemo(() => {
+    if (quick) {
+      const lines = ql
+        .filter((l) => toD(l.qty || '0').gt(0))
+        .map((l) => ({ productId: l.product.id, qty: l.qty, unitPrice: l.unitPrice || '0' }))
+      return {
+        lines,
+        ...(qCust ? { customerId: qCust.id } : {}),
+        ...(ex.length
+          ? { exchange: { lines: ex.map((x) => ({ productId: x.product.id, qty: x.qty })) } }
+          : {}),
+      }
+    }
     if (!inv) return null
     const lines = inv.lines
       .filter((l) => toD(qtys[l.invoiceLineId] || '0').gt(0))
@@ -111,7 +147,7 @@ export function ReturnScreen({
       lines,
       ...(ex.length ? { exchange: { lines: ex.map((x) => ({ productId: x.product.id, qty: x.qty })) } } : {}),
     }
-  }, [inv, qtys, ex])
+  }, [inv, qtys, ex, quick, ql, qCust])
   useEffect(() => {
     setQuote(null)
     if (!body?.lines.length) return
@@ -145,40 +181,293 @@ export function ReturnScreen({
     }
   }
   useHotkeys({
-    F7: () => inv && setShowEx(true),
+    F7: () => (inv || quick) && setShowEx(true),
     F9: () => void submit(),
   })
+  const returnTail = () => (
+    <>
+      {ex.length > 0 && (
+        <>
+          <h4>Hàng đổi (mua mới)</h4>
+          <table className="k-table">
+            <tbody>
+              {ex.map((x, i) => (
+                <tr key={x.product.id}>
+                  <td>{x.product.code}</td>
+                  <td>{x.product.fullName}</td>
+                  <td className="k-num">
+                    <QtyInput
+                      aria-label={`SL đổi dòng ${i + 1}`}
+                      value={x.qty}
+                      onChange={(v) => setEx((y) => y.map((z, j) => (j === i ? { ...z, qty: v } : z)))}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td>
+                    <button
+                      className="p-del"
+                      aria-label={`Bỏ hàng đổi ${i + 1}`}
+                      onClick={() => setEx((y) => y.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <div className="p-row">
+        <Button onClick={() => setShowEx(true)}>+ Hàng đổi (F7)</Button>
+        <span>
+          Tiền hàng trả <b>{formatMoney(quote?.totals.totalReturn ?? '0')}</b>
+        </span>
+      </div>
+      {quote?.exchange && (
+        <div className="p-row">
+          <span>Tiền hàng mua mới</span>
+          <b>{formatMoney(quote.exchange.payable)}</b>
+        </div>
+      )}
+      <div className="p-row p-row--big">
+        <span>{diff.gt(0) ? 'Khách trả thêm' : 'Hoàn khách'}</span>
+        <span data-testid="return-diff">{formatMoney(diff.abs().toString())}</span>
+      </div>
+      {diff.gt(0) && (
+        <div className="p-row">
+          <span>Khách đưa</span>
+          <MoneyInput
+            aria-label="Khách đưa"
+            value={given}
+            placeholder={formatMoney(diff.toString())}
+            onChange={setGiven}
+            style={{ width: 140 }}
+          />
+        </div>
+      )}
+      <Button
+        variant="primary"
+        className="p-pay__btn"
+        disabled={busy || !quote || !online}
+        onClick={() => void submit()}
+      >
+        {busy ? 'Đang lập phiếu…' : 'Hoàn tất (F9)'}
+      </Button>
+    </>
+  )
   return (
     <Modal open wide title="Trả hàng (F9 hoàn tất · F7 đổi hàng)" onClose={onClose}>
       <ErrorBanner error={err} />
-      {!inv ? (
+      {!inv && !quick ? (
         <>
-          <input
-            className="k-input"
-            style={{ width: '100%' }}
-            autoFocus
-            aria-label="Tìm hóa đơn cần trả"
-            placeholder="Mã hóa đơn, tên / SĐT khách"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && found[0] && void pick(found[0].id)}
-          />
-          <div className="p-cust-list" role="listbox">
-            {found.map((x) => (
-              <div
-                key={x.id}
-                role="option"
-                aria-selected={false}
-                className="k-suggest__item"
-                onMouseDown={() => void pick(x.id)}
-              >
-                <b>{x.code}</b> {formatDateTime(x.txnTime)} · {x.customer?.name ?? 'Khách lẻ'} ·{' '}
-                {formatMoney(x.total)}
-              </div>
-            ))}
+          <div className="p-ret-filter">
+            <input
+              className="k-input"
+              autoFocus
+              aria-label="Tìm hóa đơn cần trả"
+              placeholder="Mã hóa đơn, tên / SĐT khách"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                // Gõ đúng mã hóa đơn → chọn đúng hóa đơn đó (danh sách có thể chưa kịp lọc xong).
+                const hit = found.find((x) => x.code.toUpperCase() === q.trim().toUpperCase()) ?? found[0]
+                if (hit) void pick(hit.id)
+              }}
+            />
+            <input
+              className="k-input"
+              aria-label="Lọc theo hàng"
+              placeholder="Mã / tên hàng"
+              value={prodQ}
+              onChange={(e) => setProdQ(e.target.value)}
+            />
+            <input
+              type="date"
+              className="k-input"
+              aria-label="Từ ngày"
+              value={from}
+              max={to}
+              onChange={(e) => e.target.value && setFrom(e.target.value)}
+            />
+            <input
+              type="date"
+              className="k-input"
+              aria-label="Đến ngày"
+              value={to}
+              min={from}
+              max={todayVN()}
+              onChange={(e) => e.target.value && setTo(e.target.value)}
+            />
+            <Button
+              onClick={() => {
+                setQuick(true)
+                setQl([])
+                setEx([])
+                setQCust(null)
+              }}
+            >
+              Trả nhanh
+            </Button>
+          </div>
+          <div className="p-ret-list">
+            <table className="k-table">
+              <thead>
+                <tr>
+                  <th>Mã hóa đơn</th>
+                  <th>Thời gian</th>
+                  <th>Nhân viên</th>
+                  <th>Khách hàng</th>
+                  <th className="k-num">Tổng cộng</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {found.map((x) => (
+                  <tr key={x.id} className="p-ret-row" onDoubleClick={() => void pick(x.id)}>
+                    <td>
+                      <b>{x.code}</b>
+                    </td>
+                    <td>{formatDateTime(x.txnTime)}</td>
+                    <td>{x.soldByName ?? ''}</td>
+                    <td>{x.customer?.name ?? 'Khách lẻ'}</td>
+                    <td className="k-num">{formatMoney(x.total)}</td>
+                    <td>
+                      <Button size="sm" onClick={() => void pick(x.id)} aria-label={`Chọn ${x.code}`}>
+                        Chọn
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!found.length && (
+              <div className="k-muted p-small">{loading ? 'Đang tìm…' : 'Không có hóa đơn phù hợp'}</div>
+            )}
           </div>
         </>
-      ) : (
+      ) : quick ? (
+        <>
+          <p>
+            <b>Trả nhanh</b> — không theo hóa đơn.{' '}
+            <Button size="sm" onClick={() => setQuick(false)}>
+              Chọn hóa đơn
+            </Button>
+          </p>
+          <div className="p-row">
+            <span>Khách hàng</span>
+            {qCust ? (
+              <span>
+                {qCust.name} {qCust.phone ? `· ${qCust.phone}` : ''}{' '}
+                <Button size="sm" onClick={() => setQCust(null)}>
+                  Khách lẻ
+                </Button>
+              </span>
+            ) : (
+              <span className="k-suggest">
+                <input
+                  className="k-input"
+                  aria-label="Khách trả hàng"
+                  placeholder="Khách lẻ — gõ tên / SĐT để chọn"
+                  value={custQ}
+                  onChange={(e) => setCustQ(e.target.value)}
+                />
+                {custQ.trim() && (
+                  <div className="k-suggest__list">
+                    {catalog.searchCustomers(custQ, 8).map((c) => (
+                      <div
+                        key={c.id}
+                        className="k-suggest__item"
+                        onMouseDown={() => {
+                          setQCust(c)
+                          setCustQ('')
+                        }}
+                      >
+                        {c.name} {c.phone ? `· ${c.phone}` : ''}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </span>
+            )}
+          </div>
+          <ProductBox
+            id="p-quick-search"
+            catalog={catalog}
+            priceOf={(p) => catalog.price(p.id, 'GENERAL') ?? p.basePrice}
+            onPick={(p) =>
+              setQl((x) =>
+                x.some((y) => y.product.id === p.id)
+                  ? x.map((y) =>
+                      y.product.id === p.id
+                        ? {
+                            ...y,
+                            qty: toD(y.qty || '0')
+                              .plus(1)
+                              .toString(),
+                          }
+                        : y,
+                    )
+                  : [
+                      ...x,
+                      { product: p, qty: '1', unitPrice: catalog.price(p.id, 'GENERAL') ?? p.basePrice },
+                    ],
+              )
+            }
+            onNotFound={(t) => toast.error(`Không tìm thấy hàng "${t}"`)}
+            pinned={[]}
+            onTogglePin={() => {}}
+          />
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th>Mã</th>
+                <th>Tên hàng</th>
+                <th className="k-num">SL trả</th>
+                <th className="k-num">Giá trả</th>
+                <th className="k-num">Tiền hoàn</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {ql.map((l, i) => (
+                <tr key={l.product.id}>
+                  <td>{l.product.code}</td>
+                  <td>{l.product.fullName}</td>
+                  <td className="k-num">
+                    <QtyInput
+                      aria-label={`SL trả nhanh dòng ${i + 1}`}
+                      value={l.qty}
+                      onChange={(v) => setQl((y) => y.map((z, j) => (j === i ? { ...z, qty: v } : z)))}
+                      style={{ width: 80 }}
+                    />
+                  </td>
+                  <td className="k-num">
+                    <PriceInput
+                      aria-label={`Giá trả dòng ${i + 1}`}
+                      value={l.unitPrice}
+                      onChange={(v) => setQl((y) => y.map((z, j) => (j === i ? { ...z, unitPrice: v } : z)))}
+                      style={{ width: 110 }}
+                    />
+                  </td>
+                  <td className="k-num">{formatMoney(quote?.lines[i]?.refundGross ?? '')}</td>
+                  <td>
+                    <button
+                      className="p-del"
+                      aria-label={`Bỏ dòng trả ${i + 1}`}
+                      onClick={() => setQl((y) => y.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {returnTail()}
+        </>
+      ) : inv ? (
         <>
           <p>
             Hóa đơn <b>{inv.invoice.code}</b> · {formatDateTime(inv.invoice.txnTime)} ·{' '}
@@ -229,76 +518,9 @@ export function ReturnScreen({
               ))}
             </tbody>
           </table>
-          {ex.length > 0 && (
-            <>
-              <h4>Hàng đổi (mua mới)</h4>
-              <table className="k-table">
-                <tbody>
-                  {ex.map((x, i) => (
-                    <tr key={x.product.id}>
-                      <td>{x.product.code}</td>
-                      <td>{x.product.fullName}</td>
-                      <td className="k-num">
-                        <QtyInput
-                          aria-label={`SL đổi dòng ${i + 1}`}
-                          value={x.qty}
-                          onChange={(v) => setEx((y) => y.map((z, j) => (j === i ? { ...z, qty: v } : z)))}
-                          style={{ width: 80 }}
-                        />
-                      </td>
-                      <td>
-                        <button
-                          className="p-del"
-                          aria-label={`Bỏ hàng đổi ${i + 1}`}
-                          onClick={() => setEx((y) => y.filter((_, j) => j !== i))}
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-          <div className="p-row">
-            <Button onClick={() => setShowEx(true)}>+ Hàng đổi (F7)</Button>
-            <span>
-              Tiền hàng trả <b>{formatMoney(quote?.totals.totalReturn ?? '0')}</b>
-            </span>
-          </div>
-          {quote?.exchange && (
-            <div className="p-row">
-              <span>Tiền hàng mua mới</span>
-              <b>{formatMoney(quote.exchange.payable)}</b>
-            </div>
-          )}
-          <div className="p-row p-row--big">
-            <span>{diff.gt(0) ? 'Khách trả thêm' : 'Hoàn khách'}</span>
-            <span data-testid="return-diff">{formatMoney(diff.abs().toString())}</span>
-          </div>
-          {diff.gt(0) && (
-            <div className="p-row">
-              <span>Khách đưa</span>
-              <MoneyInput
-                aria-label="Khách đưa"
-                value={given}
-                placeholder={formatMoney(diff.toString())}
-                onChange={setGiven}
-                style={{ width: 140 }}
-              />
-            </div>
-          )}
-          <Button
-            variant="primary"
-            className="p-pay__btn"
-            disabled={busy || !quote || !online}
-            onClick={() => void submit()}
-          >
-            {busy ? 'Đang lập phiếu…' : 'Hoàn tất (F9)'}
-          </Button>
+          {returnTail()}
         </>
-      )}
+      ) : null}
       {showEx && (
         <div className="p-ex">
           <ProductBox
