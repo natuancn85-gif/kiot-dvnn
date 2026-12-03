@@ -41,7 +41,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 | --- | ------------------------------------------------------------- | ------- | ---------- |
 | C1  | Danh sách hàng: cột, bộ lọc bên trái, tìm, tổng tồn / giá trị | 1       | ✅         |
 | C2  | Thêm / sửa hàng: các trường, đơn vị, thuộc tính, ảnh, vị trí  | 1       | ✅         |
-| C3  | Chi tiết 1 hàng: thông tin, thẻ kho, tồn theo chi nhánh       | 1       | 🔄         |
+| C3  | Chi tiết 1 hàng: thông tin, thẻ kho, tồn theo chi nhánh       | 1       | ✅         |
 | C4  | Nhập / xuất Excel hàng hóa (file mẫu, cột, báo lỗi)           | 2       | ⬜         |
 | C5  | Thiết lập giá / bảng giá                                      | 2       | ⬜         |
 | C6  | In tem mã vạch                                                | 2       | ⬜         |
@@ -56,7 +56,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 | --- | ------------------------------------------------------------------------ | ------- | ---------- |
 | D1  | Danh sách hóa đơn: cột, lọc, chi tiết, in lại, hủy, sao chép, xuất Excel | 1       | 🔄         |
 | D2  | Danh sách trả hàng                                                       | 2       | ⬜         |
-| D3  | Nhập hàng: danh sách + lập phiếu (thêm hàng, chi phí, trả NCC tiền)      | 1       | ⬜         |
+| D3  | Nhập hàng: danh sách + lập phiếu (thêm hàng, chi phí, trả NCC tiền)      | 1       | ✅         |
 | D4  | Trả hàng nhập                                                            | 2       | ⬜         |
 | D5  | Chuyển hàng giữa chi nhánh                                               | 2       | ⬜         |
 | D6  | Đặt hàng, đặt hàng nhập (app chưa có — ghi phần thiếu)                   | 2       | ⬜         |
@@ -65,7 +65,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                                 | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------------------ | ------- | ---------- |
-| E1  | Danh sách khách hàng: cột, lọc, tìm                    | 1       | ⬜         |
+| E1  | Danh sách khách hàng: cột, lọc, tìm                    | 1       | ✅         |
 | E2  | Thêm / sửa khách hàng ở trang quản lý: các trường      | 1       | ⬜         |
 | E3  | Chi tiết khách: lịch sử mua, công nợ, thanh toán nợ    | 1       | ⬜         |
 | E4  | Nhóm khách hàng                                        | 2       | ⬜         |
@@ -75,7 +75,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                               | Ưu tiên | Trạng thái |
 | --- | ---------------------------------------------------- | ------- | ---------- |
-| F1  | Danh sách sổ quỹ, lọc, tổng đầu kỳ / thu / chi / tồn | 1       | ⬜         |
+| F1  | Danh sách sổ quỹ, lọc, tổng đầu kỳ / thu / chi / tồn | 1       | ✅         |
 | F2  | Lập phiếu thu / chi, loại thu chi, đối tượng         | 2       | ⬜         |
 
 ## G. Báo cáo

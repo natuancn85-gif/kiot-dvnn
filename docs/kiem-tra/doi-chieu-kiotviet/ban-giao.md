@@ -9,6 +9,18 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
   Địa chỉ gần nhất (03/12): quản lý `https://extension-driving-temp-evans.trycloudflare.com/`, bán hàng `https://extension-talented-convicted-gourmet.trycloudflare.com/`.
 - App đã có dữ liệu thật chuyển từ KiotViet → hai bên có cùng hàng, khách, NCC để so.
 
+## Vòng 6 — 03/12/2026 — chi tiết hàng, nhập hàng, khách hàng, sổ quỹ
+
+- App trên Mac vẫn chạy main (PR #32 → #41 chưa gộp) → chưa xác nhận lại KV-001 → KV-028; vòng này làm mục mới.
+- **Đã xong:** C3 chi tiết hàng (thẻ kho, tồn theo chi nhánh), D3 nhập hàng (danh sách + mở form, thêm 1 dòng rồi xóa — **không lưu**),
+  E1 danh sách khách hàng, F1 sổ quỹ (chỉ xem).
+- **Con số:** tồn hàng mẫu ở chi nhánh Dược khớp (1.500). **Tồn quỹ tiền mặt KiotViet 19.259.000, app 0** (KV-036, mức A — dữ liệu chưa chuyển).
+  Tổng bán của khách: KiotViet 14.024.500, app 0 (do chưa chuyển hóa đơn cũ — gộp vào KV-029).
+- **Khác biệt mới:** 8 điểm (KV-030 → KV-037) — A: 1 (KV-036) · B: 7.
+- **Gói sửa mới:** G9 (thẻ kho, tồn), G10 (nhập hàng), G11 (khách hàng, sổ quỹ) — đã giao làm ngay.
+- **Cần chủ dự án:** (1) gộp PR #32 → #41 và cập nhật Mac; (2) quyết KV-029 và KV-036 (chuyển lịch sử hóa đơn / số dư quỹ, hoặc tự lập phiếu thu tồn quỹ đầu kỳ).
+- **Vòng sau:** xác nhận các gói đã gộp; D1 ⑥ ⑦; E2 – E3 khách hàng; D5 chuyển hàng; G1 báo cáo cuối ngày.
+
 ## Vòng 5 — 03/12/2026 — trang quản lý: hàng hóa + hóa đơn
 
 - **Bản app đang chạy trên Mac là nhánh main** — chưa có 8 PR sửa (#33 → #40, chưa gộp). Vì vậy 18 điểm khu bán hàng (KV-001 → KV-018)
