@@ -59,6 +59,12 @@ export const SETTING_DEFS = {
   transfer_overdue_days: int('SYSTEM', 3, 0, 365),
   shift_diff_threshold: int('SYSTEM', 50000, 0),
   period_lock_monthly: bool('SYSTEM', true),
+  /** Gói 3 (CR-021) — tích điểm: bật; số tiền (đồng) cho 1 điểm; đổi điểm: bật, giá trị 1 điểm (đồng), số điểm tối thiểu để đổi. */
+  loyalty_enabled: bool('SYSTEM', false),
+  loyalty_earn_amount: int('SYSTEM', 100000, 1000),
+  loyalty_redeem_enabled: bool('SYSTEM', false),
+  loyalty_point_value: int('SYSTEM', 1000, 1),
+  loyalty_redeem_min_points: int('SYSTEM', 0, 0),
 } as const satisfies Record<string, SettingDef>
 
 export type SettingKey = keyof typeof SETTING_DEFS

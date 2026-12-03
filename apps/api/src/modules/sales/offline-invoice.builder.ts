@@ -229,6 +229,18 @@ export class OfflineInvoiceBuilder {
     )
     if (!customer && debt.gt(0))
       throw new DomainError('WALKIN_DEBT_NOT_ALLOWED', 'Khách lẻ trả thiếu (QĐ-13) — dữ liệu hỏng')
+    // Gói 3: tích điểm cho hóa đơn offline của khách có hồ sơ (điểm không phải tiền — máy chủ tính được).
+    const earned = customer
+      ? await this.invoices.earnedPoints(
+          saleLines.map((x) => ({
+            grossAmount: x.grossAmount,
+            rewardable: products.get(x.productId)?.isRewardPoint !== false,
+          })),
+          r.payable,
+          pays,
+        )
+      : null
+    if (earned) for (const [i, x] of saleLines.entries()) x.pointsEarned = s(earned.lines[i]!)
     // Ghi nợ offline được (chủ dự án chốt 01/12/2026) — vượt hạn mức → cần xem, không chặn.
     if (customer && debt.gt(0)) {
       const chk = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
@@ -277,6 +289,7 @@ export class OfflineInvoiceBuilder {
       collectOldDebt: s(collect),
       note: b.note ?? null,
       promotionId: b.promotionId ?? null,
+      pointsEarned: earned ? s(earned.total) : '0',
       editedFromCode: null,
       clientUuid: key,
       createdBy: o.cashierId,

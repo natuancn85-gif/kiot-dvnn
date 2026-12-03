@@ -14,6 +14,8 @@ import {
   activePromotions,
   allocate,
   applyPromotions,
+  earnPoints,
+  pointsToMoney,
   computeInvoice,
   money,
   qty,
@@ -52,6 +54,8 @@ export interface PaymentInput {
   bankRef?: string | null
   /** Gói 2: phương thức VOUCHER — mã voucher. */
   voucherCode?: string | null
+  /** Gói 3: phương thức POINTS — số điểm đổi (số nguyên); tiền = điểm × giá trị 1 điểm. */
+  points?: string | null
 }
 export interface InvoiceInput {
   warehouseId?: string | null
@@ -510,6 +514,18 @@ export class InvoicesService implements OnModuleInit {
       !!customer,
       { allowVoucher: true, replacingId },
     )
+    // Gói 3: tích điểm (khách có hồ sơ, đã bật) — chia điểm xuống dòng để trả hàng trừ lại đúng dòng.
+    const pointsUsed = pays
+      .filter((x) => x.method === 'POINTS')
+      .reduce((t, x) => t.plus(x.points ?? '0'), new D(0))
+    const earned = customer
+      ? await this.earnedPoints(
+          saleLines.map((x, i) => ({ grossAmount: x.grossAmount, rewardable: lines[i]!.p.isRewardPoint })),
+          payable,
+          pays,
+        )
+      : null
+    if (earned) for (const [i, x] of saleLines.entries()) x.pointsEarned = s(earned.lines[i]!)
 
     const doc: SaleDoc = {
       id: key,
@@ -554,11 +570,14 @@ export class InvoicesService implements OnModuleInit {
         amount: s(x.amount),
         bankRef: x.bankRef,
         voucherId: x.voucherId,
+        ...(x.points ? { points: x.points } : {}),
       })),
       collectOldDebt: s(collect),
       note: b.note ?? null,
       editedFromCode,
       promotionId: input.promotionId ?? null,
+      pointsEarned: earned ? s(earned.total) : '0',
+      pointsUsed: s(pointsUsed),
       clientUuid: key,
       createdBy: a.userId,
       source: a.deviceId ? 'pos' : 'web',
@@ -576,6 +595,20 @@ export class InvoicesService implements OnModuleInit {
       }
     }
     return { doc, warn }
+  }
+
+  /** Gói 3: điểm tích của hóa đơn (null = chưa bật tích điểm). Phần trả bằng điểm / voucher không tích. Dùng cả cho hóa đơn offline. */
+  async earnedPoints(
+    lines: { grossAmount: string; rewardable: boolean }[],
+    payable: Decimal,
+    pays: { fundId: string | null; amount: Decimal }[],
+  ) {
+    if (!(await this.settings.get<boolean>('loyalty_enabled'))) return null
+    return earnPoints(lines, {
+      earnAmount: String(await this.settings.get<number>('loyalty_earn_amount')),
+      payable,
+      nonEarningPaid: pays.filter((x) => !x.fundId).reduce((t, x) => t.plus(x.amount), new D(0)),
+    })
   }
 
   /**
@@ -601,6 +634,7 @@ export class InvoicesService implements OnModuleInit {
       fundIsCash: boolean
       bankRef: string | null
       voucherId: string | null
+      points?: string
     }[] = []
     // Gói 2: voucher trừ trước (tối đa mệnh giá, không quá tiền cần trả, không thối lại) — không qua quỹ.
     let voucherPaid = new D(0)
@@ -636,8 +670,38 @@ export class InvoicesService implements OnModuleInit {
         voucherId: v.id,
       })
     }
+    // Gói 3: đổi điểm (chỉ khách có hồ sơ, online) — số dư điểm kiểm sau khi khóa (checkConstraints của hóa đơn).
     for (const p of b.payments ?? []) {
-      if (p.method === 'VOUCHER') continue
+      if (p.method !== 'POINTS') continue
+      if (!opt.allowVoucher)
+        throw new DomainError('VALIDATION_FAILED', 'Thanh toán bằng điểm chỉ dùng khi máy bán có mạng')
+      if (!hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Khách lẻ không có điểm (QĐ-13)')
+      if (!(await this.settings.get<boolean>('loyalty_redeem_enabled')))
+        throw new DomainError('VALIDATION_FAILED', 'Chưa bật thanh toán bằng điểm (Thiết lập → Tích điểm)')
+      const pts = toD(nn(p.points) ?? '0')
+      if (!pts.gt(0) || !pts.isInteger())
+        throw new DomainError('VALIDATION_FAILED', 'Số điểm đổi phải là số nguyên > 0')
+      const minPts = toD(String((await this.settings.get<number>('loyalty_redeem_min_points')) ?? 0))
+      if (pts.lt(minPts))
+        throw new DomainError('VALIDATION_FAILED', `Phải đổi tối thiểu ${minPts.toString()} điểm`)
+      if (pays.some((x) => x.method === 'POINTS'))
+        throw new DomainError('VALIDATION_FAILED', 'Chỉ 1 dòng thanh toán bằng điểm')
+      const amt = pointsToMoney(pts, String(await this.settings.get<number>('loyalty_point_value')))
+      if (amt.gt(payable.minus(voucherPaid)))
+        throw new DomainError('VALIDATION_FAILED', 'Đổi điểm nhiều hơn số tiền cần trả — giảm số điểm')
+      received = received.plus(amt)
+      pays.push({
+        method: 'POINTS',
+        amount: amt,
+        fundId: null,
+        fundIsCash: false,
+        bankRef: null,
+        voucherId: null,
+        points: pts.toString(),
+      })
+    }
+    for (const p of b.payments ?? []) {
+      if (p.method === 'VOUCHER' || p.method === 'POINTS') continue
       const amt = money(p.amount)
       if (!amt.gt(0)) continue
       if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
@@ -1007,6 +1071,8 @@ export class InvoicesService implements OnModuleInit {
       taxMode: x.tax_mode as string,
       discountRatio: x.discount_ratio === null ? null : s(x.discount_ratio as string),
       promotionId: (x.promotion_id as string) ?? null,
+      pointsEarned: s(x.points_earned as string),
+      pointsUsed: s(x.points_used as string),
       promotions: (
         await this.pool.query<{ id: string; code: string; name: string }>(
           `SELECT id, code, name FROM promotions WHERE id IN (SELECT promotion_id FROM invoice_lines WHERE invoice_id = $1
@@ -1060,6 +1126,7 @@ export class InvoicesService implements OnModuleInit {
         qtyReturned: s(l.qty_returned),
         note: (l.note as string) ?? null,
         promotionId: (l.promotion_id as string) ?? null,
+        pointsEarned: s(l.points_earned),
         ...(showCost ? { unitCost: s(l.unit_cost), costAmount: s(l.cost_amount) } : {}),
         components: comps.rows
           .filter((c) => c.invoice_line_id === l.id)

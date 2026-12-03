@@ -61,6 +61,11 @@ const LABELS: Record<SettingKey, { group: string; label: string; options?: Recor
   transfer_overdue_days: { group: 'Kho', label: 'Số ngày chuyển hàng quá hạn nhận' },
   shift_diff_threshold: { group: 'Kết ca', label: 'Ngưỡng chênh lệch tiền khi kết ca (đồng)' },
   period_lock_monthly: { group: 'Dữ liệu', label: 'Nhắc khóa sổ hàng tháng' },
+  loyalty_enabled: { group: 'Tích điểm', label: 'Bật tích điểm cho khách hàng' },
+  loyalty_earn_amount: { group: 'Tích điểm', label: 'Số tiền (đồng) để được 1 điểm' },
+  loyalty_redeem_enabled: { group: 'Tích điểm', label: 'Cho thanh toán bằng điểm' },
+  loyalty_point_value: { group: 'Tích điểm', label: 'Giá trị 1 điểm khi thanh toán (đồng)' },
+  loyalty_redeem_min_points: { group: 'Tích điểm', label: 'Số điểm tối thiểu để đổi' },
 }
 
 function SettingsForm({ scope, branchId }: { scope: 'SYSTEM' | 'BRANCH'; branchId?: string }) {

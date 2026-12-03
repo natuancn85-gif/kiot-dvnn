@@ -41,6 +41,7 @@ export const ERROR_CODES = {
   SHIFT_CLOSED: 422,
   // Gói 2 (CR-020, thêm vào): voucher
   VOUCHER_INVALID: 422,
+  POINTS_NOT_ENOUGH: 422,
   // S21 (CR-016, thêm vào): bảo mật đăng nhập
   LOGIN_LOCKED: 429,
   TWO_FACTOR_SETUP_REQUIRED: 403,

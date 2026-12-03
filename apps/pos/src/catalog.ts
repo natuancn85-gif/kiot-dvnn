@@ -51,6 +51,8 @@ export interface PosCustomer {
   phone: string | null
   subPhone: string | null
   debt: string
+  /** Gói 3: điểm hiện có (đệm — số chính xác kiểm ở máy chủ). */
+  points: string
   debtLimit: string | null
   debtDaysLimit: number | null
   oldestOpenDebtAt: string | null
@@ -253,6 +255,7 @@ export class Catalog {
         phone: strOrNull(c.phone),
         subPhone: strOrNull(c.sub_phone),
         debt: st ? str(st.debt) : '0',
+        points: st ? str(st.points ?? '0') : '0',
         debtLimit: strOrNull(c.debt_limit),
         debtDaysLimit:
           c.debt_days_limit === null || c.debt_days_limit === undefined

@@ -672,7 +672,7 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 ### 9.10 `fund_daily` — số dư quỹ theo ngày (12 §7)
 `fund_id uuid NN` · `branch_id uuid NN` · `business_date date NN` · `total_in money NN DEFAULT 0` · `total_out money NN DEFAULT 0`. PK (`fund_id`, `branch_id`, `business_date`).
 
-### 9.11 `point_ledger` (GĐ2 — tạo sẵn)
+### 9.11 `point_ledger` (dùng từ Gói 3 — CR-021)
 `id uuid PK` · `seq bigint IDENTITY` · `customer_id uuid NN` · `branch_id` · `doc_type`, `doc_id`, `doc_line_id` · `txn_time` · `points_change pts NN` · `balance_after pts NN` · `reason text NN` · `reverses_entry_id uuid NULL UNIQUE`.
 
 ### 9.12 `daily_product_stats` — tổng hợp (ngày × chi nhánh × hàng cơ bản)
@@ -836,6 +836,11 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `transfer_overdue_days` | SYSTEM | 3 | 03 B5 |
 | `shift_diff_threshold` | SYSTEM | 50000 | 04 C5 |
 | `period_lock_monthly` | SYSTEM | true | |
+| `loyalty_enabled` | SYSTEM | false | Gói 3 (CR-021): tích điểm cho khách có hồ sơ |
+| `loyalty_earn_amount` | SYSTEM | 100000 | số đồng khách trả cho hàng tích điểm = 1 điểm (≥ 1.000) |
+| `loyalty_redeem_enabled` | SYSTEM | false | cho thanh toán bằng điểm (phương thức POINTS) |
+| `loyalty_point_value` | SYSTEM | 1000 | giá trị 1 điểm (đồng) |
+| `loyalty_redeem_min_points` | SYSTEM | 0 | số điểm tối thiểu mỗi lần đổi |
 | **Không có khóa**: bán âm kho online, ghi nợ khách lẻ, đổi thời gian giao dịch, chặn hủy HĐĐT, khách/NCC dùng chung, phương pháp giá vốn — đều là quy tắc cố định (QĐ-01, 02, 03, 09, 11, 13). | | | |
 
 ---

@@ -3,8 +3,8 @@
  * Tiền mặt nhận vào quỹ tiền mặt chi nhánh; chuyển khoản / thẻ / ví chọn tài khoản (đồng bộ từ sổ quỹ).
  */
 import { useEffect, useState } from 'react'
-import { toD } from '@kiot/domain-core'
-import { Button, Modal, MoneyInput, errorText, formatMoney, useToast } from '@kiot/ui'
+import { pointsToMoney, toD } from '@kiot/domain-core'
+import { Button, Modal, MoneyInput, QtyInput, errorText, formatMoney, useToast } from '@kiot/ui'
 import { api } from './api'
 import type { PaymentInput } from './cart'
 import type { Catalog } from './catalog'
@@ -15,6 +15,7 @@ export const METHOD_LABEL: Record<PaymentInput['method'], string> = {
   CARD: 'Thẻ',
   WALLET: 'Ví điện tử',
   VOUCHER: 'Voucher',
+  POINTS: 'Điểm',
 }
 export const fundTypeOf = (m: PaymentInput['method']) =>
   m === 'WALLET' ? 'WALLET' : m === 'CASH' ? 'CASH' : 'BANK'
@@ -25,6 +26,7 @@ export function PayDialog({
   need,
   initial,
   online = true,
+  customerPoints = null,
   onClose,
   onDone,
 }: {
@@ -33,6 +35,8 @@ export function PayDialog({
   need: string
   /** Voucher chỉ dùng khi có mạng (máy chủ đánh dấu đã dùng). */
   online?: boolean
+  /** Gói 3: điểm của khách (null = khách lẻ / chưa chọn khách). */
+  customerPoints?: string | null
   initial: PaymentInput[]
   onClose: () => void
   onDone: (p: PaymentInput[]) => void
@@ -48,7 +52,20 @@ export function PayDialog({
   const set = (i: number, p: Partial<PaymentInput>) =>
     setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const missingFund = rows.some(
-    (r) => r.method !== 'CASH' && r.method !== 'VOUCHER' && toD(r.amount || '0').gt(0) && !r.fundId,
+    (r) =>
+      r.method !== 'CASH' &&
+      r.method !== 'VOUCHER' &&
+      r.method !== 'POINTS' &&
+      toD(r.amount || '0').gt(0) &&
+      !r.fundId,
+  )
+  const pointValue = String(catalog.setting<number>('loyalty_point_value') ?? 1000)
+  const canPoints =
+    online && customerPoints !== null && catalog.setting<boolean>('loyalty_redeem_enabled') === true
+  const badPoints = rows.some(
+    (r) =>
+      r.method === 'POINTS' &&
+      (!toD(r.points || '0').gt(0) || toD(r.points || '0').gt(toD(customerPoints ?? '0'))),
   )
   const badVoucher = rows.some(
     (r) => r.method === 'VOUCHER' && (!r.voucherCode || !toD(r.amount || '0').gt(0)),
@@ -79,7 +96,11 @@ export function PayDialog({
       footer={
         <>
           <Button onClick={onClose}>Bỏ qua</Button>
-          <Button variant="primary" disabled={missingFund || badVoucher} onClick={() => onDone(rows)}>
+          <Button
+            variant="primary"
+            disabled={missingFund || badVoucher || badPoints}
+            onClick={() => onDone(rows)}
+          >
             Xong
           </Button>
         </>
@@ -96,20 +117,36 @@ export function PayDialog({
               const f = fundsFor(m)
               set(i, {
                 method: m,
-                fundId: m === 'CASH' || m === 'VOUCHER' ? undefined : (f[0]?.id ?? undefined),
+                fundId:
+                  m === 'CASH' || m === 'VOUCHER' || m === 'POINTS' ? undefined : (f[0]?.id ?? undefined),
                 ...(m === 'VOUCHER' ? { amount: '', voucherCode: '' } : { voucherCode: undefined }),
+                ...(m === 'POINTS' ? { amount: '', points: '' } : { points: undefined }),
               })
             }}
           >
             {(Object.keys(METHOD_LABEL) as PaymentInput['method'][])
               .filter((m) => m !== 'VOUCHER' || online)
+              .filter((m) => m !== 'POINTS' || canPoints)
               .map((m) => (
                 <option key={m} value={m}>
                   {METHOD_LABEL[m]}
                 </option>
               ))}
           </select>
-          {r.method === 'VOUCHER' ? (
+          {r.method === 'POINTS' ? (
+            <span className="p-row">
+              <QtyInput
+                aria-label={`Số điểm ${i + 1}`}
+                maxScale={0}
+                value={r.points ?? ''}
+                onChange={(v) =>
+                  set(i, { points: v, amount: v ? pointsToMoney(v, pointValue).toString() : '' })
+                }
+                style={{ width: 80 }}
+              />
+              <span className="k-muted">/ {customerPoints} điểm</span>
+            </span>
+          ) : r.method === 'VOUCHER' ? (
             <span className="p-row">
               <input
                 className="k-input"
@@ -142,7 +179,7 @@ export function PayDialog({
           ) : (
             <span className="k-muted">Quỹ tiền mặt</span>
           )}
-          {r.method === 'VOUCHER' ? (
+          {r.method === 'VOUCHER' || r.method === 'POINTS' ? (
             <span className="k-num" aria-label={`Số tiền ${i + 1}`}>
               {r.amount ? formatMoney(r.amount) : '—'}
             </span>
