@@ -24,6 +24,7 @@ import { DebtAgingPage } from './reports/DebtAgingPage'
 import { EndOfDayPage } from './reports/EndOfDayPage'
 import { SalesReportPage } from './reports/SalesReportPage'
 import { InvoicesPage } from './sales/InvoicesPage'
+import { OrdersPage } from './sales/OrdersPage'
 import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
 import { ShiftsPage } from './sales/ShiftsPage'
 import { NegativeAlertsPage, OfflineIssuesPage } from './sync/OfflinePages'
@@ -49,6 +50,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/purchase-receipts/new': <ReceiptEditorPage />,
   '/purchase-receipts/:id/edit': <ReceiptEditorPage />,
   '/invoices': <InvoicesPage />,
+  '/orders': <OrdersPage />,
   '/returns': <ReturnsPage />,
   '/shifts': <ShiftsPage />,
   '/returns/new': <ReturnEditorPage />,

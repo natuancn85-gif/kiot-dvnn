@@ -747,3 +747,53 @@ export interface VoucherDto {
   usedAt: string | null
   usedInvoiceCode: string | null
 }
+
+/** Gói 5 (CR-023): phiếu đặt hàng — GET /api/v1/sales/orders. state DELIVERING = đã giao một phần. */
+export interface OrderSummaryDto {
+  id: string
+  code: string
+  branchId: string
+  status: 'OPEN' | 'COMPLETED' | 'CANCELLED'
+  state: 'OPEN' | 'DELIVERING' | 'COMPLETED' | 'CANCELLED'
+  txnTime: string
+  expectedAt: string | null
+  customerId: string | null
+  customerName: string | null
+  customerCode: string | null
+  total: string
+  deposit: string
+  depositUsed: string
+  note: string | null
+  createdByName: string | null
+}
+export interface OrderDetailDto extends OrderSummaryDto {
+  warehouseId: string
+  priceBookId: string | null
+  saleChannelId: string | null
+  soldBy: string
+  receiverName: string | null
+  receiverPhone: string | null
+  deliveryAddress: string | null
+  totalGoods: string
+  lineDiscountTotal: string
+  discount: string
+  discountRatio: string | null
+  depositMethod: string | null
+  updatedAt: string
+  lines: {
+    id: string
+    productId: string
+    code: string
+    name: string
+    unitName: string
+    qty: string
+    unitPrice: string
+    lineAmount: string
+    lineDiscount: string
+    lineDiscountRatio: string | null
+    promotionId: string | null
+    deliveredQty: string
+    note: string | null
+  }[]
+  invoices: { id: string; code: string; status: string; txnTime: string; total: string; deposit: string }[]
+}

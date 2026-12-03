@@ -452,9 +452,9 @@ export const products = pgTable("products", {
 	check("products_check2", sql`(NOT is_serial_tracked) OR (conversion_value = trunc(conversion_value))`),
 	check("products_check3", sql`(type <> 'COMBO'::text) OR ((NOT is_lot_tracked) AND (NOT is_serial_tracked))`),
 	check("products_conversion_value_check", sql`conversion_value > (0)::numeric`),
+	check("products_image_url_check", sql`(image_url IS NULL) OR (length(image_url) <= 1000)`),
 	check("products_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
 	check("products_type_check", sql`type = ANY (ARRAY['GOODS'::text, 'SERVICE'::text, 'COMBO'::text])`),
-	check("products_image_url_check", sql`(image_url IS NULL) OR (length(image_url) <= 1000)`),
 	check("products_vat_category_sale_check", sql`vat_category_sale = ANY (ARRAY['RATE'::text, 'KCT'::text, 'KKKNT'::text])`),
 ]);
 
@@ -1607,7 +1607,8 @@ export const invoices = pgTable("invoices", {
 }, (table) => [
 	index("invoices_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
 	index("invoices_customer_idx").using("btree", table.customerId.asc().nullsLast().op("uuid_ops"), table.txnTime.asc().nullsLast().op("timestamptz_ops")),
-	uniqueIndex("invoices_device_seq_uq").using("btree", table.deviceId.asc().nullsLast().op("uuid_ops"), table.deviceSeq.asc().nullsLast().op("uuid_ops")).where(sql`(doc_type = 'HDO'::text)`),
+	uniqueIndex("invoices_device_seq_uq").using("btree", table.deviceId.asc().nullsLast().op("int8_ops"), table.deviceSeq.asc().nullsLast().op("int8_ops")).where(sql`(doc_type = 'HDO'::text)`),
+	index("invoices_order_idx").using("btree", table.orderId.asc().nullsLast().op("uuid_ops")).where(sql`(order_id IS NOT NULL)`),
 	index("invoices_seller_idx").using("btree", table.soldBy.asc().nullsLast().op("uuid_ops"), table.txnTime.asc().nullsLast().op("uuid_ops")),
 	index("invoices_shift_idx").using("btree", table.shiftId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
@@ -1641,9 +1642,19 @@ export const invoices = pgTable("invoices", {
 			name: "invoices_device_id_fkey"
 		}),
 	foreignKey({
+			columns: [table.orderId],
+			foreignColumns: [orders.id],
+			name: "invoices_order_fk"
+		}),
+	foreignKey({
 			columns: [table.priceBookId],
 			foreignColumns: [priceBooks.id],
 			name: "invoices_price_book_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.promotionId],
+			foreignColumns: [promotions.id],
+			name: "invoices_promotion_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.replacedByDocId],
@@ -1748,6 +1759,35 @@ export const invoiceLines = pgTable("invoice_lines", {
 	check("invoice_lines_qty_check", sql`qty > (0)::numeric`),
 ]);
 
+export const invoicePayments = pgTable("invoice_payments", {
+	id: uuid().primaryKey().notNull(),
+	invoiceId: uuid("invoice_id").notNull(),
+	method: text().notNull(),
+	amount: numeric({ precision: 18, scale:  2 }).notNull(),
+	fundId: uuid("fund_id"),
+	bankRef: text("bank_ref"),
+	cashVoucherId: uuid("cash_voucher_id"),
+	voucherId: uuid("voucher_id"),
+}, (table) => [
+	foreignKey({
+			columns: [table.fundId],
+			foreignColumns: [cashFunds.id],
+			name: "invoice_payments_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.invoiceId],
+			foreignColumns: [invoices.id],
+			name: "invoice_payments_invoice_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.voucherId],
+			foreignColumns: [vouchers.id],
+			name: "invoice_payments_voucher_id_fkey"
+		}),
+	check("invoice_payments_amount_check", sql`amount > (0)::numeric`),
+	check("invoice_payments_method_check", sql`method = ANY (ARRAY['CASH'::text, 'BANK_TRANSFER'::text, 'CARD'::text, 'WALLET'::text, 'QR'::text, 'POINTS'::text, 'VOUCHER'::text, 'COUPON'::text, 'DEPOSIT'::text])`),
+]);
+
 export const invoiceLineComponents = pgTable("invoice_line_components", {
 	id: uuid().primaryKey().notNull(),
 	invoiceLineId: uuid("invoice_line_id").notNull(),
@@ -1788,30 +1828,6 @@ export const invoiceSurcharges = pgTable("invoice_surcharges", {
 			foreignColumns: [surchargeTypes.id],
 			name: "invoice_surcharges_surcharge_type_id_fkey"
 		}),
-]);
-
-export const invoicePayments = pgTable("invoice_payments", {
-	id: uuid().primaryKey().notNull(),
-	invoiceId: uuid("invoice_id").notNull(),
-	method: text().notNull(),
-	amount: numeric({ precision: 18, scale:  2 }).notNull(),
-	fundId: uuid("fund_id"),
-	bankRef: text("bank_ref"),
-	cashVoucherId: uuid("cash_voucher_id"),
-	voucherId: uuid("voucher_id"),
-}, (table) => [
-	foreignKey({
-			columns: [table.fundId],
-			foreignColumns: [cashFunds.id],
-			name: "invoice_payments_fund_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.invoiceId],
-			foreignColumns: [invoices.id],
-			name: "invoice_payments_invoice_id_fkey"
-		}),
-	check("invoice_payments_amount_check", sql`amount > (0)::numeric`),
-	check("invoice_payments_method_check", sql`method = ANY (ARRAY['CASH'::text, 'BANK_TRANSFER'::text, 'CARD'::text, 'WALLET'::text, 'QR'::text, 'POINTS'::text, 'VOUCHER'::text, 'COUPON'::text])`),
 ]);
 
 export const salesReturns = pgTable("sales_returns", {
@@ -3207,6 +3223,231 @@ export const invariantRuns = pgTable("invariant_runs", {
 	check("invariant_runs_trigger_check", sql`trigger = ANY (ARRAY['NIGHTLY'::text, 'MANUAL'::text])`),
 ]);
 
+export const promotions = pgTable("promotions", {
+	id: uuid().primaryKey().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedBy: uuid("updated_by"),
+	code: text().notNull(),
+	name: text().notNull(),
+	kind: text().notNull(),
+	status: text().default('ACTIVE').notNull(),
+	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
+	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
+	branchIds: uuid("branch_ids").array(),
+	customerGroupIds: uuid("customer_group_ids").array(),
+	rules: jsonb().default({}).notNull(),
+	note: text(),
+	txid: xid8("txid").notNull(),
+}, (table) => [
+	index("promotions_txid_idx").using("btree", table.txid.asc().nullsLast().op("xid8_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "promotions_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "promotions_updated_by_fkey"
+		}),
+	unique("promotions_code_key").on(table.code),
+	check("promotions_check", sql`(start_at IS NULL) OR (end_at IS NULL) OR (start_at <= end_at)`),
+	check("promotions_kind_check", sql`kind = ANY (ARRAY['INVOICE_DISCOUNT'::text, 'INVOICE_GIFT'::text, 'PRODUCT_DISCOUNT'::text, 'BUY_GET'::text])`),
+	check("promotions_name_check", sql`length(name) > 0`),
+	check("promotions_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const voucherCampaigns = pgTable("voucher_campaigns", {
+	id: uuid().primaryKey().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedBy: uuid("updated_by"),
+	code: text().notNull(),
+	name: text().notNull(),
+	value: numeric({ precision: 18, scale:  2 }).notNull(),
+	minInvoiceTotal: numeric("min_invoice_total", { precision: 18, scale:  2 }).default('0').notNull(),
+	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
+	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
+	branchIds: uuid("branch_ids").array(),
+	status: text().default('ACTIVE').notNull(),
+	note: text(),
+}, (table) => [
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "voucher_campaigns_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "voucher_campaigns_updated_by_fkey"
+		}),
+	unique("voucher_campaigns_code_key").on(table.code),
+	check("voucher_campaigns_min_invoice_total_check", sql`min_invoice_total >= (0)::numeric`),
+	check("voucher_campaigns_name_check", sql`length(name) > 0`),
+	check("voucher_campaigns_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+	check("voucher_campaigns_value_check", sql`value > (0)::numeric`),
+]);
+
+export const vouchers = pgTable("vouchers", {
+	id: uuid().primaryKey().notNull(),
+	campaignId: uuid("campaign_id").notNull(),
+	code: text().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	status: text().default('ISSUED').notNull(),
+	usedInvoiceId: uuid("used_invoice_id"),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("vouchers_campaign_idx").using("btree", table.campaignId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.campaignId],
+			foreignColumns: [voucherCampaigns.id],
+			name: "vouchers_campaign_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.usedInvoiceId],
+			foreignColumns: [invoices.id],
+			name: "vouchers_used_invoice_id_fkey"
+		}),
+	unique("vouchers_code_key").on(table.code),
+	check("vouchers_check", sql`(status = 'USED'::text) = (used_invoice_id IS NOT NULL)`),
+	check("vouchers_status_check", sql`status = ANY (ARRAY['ISSUED'::text, 'USED'::text, 'CANCELLED'::text])`),
+]);
+
+export const orders = pgTable("orders", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	warehouseId: uuid("warehouse_id").notNull(),
+	status: text().default('OPEN').notNull(),
+	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
+	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	updatedBy: uuid("updated_by"),
+	soldBy: uuid("sold_by").notNull(),
+	customerId: uuid("customer_id"),
+	priceBookId: uuid("price_book_id"),
+	saleChannelId: uuid("sale_channel_id"),
+	expectedAt: timestamp("expected_at", { withTimezone: true, mode: 'string' }),
+	receiverName: text("receiver_name"),
+	receiverPhone: text("receiver_phone"),
+	deliveryAddress: text("delivery_address"),
+	note: text(),
+	source: text().default('web').notNull(),
+	clientUuid: uuid("client_uuid").notNull(),
+	version: integer().default(1).notNull(),
+	totalGoods: numeric("total_goods", { precision: 18, scale:  2 }).default('0').notNull(),
+	lineDiscountTotal: numeric("line_discount_total", { precision: 18, scale:  2 }).default('0').notNull(),
+	discount: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	discountRatio: numeric("discount_ratio", { precision: 9, scale:  4 }),
+	total: numeric({ precision: 18, scale:  2 }).notNull(),
+	deposit: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	depositMethod: text("deposit_method"),
+	depositFundId: uuid("deposit_fund_id"),
+	depositUsed: numeric("deposit_used", { precision: 18, scale:  2 }).default('0').notNull(),
+	completedAt: timestamp("completed_at", { withTimezone: true, mode: 'string' }),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelReason: text("cancel_reason"),
+}, (table) => [
+	index("orders_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
+	index("orders_customer_idx").using("btree", table.customerId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "orders_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "orders_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.customerId],
+			foreignColumns: [customers.id],
+			name: "orders_customer_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.depositFundId],
+			foreignColumns: [cashFunds.id],
+			name: "orders_deposit_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.priceBookId],
+			foreignColumns: [priceBooks.id],
+			name: "orders_price_book_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.saleChannelId],
+			foreignColumns: [saleChannels.id],
+			name: "orders_sale_channel_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.soldBy],
+			foreignColumns: [users.id],
+			name: "orders_sold_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "orders_updated_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.warehouseId],
+			foreignColumns: [warehouses.id],
+			name: "orders_warehouse_id_fkey"
+		}),
+	unique("orders_code_key").on(table.code),
+	unique("orders_client_uuid_key").on(table.clientUuid),
+	check("orders_check", sql`(deposit_used >= (0)::numeric) AND (deposit_used <= deposit)`),
+	check("orders_check1", sql`(status = 'CANCELLED'::text) = (cancelled_at IS NOT NULL)`),
+	check("orders_check2", sql`(deposit = (0)::numeric) OR (customer_id IS NOT NULL)`),
+	check("orders_deposit_check", sql`deposit >= (0)::numeric`),
+	check("orders_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
+	check("orders_status_check", sql`status = ANY (ARRAY['OPEN'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
+	check("orders_total_check", sql`total >= (0)::numeric`),
+]);
+
+export const orderLines = pgTable("order_lines", {
+	id: uuid().primaryKey().notNull(),
+	orderId: uuid("order_id").notNull(),
+	lineNo: integer("line_no").notNull(),
+	productId: uuid("product_id").notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	unitPrice: numeric("unit_price", { precision: 18, scale:  4 }).notNull(),
+	lineAmount: numeric("line_amount", { precision: 18, scale:  2 }).notNull(),
+	lineDiscount: numeric("line_discount", { precision: 18, scale:  2 }).default('0').notNull(),
+	lineDiscountRatio: numeric("line_discount_ratio", { precision: 9, scale:  4 }),
+	promotionId: uuid("promotion_id"),
+	deliveredQty: numeric("delivered_qty", { precision: 18, scale:  4 }).default('0').notNull(),
+	note: text(),
+}, (table) => [
+	foreignKey({
+			columns: [table.orderId],
+			foreignColumns: [orders.id],
+			name: "order_lines_order_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "order_lines_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.promotionId],
+			foreignColumns: [promotions.id],
+			name: "order_lines_promotion_id_fkey"
+		}),
+	unique("order_lines_order_id_line_no_key").on(table.orderId, table.lineNo),
+	unique("order_lines_order_id_product_id_key").on(table.orderId, table.productId),
+	check("order_lines_delivered_qty_check", sql`delivered_qty >= (0)::numeric`),
+	check("order_lines_qty_check", sql`qty > (0)::numeric`),
+	check("order_lines_unit_price_check", sql`unit_price >= (0)::numeric`),
+]);
+
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	userId: uuid("user_id").notNull(),
 	categoryId: uuid("category_id").notNull(),
@@ -3669,98 +3910,4 @@ export const dailyProductStats = pgTable("daily_product_stats", {
 			name: "daily_product_stats_product_id_fkey"
 		}),
 	primaryKey({ columns: [table.businessDate, table.branchId, table.productId], name: "daily_product_stats_pkey"}),
-]);
-
-export const promotions = pgTable("promotions", {
-	id: uuid().primaryKey().notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	createdBy: uuid("created_by"),
-	updatedBy: uuid("updated_by"),
-	code: text().notNull(),
-	name: text().notNull(),
-	kind: text().notNull(),
-	status: text().default('ACTIVE').notNull(),
-	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
-	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
-	branchIds: uuid("branch_ids").array(),
-	customerGroupIds: uuid("customer_group_ids").array(),
-	rules: jsonb().default({}).notNull(),
-	note: text(),
-	txid: xid8("txid").notNull(),
-}, (table) => [
-	index("promotions_txid_idx").using("btree", table.txid.asc().nullsLast().op("xid8_ops")),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [users.id],
-			name: "promotions_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.updatedBy],
-			foreignColumns: [users.id],
-			name: "promotions_updated_by_fkey"
-		}),
-	unique("promotions_code_key").on(table.code),
-	check("promotions_check", sql`(start_at IS NULL) OR (end_at IS NULL) OR (start_at <= end_at)`),
-	check("promotions_kind_check", sql`kind = ANY (ARRAY['INVOICE_DISCOUNT'::text, 'INVOICE_GIFT'::text, 'PRODUCT_DISCOUNT'::text, 'BUY_GET'::text])`),
-	check("promotions_name_check", sql`length(name) > 0`),
-	check("promotions_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
-]);
-
-export const voucherCampaigns = pgTable("voucher_campaigns", {
-	id: uuid().primaryKey().notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	createdBy: uuid("created_by"),
-	updatedBy: uuid("updated_by"),
-	code: text().notNull(),
-	name: text().notNull(),
-	value: numeric({ precision: 18, scale:  2 }).notNull(),
-	minInvoiceTotal: numeric("min_invoice_total", { precision: 18, scale:  2 }).default('0').notNull(),
-	startAt: timestamp("start_at", { withTimezone: true, mode: 'string' }),
-	endAt: timestamp("end_at", { withTimezone: true, mode: 'string' }),
-	branchIds: uuid("branch_ids").array(),
-	status: text().default('ACTIVE').notNull(),
-	note: text(),
-}, (table) => [
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [users.id],
-			name: "voucher_campaigns_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.updatedBy],
-			foreignColumns: [users.id],
-			name: "voucher_campaigns_updated_by_fkey"
-		}),
-	unique("voucher_campaigns_code_key").on(table.code),
-	check("voucher_campaigns_min_invoice_total_check", sql`min_invoice_total >= (0)::numeric`),
-	check("voucher_campaigns_name_check", sql`length(name) > 0`),
-	check("voucher_campaigns_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
-	check("voucher_campaigns_value_check", sql`value > (0)::numeric`),
-]);
-
-export const vouchers = pgTable("vouchers", {
-	id: uuid().primaryKey().notNull(),
-	campaignId: uuid("campaign_id").notNull(),
-	code: text().notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	status: text().default('ISSUED').notNull(),
-	usedInvoiceId: uuid("used_invoice_id"),
-	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
-}, (table) => [
-	index("vouchers_campaign_idx").using("btree", table.campaignId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.campaignId],
-			foreignColumns: [voucherCampaigns.id],
-			name: "vouchers_campaign_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.usedInvoiceId],
-			foreignColumns: [invoices.id],
-			name: "vouchers_used_invoice_id_fkey"
-		}),
-	unique("vouchers_code_key").on(table.code),
-	check("vouchers_check", sql`(status = 'USED'::text) = (used_invoice_id IS NOT NULL)`),
-	check("vouchers_status_check", sql`status = ANY (ARRAY['ISSUED'::text, 'USED'::text, 'CANCELLED'::text])`),
 ]);

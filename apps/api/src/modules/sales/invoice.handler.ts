@@ -109,6 +109,8 @@ export interface SaleDoc {
   /** Gói 3: điểm tích / điểm đổi (khách có hồ sơ). */
   pointsEarned?: string
   pointsUsed?: string
+  /** Gói 5 (CR-023): phiếu đặt hàng của hóa đơn (thanh toán DEPOSIT = trừ cọc). */
+  orderId?: string | null
   /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
   exchangeReturnId?: string | null
   clientUuid: string
@@ -363,6 +365,7 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         d.pointsEarned ?? '0',
         d.pointsUsed ?? '0',
       ])
+    if (d.orderId) await applyOrder(tx, d, a.id)
     for (const [i, l] of d.lines.entries()) {
       await tx.query(
         `INSERT INTO invoice_lines(id, invoice_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty, note,
@@ -457,10 +460,65 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
         throw new DomainError('EINVOICE_PROCESSING', 'Hóa đơn điện tử đang phát hành — thử lại sau')
       throw new DomainError('EINVOICE_ISSUED', 'Hóa đơn đã phát hành HĐĐT — không hủy / sửa được (12 §4.1)')
     }
+    await releaseOrder(tx, saved.docId)
     // Gói 2: hủy / sửa hóa đơn → voucher dùng lại được (sửa: bản mới đánh dấu lại ngay sau trong cùng giao dịch).
     await tx.query(
       `UPDATE vouchers SET status = 'ISSUED', used_invoice_id = NULL, used_at = NULL WHERE used_invoice_id = $1`,
       [saved.docId],
     )
   },
+}
+
+/**
+ * Gói 5 (QĐ-06): ghi hóa đơn của phiếu đặt — trừ cọc + cộng SL đã giao bằng UPDATE có điều kiện (2 hóa đơn cùng lúc của 1 phiếu
+ * đặt → chỉ 1 bên dùng được phần cọc còn lại); giao đủ mọi dòng → phiếu đặt hoàn thành.
+ */
+async function applyOrder(tx: Tx, d: SaleDoc, invoiceId: string) {
+  const dep = d.payments.filter((p) => p.method === 'DEPOSIT').reduce((t, p) => t.plus(p.amount), new D(0))
+  await tx.query(`UPDATE invoices SET order_id = $2 WHERE id = $1`, [invoiceId, d.orderId])
+  const u = await tx.query(
+    `UPDATE orders SET deposit_used = deposit_used + $2, updated_at = now()
+     WHERE id = $1 AND status = 'OPEN' AND deposit_used + $2 <= deposit`,
+    [d.orderId, dep.toString()],
+  )
+  if (!u.rowCount)
+    throw new DomainError(
+      'DOC_STATUS_INVALID',
+      'Phiếu đặt vừa kết thúc / bị hủy, hoặc tiền cọc đã trừ ở hóa đơn khác — mở lại phiếu đặt và thử lại',
+    )
+  const per = new Map<string, Decimal>()
+  for (const l of d.lines) per.set(l.productId, (per.get(l.productId) ?? new D(0)).plus(l.qty))
+  for (const [productId, q] of per)
+    await tx.query(
+      `UPDATE order_lines SET delivered_qty = delivered_qty + $3 WHERE order_id = $1 AND product_id = $2`,
+      [d.orderId, productId, q.toString()],
+    )
+  await tx.query(
+    `UPDATE orders SET status = 'COMPLETED', completed_at = now(), updated_at = now()
+     WHERE id = $1 AND status = 'OPEN' AND deposit_used = deposit
+       AND NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = $1 AND delivered_qty < qty)`,
+    [d.orderId],
+  )
+}
+
+/** Gói 5: hủy / sửa hóa đơn của phiếu đặt → trả lại cọc đã trừ + SL đã giao; phiếu đặt mở lại. */
+async function releaseOrder(tx: Tx, invoiceId: string) {
+  const r = await tx.query<{ order_id: string | null; dep: string }>(
+    `SELECT i.order_id, COALESCE((SELECT SUM(amount) FROM invoice_payments WHERE invoice_id = i.id AND method = 'DEPOSIT'), 0)::text AS dep
+     FROM invoices i WHERE i.id = $1`,
+    [invoiceId],
+  )
+  const o = r.rows[0]
+  if (!o?.order_id) return
+  await tx.query(
+    `UPDATE orders SET deposit_used = deposit_used - $2, status = 'OPEN', completed_at = NULL, updated_at = now()
+     WHERE id = $1 AND status <> 'CANCELLED'`,
+    [o.order_id, o.dep],
+  )
+  await tx.query(
+    `UPDATE order_lines ol SET delivered_qty = ol.delivered_qty - x.q
+     FROM (SELECT product_id, SUM(qty) AS q FROM invoice_lines WHERE invoice_id = $2 GROUP BY product_id) x
+     WHERE ol.order_id = $1 AND ol.product_id = x.product_id`,
+    [o.order_id, invoiceId],
+  )
 }

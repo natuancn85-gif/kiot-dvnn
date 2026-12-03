@@ -79,6 +79,8 @@ export interface InvoiceInput {
   note?: string | null
   /** Gói 2: giảm giá hóa đơn do khuyến mại (máy chủ tự tính lại). */
   promotionId?: string | null
+  /** Gói 5 (CR-023): hóa đơn tạo từ phiếu đặt hàng — tự trừ tiền cọc (QĐ-06), cập nhật SL đã giao. */
+  orderId?: string | null
 }
 
 export interface QuoteLine {
@@ -311,6 +313,8 @@ export class InvoicesService implements OnModuleInit {
     const vatDefault = toD(await this.settings.get<number>('vat_default_rate'))
     const maxRatio = toD(await this.settings.get<number>('max_discount_ratio'))
     const canEditPrice = a.permissions.has('sales.price.edit')
+    // Gói 5: hóa đơn từ phiếu đặt giữ giá đã chốt trên phiếu đặt (không cần quyền sửa giá).
+    const orderPrices = nn(b.orderId) ? await this.orderPrices(b.orderId!) : null
     const canOverDiscount = a.permissions.has('sales.discount.limit')
     const lines = b.lines.map((l, i) => {
       const p = products.get(l.productId)!
@@ -321,7 +325,7 @@ export class InvoicesService implements OnModuleInit {
       const basePrice = bookPrices.get(l.productId) ?? p.basePrice
       const unit = nn(l.unitPrice) === null ? basePrice : toD(l.unitPrice!)
       if (unit.isNegative()) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá không được âm`)
-      if (!unit.eq(basePrice) && !canEditPrice)
+      if (!unit.eq(basePrice) && !canEditPrice && !orderPrices?.get(l.productId)?.eq(unit))
         throw new DomainError('PERMISSION_DENIED', `Bạn không được sửa giá bán (${p.code})`)
       const vatRate = taxMode === 'NONE' ? toD(0) : p.vatRateSale !== null ? toD(p.vatRateSale) : vatDefault
       return { p, q, basePrice, unit, vatRate, l }
@@ -507,12 +511,21 @@ export class InvoicesService implements OnModuleInit {
 
     // Thanh toán.
     const payable = toD(quote.payable)
+    const order = nn(b.orderId)
+      ? await this.orderForInvoice(branchId, b.orderId!, customer?.id ?? null, saleLines, replacingId)
+      : null
+    // QĐ-06: cọc trừ trước; hóa đơn giao nốt phiếu đặt dùng hết cọc còn lại (thừa → ghi có cho khách).
+    const deposit = order
+      ? order.completes
+        ? order.depositLeft
+        : D.min(order.depositLeft, payable)
+      : new D(0)
     const { pays, collect, paid, debt, change, cashGiven } = await this.settlePayments(
       branchId,
       b,
       payable,
       !!customer,
-      { allowVoucher: true, replacingId },
+      { allowVoucher: true, replacingId, deposit },
     )
     // Gói 3: tích điểm (khách có hồ sơ, đã bật) — chia điểm xuống dòng để trả hàng trừ lại đúng dòng.
     const pointsUsed = pays
@@ -578,6 +591,7 @@ export class InvoicesService implements OnModuleInit {
       promotionId: input.promotionId ?? null,
       pointsEarned: earned ? s(earned.total) : '0',
       pointsUsed: s(pointsUsed),
+      orderId: order?.id ?? null,
       clientUuid: key,
       createdBy: a.userId,
       source: a.deviceId ? 'pos' : 'web',
@@ -601,13 +615,15 @@ export class InvoicesService implements OnModuleInit {
   async earnedPoints(
     lines: { grossAmount: string; rewardable: boolean }[],
     payable: Decimal,
-    pays: { fundId: string | null; amount: Decimal }[],
+    pays: { fundId: string | null; amount: Decimal; method?: string }[],
   ) {
     if (!(await this.settings.get<boolean>('loyalty_enabled'))) return null
     return earnPoints(lines, {
       earnAmount: String(await this.settings.get<number>('loyalty_earn_amount')),
       payable,
-      nonEarningPaid: pays.filter((x) => !x.fundId).reduce((t, x) => t.plus(x.amount), new D(0)),
+      nonEarningPaid: pays
+        .filter((x) => !x.fundId && x.method !== 'DEPOSIT')
+        .reduce((t, x) => t.plus(x.amount), new D(0)),
     })
   }
 
@@ -620,7 +636,7 @@ export class InvoicesService implements OnModuleInit {
     b: InvoiceInput,
     payable: Decimal,
     hasCustomer: boolean,
-    opt: { allowVoucher?: boolean; replacingId?: string | null } = {},
+    opt: { allowVoucher?: boolean; replacingId?: string | null; deposit?: Decimal } = {},
   ) {
     const collect = money(nn(b.collectOldDebt) ?? 0)
     if (collect.gt(0) && !hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
@@ -636,8 +652,20 @@ export class InvoicesService implements OnModuleInit {
       voucherId: string | null
       points?: string
     }[] = []
+    // Gói 5: tiền cọc phiếu đặt trừ trước tiên — không qua quỹ (tiền đã vào quỹ lúc thu cọc).
+    if (opt.deposit?.gt(0)) {
+      received = received.plus(opt.deposit)
+      pays.push({
+        method: 'DEPOSIT',
+        amount: opt.deposit,
+        fundId: null,
+        fundIsCash: false,
+        bankRef: null,
+        voucherId: null,
+      })
+    }
     // Gói 2: voucher trừ trước (tối đa mệnh giá, không quá tiền cần trả, không thối lại) — không qua quỹ.
-    let voucherPaid = new D(0)
+    let voucherPaid = opt.deposit ?? new D(0)
     for (const p of b.payments ?? []) {
       if (p.method !== 'VOUCHER') continue
       if (!opt.allowVoucher)
@@ -701,7 +729,7 @@ export class InvoicesService implements OnModuleInit {
       })
     }
     for (const p of b.payments ?? []) {
-      if (p.method === 'VOUCHER' || p.method === 'POINTS') continue
+      if (p.method === 'VOUCHER' || p.method === 'POINTS' || p.method === 'DEPOSIT') continue
       const amt = money(p.amount)
       if (!amt.gt(0)) continue
       if (!['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'].includes(p.method))
@@ -858,6 +886,70 @@ export class InvoicesService implements OnModuleInit {
     const { doc, warn } = await this.buildDoc(a, key, b, old.code as string, oldId)
     const r = await this.engine.replace(invoiceHandler, oldId, doc, await this.meta(a, key))
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+  }
+
+  /** Gói 5: giá đã chốt trên phiếu đặt (theo hàng). */
+  private async orderPrices(orderId: string): Promise<Map<string, Decimal>> {
+    const r = await this.pool.query<{ product_id: string; unit_price: string }>(
+      `SELECT product_id, unit_price::text FROM order_lines WHERE order_id = $1`,
+      [orderId],
+    )
+    return new Map(r.rows.map((x) => [x.product_id, toD(x.unit_price)]))
+  }
+
+  /**
+   * Gói 5 (QĐ-06): phiếu đặt của hóa đơn — cùng chi nhánh, cùng khách, còn mở; cọc còn lại (sửa hóa đơn: cộng lại cọc bản cũ đã
+   * trừ); hóa đơn này có giao nốt phiếu đặt không. Trạng thái / cọc được kiểm lại bằng UPDATE có điều kiện khi ghi (invoice.handler).
+   */
+  private async orderForInvoice(
+    branchId: string,
+    orderId: string,
+    customerId: string | null,
+    lines: { productId: string; qty: string }[],
+    replacingId: string | null,
+  ) {
+    const r = await this.pool.query<{
+      id: string
+      code: string
+      branch_id: string
+      status: string
+      customer_id: string | null
+      deposit: string
+      deposit_used: string
+    }>(
+      `SELECT id, code, branch_id, status, customer_id, deposit::text, deposit_used::text FROM orders WHERE id = $1`,
+      [orderId],
+    )
+    const o = r.rows[0]
+    if (!o) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu đặt hàng')
+    if (o.branch_id !== branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu đặt thuộc chi nhánh khác')
+    if (o.customer_id !== customerId)
+      throw new DomainError('VALIDATION_FAILED', `Hóa đơn phải cùng khách với phiếu đặt ${o.code}`)
+    // Sửa hóa đơn của phiếu đặt: bản cũ sắp hủy → cọc / SL đã giao của bản cũ được trả lại phiếu đặt.
+    const old = replacingId
+      ? await this.pool.query<{ order_id: string | null; dep: string }>(
+          `SELECT i.order_id, COALESCE((SELECT SUM(amount) FROM invoice_payments WHERE invoice_id = i.id AND method = 'DEPOSIT'), 0)::text AS dep
+           FROM invoices i WHERE i.id = $1`,
+          [replacingId],
+        )
+      : null
+    const sameOld = old?.rows[0]?.order_id === orderId ? replacingId : null
+    if (o.status !== 'OPEN' && !(sameOld && o.status === 'COMPLETED'))
+      throw new DomainError('DOC_STATUS_INVALID', `Phiếu đặt ${o.code} đã kết thúc hoặc đã hủy`)
+    const depositLeft = toD(o.deposit)
+      .minus(o.deposit_used)
+      .plus(sameOld ? old!.rows[0]!.dep : '0')
+    const ol = await this.pool.query<{ product_id: string; left: string }>(
+      `SELECT l.product_id, (l.qty - l.delivered_qty + COALESCE((SELECT SUM(il.qty) FROM invoice_lines il
+           WHERE il.invoice_id = $2 AND il.product_id = l.product_id), 0))::text AS left
+       FROM order_lines l WHERE l.order_id = $1`,
+      [orderId, sameOld],
+    )
+    const now = new Map<string, Decimal>()
+    for (const l of lines) now.set(l.productId, (now.get(l.productId) ?? new D(0)).plus(l.qty))
+    const completes = ol.rows.every((x) => (now.get(x.product_id) ?? new D(0)).gte(x.left))
+    return { id: o.id, depositLeft: D.max(depositLeft, new D(0)), completes }
   }
 
   private einvoiceGuard(x: Record<string, unknown>) {

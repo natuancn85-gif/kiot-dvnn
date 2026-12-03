@@ -24,6 +24,8 @@ export interface DraftLine {
   discountIsRatio: boolean
   /** "Giá bán" sau giảm cho 1 đơn vị (KV-008) — có thì giảm giá dòng = (đơn giá − giá bán) × SL, bỏ qua `discount`. */
   salePrice?: string
+  /** Gói 5: giá đã chốt trên phiếu đặt — giữ giá này không cần quyền sửa giá. */
+  orderPrice?: string
   /** Ghi chú dòng (KV-009) — gửi `lines[].note`, in ra hóa đơn. */
   note?: string
 }
@@ -47,6 +49,8 @@ export interface DraftInvoice {
   saleChannelId?: string | null
   /** KV-003: giờ bán chọn tay (ISO, cần quyền sales.invoice.change_time); trống = lúc bấm Thanh toán. */
   saleTime?: string | null
+  /** Gói 5: giỏ mở từ phiếu đặt hàng — thanh toán tự trừ cọc còn lại (máy chủ tính lại khi lập hóa đơn). */
+  order?: { id: string; code: string; depositLeft: string }
   /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
   payKey?: string
   updatedAt: string

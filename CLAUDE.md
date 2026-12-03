@@ -88,6 +88,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   thanh toán `POINTS` không qua quỹ, đủ điểm kiểm trong `checkConstraints` (sau khóa); trả hàng trừ điểm theo dòng (`computeRefund.points`); bất biến 13.
 - Combo (từ Gói 4 — CR-022): công thức ở `product_formulas` (catalog ghi); combo không ghi tồn, bán / trả trừ / cộng thành phần theo công thức chụp
   lúc bán (`invoice_line_components`). Máy bán: tồn combo = `catalog.available()`, trừ tồn đệm theo `catalog.stockParts()`.
+- Đặt hàng (từ Gói 5 — CR-023): phiếu đặt `DH` ghi sổ chỉ phần quỹ (phiếu thu cọc `ORDER_DEPOSIT`); hủy = đảo phiếu thu tại ngày hủy, chặn khi đã giao.
+  Hóa đơn có `orderId` trừ cọc bằng thanh toán `DEPOSIT` (`fund_id` NULL) và cộng `order_lines.delivered_qty` bằng UPDATE có điều kiện trong `saveDocument`;
+  hủy / sửa hóa đơn trả lại trong `onCancelled`. Khách lẻ không đặt cọc. Bất biến 14.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 - Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên

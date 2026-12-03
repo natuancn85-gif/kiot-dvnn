@@ -515,7 +515,19 @@ CHECK `line_amount ≥ 0`, `qty > 0`, `qty_returned ≤ qty`.
 `id uuid PK` · `invoice_id uuid NN` · `surcharge_type_id uuid NN` · `amount money NN` · `refundable boolean NN`.
 
 ### 6.10 `invoice_payments`
-`id uuid PK` · `invoice_id uuid NN` · `method text NN CHECK IN ('CASH','BANK_TRANSFER','CARD','WALLET','QR','POINTS','VOUCHER','COUPON')` · `amount money NN CHECK > 0` · `fund_id uuid NULL` (NULL cho POINTS/VOUCHER/COUPON) · `bank_ref text NULL` (VOUCHER: mã voucher) · `cash_voucher_id uuid NULL` ⚙ · `voucher_id uuid NULL → vouchers` (migration 0012, CR-020 — VOUCHER không qua quỹ, không có phiếu thu).
+`id uuid PK` · `invoice_id uuid NN` · `method text NN CHECK IN ('CASH','BANK_TRANSFER','CARD','WALLET','QR','POINTS','VOUCHER','COUPON','DEPOSIT')` (DEPOSIT = trừ cọc phiếu đặt, migration 0013) · `amount money NN CHECK > 0` · `fund_id uuid NULL` (NULL cho POINTS/VOUCHER/COUPON) · `bank_ref text NULL` (VOUCHER: mã voucher) · `cash_voucher_id uuid NULL` ⚙ · `voucher_id uuid NULL → vouchers` (migration 0012, CR-020 — VOUCHER không qua quỹ, không có phiếu thu).
+
+### 6.10a `orders` — phiếu đặt hàng khách (DH) — Gói 5, migration 0013, CR-023
+Khối CT rút gọn (`code`, `branch_id`, `status` IN ('OPEN','COMPLETED','CANCELLED'), `txn_time`, `client_uuid`, `version`, `cancelled_at`, `cancel_reason`) ·
+`warehouse_id` · `customer_id NULL` · `sold_by` · `price_book_id` · `sale_channel_id` · `expected_at` · `receiver_name`, `receiver_phone`, `delivery_address` ·
+`total_goods`, `line_discount_total`, `discount`, `discount_ratio`, `total` (= khách cần trả, tính như hóa đơn) · `deposit money NN DEFAULT 0` ·
+`deposit_method`, `deposit_fund_id` · `deposit_used money NN DEFAULT 0` ⚙ (hóa đơn ghi / hủy cập nhật có điều kiện; CHECK ≤ `deposit`) · `completed_at`.
+CHECK `deposit = 0 OR customer_id IS NOT NULL` (khách lẻ không cọc — QĐ-13). Sổ: chỉ `cash_vouchers` (phiếu thu cọc, loại `ORDER_DEPOSIT`); hủy → phiếu đảo.
+`invoices.order_id → orders` (FK thêm ở 0013).
+
+### 6.10b `order_lines`
+`id` · `order_id` · `line_no` · `product_id` · `qty qty NN > 0` · `unit_price` (giá đã chốt — hóa đơn từ phiếu đặt giữ giá này không cần quyền sửa giá) · `line_amount` ·
+`line_discount`, `line_discount_ratio` · `promotion_id` · `delivered_qty qty NN DEFAULT 0` ⚙ (Σ SL hóa đơn chưa hủy cùng hàng) · `note`. UNIQUE (`order_id`, `product_id`).
 
 ### 6.11 `sales_returns` — trả hàng (TH)
 Khối CT (status IN ('PROCESSING','COMPLETED','CANCELLED')) + `warehouse_id uuid NN` · `invoice_id uuid NULL` (NULL = trả nhanh) · `type text NN CHECK IN ('BY_INVOICE','QUICK','EXCHANGE','DELIVERY_RETURN')` · `customer_id uuid NULL` · `received_by uuid NULL` · `shift_id uuid NULL` · `total_return money NN` (Σ refund_gross) · `return_fee money NN DEFAULT 0` · `discount money NN DEFAULT 0` · `surcharge_refund money NN DEFAULT 0` · `refund_amount money NN` (tiền trả khách) · `debt_change money NN DEFAULT 0` · `exchange_invoice_id uuid NULL → invoices` · `tax_mode text NN` (kế thừa hóa đơn gốc) · `e_invoice_adjust_status text NN DEFAULT 'NONE'`. CHECK `customer_id IS NOT NULL OR debt_change = 0`.

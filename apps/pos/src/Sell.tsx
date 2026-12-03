@@ -8,7 +8,7 @@
  * tắt chức năng cần máy chủ (trả hàng, mở / kết ca, thu nợ cũ); hóa đơn chưa gửi chỉ xem / in lại; chờ gửi > 24 giờ → nhắc đỏ.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, type MeDto } from '@kiot/api-client'
+import { ApiError, type MeDto, type OrderDetailDto } from '@kiot/api-client'
 import { GENERAL_PRICE_BOOK, pickPriceBook, toD } from '@kiot/domain-core'
 import {
   Button,
@@ -56,6 +56,7 @@ import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './Sh
 import { ProductBox } from './ProductBox'
 import { OfflineQueueDialog } from './OfflineQueueDialog'
 import { ReturnScreen } from './ReturnScreen'
+import { PickOrderDialog, SaveOrderDialog } from './OrderDialogs'
 import {
   EndOfDayDialog,
   ImportCartDialog,
@@ -182,7 +183,7 @@ export function Sell({
   const [closing, setClosing] = useState<ShiftDto | null>(null)
   const needShift = !!shiftState.cur?.required && !shift
   // KV-001: hộp thoại của menu ☰.
-  const [menuDlg, setMenuDlg] = useState<'' | 'eod' | 'receipt' | 'import' | 'keys'>('')
+  const [menuDlg, setMenuDlg] = useState<'' | 'eod' | 'receipt' | 'import' | 'keys' | 'order' | 'orders'>('')
   // KV-006: thêm hàng mới ngay trên màn hình bán (tên gõ ở ô tìm).
   const [newProduct, setNewProduct] = useState<string | null>(null)
   // KV-002: kênh bán (lưu đệm để bán offline vẫn chọn được).
@@ -294,6 +295,52 @@ export function Sell({
     setDrafts((x) => [...x, d])
     setActive(d.id)
   }, [drafts, me.user.id, branchId])
+  /** Gói 5: mở phiếu đặt thành giỏ mới — hàng còn lại chưa giao, giá / giảm giá đã chốt trên phiếu đặt. */
+  const openOrder = useCallback(
+    async (o: OrderDetailDto) => {
+      const exist = drafts.find((d) => d.order?.id === o.id)
+      if (exist) {
+        setActive(exist.id)
+        setMenuDlg('')
+        return
+      }
+      const lines = o.lines
+        .filter((l) => !l.promotionId)
+        .map((l) => ({ l, left: toD(l.qty).minus(l.deliveredQty) }))
+        .filter((x) => x.left.gt(0))
+        .map(({ l, left }) => ({
+          lineId: crypto.randomUUID(),
+          productId: l.productId,
+          qty: left.toString(),
+          unitPrice: l.unitPrice,
+          orderPrice: l.unitPrice,
+          discount:
+            l.lineDiscountRatio !== null ? l.lineDiscountRatio : toD(l.qty).eq(left) ? l.lineDiscount : '0',
+          discountIsRatio: l.lineDiscountRatio !== null,
+          ...(l.note ? { note: l.note } : {}),
+        }))
+      if (!lines.length) return toast.error(`Phiếu đặt ${o.code} đã giao đủ hàng`)
+      const d: DraftInvoice = {
+        ...newDraft(me.user.id, branchId, 0),
+        title: o.code,
+        customerId: o.customerId,
+        priceBookId: o.priceBookId,
+        lines,
+        ...(toD(o.discount).gt(0) && !o.invoices.some((x) => x.status !== 'CANCELLED')
+          ? o.discountRatio
+            ? { discount: o.discountRatio, discountIsRatio: true }
+            : { discount: o.discount, discountIsRatio: false }
+          : {}),
+        ...(o.note ? { note: o.note } : {}),
+        order: { id: o.id, code: o.code, depositLeft: toD(o.deposit).minus(o.depositUsed).toString() },
+      }
+      await db.drafts.put(d)
+      setDrafts((x) => [...x, d])
+      setActive(d.id)
+      setMenuDlg('')
+    },
+    [drafts, me.user.id, branchId],
+  )
   const closeTab = useCallback(
     async (id: string) => {
       await db.drafts.delete(id)
@@ -344,7 +391,14 @@ export function Sell({
   // Thu nợ cũ cần số nợ trên máy chủ → tắt khi offline.
   const collectDebt =
     online && draft && customer && collect[draft.id] && toD(customer.debt).gt(0) ? customer.debt : '0'
-  const need = toD(payable).plus(collectDebt).toString()
+  // Gói 5 (QĐ-06): giỏ từ phiếu đặt → cọc còn lại trừ vào số khách phải đưa (máy chủ trừ lại đúng số khi lập hóa đơn).
+  const depositApplied =
+    draft?.order && toD(draft.order.depositLeft).gt(0)
+      ? toD(draft.order.depositLeft).lt(payable)
+        ? toD(draft.order.depositLeft)
+        : toD(payable)
+      : toD(0)
+  const need = toD(payable).plus(collectDebt).minus(depositApplied).toString()
   const payments: PaymentInput[] = useMemo(() => {
     if (!draft) return []
     if (multiRows) return multiRows
@@ -529,7 +583,7 @@ export function Sell({
       payments: payments.map((p) =>
         // Đã xác nhận giá mới (PRICE_CHANGED) mà khách thanh toán đang để mặc định → theo số mới.
         expected && !multiRows && (paid[draft.id] ?? '') === ''
-          ? { ...p, amount: toD(expected).plus(collectDebt).toString() }
+          ? { ...p, amount: toD(expected).plus(collectDebt).minus(depositApplied).toString() }
           : p,
       ),
       collectOldDebt: collectDebt,
@@ -669,6 +723,7 @@ export function Sell({
    */
   const payOffline = async () => {
     if (!draft || !view || !catalog) return
+    if (draft.order) return toast.error('Mất mạng — hóa đơn từ phiếu đặt cần có mạng (để trừ tiền cọc)')
     if (payments.some((p) => p.method === 'VOUCHER' || p.method === 'POINTS'))
       return toast.error('Mất mạng — chưa dùng được voucher / điểm. Bỏ dòng đó hoặc chờ có mạng')
     if (!customer && shortfall.gt(0))
@@ -995,6 +1050,23 @@ export function Sell({
               onClick: () => catalog && setMenuDlg('receipt'),
               disabled: !online || !perms.has('cashbook.receipt.create'),
               title: !perms.has('cashbook.receipt.create') ? 'Chưa được cấp quyền lập phiếu thu' : undefined,
+            },
+            {
+              label: 'Lưu giỏ thành phiếu đặt hàng',
+              onClick: () => {
+                if (!draft?.lines.length) return toast.error('Giỏ hàng trống')
+                if (draft.order)
+                  return toast.error(`Giỏ này đang lập hóa đơn cho phiếu đặt ${draft.order.code}`)
+                setMenuDlg('order')
+              },
+              disabled: !online || !perms.has('sales.order.create'),
+              title: !perms.has('sales.order.create') ? 'Chưa được cấp quyền đặt hàng' : undefined,
+            },
+            {
+              label: 'Phiếu đặt hàng (lập hóa đơn)',
+              onClick: () => setMenuDlg('orders'),
+              disabled: !online || !perms.has('sales.order.view'),
+              title: !perms.has('sales.order.view') ? 'Chưa được cấp quyền xem đặt hàng' : undefined,
             },
             {
               label: 'Import giỏ hàng từ file',
@@ -1377,6 +1449,12 @@ export function Sell({
             <span>Khách cần trả</span>
             <span data-testid="payable">{formatMoney(payable)}</span>
           </div>
+          {draft.order && (
+            <div className="p-row p-small" data-testid="order-deposit">
+              <span>Trừ tiền cọc ({draft.order.code})</span>
+              <span>−{formatMoney(depositApplied.toString())}</span>
+            </div>
+          )}
           {online && customer && toD(customer.debt).gt(0) && (
             <label className="p-row p-small">
               <span>
@@ -1663,6 +1741,34 @@ export function Sell({
           }}
         />
       )}
+      {catalog && (
+        <SaveOrderDialog
+          open={menuDlg === 'order'}
+          catalog={catalog}
+          body={
+            menuDlg === 'order' && draft && view
+              ? (invoiceBody(draft, view, {
+                  warehouseId: wh,
+                  payments: [],
+                  ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
+                }) as unknown as Record<string, unknown>)
+              : null
+          }
+          hasCustomer={!!customer}
+          total={payable}
+          onClose={() => setMenuDlg('')}
+          onSaved={(code) => {
+            setMenuDlg('')
+            toast.success(`Đã lưu phiếu đặt ${code}`)
+            if (draft) void closeTab(draft.id)
+          }}
+        />
+      )}
+      <PickOrderDialog
+        open={menuDlg === 'orders'}
+        onClose={() => setMenuDlg('')}
+        onPick={(o) => void openOrder(o)}
+      />
       {catalog && (
         <ImportCartDialog
           open={menuDlg === 'import'}

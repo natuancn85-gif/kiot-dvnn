@@ -75,6 +75,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       'sales.invoice.reprint',
       'sales.return.view',
       'sales.return.create',
+      'sales.order.view',
+      'sales.order.create',
       'partners.customer.view',
       'partners.customer.create',
       'catalog.product.view',

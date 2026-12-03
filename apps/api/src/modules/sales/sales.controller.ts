@@ -149,6 +149,14 @@ export class QuoteBody {
   @IsOptional()
   @IsUuidStr()
   promotionId?: string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Gói 5: lập từ phiếu đặt hàng — tự trừ tiền cọc, giữ giá đã chốt trên phiếu đặt',
+  })
+  @IsOptional()
+  @IsUuidStr()
+  orderId?: string | null
 }
 export class InvoiceBody extends QuoteBody {
   @ApiProperty({ type: [SalePaymentDto] })

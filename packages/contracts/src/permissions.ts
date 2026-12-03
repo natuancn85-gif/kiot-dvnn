@@ -43,6 +43,8 @@ export const PERMISSIONS = [
   /** KV-003 (chủ dự án chọn 02/12): sửa ngày giờ hóa đơn ngay lúc bán — gán được cho vai trò. */
   'sales.invoice.change_time',
   ...expand('sales.return', ['view', 'create', 'update', 'cancel']),
+  // Gói 5 (CR-023): đặt hàng khách + tiền cọc.
+  ...expand('sales.order', ['view', 'create', 'update', 'cancel']),
   'sales.price.edit',
   'sales.discount.limit',
   'sales.price_book.change',
