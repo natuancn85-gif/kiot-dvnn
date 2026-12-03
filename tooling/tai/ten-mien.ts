@@ -480,7 +480,20 @@ async function prepare() {
         ).id,
       )
     W.suppliers.set(b.id, ss)
-    if (fresh)
+    // Nhập đầu kỳ khi hàng thử ở chi nhánh này chưa có tồn (kể cả lần chạy trước dừng giữa chừng sau khi tạo hàng)
+    const hint = must(
+      await call(
+        'GET',
+        `/api/v1/inventory/stock-hints?ids=${W.products
+          .slice(0, 200)
+          .map((p) => p.id)
+          .join(',')}`,
+        A(b.id),
+      ),
+      'đọc tồn',
+    ).items as any[]
+    const stocked = hint.filter((x) => B(String(x.onHand).split('.')[0]) >= 100n).length
+    if (fresh || stocked < Math.min(200, W.products.length) / 2)
       must(
         await call('POST', '/api/v1/purchasing/purchase-receipts', {
           ...A(b.id),
