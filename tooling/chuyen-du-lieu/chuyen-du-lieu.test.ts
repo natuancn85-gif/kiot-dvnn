@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import { khoaCoDinh } from './app'
-import { chuyenHang, chuyenKhach, ghepChiNhanh, NHOM_MAC_DINH, tonDauKy } from './chuyen-doi'
+import {
+  chonChiNhanh,
+  chuyenHang,
+  chuyenKhach,
+  doiTacChiNhanhCu,
+  ghepChiNhanh,
+  NHOM_MAC_DINH,
+  nhomKhachCanTao,
+  tonDauKy,
+} from './chuyen-doi'
 import { docBang } from './kiotviet-excel'
 import { chuanNgay, chuanSo, chuanTen, congSo, lamTron, type NguonHang, type NguonKhach } from './mo-hinh'
 
@@ -203,4 +212,76 @@ it('mã 2FA đúng chuẩn RFC 6238 (SHA-1)', async () => {
   const { maOtp } = await import('./app')
   expect(maOtp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082')
   expect(maOtp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1_111_111_109_000)).toBe('081804')
+})
+
+describe('KV-046 — chi nhánh KiotViet đã ngừng', () => {
+  const nguonCN = [
+    { khoa: '1', ten: 'Chi nhánh A', dienThoai: '', diaChi: '' },
+    { khoa: '2', ten: 'Chi nhánh B', dienThoai: '', diaChi: '' },
+  ]
+  const app = [
+    { id: 'a', code: 'CN1', name: 'Chi nhánh A' },
+    { id: 'b', code: 'CN2', name: 'Chi nhánh B' },
+  ]
+
+  it('không còn dồn lặng lẽ khách chi nhánh cũ vào chi nhánh đầu tiên', () => {
+    const g = ghepChiNhanh(nguonCN, app)
+    expect(chonChiNhanh(g, '1')?.id).toBe('a')
+    expect(chonChiNhanh(g, '')?.id).toBe('a')
+    expect(chonChiNhanh(g, '99')).toBeNull()
+  })
+
+  it('--chi-nhanh-cu theo tên hoặc mã chi nhánh app', () => {
+    expect(chonChiNhanh(ghepChiNhanh(nguonCN, app, {}, 'chi nhanh b'), '99')?.id).toBe('b')
+    expect(chonChiNhanh(ghepChiNhanh(nguonCN, app, {}, 'CN2'), '99')?.id).toBe('b')
+    expect(chonChiNhanh(ghepChiNhanh(nguonCN, app, {}, 'CN2'), '1')?.id).toBe('a')
+    expect(() => ghepChiNhanh(nguonCN, app, {}, 'Không có')).toThrow(/không thấy/)
+  })
+
+  it('gom khách / NCC chi nhánh cũ theo mã chi nhánh, cộng nợ', () => {
+    const r = doiTacChiNhanhCu({
+      chiNhanh: nguonCN,
+      khach: [
+        k({ ma: 'K1', chiNhanh: '1', no: '100' }),
+        k({ ma: 'K2', chiNhanh: '9', no: '100000' }),
+        k({ ma: 'K3', chiNhanh: '9', no: '-5000' }),
+        k({ ma: 'K4', chiNhanh: '', no: '7' }),
+      ],
+      ncc: [
+        {
+          ma: 'N1',
+          ten: 'NCC',
+          dienThoai: '',
+          email: '',
+          diaChi: '',
+          khuVuc: '',
+          phuongXa: '',
+          congTy: '',
+          maSoThue: '',
+          nhom: '',
+          ghiChu: '',
+          no: '2000',
+          chiNhanh: '8',
+        },
+      ],
+    })
+    expect(r).toEqual([
+      { khoa: '9', khach: 2, ncc: 0, noKhach: '95000', noNcc: '0' },
+      { khoa: '8', khach: 0, ncc: 1, noKhach: '0', noNcc: '2000' },
+    ])
+  })
+})
+
+describe('KV-050 — nhóm khách', () => {
+  it('lấy cả nhóm chưa có khách, bỏ trùng và nhóm đã có trong app', () => {
+    expect(
+      nhomKhachCanTao(
+        {
+          nhomKhach: ['Khách VIP', 'Khách sỉ', 'Nhóm trống'],
+          khach: [k({ nhom: 'khách vip, Đại lý' }), k({ nhom: '' })],
+        },
+        ['KHÁCH SỈ'],
+      ),
+    ).toEqual(['Khách VIP', 'Nhóm trống', 'Đại lý'])
+  })
 })

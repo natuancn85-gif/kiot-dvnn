@@ -82,6 +82,8 @@ export interface DuLieuNguon {
   hang: NguonHang[]
   khach: NguonKhach[]
   ncc: NguonNcc[]
+  /** Tên mọi nhóm khách bên KiotViet, kể cả nhóm chưa có khách (KV-050). Không có = chỉ biết nhóm qua từng khách. */
+  nhomKhach?: string[]
   /** Ghi chú cho người dùng (dữ liệu bị bỏ qua / sửa lại). */
   canhBao: string[]
 }

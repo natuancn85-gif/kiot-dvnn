@@ -10,7 +10,11 @@
  * không ghi gì vào app. Thêm `--ghi` để nhập thật. Chạy lại `--ghi` an toàn: hàng / khách / NCC cập nhật theo mã, phiếu tồn đầu
  * và điều chỉnh nợ dùng khóa sinh từ nội dung (gửi lại → app trả kết quả cũ; nợ đã đúng → bỏ qua).
  *
- * Thứ tự: chi nhánh → hàng hóa → tồn đầu kỳ (phiếu kiểm kho đầu kỳ, giá vốn = giá vốn KiotViet) → NCC → khách hàng
+ * Khách / NCC của chi nhánh KiotViet đã ngừng (không còn trong danh sách chi nhánh — KV-046): báo cáo chạy thử liệt kê theo
+ * mã chi nhánh cũ (số lượng + nợ). Nhập thật phải chọn: `--chi-nhanh-cu "<tên hoặc mã chi nhánh app>"` (nhập vào đó) hoặc
+ * `--bo-chi-nhanh-cu` (bỏ qua); thiếu cả hai → dừng trước khi ghi.
+ *
+ * Thứ tự: chi nhánh → hàng hóa → tồn đầu kỳ (phiếu kiểm kho đầu kỳ, giá vốn = giá vốn KiotViet) → nhóm khách → NCC → khách hàng
  * → nợ đầu NCC / khách (phiếu điều chỉnh công nợ) → ĐỐI CHIẾU (đếm lại trong app, so tổng tồn và tổng nợ với nguồn).
  *
  * Tài khoản Chủ cửa hàng phải bật xác thực 2 lớp: đặt APP_2FA_KHOA (khóa base32, công cụ tự tính mã) hoặc APP_OTP (mã 6 số).
@@ -33,6 +37,10 @@ import {
   COT_KHACH_APP,
   COT_NCC_APP,
   type ChiNhanhApp,
+  chonChiNhanh,
+  doiTacChiNhanhCu,
+  KHOA_CN_CU,
+  nhomKhachCanTao,
   ghepChiNhanh,
   taoXlsx,
   tomTatNguon,
@@ -51,6 +59,8 @@ const { values: o } = parseArgs({
     ghi: { type: 'boolean', default: false },
     ghep: { type: 'string', multiple: true, default: [] },
     'khong-tao-chi-nhanh': { type: 'boolean', default: false },
+    'chi-nhanh-cu': { type: 'string' },
+    'bo-chi-nhanh-cu': { type: 'boolean', default: false },
     'bat-2fa': { type: 'boolean', default: false },
     ra: { type: 'string' },
   },
@@ -115,6 +125,7 @@ async function main() {
   )
 
   const ton = tonDauKy(nguon.hang)
+  const cnCu = doiTacChiNhanhCu(nguon)
 
   // ── App ──
   const app = new App(o.app!.replace(/\/$/, ''), log)
@@ -154,6 +165,7 @@ async function main() {
       nguon.chiNhanh,
       appCN,
       Object.fromEntries((o.ghep ?? []).map((x) => x.split('=').map((y) => y.trim()) as [string, string])),
+      o['chi-nhanh-cu'],
     )
     for (const [ds, path, ten] of [
       [nguon.khach, '/partners/customers', 'Khách'],
@@ -166,7 +178,7 @@ async function main() {
       for (const x of ds) {
         if (!x.ma) continue
         const chu = coSan.get(x.ma.toLowerCase())
-        const dich = ghepTam.has(x.chiNhanh) ? ghepTam.get(x.chiNhanh) : ghepTam.get('')
+        const dich = chonChiNhanh(ghepTam, x.chiNhanh)
         if (chu && (!dich || chu !== dich.id)) {
           const moi = `${x.ma}-KV`
           doiMa.push(`${ten} ${x.ma} (${x.ten}): mã đã dùng ở chi nhánh khác trong app → nhập với mã ${moi}`)
@@ -175,6 +187,20 @@ async function main() {
       }
     }
     if (doiMa.length) log(`${doiMa.length} mã khách / NCC trùng với dữ liệu sẵn có trong app → thêm đuôi -KV`)
+  }
+  // KV-046: gộp khách / NCC chi nhánh cũ vào cùng nhóm với chi nhánh nhận để kiểm SĐT trùng chung một lượt.
+  if (o['chi-nhanh-cu'] && appCN.length && cnCu.length) {
+    const g0 = ghepChiNhanh(nguon.chiNhanh, appCN, {}, o['chi-nhanh-cu'])
+    const dich = g0.get(KHOA_CN_CU)!
+    const g1 = ghepChiNhanh(
+      nguon.chiNhanh,
+      appCN,
+      Object.fromEntries((o.ghep ?? []).map((x) => x.split('=').map((y) => y.trim()) as [string, string])),
+    )
+    const khoaDich = nguon.chiNhanh.find((n) => g1.get(n.khoa)?.id === dich.id)?.khoa ?? KHOA_CN_CU
+    const biet = new Set(nguon.chiNhanh.map((n) => n.khoa))
+    for (const x of [...nguon.khach, ...nguon.ncc])
+      if (x.chiNhanh && !biet.has(x.chiNhanh)) x.chiNhanh = khoaDich
   }
   const khach = chuyenKhach(nguon.khach)
   const ncc = chuyenNcc(nguon.ncc)
@@ -205,6 +231,10 @@ async function main() {
   md(
     `| Nhà cung cấp | ${tt.nhaCungCap} | ${[...ncc.theoChiNhanh.values()].flat().length} | ${tt.nhaCungCap - [...ncc.theoChiNhanh.values()].flat().length} |`,
   )
+  {
+    const n = nhomKhachCanTao(nguon, []).length
+    md(`| Nhóm khách (kể cả nhóm chưa có khách) | ${n} | ${n} | 0 |`)
+  }
   md()
 
   // Ghi file trung gian (để người dùng mở xem trước).
@@ -213,7 +243,15 @@ async function main() {
   const ghepTay = Object.fromEntries(
     (o.ghep ?? []).map((x) => x.split('=').map((s) => s.trim()) as [string, string]),
   )
-  const ghep = ghepChiNhanh(nguon.chiNhanh, appCN, ghepTay)
+  const ghep = ghepChiNhanh(nguon.chiNhanh, appCN, ghepTay, appCN.length ? o['chi-nhanh-cu'] : undefined)
+  // KV-046: khách / NCC của chi nhánh KiotViet đã ngừng (không còn trong danh sách chi nhánh) — trước đây bị dồn lặng
+  // lẽ vào chi nhánh đầu tiên. Giờ: phải chỉ rõ `--chi-nhanh-cu "<chi nhánh app>"`, hoặc `--bo-chi-nhanh-cu` để bỏ qua.
+  if (cnCu.length && ghi && !o['chi-nhanh-cu'] && !o['bo-chi-nhanh-cu'])
+    throw new Error(
+      `Có ${cnCu.reduce((n, g) => n + g.khach + g.ncc, 0)} khách / NCC thuộc chi nhánh KiotViet đã ngừng ` +
+        `(${cnCu.map((g) => g.khoa).join(', ')}). Chạy lại với --chi-nhanh-cu "<tên chi nhánh app nhận>" ` +
+        'hoặc --bo-chi-nhanh-cu để bỏ qua. Xem báo cáo chạy thử để biết số lượng và nợ.',
+    )
   if (ghi) {
     // Tạo chi nhánh còn thiếu.
     const codes = new Set(appCN.map((b) => b.code.toUpperCase()))
@@ -239,8 +277,27 @@ async function main() {
   }
   md()
 
-  const cnApp = (khoa: string) => (ghep.has(khoa) ? ghep.get(khoa)! : (ghep.get('') ?? null))
-  const tenCN = (khoa: string) => nguon.chiNhanh.find((x) => x.khoa === khoa)?.ten ?? '(không rõ)'
+  if (cnCu.length) {
+    const dich = o['chi-nhanh-cu'] && appCN.length ? chonChiNhanh(ghep, cnCu[0]!.khoa) : null
+    md('## Khách / NCC của chi nhánh KiotViet đã ngừng')
+    md()
+    md(
+      dich
+        ? `Sẽ nhập vào chi nhánh **${dich.name} (${dich.code})** (theo \`--chi-nhanh-cu\`).`
+        : o['chi-nhanh-cu']
+          ? `Sẽ nhập vào chi nhánh "${o['chi-nhanh-cu']}" (chưa đăng nhập app nên chưa kiểm tên).`
+          : '**Chưa chọn chi nhánh nhận** → không nhập. Thêm `--chi-nhanh-cu "<tên chi nhánh app>"` (hoặc `--bo-chi-nhanh-cu` để bỏ qua).',
+    )
+    md()
+    md('| Mã chi nhánh cũ (KiotViet) | Khách | Nợ khách | NCC | Nợ NCC |')
+    md('| --- | ---: | ---: | ---: | ---: |')
+    for (const g of cnCu) md(`| ${g.khoa} | ${g.khach} | ${g.noKhach} | ${g.ncc} | ${g.noNcc} |`)
+    md()
+  }
+
+  const cnApp = (khoa: string) => chonChiNhanh(ghep, khoa)
+  const tenCN = (khoa: string) =>
+    nguon.chiNhanh.find((x) => x.khoa === khoa)?.ten ?? (khoa ? `chi-nhanh-cu-${khoa}` : '(không rõ)')
 
   for (const [k, rows] of khach.theoChiNhanh)
     writeFileSync(
@@ -309,6 +366,25 @@ async function main() {
       }
       log(`Tồn đầu ${b.name}: ${n} mã`)
       ketQua.push(`Tồn đầu kỳ ${b.name}: **${n}** mã hàng`)
+    }
+
+    // 2b. Nhóm khách (KV-050) — tạo trước cả nhóm chưa có khách; nhóm dùng chung toàn chuỗi.
+    try {
+      const daCo = await app.tatCa('/partners/customer-groups', cn0.id)
+      const moi = nhomKhachCanTao(
+        nguon,
+        daCo.map((g) => String(g.name)),
+      )
+      for (const name of moi)
+        await app.call('POST', '/partners/customer-groups', {
+          branch: cn0.id,
+          body: { name, note: 'Chuyển từ KiotViet' },
+          what: `Nhóm khách ${name}`,
+        })
+      log(`Nhóm khách: tạo ${moi.length}`)
+      ketQua.push(`Nhóm khách: tạo mới **${moi.length}**`)
+    } catch (e) {
+      loi.push(`Nhóm khách:\n${moTaLoi(e)}`)
     }
 
     // 3. NCC rồi khách hàng, theo từng chi nhánh.

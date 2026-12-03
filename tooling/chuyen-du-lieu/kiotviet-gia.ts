@@ -130,6 +130,15 @@ export function taoDuLieuGia(soHang = 250) {
     debt: 99000,
     branchId: 101,
   })
+  // KV-046: khách của chi nhánh đã ngừng (109 không có trong /branches).
+  customers.push({
+    id: 5998,
+    code: 'KHKVCU01',
+    name: 'Khách chi nhánh cũ',
+    contactNumber: '0911000999',
+    debt: 45000,
+    branchId: 109,
+  })
   const suppliers = [
     {
       id: 7009,
@@ -164,7 +173,12 @@ export function taoDuLieuGia(soHang = 250) {
       branchId: 102,
     },
   ]
-  return { branches, categories, products, customers, suppliers }
+  // KV-050: nhóm khách, có nhóm chưa có khách nào.
+  const customerGroups = [
+    { id: 1, name: 'Khách sỉ' },
+    { id: 2, name: 'Khách VIP (chưa có khách)' },
+  ]
+  return { branches, categories, products, customers, suppliers, customerGroups }
 }
 
 export function chayKiotVietGia(port: number, soHang = 250): Promise<Server> {
@@ -175,6 +189,7 @@ export function chayKiotVietGia(port: number, soHang = 250): Promise<Server> {
     '/products': d.products,
     '/customers': d.customers,
     '/suppliers': d.suppliers,
+    '/customers/group': d.customerGroups,
   }
   const srv = createServer((req, res) => {
     const u = new URL(req.url!, 'http://x')
