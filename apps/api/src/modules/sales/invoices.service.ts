@@ -28,7 +28,14 @@ import { FundsService } from '../cashbook'
 import { CatalogQuery, PriceBooksService, PriceQuery } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
-import { AuditService, type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import {
+  AuditService,
+  type AuthContext,
+  POSTING_ENGINE,
+  PermissionService,
+  SettingsService,
+  isUuid,
+} from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
 import { ShiftsService } from './shifts.service'
 
@@ -141,6 +148,7 @@ export class InvoicesService implements OnModuleInit {
     private readonly priceBooks: PriceBooksService,
     private readonly shifts: ShiftsService,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
 
   onModuleInit(): void {
@@ -1070,6 +1078,47 @@ export class InvoicesService implements OnModuleInit {
     }
   }
 
+  /**
+   * Vòng 7 (KV-026): chi nhánh được xem hóa đơn (quyền sales.invoice.view ở từng chi nhánh) và các chi nhánh trong đó chỉ thấy
+   * hóa đơn của mình (thiếu sales.other_staff.view). `all` bỏ qua chi nhánh không có quyền; chọn đích danh mà không có quyền → lỗi.
+   */
+  private async listScope(
+    a: AuthContext,
+    raw?: string,
+  ): Promise<{ branchIds: string[]; mineOnly: string[] }> {
+    const current = a.branchId
+    let ids: string[]
+    if (!raw) ids = current ? [current] : []
+    else if (raw === 'all') {
+      const r = await this.pool.query<{ id: string }>(
+        a.isOwner
+          ? `SELECT id FROM branches ORDER BY code, id`
+          : `SELECT b.id FROM branches b JOIN user_branch_roles u ON u.branch_id = b.id AND u.user_id = $1 ORDER BY b.code, b.id`,
+        a.isOwner ? [] : [a.userId],
+      )
+      ids = r.rows.map((x) => x.id)
+    } else {
+      ids = [...new Set(raw.split(','))]
+      if (!ids.every(isUuid)) throw new DomainError('VALIDATION_FAILED', 'branchIds không hợp lệ')
+    }
+    const branchIds: string[] = []
+    const mineOnly: string[] = []
+    for (const id of ids) {
+      const acc =
+        id === current
+          ? { member: true, permissions: a.permissions as Set<string> }
+          : await this.perms.branchAccess(this.pool, a.userId, id, a.isOwner)
+      if (!acc.member || !acc.permissions.has('sales.invoice.view')) {
+        if (raw === 'all') continue
+        if (!acc.member) throw new DomainError('BRANCH_SCOPE_DENIED', 'Không thuộc chi nhánh này')
+        throw new DomainError('PERMISSION_DENIED', 'Không có quyền xem hóa đơn ở chi nhánh này')
+      }
+      branchIds.push(id)
+      if (!a.isOwner && !acc.permissions.has('sales.other_staff.view')) mineOnly.push(id)
+    }
+    return { branchIds, mineOnly }
+  }
+
   async list(
     a: AuthContext,
     q: {
@@ -1088,17 +1137,19 @@ export class InvoicesService implements OnModuleInit {
       createdBy?: string
       returned?: 'yes' | 'no'
       priceBookId?: string
+      /** Vòng 7 (KV-026): nhiều chi nhánh — danh sách id cách dấu phẩy hoặc `all` (chi nhánh được xem); trống = chi nhánh đang chọn. */
+      branchIds?: string
       cursor?: string
       limit?: number
     },
   ) {
     const limit = Math.min(q.limit ?? 50, 200)
     // Thu ngân không có quyền xem giao dịch nhân viên khác chỉ thấy hóa đơn của mình (04 C2) — trừ khi gõ đúng mã hóa đơn
-    // (khách cầm hóa đơn quay lại trả hàng ở quầy khác).
-    const onlyMine = !a.isOwner && !a.permissions.has('sales.other_staff.view')
+    // (khách cầm hóa đơn quay lại trả hàng ở quầy khác). Nhiều chi nhánh: xét quyền theo từng chi nhánh.
+    const { branchIds, mineOnly } = await this.listScope(a, q.branchIds)
     // Điều kiện lọc dùng chung cho trang dữ liệu và dòng tổng (KV-021). $12 = con trỏ trang, chỉ dùng ở truy vấn trang.
     const where = `FROM invoices i LEFT JOIN customers c ON c.id = i.customer_id LEFT JOIN users u ON u.id = i.sold_by
-       WHERE i.branch_id = $1
+       WHERE i.branch_id = ANY($1::uuid[])
          AND ($2::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR i.status = ANY(string_to_array($4, ',')))
@@ -1106,7 +1157,7 @@ export class InvoicesService implements OnModuleInit {
          AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid IS NULL OR i.sold_by = $7)
          AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = $8))
          AND ($9::text IS NULL OR i.source = $9)
-         AND (NOT $10::bool OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
+         AND (NOT i.branch_id = ANY($10::uuid[]) OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($13::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
                WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $13 || '%' OR pr.name ILIKE '%' || $13 || '%')))
          AND ($14::uuid IS NULL OR i.sale_channel_id = $14)
@@ -1115,7 +1166,7 @@ export class InvoicesService implements OnModuleInit {
                WHERE sr.invoice_id = i.id AND sr.status <> 'CANCELLED'))
          AND ($17::uuid IS NULL OR i.price_book_id = $17)`
     const params: unknown[] = [
-      a.branchId,
+      branchIds,
       q.from ?? null,
       q.to ?? null,
       q.status || null,
@@ -1124,7 +1175,7 @@ export class InvoicesService implements OnModuleInit {
       q.soldBy ?? null,
       q.method ?? null,
       q.source ?? null,
-      onlyMine,
+      mineOnly,
       a.userId,
       null,
       q.product?.trim() || null,
@@ -1137,6 +1188,7 @@ export class InvoicesService implements OnModuleInit {
       `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,
          i.total_goods::text, i.line_discount_total::text, i.discount::text, i.total::text, i.paid::text, i.debt::text,
          i.sold_by, u.display_name AS sold_by_name, i.source, i.edited_from_code,
+         i.branch_id, (SELECT b.name FROM branches b WHERE b.id = i.branch_id) AS branch_name,
          (SELECT string_agg(sr.code, ', ' ORDER BY sr.code) FROM sales_returns sr
            WHERE sr.invoice_id = i.id AND sr.status <> 'CANCELLED') AS return_codes
        ${where}
@@ -1180,6 +1232,8 @@ export class InvoicesService implements OnModuleInit {
         source: x.source as string,
         editedFromCode: (x.edited_from_code as string) ?? null,
         returnCodes: (x.return_codes as string) ?? null,
+        branchId: x.branch_id as string,
+        branchName: (x.branch_name as string) ?? null,
       })),
       ...(sums
         ? {

@@ -9057,6 +9057,15 @@
             }
           },
           {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "Vòng 7: nhiều chi nhánh — id cách dấu phẩy hoặc `all`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",

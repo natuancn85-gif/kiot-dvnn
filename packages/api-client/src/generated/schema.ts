@@ -9309,6 +9309,8 @@ export interface operations {
                 /** @description Có / không có phiếu trả hàng (vòng 5) */
                 returned?: "yes" | "no";
                 priceBookId?: string;
+                /** @description Vòng 7: nhiều chi nhánh — id cách dấu phẩy hoặc `all` */
+                branchIds?: string;
                 cursor?: string;
                 limit?: string;
             };

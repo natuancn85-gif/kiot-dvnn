@@ -440,6 +440,10 @@ export function InvoicesPage() {
   const [f, setF] = useState({ soldBy: '', createdBy: '', saleChannelId: '', method: '', returned: '' })
   const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
   const { sellers, channels } = useLookups(s.branchId)
+  // Vòng 7 (KV-026): chọn nhiều chi nhánh; trống = chi nhánh đang làm.
+  const [branchIds, setBranchIds] = useState<string[]>([])
+  const myBranches = s.me?.branches ?? []
+  const multi = branchIds.length > 0 && !(branchIds.length === 1 && branchIds[0] === s.branchId)
   const [open, setOpen] = useState<string | null>(null)
   const page = usePage<InvoiceListItem>(
     (cursor) =>
@@ -449,9 +453,10 @@ export function InvoicesPage() {
         status,
         q,
         ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)),
+        ...(branchIds.length ? { branchIds: branchIds.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, f, s.branchId],
+    [range.from, range.to, status, q, f, s.branchId, branchIds.join(',')],
   )
   const sums = page.sums
   return (
@@ -459,6 +464,32 @@ export function InvoicesPage() {
       <PageHeader title="Hóa đơn" />
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
         <DateRangePicker value={range} onChange={setRange} />
+        {myBranches.length > 1 && (
+          <details className="k-branch-multi" data-testid="invoice-branches">
+            <summary className="k-select" aria-label="Chi nhánh">
+              {branchIds.length === 0
+                ? 'Chi nhánh đang làm'
+                : branchIds.length === myBranches.length
+                  ? 'Tất cả chi nhánh'
+                  : `${branchIds.length} chi nhánh`}
+            </summary>
+            <div className="k-branch-multi__list">
+              <Checkbox
+                label="Tất cả"
+                checked={branchIds.length === myBranches.length}
+                onChange={(v) => setBranchIds(v ? myBranches.map((b) => b.id) : [])}
+              />
+              {myBranches.map((b) => (
+                <Checkbox
+                  key={b.id}
+                  label={b.name}
+                  checked={branchIds.includes(b.id)}
+                  onChange={(v) => setBranchIds((x) => (v ? [...x, b.id] : x.filter((id) => id !== b.id)))}
+                />
+              ))}
+            </div>
+          </details>
+        )}
       </div>
       <ErrorBanner error={page.error} />
       <DataTable
@@ -616,6 +647,7 @@ export function InvoicesPage() {
           },
           { key: 'debt', title: 'Còn nợ', align: 'right', width: 100, render: (x) => formatMoney(x.debt) },
           { key: 'soldByName', title: 'Người bán', width: 130 },
+          ...(multi ? [{ key: 'branchName', title: 'Chi nhánh', width: 140 }] : []),
           {
             key: 'status',
             title: 'Trạng thái',

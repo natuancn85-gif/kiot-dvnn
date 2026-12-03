@@ -242,3 +242,57 @@
 .k-filter-more .k-input {
   width: 130px;
 }
+
+/* Vòng 7 (KV-026): chọn nhiều chi nhánh ở danh sách hóa đơn. */
+.k-branch-multi {
+  position: relative;
+}
+.k-branch-multi > summary {
+  list-style: none;
+  cursor: pointer;
+  min-width: 170px;
+}
+.k-branch-multi__list {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--k-border, #ddd);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+/* Vòng 7 (KV-025): vị trí hàng, nhóm ô trong form hàng hóa. */
+.k-chip {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #eef3fb;
+  font-size: 13px;
+}
+.k-chip button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.k-fieldset {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--k-border, #ddd);
+  border-radius: 6px;
+}
+.k-fieldset > legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
