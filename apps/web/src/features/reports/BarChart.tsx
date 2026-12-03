@@ -4,6 +4,7 @@
  */
 import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
+import { shortMoney } from './Charts'
 
 export interface Bar {
   key: string
@@ -22,14 +23,7 @@ function niceMax(v: number): number {
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p
   return 10 * p
 }
-const short = (v: number) =>
-  Math.abs(v) >= 1e9
-    ? `${v / 1e9} tỷ`
-    : Math.abs(v) >= 1e6
-      ? `${v / 1e6} tr`
-      : Math.abs(v) >= 1e3
-        ? `${v / 1e3} k`
-        : String(v)
+const short = shortMoney
 
 export function BarChart({
   bars,

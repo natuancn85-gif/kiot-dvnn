@@ -1,0 +1,50 @@
+/**
+ * Thông báo → câu tiếng Việt + trang mở khi bấm. Máy chủ gửi `template` (mã, có thể là tiếng Anh như `transfer.sent`)
+ * và `data`; người dùng KHÔNG BAO GIỜ thấy mã. Module gửi thông báo mới thì thêm mẫu vào `NOTIFICATION_TEXT`.
+ */
+import type { NotificationDto } from '@kiot/api-client'
+
+type Ctx = { branchName: (id: unknown) => string }
+interface Shown {
+  title: string
+  detail?: string
+  /** Trang mở khi bấm (đổi sang chi nhánh của thông báo trước nếu khác). */
+  to?: string
+  tone?: 'warning' | 'info'
+}
+
+const str = (v: unknown) => (typeof v === 'string' && v ? v : '')
+
+export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: Ctx) => Shown> = {
+  NEG_STOCK: (d) => ({
+    title: `Cảnh báo bán âm kho${str(d.code) ? ` ${str(d.code)}` : ''}`,
+    detail: 'Hóa đơn đã bán vượt số tồn — kiểm tra và xử lý.',
+    to: '/reports/negative-stock',
+    tone: 'warning',
+  }),
+  'transfer.sent': (d, c) => ({
+    title: `Phiếu chuyển hàng ${str(d.code)} đang chờ nhận`,
+    detail: str(d.fromBranchId) ? `Từ ${c.branchName(d.fromBranchId)}` : undefined,
+    to: str(d.transferId) ? `/transfers?open=${str(d.transferId)}` : '/transfers',
+    tone: 'info',
+  }),
+  'transfer.discrepancy_reported': (d) => ({
+    title: `Phiếu chuyển hàng ${str(d.code)} bị báo lệch`,
+    detail: str(d.note) || undefined,
+    to: str(d.transferId) ? `/transfers?open=${str(d.transferId)}` : '/transfers',
+    tone: 'warning',
+  }),
+  TRANSFER_DISCREPANCY: (d) => ({
+    title: `Phiếu chuyển hàng ${str(d.code)} có báo lệch`,
+    to: str(d.transferId) ? `/transfers?open=${str(d.transferId)}` : '/transfers',
+    tone: 'warning',
+  }),
+}
+
+/** Câu hiển thị cho 1 thông báo; mẫu chưa khai → câu chung (không lộ mã tiếng Anh). */
+export function showNotification(n: NotificationDto, c: Ctx): Shown {
+  const f = NOTIFICATION_TEXT[n.template]
+  if (f) return f(n.data ?? {}, c)
+  const code = str(n.data?.code)
+  return { title: code ? `Thông báo về chứng từ ${code}` : 'Thông báo mới từ hệ thống', tone: 'info' }
+}

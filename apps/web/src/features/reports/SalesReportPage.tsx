@@ -2,24 +2,27 @@
  * Báo cáo bán hàng (S17, tối thiểu lát 2): theo ngày / chi nhánh / hàng hóa, khoảng ngày ≤ 1 năm, chi nhánh này hoặc toàn
  * chuỗi; Gói 6: theo nhân viên bán / kênh bán. `profit` = cùng dữ liệu, mở sẵn cột giá vốn / lợi nhuận gộp (chỉ khi có quyền xem giá vốn).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  Checkbox,
   DataTable,
   DateRangePicker,
   ErrorBanner,
   PageHeader,
+  TextField,
   formatMoney,
   formatQty,
   type DateRange,
   type Column,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
-import { useSession } from '../../lib/session'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { BarChart } from './BarChart'
+import { CategorySelect, SumCards, matchText, sumOf, useDebounced } from './report-ui'
 import { RECALC_NOTE, type SalesReportRow } from './types'
 
-type GroupBy = 'day' | 'branch' | 'product' | 'staff' | 'channel'
+type GroupBy = 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel'
 interface SalesReportDto {
   from: string
   to: string
@@ -41,16 +44,21 @@ const LABEL: Record<GroupBy, string> = {
   day: 'Ngày',
   branch: 'Chi nhánh',
   product: 'Hàng hóa',
+  category: 'Nhóm hàng',
   staff: 'Nhân viên bán',
   channel: 'Kênh bán',
 }
 
 export function SalesReportPage({ profit = false }: { profit?: boolean }) {
-  const s = useSession()
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
   const [groupBy, setGroupBy] = useState<GroupBy>(profit ? 'product' : 'day')
-  const [scope, setScope] = useState<'' | 'all'>('')
+  const scope = useBranchScope()
+  const [q, setQ] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [onlyLoss, setOnlyLoss] = useState(false)
+  const dq = useDebounced(q.trim())
+  const byProduct = groupBy === 'product' || groupBy === 'category'
   const [d, setD] = useState<SalesReportDto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
@@ -64,7 +72,10 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
         from: range.from,
         to: range.to,
         groupBy,
-        branchIds: scope,
+        ...(scope.param ? { branchIds: scope.param } : {}),
+        // Tìm hàng / nhóm hàng lọc ở máy chủ (như ô tìm hàng); cách xem khác lọc ngay trên các dòng đã tải.
+        ...(byProduct && dq ? { q: dq } : {}),
+        ...(byProduct && categoryId ? { categoryId } : {}),
       })
       .then((x) => !stale && setD(x))
       .catch((e) => !stale && setErr(e))
@@ -72,18 +83,25 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
     return () => {
       stale = true
     }
-  }, [range.from, range.to, groupBy, scope, s.branchId, profit])
-  const rows = d?.items ?? []
-  const total = (k: keyof SalesReportRow) =>
-    rows.reduce((t, x) => t.plus(toD((x[k] as string | undefined) ?? '0')), toD(0)).toString()
+  }, [range.from, range.to, groupBy, scope.key, profit, byProduct ? dq : '', byProduct ? categoryId : ''])
+  const rows = useMemo(() => {
+    let r = d?.items ?? []
+    if (!byProduct && q.trim()) r = r.filter((x) => matchText(x.label, q))
+    if (onlyLoss && d?.showCost) r = r.filter((x) => toD(x.grossProfit ?? '0').isNegative())
+    return r
+  }, [d, byProduct, q, onlyLoss])
+  const total = (k: keyof SalesReportRow) => sumOf(rows, (x) => x[k] as string | undefined)
+  const dayLabel = (x: SalesReportRow) => x.label.split('-').reverse().join('/')
   const cols: Column<SalesReportRow>[] = [
     {
       key: 'label',
       title: LABEL[groupBy],
-      render: (x) => (groupBy === 'day' ? x.label.split('-').reverse().join('/') : x.label),
+      render: (x) => (groupBy === 'day' ? dayLabel(x) : x.label),
+      exportValue: (x) => (groupBy === 'day' ? dayLabel(x) : x.label),
     },
     ...(groupBy === 'product'
       ? [
+          { key: 'categoryName', title: 'Nhóm hàng', width: 150, hidden: true },
           { key: 'unitName', title: 'ĐVT', width: 70 },
           {
             key: 'qty',
@@ -93,20 +111,81 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
             render: (x: SalesReportRow) => formatQty(x.qty),
           },
         ]
-      : [
-          { key: 'invoiceCount', title: 'Số HĐ', align: 'right' as const, width: 80 },
-          { key: 'returnCount', title: 'Số phiếu trả', align: 'right' as const, width: 100 },
-        ]),
+      : groupBy === 'category'
+        ? [
+            { key: 'productCount', title: 'Số mặt hàng', align: 'right' as const, width: 110 },
+            {
+              key: 'qty',
+              title: 'SL thuần',
+              align: 'right' as const,
+              width: 100,
+              render: (x: SalesReportRow) => formatQty(x.qty),
+            },
+          ]
+        : [
+            { key: 'invoiceCount', title: 'Số HĐ', align: 'right' as const, width: 80 },
+            { key: 'returnCount', title: 'Số phiếu trả', align: 'right' as const, width: 100 },
+          ]),
     money('revenue', 'Doanh thu'),
     money('returnValue', 'Trả hàng'),
     money('netRevenue', 'DT thuần'),
     ...(d?.showCost ? [money('cogs', 'Giá vốn'), money('grossProfit', 'Lợi nhuận gộp')] : []),
   ]
+  const sums: Record<string, string> = {
+    label: `Tổng (${rows.length} dòng)`,
+    revenue: formatMoney(total('revenue')),
+    returnValue: formatMoney(total('returnValue')),
+    netRevenue: formatMoney(total('netRevenue')),
+    ...(byProduct
+      ? { qty: formatQty(total('qty')) }
+      : { invoiceCount: total('invoiceCount'), returnCount: total('returnCount') }),
+    ...(d?.showCost
+      ? { cogs: formatMoney(total('cogs')), grossProfit: formatMoney(total('grossProfit')) }
+      : {}),
+  }
+  const net = total('netRevenue')
+  const gp = total('grossProfit')
   return (
     <div className="k-page">
-      <PageHeader title={profit ? 'Báo cáo lợi nhuận' : 'Báo cáo bán hàng'} />
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
+      <PageHeader
+        title={profit ? 'Báo cáo lợi nhuận' : 'Báo cáo bán hàng'}
+        actions={scope.multi ? <BranchPicker value={scope.ids} onChange={scope.setIds} /> : undefined}
+      />
+      <div className="k-filters">
         <DateRangePicker value={range} onChange={setRange} />
+        <select
+          className="k-select"
+          aria-label="Xem theo"
+          value={groupBy}
+          onChange={(e) => setGroupBy(e.target.value as GroupBy)}
+        >
+          <option value="day">Theo ngày</option>
+          {scope.multi && <option value="branch">Theo chi nhánh</option>}
+          <option value="product">Theo hàng hóa</option>
+          <option value="category">Theo nhóm hàng</option>
+          <option value="staff">Theo nhân viên</option>
+          <option value="channel">Theo kênh bán</option>
+        </select>
+        {groupBy !== 'day' && (
+          <TextField
+            aria-label="Tìm"
+            placeholder={
+              byProduct
+                ? 'Tìm mã, tên hàng, mã vạch'
+                : groupBy === 'staff'
+                  ? 'Tìm nhân viên'
+                  : groupBy === 'channel'
+                    ? 'Tìm kênh bán'
+                    : 'Tìm chi nhánh'
+            }
+            value={q}
+            onChange={setQ}
+          />
+        )}
+        {byProduct && <CategorySelect value={categoryId} onChange={setCategoryId} />}
+        {d?.showCost && groupBy !== 'day' && (
+          <Checkbox label="Chỉ dòng lỗ" checked={onlyLoss} onChange={setOnlyLoss} />
+        )}
       </div>
       <ErrorBanner error={err} />
       {d?.showCost && d.costRecalculating && (
@@ -116,6 +195,29 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
       )}
       {profit && d && !d.showCost && (
         <p className="k-muted">Bạn không có quyền xem giá vốn nên không xem được lợi nhuận.</p>
+      )}
+      {d && (
+        <SumCards
+          testId="sales-report-total"
+          items={[
+            { label: 'Doanh thu', value: total('revenue'), tone: 'neutral' },
+            { label: 'Trả hàng', value: total('returnValue'), tone: 'bad' },
+            { label: 'Doanh thu thuần', value: net, tone: 'primary' },
+            ...(d.showCost
+              ? [
+                  { label: 'Giá vốn', value: total('cogs'), tone: 'neutral' as const },
+                  {
+                    label: 'Lợi nhuận gộp',
+                    value: gp,
+                    tone: 'good' as const,
+                    sub: toD(net).isZero()
+                      ? undefined
+                      : `Tỷ suất ${toD(gp).div(toD(net)).times(100).toDecimalPlaces(1).toString().replace('.', ',')}%`,
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       {groupBy === 'day' && rows.length > 1 && (
         <BarChart
@@ -134,46 +236,10 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
         rowKey={(x) => x.key}
         loading={loading}
         exportName={profit ? 'loi-nhuan' : 'bao-cao-ban-hang'}
-        toolbar={
-          <>
-            <select
-              className="k-select"
-              aria-label="Xem theo"
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupBy)}
-            >
-              <option value="day">Theo ngày</option>
-              <option value="branch">Theo chi nhánh</option>
-              <option value="product">Theo hàng hóa</option>
-              <option value="staff">Theo nhân viên</option>
-              <option value="channel">Theo kênh bán</option>
-            </select>
-            {(s.me?.branches.length ?? 0) > 1 && (
-              <select
-                className="k-select"
-                aria-label="Phạm vi"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as '' | 'all')}
-              >
-                <option value="">Chi nhánh đang làm</option>
-                <option value="all">Toàn chuỗi</option>
-              </select>
-            )}
-          </>
-        }
+        empty={q.trim() || categoryId ? 'Không có dòng khớp bộ lọc' : 'Không có số liệu trong kỳ'}
+        sums={sums}
         columns={cols}
       />
-      {rows.length > 0 && (
-        <p data-testid="sales-report-total">
-          Tổng doanh thu thuần: <b>{formatMoney(total('netRevenue'))}</b>
-          {d?.showCost && (
-            <>
-              {' '}
-              · Lợi nhuận gộp: <b>{formatMoney(total('grossProfit'))}</b>
-            </>
-          )}
-        </p>
-      )}
     </div>
   )
 }

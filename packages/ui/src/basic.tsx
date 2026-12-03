@@ -44,9 +44,28 @@ export const STATUS_LABEL: Record<
   IN_TRANSIT: { label: 'Đang chuyển', tone: 'info' },
   RECEIVED: { label: 'Đã nhận', tone: 'success' },
   PROCESSING: { label: 'Đang xử lý', tone: 'info' },
+  // 12/2026: đủ mọi trạng thái trong CSDL — không bao giờ hiện mã tiếng Anh.
+  CLOSED: { label: 'Đã đóng' },
+  DONE: { label: 'Đã xong', tone: 'success' },
+  FAILED: { label: 'Lỗi', tone: 'danger' },
+  FAILED_DELIVERY: { label: 'Giao thất bại', tone: 'danger' },
+  IN_PROGRESS: { label: 'Đang thực hiện', tone: 'info' },
+  ISSUED: { label: 'Đã phát hành', tone: 'success' },
+  NEW: { label: 'Mới', tone: 'info' },
+  OK: { label: 'Bình thường', tone: 'success' },
+  OPEN: { label: 'Đang mở', tone: 'info' },
+  POSTED: { label: 'Đã ghi sổ', tone: 'success' },
+  PROBLEMS: { label: 'Có vấn đề', tone: 'warning' },
+  RECOVERED: { label: 'Đã bù đủ', tone: 'success' },
+  RESOLVED: { label: 'Đã xử lý', tone: 'success' },
+  RUNNING: { label: 'Đang chạy', tone: 'info' },
+  USED: { label: 'Đã dùng' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'info' },
+  DELIVERING: { label: 'Đang giao', tone: 'info' },
+  PARTIAL: { label: 'Giao một phần', tone: 'warning' },
 }
 export const StatusBadge = ({ status }: { status: string }) => {
-  const s = STATUS_LABEL[status] ?? { label: status }
+  const s = STATUS_LABEL[status] ?? { label: /^[A-Z_]+$/.test(status) ? 'Khác' : status }
   return <Badge tone={s.tone}>{s.label}</Badge>
 }
 
@@ -59,7 +78,7 @@ export function EmptyState({ children }: { children?: ReactNode }) {
 export function Card({ children, title }: { children: ReactNode; title?: ReactNode }) {
   return (
     <div className="k-card">
-      {title && <div style={{ fontWeight: 600, marginBottom: 10 }}>{title}</div>}
+      {title && <div className="k-card__title">{title}</div>}
       {children}
     </div>
   )

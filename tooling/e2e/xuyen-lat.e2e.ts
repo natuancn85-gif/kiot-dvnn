@@ -189,10 +189,10 @@ test('5. web: kiểm kho CN1 đếm 22 (tồn 23) → cân bằng, tồn 22', as
 test('6. máy bán: mất mạng, bán 2 → có mạng lại → máy chủ nhận HDO, tồn 20', async ({ page, context }) => {
   await loginPos(page)
   const net = page.getByRole('status', { name: 'Trạng thái mạng' })
-  await expect(net).toHaveText('Online')
+  await expect(net).toHaveText('Có mạng')
   await scan(page)
   await context.setOffline(true)
-  await expect(net).toHaveText('Offline', { timeout: 20_000 })
+  await expect(net).toHaveText('Mất mạng', { timeout: 20_000 })
   await page.getByRole('textbox', { name: 'Số lượng dòng 1' }).fill('2')
   await expect(page.getByTestId('payable')).toHaveText('40.000')
   await page.keyboard.press('F9')

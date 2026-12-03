@@ -1148,7 +1148,7 @@ export function Sell({
           role="status"
           aria-label="Trạng thái mạng"
         >
-          {online ? 'Online' : 'Offline'}
+          {online ? 'Có mạng' : 'Mất mạng'}
         </span>
         {(queue.pending > 0 || queue.errors > 0) && (
           <button

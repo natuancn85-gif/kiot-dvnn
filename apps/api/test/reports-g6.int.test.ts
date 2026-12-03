@@ -120,4 +120,50 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
     const bad = await T.api('GET', `${R}/stock-movement?from=2026-12-31&to=2026-01-01`, H())
     expect(bad.status).toBe(400)
   })
+
+  it('12/2026: lọc theo hàng / nhóm hàng, theo nhóm hàng cộng = theo ngày, chọn từng chi nhánh, Tổng quan có số liệu biểu đồ', async () => {
+    const day = (await T.api('GET', `${R}/sales?groupBy=day`, H())).body
+    const cat = (await T.api('GET', `${R}/sales?groupBy=category`, H())).body
+    expect(cat.items.length).toBeGreaterThan(0)
+    for (const k of ['revenue', 'returnValue', 'netRevenue', 'cogs'])
+      expect(sum(cat.items, k), k).toBe(sum(day.items, k))
+    expect(cat.items.find((x: any) => x.label === 'Nhóm BC6')).toMatchObject({ productCount: '1' })
+
+    // Tìm không dấu, nhiều từ (như ô tìm hàng) + lọc nhóm hàng.
+    const byQ = (await T.api('GET', `${R}/sales?groupBy=product&q=${encodeURIComponent('hop sua')}`, H()))
+      .body
+    expect(byQ.items.map((x: any) => x.key)).toEqual([A.id])
+    expect(byQ.items[0].categoryName).toBe('Nhóm BC6')
+    const none = (await T.api('GET', `${R}/sales?groupBy=product&q=khongcohang`, H())).body
+    expect(none.items).toEqual([])
+    const catId = (await q(`SELECT id FROM categories WHERE name = 'Nhóm BC6'`))[0].id
+    const byCat = (await T.api('GET', `${R}/sales?groupBy=product&categoryId=${catId}`, H())).body
+    expect(byCat.items.map((x: any) => x.key)).toEqual([A.id])
+    const sm = (
+      await T.api('GET', `${R}/stock-movement?categoryId=${catId}&q=${encodeURIComponent('sữa')}`, H())
+    ).body
+    expect(sm.items.map((x: any) => x.productId)).toEqual([A.id])
+
+    // Chọn đúng 1 chi nhánh bằng id = như chi nhánh đang làm; chi nhánh không thuộc → từ chối.
+    const one = (await T.api('GET', `${R}/sales?groupBy=day&branchIds=${T.ids.b1}`, H())).body
+    expect(sum(one.items, 'netRevenue')).toBe(sum(day.items, 'netRevenue'))
+    const cashier = await T.token('thungan')
+    const deny = await T.api('GET', `${R}/sales?branchIds=${T.ids.b2}`, { token: cashier, branch: T.ids.b1 })
+    expect([403, 422]).toContain(deny.status)
+
+    const dash = (await T.api('GET', `${R}/dashboard`, H())).body
+    expect(Array.isArray(dash.prevDaily)).toBe(true)
+    expect(dash.byBranch).toEqual([])
+    expect(sum(dash.byCategory, 'netRevenue')).toBe(dash.month.netRevenue)
+    expect(dash.payments.find((x: any) => x.method === 'CASH')).toBeTruthy()
+    const all = (await T.api('GET', `${R}/dashboard?branchIds=all`, H())).body
+    expect(all.byBranch.length).toBeGreaterThan(1)
+    expect(sum(all.byBranch, 'netRevenue')).toBe(all.month.netRevenue)
+
+    // Chứng từ đã hủy: tìm theo lý do (không dấu).
+    const c1 = (await T.api('GET', `${R}/cancelled-docs?q=thu`, H())).body
+    expect(c1.items.length).toBeGreaterThan(0)
+    const c0 = (await T.api('GET', `${R}/cancelled-docs?q=khongco`, H())).body
+    expect(c0.items).toEqual([])
+  })
 })

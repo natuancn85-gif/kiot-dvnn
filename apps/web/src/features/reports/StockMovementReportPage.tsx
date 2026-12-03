@@ -2,8 +2,8 @@
  * Gói 6: báo cáo hàng hóa — xuất nhập tồn theo kỳ (theo hàng, đơn vị cơ bản): tồn đầu, nhập, xuất, tồn cuối; chi tiết theo loại
  * chứng từ (nhập mua, bán, khách trả, chuyển, kiểm kho, xuất hủy…). Giá trị chỉ hiện khi có quyền xem giá vốn.
  */
-import { useEffect, useState } from 'react'
-import { businessDate } from '@kiot/domain-core'
+import { useEffect, useMemo, useState } from 'react'
+import { businessDate, toD } from '@kiot/domain-core'
 import {
   type Column,
   DataTable,
@@ -16,7 +16,8 @@ import {
   formatQty,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
-import { useSession } from '../../lib/session'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
+import { CategorySelect, SumCards, sumOf } from './report-ui'
 
 interface Row {
   productId: string
@@ -69,12 +70,15 @@ const money = (key: keyof Row, title: string): Column<Row> => ({
   render: (x) => formatMoney(x[key] as string | undefined),
 })
 
+type Moved = '' | 'in' | 'out' | 'neg' | 'end0'
+
 export function StockMovementReportPage() {
-  const s = useSession()
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
-  const [scope, setScope] = useState<'' | 'all'>('')
+  const scope = useBranchScope()
   const [q, setQ] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [moved, setMoved] = useState<Moved>('')
   const [d, setD] = useState<Dto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
@@ -87,8 +91,9 @@ export function StockMovementReportPage() {
         .get<Dto>('/api/v1/reports/stock-movement', {
           from: range.from,
           to: range.to,
-          branchIds: scope,
+          ...(scope.param ? { branchIds: scope.param } : {}),
           ...(q.trim() ? { q: q.trim() } : {}),
+          ...(categoryId ? { categoryId } : {}),
         })
         .then((x) => !stale && setD(x))
         .catch((e) => !stale && setErr(e))
@@ -98,7 +103,22 @@ export function StockMovementReportPage() {
       stale = true
       clearTimeout(t)
     }
-  }, [range.from, range.to, scope, q, s.branchId])
+  }, [range.from, range.to, scope.key, q, categoryId])
+  const rows = useMemo(() => {
+    const all = d?.items ?? []
+    switch (moved) {
+      case 'in':
+        return all.filter((x) => !toD(x.inQty).isZero())
+      case 'out':
+        return all.filter((x) => !toD(x.outQty).isZero())
+      case 'neg':
+        return all.filter((x) => toD(x.closingQty).isNegative())
+      case 'end0':
+        return all.filter((x) => toD(x.closingQty).isZero())
+      default:
+        return all
+    }
+  }, [d, moved])
   const cols: Column<Row>[] = [
     { key: 'code', title: 'Mã hàng', width: 110 },
     { key: 'name', title: 'Tên hàng' },
@@ -121,36 +141,75 @@ export function StockMovementReportPage() {
       exportValue: (x) => x.byType[t] ?? '',
     })),
   ]
+  const tq = (k: keyof Row) => sumOf(rows, (x) => x[k] as string | undefined)
+  const sums: Record<string, string> = {
+    code: 'Tổng',
+    name: `${rows.length} mặt hàng`,
+    openingQty: formatQty(tq('openingQty')),
+    inQty: formatQty(tq('inQty')),
+    outQty: formatQty(tq('outQty')),
+    closingQty: formatQty(tq('closingQty')),
+    ...(d?.showCost
+      ? {
+          openingValue: formatMoney(tq('openingValue')),
+          inValue: formatMoney(tq('inValue')),
+          outValue: formatMoney(tq('outValue')),
+          closingValue: formatMoney(tq('closingValue')),
+        }
+      : {}),
+    ...Object.fromEntries(TYPES.map(([t]) => [`type_${t}`, formatQty(sumOf(rows, (x) => x.byType[t]))])),
+  }
   return (
     <div className="k-page">
-      <PageHeader title="Xuất nhập tồn" />
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
+      <PageHeader
+        title="Xuất nhập tồn"
+        actions={scope.multi ? <BranchPicker value={scope.ids} onChange={scope.setIds} /> : undefined}
+      />
+      <div className="k-filters">
         <DateRangePicker value={range} onChange={setRange} />
+        <TextField aria-label="Tìm hàng" placeholder="Tìm mã, tên hàng, mã vạch" value={q} onChange={setQ} />
+        <CategorySelect value={categoryId} onChange={setCategoryId} />
+        <select
+          className="k-select"
+          aria-label="Phát sinh"
+          value={moved}
+          onChange={(e) => setMoved(e.target.value as Moved)}
+        >
+          <option value="">Mọi hàng có số liệu</option>
+          <option value="in">Có nhập trong kỳ</option>
+          <option value="out">Có xuất trong kỳ</option>
+          <option value="neg">Tồn cuối âm</option>
+          <option value="end0">Tồn cuối bằng 0</option>
+        </select>
       </div>
       <ErrorBanner error={err} />
+      {d && (
+        <SumCards
+          items={
+            d.showCost
+              ? [
+                  { label: 'Giá trị tồn đầu', value: tq('openingValue'), tone: 'neutral' },
+                  { label: 'Giá trị nhập', value: tq('inValue'), tone: 'good' },
+                  { label: 'Giá trị xuất', value: tq('outValue'), tone: 'bad' },
+                  { label: 'Giá trị tồn cuối', value: tq('closingValue'), tone: 'primary' },
+                ]
+              : [
+                  { label: 'Tồn đầu (SL)', value: formatQty(tq('openingQty')), raw: true, tone: 'neutral' },
+                  { label: 'Nhập (SL)', value: formatQty(tq('inQty')), raw: true, tone: 'good' },
+                  { label: 'Xuất (SL)', value: formatQty(tq('outQty')), raw: true, tone: 'bad' },
+                  { label: 'Tồn cuối (SL)', value: formatQty(tq('closingQty')), raw: true, tone: 'primary' },
+                ]
+          }
+        />
+      )}
       <DataTable
         id="stock-movement-report"
-        rows={d?.items ?? []}
+        rows={rows}
         rowKey={(x) => x.productId}
         loading={loading}
         exportName="xuat-nhap-ton"
         empty="Không có hàng phát sinh trong kỳ"
-        toolbar={
-          <>
-            <TextField aria-label="Tìm hàng" placeholder="Mã, tên hàng" value={q} onChange={setQ} />
-            {(s.me?.branches.length ?? 0) > 1 && (
-              <select
-                className="k-select"
-                aria-label="Phạm vi"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as '' | 'all')}
-              >
-                <option value="">Chi nhánh đang làm</option>
-                <option value="all">Toàn chuỗi</option>
-              </select>
-            )}
-          </>
-        }
+        sums={sums}
         columns={cols}
       />
       <p className="k-muted">

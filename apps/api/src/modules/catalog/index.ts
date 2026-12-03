@@ -14,3 +14,4 @@ export {
   type BaseSource,
 } from './pricing'
 export { serialsForLines, type SerialLineIn } from './serial-rules'
+export { productMatchSql, productRankSql } from './search-sql'

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Store } from 'lucide-react'
+import { Check, Store } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField } from '@kiot/ui'
@@ -19,6 +19,42 @@ export function LoginPage() {
   const posUrl = usePosUrl()
   return (
     <div className="w-login-bg">
+      <section className="w-hero" aria-hidden="true">
+        <div className="w-hero__eyebrow">
+          <span>
+            <Store size={13} />
+          </span>
+          Bán hàng &amp; quản lý kho cho cả chuỗi
+        </div>
+        <h2>
+          Quản lý cửa hàng <em>nhẹ nhàng</em>, nắm rõ <em>từng con số</em>.
+        </h2>
+        <p>Bán hàng, kho, công nợ và sổ quỹ của mọi chi nhánh — gọn trong một màn hình, rõ ràng từng đồng.</p>
+        <div className="w-hero__cards">
+          <div className="w-hero__card">
+            <small>Doanh thu trong tuần</small>
+            <div className="w-hero__bars">
+              {[42, 58, 50, 72, 100, 66, 80].map((h, i) => (
+                <i key={i} style={{ height: `${h}%` }} />
+              ))}
+            </div>
+          </div>
+          <div className="w-hero__card">
+            <small>Luôn khớp sổ</small>
+            <ul className="w-hero__list">
+              <li>
+                <Check size={14} /> Tồn kho
+              </li>
+              <li>
+                <Check size={14} /> Công nợ
+              </li>
+              <li>
+                <Check size={14} /> Sổ quỹ
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
       <div className="w-login">
         <div className="w-login__brand">
           <span>
@@ -28,6 +64,7 @@ export function LoginPage() {
         </div>
         <Card>
           <h1>Đăng nhập</h1>
+          <p className="w-login__sub">Chào mừng anh chị quay lại làm việc.</p>
           <form
             onSubmit={async (e) => {
               e.preventDefault()

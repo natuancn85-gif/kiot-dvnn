@@ -36,6 +36,7 @@ import { api } from '../../lib/api'
 import { PrintButton, usePrint } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { DOC_NAMES } from '../reports/types'
 import { FundsDialog } from './FundsDialog'
 
 const PARTNER_TYPES = [
@@ -445,7 +446,7 @@ function VoucherDetail({
           <ul>
             {doc.allocations.map((a) => (
               <li key={a.docId}>
-                {a.docType}: {formatMoney(a.amount)}
+                {DOC_NAMES[a.docType] ?? a.docType}: {formatMoney(a.amount)}
               </li>
             ))}
           </ul>
@@ -609,7 +610,10 @@ export function CashbookPage() {
           </>
         }
       />
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}>
+      <div
+        className="k-filters"
+        style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 12 }}
+      >
         <DateRangePicker value={range} onChange={setRange} />
         <SelectField
           label="Quỹ"
@@ -620,19 +624,15 @@ export function CashbookPage() {
         />
       </div>
       {summary && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 12 }}>
+        <div className="k-sum-cards">
           <Card title="Quỹ đầu kỳ">
             <b data-testid="cash-opening">{formatMoney(summary.opening)}</b>
           </Card>
           <Card title="Tổng thu">
-            <b data-testid="cash-in" style={{ color: 'var(--k-success)' }}>
-              {formatMoney(summary.totalIn)}
-            </b>
+            <b data-testid="cash-in">{formatMoney(summary.totalIn)}</b>
           </Card>
           <Card title="Tổng chi">
-            <b data-testid="cash-out" style={{ color: 'var(--k-danger)' }}>
-              {formatMoney(summary.totalOut)}
-            </b>
+            <b data-testid="cash-out">{formatMoney(summary.totalOut)}</b>
           </Card>
           <Card title="Tồn quỹ">
             <b data-testid="cash-closing">{formatMoney(summary.closing)}</b>

@@ -13781,7 +13781,7 @@
             "name": "branchId",
             "required": false,
             "in": "query",
-            "description": "trống = chi nhánh đang làm việc",
+            "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
             "schema": {
               "type": "string"
             }
@@ -13860,6 +13860,7 @@
             "name": "branchId",
             "required": false,
             "in": "query",
+            "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
             "schema": {
               "type": "string"
             }
@@ -13890,6 +13891,15 @@
                 "DH",
                 "DHN"
               ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "mã chứng từ / lý do / người hủy",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -13968,16 +13978,35 @@
             "name": "groupBy",
             "required": false,
             "in": "query",
-            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6)",
+            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng",
             "schema": {
               "type": "string",
               "enum": [
                 "day",
                 "branch",
                 "product",
+                "category",
                 "staff",
                 "channel"
               ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con)",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -14113,16 +14142,35 @@
             "name": "groupBy",
             "required": false,
             "in": "query",
-            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6)",
+            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng",
             "schema": {
               "type": "string",
               "enum": [
                 "day",
                 "branch",
                 "product",
+                "category",
                 "staff",
                 "channel"
               ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con)",
+            "schema": {
+              "type": "string"
             }
           },
           {

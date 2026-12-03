@@ -8,11 +8,64 @@ import type { ValidationError } from 'class-validator'
 import { Matches, type ValidationOptions } from 'class-validator'
 import { UUID_RE } from './ids'
 
+/**
+ * Câu báo lỗi mặc định của class-validator là tiếng Anh → đổi sang tiếng Việt theo loại kiểm tra (12/2026).
+ * Câu đã viết sẵn bằng tiếng Việt (vd. IsDecimalString, IsUuidStr) giữ nguyên.
+ */
+export function viConstraint(kind: string, msg: string): string {
+  if (/[À-ỹ]/.test(msg)) return msg
+  const num = msg.match(/(\d+)/)?.[1] ?? ''
+  switch (kind) {
+    case 'isNotEmpty':
+    case 'isDefined':
+      return `không được để trống`
+    case 'isString':
+      return `phải là chữ`
+    case 'isBoolean':
+      return `phải là có / không`
+    case 'isInt':
+      return `phải là số nguyên`
+    case 'isNumber':
+      return `phải là số`
+    case 'isArray':
+      return `phải là danh sách`
+    case 'isObject':
+      return `sai dạng dữ liệu`
+    case 'isEmail':
+      return `email không hợp lệ`
+    case 'isUuid':
+      return `mã định danh không hợp lệ`
+    case 'isIn':
+    case 'isEnum':
+      return `giá trị không hợp lệ`
+    case 'matches':
+      return `sai định dạng`
+    case 'maxLength':
+      return `tối đa ${num} ký tự`
+    case 'minLength':
+      return `tối thiểu ${num} ký tự`
+    case 'max':
+      return `không được lớn hơn ${num}`
+    case 'min':
+      return `không được nhỏ hơn ${num}`
+    case 'arrayMaxSize':
+      return `tối đa ${num} dòng`
+    case 'arrayMinSize':
+      return `cần ít nhất ${num} dòng`
+    case 'whitelistValidation':
+      return `trường không được phép gửi`
+    case 'nestedValidation':
+      return `dữ liệu bên trong không hợp lệ`
+    default:
+      return `không hợp lệ`
+  }
+}
+
 function flatten(errs: ValidationError[], parent = ''): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   for (const e of errs) {
     const path = parent ? `${parent}.${e.property}` : e.property
-    if (e.constraints) out[path] = Object.values(e.constraints)
+    if (e.constraints) out[path] = Object.entries(e.constraints).map(([k, m]) => viConstraint(k, m))
     if (e.children?.length) Object.assign(out, flatten(e.children, path))
   }
   return out

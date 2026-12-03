@@ -456,6 +456,7 @@ export function ReceiptEditorPage() {
       />
       <ErrorBanner error={err} />
       <div
+        className="k-doc-grid"
         style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 12, alignItems: 'start' }}
       >
         <div>
@@ -853,16 +854,7 @@ const toNet = (lineAmount: string, lineDiscount: string): string =>
 /** 1 dòng ở khung tổng tiền: nhãn bên trái, giá trị / ô nhập bên phải. */
 function SumRow({ label, children, testId }: { label: ReactNode; children?: ReactNode; testId?: string }) {
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 8,
-        padding: '6px 0',
-        borderBottom: '1px solid var(--k-border)',
-      }}
-    >
+    <div className="k-sumrow">
       <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
       <span style={{ width: 150, textAlign: 'right' }} data-testid={testId}>
         {children}

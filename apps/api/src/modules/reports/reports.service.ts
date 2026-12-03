@@ -12,6 +12,7 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, D, businessDate, roundMoney, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { type AuthContext, PermissionService, decodeCursor, pageLimit, toPage } from '../platform'
+import { productMatchSql } from '../catalog'
 import { type ReportScope, resolveScope } from './scope'
 
 const TZ = `'Asia/Ho_Chi_Minh'`
@@ -40,6 +41,21 @@ function addDays(d: string, k: number): string {
   t.setUTCDate(t.getUTCDate() + k)
   return t.toISOString().slice(0, 10)
 }
+/** Lọc hàng cho báo cáo: từ khóa (như ô tìm hàng — CR-031) + nhóm hàng gồm nhóm con. Thêm tham số vào `params`. */
+function productFilter(params: unknown[], q?: string, categoryId?: string): string {
+  const out: string[] = []
+  if (q?.trim()) {
+    params.push(q.trim())
+    out.push(productMatchSql('p', `$${params.length}`))
+  }
+  if (categoryId) {
+    params.push(categoryId)
+    out.push(`p.category_id IN (WITH RECURSIVE c AS (SELECT id FROM categories WHERE id = $${params.length}::uuid
+       UNION ALL SELECT k.id FROM categories k JOIN c ON k.parent_id = c.id) SELECT id FROM c)`)
+  }
+  return out.map((x) => ` AND ${x}`).join('')
+}
+
 function checkDay(d: string | undefined, name: string): string {
   if (d === undefined) return businessDate(new Date())
   if (!DAY.test(d) || Number.isNaN(new Date(`${d}T00:00:00Z`).getTime()))
@@ -190,6 +206,45 @@ export class ReportsService {
        GROUP BY c.id, c.code, c.name HAVING SUM(x.v) > 0 ORDER BY SUM(x.v) DESC, c.code LIMIT 10`,
       [sc.branchIds, monthStart, d],
     )
+    // Biểu đồ thêm (12/2026): cùng kỳ tháng trước theo ngày, theo chi nhánh, theo nhóm hàng, theo cách thanh toán.
+    const prevStart = `${addDays(monthStart, -1).slice(0, 8)}01`
+    const prevDaily = await this.pool.query<{ d: string; rev: string | null; ret: string | null }>(
+      `SELECT business_date::text AS d,
+              SUM(amount) FILTER (WHERE metric = 'REVENUE_PRE_TAX')::text AS rev,
+              SUM(amount) FILTER (WHERE metric = 'RETURN_VALUE')::text AS ret
+       FROM daily_branch_metrics WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3
+       GROUP BY 1 ORDER BY 1`,
+      [sc.branchIds, prevStart, addDays(monthStart, -1)],
+    )
+    const byBranch =
+      sc.branchIds.length > 1
+        ? await this.pool.query<{ id: string; name: string; rev: string | null; ret: string | null }>(
+            `SELECT b.id, b.name,
+                    SUM(m.amount) FILTER (WHERE m.metric = 'REVENUE_PRE_TAX')::text AS rev,
+                    SUM(m.amount) FILTER (WHERE m.metric = 'RETURN_VALUE')::text AS ret
+             FROM branches b LEFT JOIN daily_branch_metrics m ON m.branch_id = b.id
+               AND m.business_date BETWEEN $2 AND $3 AND m.metric IN ('REVENUE_PRE_TAX', 'RETURN_VALUE')
+             WHERE b.id = ANY($1) GROUP BY b.id, b.name, b.code ORDER BY b.code`,
+            [sc.branchIds, monthStart, d],
+          )
+        : null
+    const byCat = await this.pool.query<{ name: string; rev: string }>(
+      `SELECT COALESCE(c.name, 'Chưa có nhóm') AS name, (SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax))::text AS rev
+       FROM daily_product_stats t JOIN products p ON p.id = t.product_id LEFT JOIN categories c ON c.id = p.category_id
+       WHERE t.branch_id = ANY($1) AND t.business_date BETWEEN $2 AND $3
+       GROUP BY 1 HAVING SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) > 0 ORDER BY 2 DESC, 1`,
+      [sc.branchIds, monthStart, d],
+    )
+    const pays = await this.pool.query<{ method: string; v: string }>(
+      `SELECT method, SUM(amount)::text AS v FROM daily_branch_metrics
+       WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3 AND metric = 'PAYMENT'
+       GROUP BY method HAVING SUM(amount) > 0 ORDER BY SUM(amount) DESC`,
+      [sc.branchIds, monthStart, d],
+    )
+    // Nhóm hàng: 6 nhóm lớn nhất + "Nhóm khác" (biểu đồ tròn đọc được tối đa ~7 phần).
+    const catTop = byCat.rows.slice(0, 6).map((x) => ({ name: x.name, netRevenue: s(toD(x.rev)) }))
+    const catRest = byCat.rows.slice(6).reduce((t, x) => t.plus(toD(x.rev)), new D(0))
+    if (!catRest.isZero()) catTop.push({ name: 'Nhóm khác', netRevenue: s(catRest) })
     const recv = await this.pool.query<{ v: string | null; c: number }>(
       `SELECT SUM(s.debt)::text AS v, count(*)::int AS c FROM customers c JOIN customer_stats s ON s.customer_id = c.id
        WHERE c.branch_id = ANY($1) AND c.deleted_at IS NULL AND s.debt > 0`,
@@ -217,6 +272,14 @@ export class ReportsService {
         invoiceCount: s(n(x.cnt)),
       })),
       daily: daily.rows.map((x) => ({ date: x.d, netRevenue: s(n(x.rev).minus(n(x.ret))) })),
+      prevDaily: prevDaily.rows.map((x) => ({ date: x.d, netRevenue: s(n(x.rev).minus(n(x.ret))) })),
+      byBranch: (byBranch?.rows ?? []).map((x) => ({
+        branchId: x.id,
+        name: x.name,
+        netRevenue: s(n(x.rev).minus(n(x.ret))),
+      })),
+      byCategory: catTop,
+      payments: pays.rows.map((x) => ({ method: x.method, amount: s(toD(x.v)) })),
       topProducts: top.rows.map((x) => ({
         productId: x.id,
         code: x.code,
@@ -443,7 +506,7 @@ export class ReportsService {
   // ───────────────────────── Chứng từ đã hủy ─────────────────────────
   async cancelledDocs(
     sc: ReportScope,
-    q: { from?: string; to?: string; docType?: string; cursor?: string; limit?: number },
+    q: { from?: string; to?: string; docType?: string; q?: string; cursor?: string; limit?: number },
   ) {
     const to = checkDay(q.to, 'to')
     const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 8)}01`
@@ -465,8 +528,10 @@ export class ReportsService {
          AND (p.cancelled_at AT TIME ZONE ${TZ})::date BETWEEN $2 AND $3
          AND ($4::text IS NULL OR p.doc_type = $4)
          AND ($5::timestamptz IS NULL OR (p.cancelled_at, p.doc_id) < ($5, $6::uuid))
+         AND ($8::text IS NULL OR bo_dau(p.code || ' ' || COALESCE(p.cancel_reason, '') || ' ' || COALESCE(u.display_name, ''))
+               LIKE '%' || bo_dau($8) || '%')
        ORDER BY p.cancelled_at DESC, p.doc_id DESC LIMIT $7`,
-      [sc.branchIds, from, to, q.docType ?? null, c?.t ?? null, c?.id ?? null, limit + 1],
+      [sc.branchIds, from, to, q.docType ?? null, c?.t ?? null, c?.id ?? null, limit + 1, q.q ?? null],
     )
     return toPage(
       r.rows,
@@ -500,7 +565,13 @@ export class ReportsService {
   // ───────────────────────── Bán hàng (tối thiểu) ─────────────────────────
   async sales(
     sc: ReportScope,
-    q: { from?: string; to?: string; groupBy?: 'day' | 'branch' | 'product' | 'staff' | 'channel' },
+    q: {
+      from?: string
+      to?: string
+      groupBy?: 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel'
+      q?: string
+      categoryId?: string
+    },
   ) {
     const to = checkDay(q.to, 'to')
     const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 8)}01`
@@ -511,17 +582,56 @@ export class ReportsService {
       sc.cost ? { cogs: s(n(cogs)), grossProfit: s(net.minus(n(cogs))) } : {}
     if (groupBy === 'staff' || groupBy === 'channel')
       return { from, to, groupBy, showCost: sc.cost, items: await this.salesByDoc(sc, from, to, groupBy) }
-    if (groupBy === 'product') {
+    if (groupBy === 'category') {
+      const params: unknown[] = [sc.branchIds, from, to]
+      const where = productFilter(params, q.q, q.categoryId)
       const r = await this.pool.query<Record<string, string | null>>(
-        `SELECT p.id, p.code, p.name, p.unit_name, (SUM(t.qty_sold) - SUM(t.qty_returned))::text AS qty,
+        `SELECT COALESCE(c.id::text, '-') AS id, COALESCE(c.name, 'Chưa có nhóm') AS name,
+                (SUM(t.qty_sold) - SUM(t.qty_returned))::text AS qty, count(DISTINCT p.id)::text AS pc,
                 SUM(t.revenue_pre_tax)::text AS rev, SUM(t.return_pre_tax)::text AS ret,
                 (SUM(t.cogs) - SUM(t.return_cogs))::text AS cogs
-         FROM daily_product_stats t JOIN products p ON p.id = t.product_id
-         WHERE t.branch_id = ANY($1) AND t.business_date BETWEEN $2 AND $3
-         GROUP BY p.id, p.code, p.name, p.unit_name
+         FROM daily_product_stats t JOIN products p ON p.id = t.product_id LEFT JOIN categories c ON c.id = p.category_id
+         WHERE t.branch_id = ANY($1) AND t.business_date BETWEEN $2 AND $3${where}
+         GROUP BY 1, 2
+         HAVING SUM(t.qty_sold) <> 0 OR SUM(t.qty_returned) <> 0 OR SUM(t.revenue_pre_tax) <> 0 OR SUM(t.return_pre_tax) <> 0
+         ORDER BY SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) DESC, 2 LIMIT 2000`,
+        params,
+      )
+      return {
+        from,
+        to,
+        groupBy,
+        showCost: sc.cost,
+        costRecalculating: await this.recalculating(sc),
+        items: r.rows.map((x) => {
+          const net = n(x.rev).minus(n(x.ret))
+          return {
+            key: x.id!,
+            label: x.name!,
+            qty: s(n(x.qty)),
+            productCount: s(n(x.pc)),
+            revenue: s(n(x.rev)),
+            returnValue: s(n(x.ret)),
+            netRevenue: s(net),
+            ...withCost(net, x.cogs),
+          }
+        }),
+      }
+    }
+    if (groupBy === 'product') {
+      const params: unknown[] = [sc.branchIds, from, to]
+      const where = productFilter(params, q.q, q.categoryId)
+      const r = await this.pool.query<Record<string, string | null>>(
+        `SELECT p.id, p.code, p.name, p.unit_name, c.name AS category_name,
+                (SUM(t.qty_sold) - SUM(t.qty_returned))::text AS qty,
+                SUM(t.revenue_pre_tax)::text AS rev, SUM(t.return_pre_tax)::text AS ret,
+                (SUM(t.cogs) - SUM(t.return_cogs))::text AS cogs
+         FROM daily_product_stats t JOIN products p ON p.id = t.product_id LEFT JOIN categories c ON c.id = p.category_id
+         WHERE t.branch_id = ANY($1) AND t.business_date BETWEEN $2 AND $3${where}
+         GROUP BY p.id, p.code, p.name, p.unit_name, c.name
          HAVING SUM(t.qty_sold) <> 0 OR SUM(t.qty_returned) <> 0 OR SUM(t.revenue_pre_tax) <> 0 OR SUM(t.return_pre_tax) <> 0
          ORDER BY SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) DESC, p.code LIMIT 2000`,
-        [sc.branchIds, from, to],
+        params,
       )
       return {
         from,
@@ -534,6 +644,7 @@ export class ReportsService {
             key: x.id!,
             label: `${x.code} — ${x.name}`,
             unitName: x.unit_name,
+            categoryName: x.category_name,
             qty: s(n(x.qty)),
             revenue: s(n(x.rev)),
             returnValue: s(n(x.ret)),
@@ -776,15 +887,7 @@ export class ReportsService {
     if (from > to) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
     if (addDays(from, 366) < to) throw new DomainError('VALIDATION_FAILED', 'Tối đa 1 năm mỗi lần xem')
     const params: unknown[] = [sc.branchIds, from, addDays(to, 1)]
-    const extra: string[] = []
-    if (q.q?.trim()) {
-      params.push(`%${q.q.trim()}%`)
-      extra.push(`(p.code ILIKE $${params.length} OR p.name ILIKE $${params.length})`)
-    }
-    if (q.categoryId) {
-      params.push(q.categoryId)
-      extra.push(`p.category_id = $${params.length}`)
-    }
+    const filter = productFilter(params, q.q, q.categoryId)
     const start = `($2::date::timestamp AT TIME ZONE ${TZ})`
     const end = `($3::date::timestamp AT TIME ZONE ${TZ})`
     const r = await this.pool.query<{
@@ -813,7 +916,7 @@ export class ReportsService {
        FROM ids JOIN products p ON p.id = ids.product_id
        LEFT JOIN op o ON o.product_id = ids.product_id
        LEFT JOIN per ON per.product_id = ids.product_id
-       ${extra.length ? `WHERE ${extra.join(' AND ')}` : ''}
+       WHERE TRUE${filter}
        ORDER BY p.code LIMIT 20000`,
       params,
     )
