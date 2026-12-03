@@ -77,6 +77,78 @@
         ]
       }
     },
+    "/api/v1/auth/handoff": {
+      "post": {
+        "operationId": "AuthController_handoff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "platform/auth"
+        ]
+      }
+    },
+    "/api/v1/auth/pos-session": {
+      "post": {
+        "operationId": "AuthController_posSession",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "platform/auth"
+        ]
+      }
+    },
+    "/api/v1/auth/handoff/exchange": {
+      "post": {
+        "operationId": "AuthController_exchange",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandoffExchangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "platform/auth"
+        ]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
@@ -12096,6 +12168,53 @@
         },
         "required": [
           "refreshToken"
+        ]
+      },
+      "PosSessionDto": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "type": "string",
+            "description": "Mã cài đặt do máy bán tự sinh (uuid), lưu trên trình duyệt"
+          },
+          "branchId": {
+            "type": "string",
+            "description": "Chi nhánh muốn bán"
+          },
+          "deviceName": {
+            "type": "string",
+            "description": "Tên máy khi tự đăng ký lần đầu"
+          }
+        },
+        "required": [
+          "installId",
+          "branchId"
+        ]
+      },
+      "HandoffExchangeDto": {
+        "type": "object",
+        "properties": {
+          "installId": {
+            "type": "string",
+            "description": "Mã cài đặt do máy bán tự sinh (uuid), lưu trên trình duyệt"
+          },
+          "branchId": {
+            "type": "string",
+            "description": "Chi nhánh muốn bán"
+          },
+          "deviceName": {
+            "type": "string",
+            "description": "Tên máy khi tự đăng ký lần đầu"
+          },
+          "handoffToken": {
+            "type": "string",
+            "description": "Vé chuyển phiên từ trang quản lý (POST /auth/handoff)"
+          }
+        },
+        "required": [
+          "installId",
+          "branchId",
+          "handoffToken"
         ]
       },
       "OtpDto": {

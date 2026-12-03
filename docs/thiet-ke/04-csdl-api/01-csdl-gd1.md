@@ -139,6 +139,7 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 | `last_seen_at` | timestamptz | NULL | | |
 | `last_clock_offset_ms` | bigint | NULL | | giờ máy chủ − giờ máy (12 §6.3) |
 | `last_device_seq` | bigint | NN | 0 | số HDO lớn nhất đã nhận |
+| `install_id` | uuid | NULL | | KV01 (CR-017): mã cài đặt máy bán tự sinh → máy tự đăng ký; UNIQUE khi khác NULL. `branch_id` = chi nhánh đang bán (đổi tại chỗ) |
 
 ### 1.12 `settings` ⇣
 Khối DM · `scope text NN CHECK IN ('SYSTEM','BRANCH')` · `branch_id uuid NULL` · `key text NN` · `value jsonb NN` · `txid`. UNIQUE NULLS NOT DISTINCT (`scope`, `branch_id`, `key`). CHECK (`scope`='SYSTEM') = (`branch_id` IS NULL). Danh sách khóa + giá trị mặc định: mục 14.

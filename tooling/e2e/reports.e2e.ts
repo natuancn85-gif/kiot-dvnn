@@ -4,6 +4,7 @@
  */
 import { type APIRequestContext, expect, request, test } from '@playwright/test'
 import { API_PORT } from './env'
+import { pickBranch } from './web-branch'
 
 const API = `http://localhost:${API_PORT}`
 const RUN = Date.now().toString().slice(-6)
@@ -79,7 +80,7 @@ test('Tổng quan, cuối ngày, chứng từ đã hủy, bán hàng theo hàng'
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
   await expect(page.getByTestId('kpis')).toContainText('Doanh thu thuần hôm nay')
   await expect(page.getByRole('img', { name: 'Doanh thu thuần theo giờ' })).toBeVisible()

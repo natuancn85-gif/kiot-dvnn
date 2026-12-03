@@ -14,3 +14,14 @@ export async function ensureShiftOpen(page: Page, openingCash = '500000') {
     await expect(closeBtn).toBeVisible()
   }
 }
+
+/** KV01: máy bán tự đăng ký khi vào bán hàng → đọc mã máy (M…) của phiên đang mở trên trang. */
+export async function posDeviceCode(
+  page: Page,
+  call: (method: 'GET', path: string) => Promise<{ items: { id: string; code: string }[] }>,
+): Promise<string> {
+  const id = await page.evaluate(() => localStorage.getItem('kiot.pos.device'))
+  const d = (await call('GET', '/api/v1/platform/devices')).items.find((x) => x.id === id)
+  if (!d) throw new Error(`Không thấy máy bán ${id}`)
+  return d.code
+}

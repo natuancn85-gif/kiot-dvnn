@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField } from '@kiot/ui'
+import { api } from '../lib/api'
 import { useSession } from '../lib/session'
 
 export function LoginPage() {
@@ -24,7 +25,13 @@ export function LoginPage() {
             setErr(null)
             try {
               const r = await s.login({ username, password, otp: needOtp ? otp : undefined })
-              nav(r.branches.length > 1 ? '/choose-branch' : '/', { replace: true })
+              // Như KiotViet: vào thẳng chi nhánh làm gần nhất (hoặc chi nhánh đầu tiên đang hoạt động);
+              // đổi chi nhánh bằng ô chọn trên thanh trên, không phải ra ngoài chọn lại.
+              if (!api.branchId) {
+                const b = r.branches.find((x) => x.status === 'ACTIVE') ?? r.branches[0]
+                if (b) await s.switchBranch(b.id)
+              }
+              nav('/', { replace: true })
             } catch (x) {
               if (x instanceof ApiError && x.code === 'TWO_FACTOR_REQUIRED') setNeedOtp(true)
               else setErr(x)

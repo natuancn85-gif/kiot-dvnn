@@ -12,6 +12,9 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
+  // Mọi file test dùng chung 1 CSDL, cùng thu ngân / chi nhánh / máy bán và đọc "hóa đơn mới nhất", báo cáo trong ngày, ca đang mở…
+  // Chạy song song nhiều file thì test này thấy hóa đơn / tiền ca / doanh thu của test kia → lỗi ngẫu nhiên trên CI. Chạy lần lượt.
+  workers: 1,
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]]
     : 'list',
@@ -43,7 +46,11 @@ export default defineConfig({
       command: 'pnpm exec vite',
       cwd: `${root}apps/web`,
       url: `http://localhost:${WEB_PORT}`,
-      env: { WEB_PORT: String(WEB_PORT), API_URL: `http://localhost:${API_PORT}` },
+      env: {
+        WEB_PORT: String(WEB_PORT),
+        API_URL: `http://localhost:${API_PORT}`,
+        VITE_POS_URL: `http://localhost:${POS_PORT}`,
+      },
       reuseExistingServer: false,
       timeout: 60_000,
     },

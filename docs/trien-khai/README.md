@@ -21,7 +21,7 @@ Có 2 môi trường chạy song song trên cùng máy: **chinh** (chính thức
 3. Đăng nhập dữ liệu mẫu: `admin` / `123456` (Chủ cửa hàng — app bắt bật xác thực 2 lớp trước: cài **Google Authenticator** trên điện thoại,
    Tài khoản › Bật xác thực 2 lớp › nhập khóa hiện ra vào app › nhập mã 6 số). Tài khoản `quanly`, `thungan` cùng mật khẩu `123456`.
    **Đổi mật khẩu cả 3 tài khoản ngay** (Tài khoản › Đổi mật khẩu) vì địa chỉ đã mở ra Internet.
-4. Máy bán: mở địa chỉ màn hình bán hàng trên máy tính / máy tính bảng ở quầy → đăng nhập `thungan` + mã máy (`M001`…) → trình duyệt hỏi
+4. Máy bán: mở địa chỉ màn hình bán hàng trên máy tính / máy tính bảng ở quầy → đăng nhập `thungan` (không cần mã máy; hoặc bấm "Bán hàng" ở trang quản lý là vào thẳng) → trình duyệt hỏi
    "Cài đặt app" thì bấm đồng ý (bán được cả khi mất mạng).
 
 Lưu ý khi thử:

@@ -18,3 +18,36 @@ export const saveDeviceCode = (c: string) => {
     /* bỏ qua */
   }
 }
+
+/**
+ * Mã cài đặt của máy bán (KV01): do máy tự sinh 1 lần, lưu trên trình duyệt. Máy chủ dùng mã này tự đăng ký máy bán
+ * (mã M… tự đánh số) — người dùng không phải khai báo mã máy.
+ */
+const INSTALL_ID = 'kiot.pos.installId'
+export const installId = (): string => {
+  try {
+    let v = localStorage.getItem(INSTALL_ID)
+    if (!v) {
+      v = crypto.randomUUID()
+      localStorage.setItem(INSTALL_ID, v)
+    }
+    return v
+  } catch {
+    return crypto.randomUUID()
+  }
+}
+/** Tên máy khi tự đăng ký lần đầu (hiện ở Thiết lập → Máy bán). */
+export const deviceName = (): string => {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  const os = /iPhone|iPad/.test(ua)
+    ? 'iPad/iPhone'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /Mac/.test(ua)
+        ? 'Mac'
+        : /Windows/.test(ua)
+          ? 'Windows'
+          : 'Máy'
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''
+  return `Máy bán ${os}${br ? ' ' + br : ''}`
+}

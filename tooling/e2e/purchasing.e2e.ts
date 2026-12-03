@@ -1,12 +1,13 @@
 /** S09: lập phiếu nhập trên web → hoàn thành → thẻ kho thấy dòng mới; công nợ NCC tăng phần chưa trả. */
 import { expect, test } from '@playwright/test'
+import { pickBranch } from './web-branch'
 
 test('nhập 12 hộp bánh giá 28.000, trả 100.000 → thẻ kho +12, phiếu ở danh sách', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 
   await page.goto('/purchase-receipts')

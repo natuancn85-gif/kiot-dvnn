@@ -4,7 +4,7 @@
  */
 import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test'
 import { API_PORT, POS_PORT } from './env'
-import { ensureShiftOpen } from './pos-shift'
+import { ensureShiftOpen, posDeviceCode } from './pos-shift'
 
 const API = `http://localhost:${API_PORT}`
 const POS = `http://localhost:${POS_PORT}`
@@ -57,7 +57,6 @@ test.beforeAll(async () => {
     { action: 'complete', warehouseId: wh, lines: [{ productId, qty: '3', unitPrice: '8000' }] },
     crypto.randomUUID(),
   )
-  device = (await call('POST', '/api/v1/platform/devices', { name: `Quầy offline E2E ${RUN}` })).code
 })
 test.afterAll(async () => ctx.dispose())
 
@@ -72,10 +71,9 @@ test('rút mạng giữa lúc bán, bán 5 hóa đơn, cắm lại mạng → m�
   await page.getByLabel('Tên đăng nhập').fill('thungan')
   await page.keyboard.press('Tab')
   await page.keyboard.type('123456')
-  await page.keyboard.press('Tab')
-  await page.keyboard.type(device)
   await page.keyboard.press('Enter')
   await expect(search(page)).toBeEnabled({ timeout: 30_000 })
+  device = await posDeviceCode(page, call)
   await ensureShiftOpen(page)
   const net = page.getByRole('status', { name: 'Trạng thái mạng' })
   await expect(net).toHaveText('Online')

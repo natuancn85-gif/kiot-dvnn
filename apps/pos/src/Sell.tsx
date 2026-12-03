@@ -103,7 +103,18 @@ const lsSet = (k: string, v: string) => {
   }
 }
 
-export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
+export function Sell({
+  me,
+  onLogout,
+  onSwitchBranch,
+  switching = false,
+}: {
+  me: MeDto
+  onLogout: () => void
+  /** Đổi chi nhánh tại chỗ (KV01) — lỗi (vd. còn hóa đơn offline chưa gửi) ném ra để báo. */
+  onSwitchBranch?: (branchId: string) => Promise<void>
+  switching?: boolean
+}) {
   const toast = useToast()
   const online = useOnline()
   const branchId = me.branchId!
@@ -707,6 +718,29 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
             +
           </button>
         </div>
+        {onSwitchBranch && me.branches.length > 1 ? (
+          <select
+            className="p-wh"
+            aria-label="Chi nhánh"
+            title={online ? 'Đổi chi nhánh (không cần đăng nhập lại)' : 'Đổi chi nhánh cần có mạng'}
+            value={branchId}
+            disabled={!online || switching}
+            onChange={(e) => {
+              onSwitchBranch(e.target.value).catch((x: unknown) => toast.error(errorText(x)))
+            }}
+          >
+            {me.branches.map((b) => (
+              <option key={b.id} value={b.id} disabled={b.status !== 'ACTIVE'}>
+                {b.name}
+                {b.status !== 'ACTIVE' ? ' (ngừng)' : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="p-whname" title="Chi nhánh">
+            {branch?.name ?? ''}
+          </span>
+        )}
         {catalog && catalog.warehouses.length > 1 ? (
           <select
             className="p-wh"
@@ -1308,6 +1342,7 @@ export function Sell({ me, onLogout }: { me: MeDto; onLogout: () => void }) {
           open={custOpen}
           catalog={catalog}
           canCreate={perms.has('partners.customer.create')}
+          canEdit={perms.has('partners.customer.update')}
           online={online}
           onClose={() => setCustOpen(false)}
           onPick={(c) => {

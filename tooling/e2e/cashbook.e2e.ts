@@ -1,12 +1,13 @@
 /** S08: thêm NCC → nhập nợ đầu kỳ → thanh toán 1 phần → nợ giảm, sổ quỹ có phiếu chi. */
 import { expect, test } from '@playwright/test'
+import { pickBranch } from './web-branch'
 
 test('NCC: nợ đầu kỳ 1tr, trả 400k → còn 600k; sổ quỹ hiện phiếu chi', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Tên đăng nhập').fill('admin')
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.getByRole('button', { name: /CN1/ }).click()
+  await pickBranch(page, /CN1/)
   await expect(page.getByRole('heading', { name: 'Tổng quan' })).toBeVisible()
 
   await page.goto('/suppliers')

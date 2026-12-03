@@ -174,3 +174,20 @@ export function useOfflineQueue(online: boolean, onSent: (r: FlushResult) => voi
   }, [kick])
   return { ...state, kick, refresh }
 }
+
+/**
+ * Trước khi đổi chi nhánh / đổi máy (KV01): hóa đơn offline chờ gửi phải gửi xong bằng phiên hiện tại
+ * (chúng thuộc máy + chi nhánh cũ). Trả số còn chờ và chi nhánh của chúng (0 = đổi được).
+ */
+export async function flushBeforeSwitch(): Promise<{ pending: number; branchId: string | null }> {
+  let pend = await db.queue.where('status').anyOf('PENDING', 'SENDING').toArray()
+  if (pend.length) {
+    try {
+      await flushQueue()
+    } catch {
+      /* lỗi mạng → còn chờ */
+    }
+    pend = await db.queue.where('status').anyOf('PENDING', 'SENDING').toArray()
+  }
+  return { pending: pend.length, branchId: pend[0]?.branchId ?? null }
+}

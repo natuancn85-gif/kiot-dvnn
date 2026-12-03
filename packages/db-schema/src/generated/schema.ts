@@ -180,7 +180,9 @@ export const devices = pgTable("devices", {
 	lastClockOffsetMs: bigint("last_clock_offset_ms", { mode: "number" }),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	lastDeviceSeq: bigint("last_device_seq", { mode: "number" }).default(0).notNull(),
+	installId: uuid("install_id"),
 }, (table) => [
+	uniqueIndex("devices_install_id_uq").using("btree", table.installId.asc().nullsLast().op("uuid_ops")).where(sql`(install_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.branchId],
 			foreignColumns: [branches.id],

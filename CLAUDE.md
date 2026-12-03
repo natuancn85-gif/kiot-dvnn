@@ -76,6 +76,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Thử tải / sự cố (từ S20): đổi phần ghi sổ, tính lại giá vốn, đồng bộ → chạy `pnpm tai` (nhỏ: `--chi-nhanh 3 --ma-hang 300 --phut 0.3`),
   bất biến cuối phải 0 lỗi. Tính ngay (`recalcInline`) giữ khóa tư vấn `recalc:<hàng>:<chi nhánh>` chung với `CostRecalcWorker`; worker đang giữ
   → xếp hàng, không tính ngay. Thân lệnh tối đa 10 MB (`BODY_LIMIT`); phiếu tối đa 1.000 dòng. Pool CSDL có người nghe `error` cho cả kết nối đang dùng.
+- Máy bán (từ KV01 — CR-017): không khai báo mã máy. POS vào bằng `POST /auth/handoff/exchange` (vé 60 giây từ trang quản lý, `#vao=…&cn=…`)
+  hoặc `POST /auth/pos-session` (sau đăng nhập / đổi chi nhánh); máy tìm theo `installId` (localStorage `kiot.pos.installId`), chưa có → tự tạo M….
+  Đổi chi nhánh = cùng máy chuyển `branch_id`, phiên mới, phiên cũ đóng; còn hóa đơn offline chờ gửi → gửi xong mới đổi. Vé `typ: 'handoff'` không dùng làm token.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
 - Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên
