@@ -698,7 +698,7 @@ export function OrdersPage() {
     return () => clearTimeout(t)
   }, [status, q, s.branchId])
   return (
-    <>
+    <div className="k-page">
       <PageHeader
         title="Đặt hàng"
         actions={s.can('sales.order.create') && <Button onClick={() => setCreating(true)}>+ Đặt hàng</Button>}
@@ -781,6 +781,6 @@ export function OrdersPage() {
           }}
         />
       )}
-    </>
+    </div>
   )
 }

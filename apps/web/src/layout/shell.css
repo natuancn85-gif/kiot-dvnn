@@ -741,3 +741,26 @@ body {
     max-width: 150px;
   }
 }
+
+/* Điểm nhấn 12/2026: mục đang chọn ở thanh trên được tô màu rõ */
+.w-nav__btn.active {
+  background: #dce5fb;
+  color: var(--k-primary-dark);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--k-primary);
+}
+.w-nav__drop a.active {
+  background: var(--k-primary-soft);
+  color: var(--k-primary-dark);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--k-primary);
+}
+.w-branch {
+  background: var(--k-primary-soft);
+  border-color: #c4d2f5;
+  color: var(--k-primary-dark);
+  font-weight: 600;
+}
+.w-branch:hover {
+  border-color: var(--k-primary);
+}

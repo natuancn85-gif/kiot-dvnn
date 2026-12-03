@@ -59,7 +59,7 @@ export function EmptyState({ children }: { children?: ReactNode }) {
 export function Card({ children, title }: { children: ReactNode; title?: ReactNode }) {
   return (
     <div className="k-card">
-      {title && <div style={{ fontWeight: 600, marginBottom: 10 }}>{title}</div>}
+      {title && <div className="k-card__title">{title}</div>}
       {children}
     </div>
   )
