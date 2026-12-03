@@ -1,4 +1,4 @@
-/** G1 (CR-038) — tính chấm công + phiếu lương. */
+/** NV1 (CR-038) — tính chấm công + phiếu lương. */
 import { describe, expect, it } from 'vitest'
 import {
   type AttendanceEntry,

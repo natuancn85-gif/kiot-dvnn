@@ -85,6 +85,13 @@ const OfflineIssuesPage = lazy(() =>
   import('./sync/OfflinePages').then((m) => ({ default: m.OfflineIssuesPage })),
 )
 
+// NV1 (CR-038): nhân viên.
+const EmployeesPage = lazy(() => import('./hr/EmployeesPage').then((m) => ({ default: m.EmployeesPage })))
+const SchedulePage = lazy(() => import('./hr/TimekeepingPage').then((m) => ({ default: m.SchedulePage })))
+const TimesheetPage = lazy(() => import('./hr/TimekeepingPage').then((m) => ({ default: m.TimesheetPage })))
+const PaysheetsPage = lazy(() => import('./hr/PaysheetsPage').then((m) => ({ default: m.PaysheetsPage })))
+const CommissionPage = lazy(() => import('./hr/CommissionPage').then((m) => ({ default: m.CommissionPage })))
+
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
   '/price-books': <PriceBooksPage />,
@@ -127,4 +134,9 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/transfers': <TransfersPage />,
   '/transfers/new': <TransferEditorPage key="new" />,
   '/transfers/:id/edit': <TransferEditorPage key="edit" />,
+  '/employees': <EmployeesPage />,
+  '/employees/schedule': <SchedulePage />,
+  '/employees/timesheet': <TimesheetPage />,
+  '/employees/paysheets': <PaysheetsPage />,
+  '/employees/commission': <CommissionPage />,
 }

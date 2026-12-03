@@ -1,5 +1,5 @@
 /**
- * Bảng lương + phiếu lương + trả lương (G1 — CR-038, học theo KiotViet "Nhân viên → Bảng lương").
+ * Bảng lương + phiếu lương + trả lương (NV1 — CR-038, học theo KiotViet "Nhân viên → Bảng lương").
  * - Bảng lương = 1 chi nhánh × 1 kỳ làm việc; gồm phiếu lương của nhân viên có chi nhánh trả lương là chi nhánh đó.
  * - Trạng thái: DRAFT "Tạm tính" (tải lại được, sửa thưởng / giảm trừ khác) → LOCKED "Đã chốt lương" (trả lương) / CANCELLED.
  * - Tiền tính bằng `computePayslip` (domain-core) từ thiết lập lương, chấm công, doanh thu cá nhân (hóa đơn có người bán là
@@ -91,6 +91,17 @@ const SLIP_SELECT = `SELECT p.*, p.revenue::text AS r_revenue, p.base_salary::te
     s.code AS sheet_code, s.status AS sheet_status, to_char(s.period_start, 'YYYY-MM-DD') AS ps, to_char(s.period_end, 'YYYY-MM-DD') AS pe,
     e.code AS emp_code, e.name AS emp_name
   FROM payslips p JOIN paysheets s ON s.id = p.paysheet_id JOIN employees e ON e.id = p.employee_id`
+
+const vn = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+/** Tên mặc định: trọn 1 tháng → "Bảng lương tháng 12/2026", còn lại → "Bảng lương 01/12/2026 – 15/12/2026". */
+export function defaultName(from: string, to: string): string {
+  const next = new Date(`${to}T00:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  const fullMonth = from.endsWith('-01') && from.slice(0, 7) === to.slice(0, 7) && next.getUTCDate() === 1
+  return fullMonth
+    ? `Bảng lương tháng ${from.slice(5, 7)}/${from.slice(0, 4)}`
+    : `Bảng lương ${vn(from)} – ${vn(to)}`
+}
 
 /** Khóa con (UUID) suy từ Idempotency-Key + phiếu lương: trả nhiều phiếu một lệnh, gửi lại vẫn ra đúng phiếu chi cũ. */
 export function derivedKey(key: string, part: string): string {
@@ -424,7 +435,7 @@ export class PayrollService {
         [
           id,
           code,
-          b.name?.trim() || `Bảng lương ${from} → ${to}`,
+          b.name?.trim() || defaultName(from, to),
           branchId,
           from,
           to,

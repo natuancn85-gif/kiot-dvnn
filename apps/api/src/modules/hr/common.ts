@@ -1,4 +1,4 @@
-/** Tiện ích chung của module Nhân viên (G1 — CR-038). */
+/** Tiện ích chung của module Nhân viên (NV1 — CR-038). */
 import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import type { DbClient, DbPool } from '../../db.provider'

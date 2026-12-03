@@ -10,6 +10,7 @@ export type Schemas = components['schemas']
 /** Kiểu body gửi lên theo tên DTO trong OpenAPI, vd. Body<'CreateUserDto'>. */
 export type Body<K extends keyof Schemas> = Schemas[K]
 export * from './dto'
+export * from './dto-nhan-vien'
 export {
   ApiClient,
   ApiError,

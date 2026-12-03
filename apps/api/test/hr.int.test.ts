@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test đọc JSON trả về */
 /**
- * G1 (CR-038) — Nhân viên theo nghiệp vụ KiotViet: hồ sơ + thiết lập lương, ca, lịch, chấm công (muộn / làm thêm / nghỉ),
+ * NV1 (CR-038) — Nhân viên theo nghiệp vụ KiotViet: hồ sơ + thiết lập lương, ca, lịch, chấm công (muộn / làm thêm / nghỉ),
  * bảng hoa hồng (theo hàng + nhóm hàng), bảng lương (tạm tính → chốt → trả lương bằng phiếu chi sổ quỹ),
  * chặn tính trùng kỳ, khóa chấm công kỳ đã chốt, gửi lại cùng khóa không chi 2 lần, hủy phiếu chi → còn phải trả lại.
  * Bất biến sau mỗi kịch bản (phiếu chi lương đi qua bộ ghi sổ).
@@ -78,7 +78,7 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(async () => T?.close())
 
-describe('G1 — Nhân viên', () => {
+describe('NV1 — Nhân viên', () => {
   it('thu ngân không có quyền xem nhân viên; tạo ca, bảng hoa hồng, nhân viên + thiết lập lương', async () => {
     expect((await T.api('GET', `${HR}/employees`, H({ token: cashier }))).status).toBe(403)
 

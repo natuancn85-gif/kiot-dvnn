@@ -15,6 +15,7 @@ import {
   UserRound,
   Users,
   Wallet,
+  IdCard,
 } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import type { NotificationDto, Page } from '@kiot/api-client'
@@ -141,6 +142,7 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
   'Mua hàng': Truck,
   'Khách hàng': Users,
   'Đối tác': Users,
+  'Nhân viên': IdCard,
   'Sổ quỹ': Wallet,
   'Báo cáo': BarChart3,
   'Bán online': BookOpen,

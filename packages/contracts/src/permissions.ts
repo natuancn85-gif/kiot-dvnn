@@ -56,7 +56,7 @@ export const PERMISSIONS = [
   // Gói 2 (CR-020): khuyến mại, voucher.
   ...expand('marketing.promotion', ['view', 'manage']),
   ...expand('marketing.voucher', ['view', 'manage']),
-  // G1 (CR-038): nhân viên — hồ sơ, chấm công (ca / lịch / bảng chấm công), bảng lương, hoa hồng.
+  // NV1 (CR-038): nhân viên — hồ sơ, chấm công (ca / lịch / bảng chấm công), bảng lương, hoa hồng.
   ...expand('hr.employee', ['view', 'manage']),
   ...expand('hr.timekeeping', ['view', 'manage']),
   ...expand('hr.paysheet', ['view', 'manage', 'pay']),

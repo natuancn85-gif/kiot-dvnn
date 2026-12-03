@@ -1,4 +1,4 @@
--- G1 — Nhân viên (CR-038, học theo nghiệp vụ KiotViet): hồ sơ nhân viên, ca làm việc, lịch làm việc, chấm công,
+-- NV1 — Nhân viên (CR-038, học theo nghiệp vụ KiotViet): hồ sơ nhân viên, ca làm việc, lịch làm việc, chấm công,
 -- bảng hoa hồng, bảng lương + phiếu lương. Thanh toán lương = phiếu chi sổ quỹ (cash_docs.related_doc_type = 'PAYSLIP').
 -- Chỉ THÊM bảng → tương thích ngược khi 2 bản API thay phiên (S21). Số 0020 (0019 dành cho Thuế & Kế toán).
 
@@ -18,11 +18,12 @@ CREATE TABLE commission_table_items (
   table_id uuid NOT NULL REFERENCES commission_tables(id) ON DELETE CASCADE,
   product_id uuid NULL REFERENCES products(id),
   category_id uuid NULL REFERENCES categories(id),
-  -- PERCENT: % doanh thu dòng; AMOUNT: VNĐ / 1 đơn vị bán.
+  -- PERCENT: commission_ratio = % doanh thu dòng; AMOUNT: amount = VNĐ / 1 đơn vị bán.
   kind text NOT NULL CHECK (kind IN ('PERCENT','AMOUNT')),
-  value numeric(18,4) NOT NULL CHECK (value >= 0),
+  commission_ratio numeric(9,4) NULL CHECK (commission_ratio BETWEEN 0 AND 100),
+  amount numeric(18,2) NULL CHECK (amount >= 0 AND amount = trunc(amount)),
   CHECK ((product_id IS NULL) <> (category_id IS NULL)),
-  CHECK (kind = 'AMOUNT' OR value <= 100)
+  CHECK ((kind = 'PERCENT') = (commission_ratio IS NOT NULL) AND (kind = 'AMOUNT') = (amount IS NOT NULL))
 );
 CREATE UNIQUE INDEX commission_items_product_uq ON commission_table_items (table_id, product_id) WHERE product_id IS NOT NULL;
 CREATE UNIQUE INDEX commission_items_category_uq ON commission_table_items (table_id, category_id) WHERE category_id IS NOT NULL;

@@ -1,5 +1,5 @@
 /**
- * Nhân viên — tính chấm công và phiếu lương (G1 — CR-038). Hàm thuần, chạy được ở trình duyệt (xem trước) và máy chủ.
+ * Nhân viên — tính chấm công và phiếu lương (NV1 — CR-038). Hàm thuần, chạy được ở trình duyệt (xem trước) và máy chủ.
  * Nghiệp vụ học theo KiotViet: lương chính theo ca / giờ / ngày công chuẩn / cố định, làm thêm giờ, thưởng theo doanh thu,
  * hoa hồng theo bảng hoa hồng, phụ cấp, giảm trừ (đi muộn, về sớm, cố định). Mọi khoản làm tròn VNĐ (nửa lên) TỪNG khoản
  * rồi mới cộng — tổng = Σ khoản đã làm tròn.

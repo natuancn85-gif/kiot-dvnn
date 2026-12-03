@@ -494,3 +494,23 @@ S18 — đổi thời gian giao dịch (CR-014):
 - `GET /sales/orders?status=a,b`: nhiều trạng thái (+ `OPEN_ONLY`); dòng `phone`, `invoiceCodes`, `waitDays`.
 - `GET /catalog/price-books/:id/items`: dòng `onHand`, `lastPurchasePrice` (cần `cost.view`).
 
+### NV1 — Nhân viên (CR-038)
+
+Mọi route `X-Branch-Id` (chi nhánh đang làm). Danh sách nhân viên = làm việc ở chi nhánh; bảng lương = chi nhánh trả lương.
+
+| Phương thức | Đường dẫn | Quyền |
+|---|---|---|
+| GET / POST | `/api/v1/hr/employees` (`q`, `status`) | `hr.employee.view` / `hr.employee.manage` |
+| GET / PUT / DELETE | `/api/v1/hr/employees/:id` (xóa = ẩn; còn nợ lương → `ENTITY_IN_USE`) | như trên |
+| GET | `/api/v1/hr/employees/:id/payslips` → `{ items, owed }` | `hr.paysheet.view` |
+| GET / POST / PUT / DELETE | `/api/v1/hr/shifts[/:id]` (`all=true` gồm ca ngừng) | `hr.timekeeping.view` / `.manage` |
+| GET / POST | `/api/v1/hr/schedules` (`from`, `to` ≤ 92 ngày; POST `employeeIds`, `shiftIds`, `from`, `to`, `weekdays`) | như trên |
+| POST | `/api/v1/hr/schedules/remove` `{ ids }` | `hr.timekeeping.manage` |
+| GET / PUT | `/api/v1/hr/attendances` (PUT = chấm 1 ô, tính muộn / sớm / làm thêm) | `hr.timekeeping.view` / `.manage` |
+| POST / DELETE | `/api/v1/hr/attendances/bulk` · `/api/v1/hr/attendances/:id` | `hr.timekeeping.manage` |
+| GET / POST / PUT / DELETE | `/api/v1/hr/commission-tables[/:id]` | `hr.commission.view` / `.manage` |
+| GET / POST | `/api/v1/hr/paysheets[/:id]` (POST `periodStart`, `periodEnd`, `employeeIds?`) | `hr.paysheet.view` / `.manage` |
+| POST | `/api/v1/hr/paysheets/:id/recalc` · `/lock` · `/cancel` | `hr.paysheet.manage` |
+| PUT | `/api/v1/hr/payslips/:id` (`extraBonus`, `extraDeduction`, `note` — bảng tạm tính) | `hr.paysheet.manage` |
+| POST | `/api/v1/hr/paysheets/:id/pay` `{ fundId, method?, note?, items: [{ payslipId, amount }] }` — **Idempotency-Key**; mỗi phiếu lương 1 phiếu chi (id = khóa con suy từ khóa) | `hr.paysheet.pay` + `cashbook.payment.create` |
+

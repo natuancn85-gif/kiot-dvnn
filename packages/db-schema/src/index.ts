@@ -90,7 +90,7 @@ export {
   userPermissionOverrides,
   customerGroupMembers,
   invariantRuns,
-  // G1 (CR-038): nhân viên.
+  // NV1 (CR-038): nhân viên.
   commissionTables,
   commissionTableItems,
   employees,

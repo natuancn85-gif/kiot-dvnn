@@ -119,6 +119,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - CR-036 (12/2026): ô chọn phạm vi chi nhánh ở trang báo cáo / danh sách dùng `BranchPicker` + `useBranchScope` (`apps/web/src/lib`), không tự
   làm ô "đang làm / toàn chuỗi". Báo cáo mới: thẻ tổng `SumCards` + `sums` của `DataTable`; tìm hàng qua `q` (`productMatchSql`).
   Thông báo mới (mẫu `template`) phải thêm câu vào `features/platform/notification-text.ts`; trạng thái mới thêm vào `STATUS_LABEL` (`@kiot/ui`).
+- Nhân viên (NV1 — CR-038): lương chỉ tính bằng `computePayslip` (domain-core); trả lương = phiếu chi sổ quỹ qua `CashDocsService.postCash`
+  với `relatedDocType 'PAYSLIP'`, số đã trả đọc `paidByRelated` (hủy phiếu chi ở Sổ quỹ tự "còn phải trả" lại; sửa phiếu chi lương bị chặn).
+  Doanh thu / hoa hồng theo `invoices.sold_by` của tài khoản liên kết nhân viên. Chấm công trong kỳ bảng lương đã chốt bị khóa.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

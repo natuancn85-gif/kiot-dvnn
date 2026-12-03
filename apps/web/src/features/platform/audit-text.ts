@@ -58,6 +58,14 @@ export const ENTITIES: Record<string, string> = {
   voucher: 'voucher',
   voucher_campaign: 'đợt phát hành voucher',
   warehouse: 'kho',
+  // NV1 (CR-038): nhân viên.
+  employee: 'nhân viên',
+  work_shift: 'ca làm việc (nhân viên)',
+  work_schedule: 'lịch làm việc',
+  attendance: 'chấm công',
+  commission_table: 'bảng hoa hồng',
+  paysheet: 'bảng lương',
+  payslip: 'phiếu lương',
 }
 
 const FIELDS: Record<string, string> = {

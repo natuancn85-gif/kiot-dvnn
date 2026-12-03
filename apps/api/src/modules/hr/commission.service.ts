@@ -1,10 +1,11 @@
 /**
- * Bảng hoa hồng (G1 — CR-038, học theo KiotViet "Nhân viên → Thiết lập hoa hồng"): mỗi bảng gồm các dòng theo hàng hóa
+ * Bảng hoa hồng (NV1 — CR-038, học theo KiotViet "Nhân viên → Thiết lập hoa hồng"): mỗi bảng gồm các dòng theo hàng hóa
  * hoặc nhóm hàng, mức % doanh thu hoặc số tiền / 1 đơn vị bán. Nhân viên gắn 1 bảng trong thiết lập lương.
  * Tìm mức cho 1 hàng: dòng theo hàng trước, không có thì theo nhóm hàng gần nhất (nhóm của hàng → nhóm cha…).
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
+import { toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { AuditService, type AuthContext, newId } from '../platform'
 import { type Db, moneyStr } from './common'
@@ -80,7 +81,7 @@ export class CommissionService {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy bảng hoa hồng')
     const items = await this.pool.query(
       `SELECT i.id, i.product_id, p.code AS product_code, p.name AS product_name, i.category_id, c.name AS category_name,
-              i.kind, i.value::text AS value
+              i.kind, COALESCE(i.commission_ratio, i.amount)::text AS value
          FROM commission_table_items i
          LEFT JOIN products p ON p.id = i.product_id
          LEFT JOIN categories c ON c.id = i.category_id
@@ -103,7 +104,7 @@ export class CommissionService {
         categoryId: i.category_id ?? null,
         categoryName: i.category_name ?? null,
         kind: i.kind,
-        value: i.value,
+        value: toD(i.value).toString(),
       })),
     }
   }
@@ -166,8 +167,9 @@ export class CommissionService {
         )
       if (items.length)
         await tx.query(
-          `INSERT INTO commission_table_items(id, table_id, product_id, category_id, kind, value)
-           SELECT gen_random_uuid(), $1, x.p, x.c, x.k, x.v FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::numeric[]) AS x(p, c, k, v)`,
+          `INSERT INTO commission_table_items(id, table_id, product_id, category_id, kind, commission_ratio, amount)
+           SELECT gen_random_uuid(), $1, x.p, x.c, x.k, CASE WHEN x.k = 'PERCENT' THEN x.v END, CASE WHEN x.k = 'AMOUNT' THEN x.v END
+             FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::numeric[]) AS x(p, c, k, v)`,
           [
             tid,
             items.map((i) => i.productId),
@@ -234,10 +236,10 @@ export class CommissionService {
          SELECT ch.product_id, c.parent_id, ch.depth + 1 FROM chain ch JOIN categories c ON c.id = ch.cat
           WHERE c.parent_id IS NOT NULL AND ch.depth < 20
        ), cand AS (
-         SELECT i.product_id, i.kind, i.value, -1 AS depth FROM commission_table_items i
+         SELECT i.product_id, i.kind, COALESCE(i.commission_ratio, i.amount) AS value, -1 AS depth FROM commission_table_items i
           WHERE i.table_id = $1 AND i.product_id = ANY($2::uuid[])
          UNION ALL
-         SELECT ch.product_id, i.kind, i.value, ch.depth FROM chain ch
+         SELECT ch.product_id, i.kind, COALESCE(i.commission_ratio, i.amount) AS value, ch.depth FROM chain ch
            JOIN commission_table_items i ON i.table_id = $1 AND i.category_id = ch.cat
        )
        SELECT DISTINCT ON (cand.product_id) cand.product_id, cand.kind, cand.value::text AS value

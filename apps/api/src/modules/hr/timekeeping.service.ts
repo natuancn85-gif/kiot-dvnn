@@ -1,5 +1,5 @@
 /**
- * Ca làm việc, lịch làm việc, bảng chấm công (G1 — CR-038, học theo KiotViet "Nhân viên → Lịch làm việc / Bảng chấm công").
+ * Ca làm việc, lịch làm việc, bảng chấm công (NV1 — CR-038, học theo KiotViet "Nhân viên → Lịch làm việc / Bảng chấm công").
  * - Ca thuộc chi nhánh (giờ bắt đầu / kết thúc dạng HH:MM, qua đêm được).
  * - Lịch: xếp nhân viên × ca × ngày; xếp nhiều ngày một lần, lặp theo thứ trong tuần.
  * - Chấm công: mỗi nhân viên × ca × ngày một dòng: Đi làm / Nghỉ có phép / Nghỉ không phép, giờ vào / ra → phút đi muộn,

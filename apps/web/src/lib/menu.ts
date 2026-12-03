@@ -53,6 +53,17 @@ export const MAIN_MENU: MenuGroup[] = [
       { label: 'Voucher', to: '/vouchers', perm: 'marketing.voucher.view' },
     ],
   },
+  // NV1 (CR-038): nhân viên theo nghiệp vụ KiotViet.
+  {
+    label: 'Nhân viên',
+    items: [
+      { label: 'Nhân viên', to: '/employees', perm: 'hr.employee.view' },
+      { label: 'Lịch làm việc', to: '/employees/schedule', perm: 'hr.timekeeping.view' },
+      { label: 'Bảng chấm công', to: '/employees/timesheet', perm: 'hr.timekeeping.view' },
+      { label: 'Bảng lương', to: '/employees/paysheets', perm: 'hr.paysheet.view' },
+      { label: 'Thiết lập hoa hồng', to: '/employees/commission', perm: 'hr.commission.view' },
+    ],
+  },
   { label: 'Sổ quỹ', to: '/cashbook', perm: 'cashbook.fund.view' },
   {
     label: 'Báo cáo',

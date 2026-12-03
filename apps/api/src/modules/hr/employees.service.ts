@@ -1,5 +1,5 @@
 /**
- * Hồ sơ nhân viên + thiết lập lương (G1 — CR-038, học theo KiotViet "Nhân viên → Danh sách nhân viên").
+ * Hồ sơ nhân viên + thiết lập lương (NV1 — CR-038, học theo KiotViet "Nhân viên → Danh sách nhân viên").
  * Nhân viên KHÁC người dùng: có thể liên kết 1 tài khoản đăng nhập (để tính doanh thu / hoa hồng theo người bán).
  * Danh sách theo chi nhánh làm việc; bảng lương lấy nhân viên theo chi nhánh trả lương.
  */

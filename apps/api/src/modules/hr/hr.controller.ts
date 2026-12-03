@@ -1,4 +1,4 @@
-/** API Nhân viên (G1 — CR-038): /api/v1/hr/… — hồ sơ, ca, lịch, chấm công, hoa hồng, bảng lương, trả lương. */
+/** API Nhân viên (NV1 — CR-038): /api/v1/hr/… — hồ sơ, ca, lịch, chấm công, hoa hồng, bảng lương, trả lương. */
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import {
