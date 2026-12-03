@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
 import type {
   CategoryNode,
   ImportResultDto,
@@ -156,7 +157,10 @@ function ProductDetail({
 }) {
   const s = useSession()
   const toast = useToast()
+  const nav = useNavigate()
   const [p, setP] = useState<ProductDto | null>(null)
+  const [copying, setCopying] = useState(false)
+  const [labels, setLabels] = useState(false)
   const [tab, setTab] = useState<'info' | 'stock' | 'card'>('info')
   const [stock, setStock] = useState<StockRowDto[]>([])
   const [card, setCard] = useState<StockCardRowDto[]>([])
@@ -250,6 +254,24 @@ function ProductDetail({
                     <th>Giá vốn</th>
                     <td>{p.cost !== undefined ? formatMoney(p.cost) : '—'}</td>
                   </tr>
+                  <tr>
+                    <th>Định mức tồn</th>
+                    <td>
+                      {p.minQty || p.maxQty
+                        ? `${p.minQty ? formatQty(p.minQty) : '0'} – ${p.maxQty ? formatQty(p.maxQty) : '∞'}`
+                        : '—'}
+                    </td>
+                    <th>Bán trực tiếp</th>
+                    <td>{p.allowsSale ? 'Có' : 'Không'}</td>
+                  </tr>
+                  {p.description && (
+                    <tr>
+                      <th>Mô tả</th>
+                      <td colSpan={3} style={{ whiteSpace: 'pre-wrap' }}>
+                        {p.description}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
               {p.units.length > 0 && (
@@ -281,7 +303,29 @@ function ProductDetail({
                   </table>
                 </>
               )}
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  justifyContent: 'flex-end',
+                  marginTop: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                {s.can('catalog.product.create') && (
+                  <Button
+                    title="Tạo hàng mới từ hàng này (mã hàng, mã vạch để trống)"
+                    onClick={() => setCopying(true)}
+                  >
+                    Sao chép
+                  </Button>
+                )}
+                {s.can('catalog.product.print_label') && (
+                  <Button onClick={() => setLabels(true)}>In tem mã</Button>
+                )}
+                {p.type === 'GOODS' && s.can('purchasing.receipt.create') && (
+                  <Button onClick={() => nav(`/purchase-receipts/new?productId=${p.id}`)}>Nhập hàng</Button>
+                )}
                 {s.can('catalog.product.delete') && (
                   <Button variant="danger" onClick={() => setConfirm('delete')}>
                     Xóa
@@ -374,6 +418,17 @@ function ProductDetail({
               </tbody>
             </table>
           )}
+          <ProductForm
+            open={copying}
+            copyFrom={p}
+            onClose={() => setCopying(false)}
+            onSaved={(np, again) => {
+              if (!again) setCopying(false)
+              onChanged()
+              if (!again) setP(np)
+            }}
+          />
+          {labels && <LabelPrintDialog products={[p]} onClose={() => setLabels(false)} />}
           <ProductForm
             open={edit}
             product={p}
@@ -669,8 +724,8 @@ export function ProductsPage() {
       <ProductForm
         open={creating}
         onClose={() => setCreating(false)}
-        onSaved={() => {
-          setCreating(false)
+        onSaved={(_p, again) => {
+          if (!again) setCreating(false)
           void page.reload()
         }}
       />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { NamedDto, ProductDto, ProductLookupDto } from '@kiot/api-client'
+import type { NamedDto, ProductDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
+import { toD } from '@kiot/domain-core'
 import {
   Button,
   Checkbox,
@@ -14,6 +15,7 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { useSession } from '../../lib/session'
 import { flattenCategories, loadCategories } from './shared'
 
 interface UnitRow {
@@ -76,19 +78,43 @@ const fromProduct = (p?: ProductDto): FormState => ({
   })),
 })
 
-/** Thêm / sửa hàng hóa (đơn vị quy đổi, mã vạch, thuộc tính). Mọi ô số dùng ô nhập chuỗi của @kiot/ui. */
+/** Sao chép (vòng 5 — KV-022): giữ mọi thông tin trừ mã hàng, mã vạch (phải khác hàng gốc). */
+const fromCopy = (p: ProductDto): FormState => {
+  const x = fromProduct(p)
+  return {
+    ...x,
+    code: '',
+    barcode: '',
+    barcodes: '',
+    units: x.units.map((u) => ({ ...u, id: undefined, barcode: '' })),
+  }
+}
+
+/**
+ * Thêm / sửa hàng hóa (đơn vị quy đổi, mã vạch, thuộc tính). Mọi ô số dùng ô nhập chuỗi của @kiot/ui.
+ * Vòng 5 (đối chiếu KiotViet): thêm mới có Giá vốn + Tồn kho ban đầu (phiếu kiểm kho đầu kỳ ở kho mặc định — như Gói 1
+ * ở máy bán), nút "Lưu & tạo thêm", tạo nhóm hàng ngay cạnh ô Nhóm; `copyFrom` = Sao chép hàng.
+ */
 export function ProductForm({
   open,
   product,
+  copyFrom,
   onClose,
   onSaved,
 }: {
   open: boolean
   product?: ProductDto
+  copyFrom?: ProductDto
   onClose: () => void
-  onSaved: (p: ProductDto) => void
+  /** `again`: người dùng bấm "Lưu & tạo thêm" — form đã tự làm trống, chỉ cần tải lại danh sách. */
+  onSaved: (p: ProductDto, again?: boolean) => void
 }) {
   const toast = useToast()
+  const s = useSession()
+  const canOpening =
+    s.can('inventory.stocktake.create') && s.can('inventory.stocktake.complete') && s.can('cost.view')
+  const [cost, setCost] = useState('')
+  const [openQty, setOpenQty] = useState('')
   const [f, setF] = useState<FormState>(fromProduct(product))
   const [cats, setCats] = useState<{ id: string; label: string }[]>([])
   const [brands, setBrands] = useState<NamedDto[]>([])
@@ -98,13 +124,38 @@ export function ProductForm({
   useEffect(() => {
     if (!open) return
     setImage(product?.imageUrl ?? null)
-    setF(fromProduct(product))
+    setF(copyFrom ? fromCopy(copyFrom) : fromProduct(product))
+    setCost('')
+    setOpenQty('')
     setErr(null)
     void loadCategories().then((c) => setCats(flattenCategories(c)))
     void api.get<{ items: NamedDto[] }>('/api/v1/catalog/brands').then((r) => setBrands(r.items))
-  }, [open, product])
+  }, [open, product, copyFrom])
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((x) => ({ ...x, [k]: v }))
-  const save = async () => {
+  /** Tồn đầu khi thêm hàng: phiếu kiểm kho đầu kỳ ở kho mặc định của chi nhánh (giá vốn = giá nhập). */
+  const writeOpening = async (productId: string) => {
+    if (product || !canOpening || f.type !== 'GOODS' || !toD(openQty || '0').gt(0)) return
+    try {
+      const wh = (await api.get<{ items: WarehouseDto[] }>('/api/v1/platform/warehouses')).items.find(
+        (w) => w.branchId === s.branchId && w.isDefault,
+      )
+      if (!wh) throw new Error('Chi nhánh chưa có kho mặc định')
+      await api.command(
+        '/api/v1/inventory/stocktakes',
+        {
+          action: 'complete',
+          warehouseId: wh.id,
+          isOpening: true,
+          note: 'Tồn đầu khi thêm hàng',
+          lines: [{ productId, actualQty: openQty, openingUnitCost: cost || '0' }],
+        },
+        crypto.randomUUID(),
+      )
+    } catch (e) {
+      toast.error(`Đã tạo hàng nhưng chưa ghi được tồn đầu: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  const save = async (again = false) => {
     setBusy(true)
     setErr(null)
     try {
@@ -141,8 +192,23 @@ export function ProductForm({
       const r = product
         ? await api.put<ProductDto>(`/api/v1/catalog/products/${product.id}`, body)
         : await api.post<ProductDto>('/api/v1/catalog/products', body)
+      await writeOpening(r.id)
       toast.success(product ? 'Đã lưu hàng hóa' : `Đã tạo ${r.code}`)
-      onSaved(r)
+      if (again) {
+        // Giữ nhóm / thương hiệu / đơn vị / loại như KiotViet để nhập liền nhiều hàng cùng nhóm.
+        setF({
+          ...fromProduct(),
+          categoryId: f.categoryId,
+          brandId: f.brandId,
+          unitName: f.unitName,
+          type: f.type,
+        })
+        setCost('')
+        setOpenQty('')
+        setImage(null)
+        document.querySelector<HTMLInputElement>('[data-autofocus="product-code"] input')?.focus()
+      }
+      onSaved(r, again)
     } catch (e) {
       setErr(e)
     } finally {
@@ -153,12 +219,19 @@ export function ProductForm({
     <Modal
       open={open}
       wide
-      title={product ? `Sửa hàng ${product.code}` : 'Thêm hàng hóa'}
+      title={
+        product ? `Sửa hàng ${product.code}` : copyFrom ? `Sao chép hàng ${copyFrom.code}` : 'Thêm hàng hóa'
+      }
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Bỏ qua</Button>
-          <Button variant="primary" disabled={busy || !f.name || !f.categoryId} onClick={save}>
+          {!product && (
+            <Button disabled={busy || !f.name || !f.categoryId} onClick={() => void save(true)}>
+              Lưu &amp; tạo thêm
+            </Button>
+          )}
+          <Button variant="primary" disabled={busy || !f.name || !f.categoryId} onClick={() => void save()}>
             Lưu
           </Button>
         </>
@@ -166,16 +239,45 @@ export function ProductForm({
     >
       <ErrorBanner error={err} />
       <div className="k-grid2">
-        <TextField label="Mã hàng (để trống = tự sinh)" value={f.code} onChange={(v) => set('code', v)} />
+        <div data-autofocus="product-code">
+          <TextField
+            label="Mã hàng (để trống = tự sinh)"
+            value={f.code}
+            onChange={(v) => set('code', v)}
+            autoFocus
+          />
+        </div>
         <TextField label="Mã vạch" value={f.barcode} onChange={(v) => set('barcode', v)} />
         <TextField label="Tên hàng *" value={f.name} onChange={(v) => set('name', v)} />
-        <SelectField
-          label="Nhóm hàng *"
-          value={f.categoryId}
-          onChange={(v) => set('categoryId', v)}
-          options={cats.map((c) => ({ value: c.id, label: c.label }))}
-          placeholder="— Chọn nhóm —"
-        />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+          <SelectField
+            label="Nhóm hàng *"
+            value={f.categoryId}
+            onChange={(v) => set('categoryId', v)}
+            options={cats.map((c) => ({ value: c.id, label: c.label }))}
+            placeholder="— Chọn nhóm —"
+          />
+          <div className="k-field">
+            <Button
+              size="sm"
+              title="Tạo nhóm hàng mới"
+              aria-label="Tạo nhóm hàng mới"
+              onClick={async () => {
+                const name = window.prompt('Tên nhóm hàng mới')?.trim()
+                if (!name) return
+                try {
+                  const c = await api.post<{ id: string }>('/api/v1/catalog/categories', { name })
+                  setCats(flattenCategories(await loadCategories()))
+                  set('categoryId', c.id)
+                } catch (e) {
+                  setErr(e)
+                }
+              }}
+            >
+              +
+            </Button>
+          </div>
+        </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
           <SelectField
             label="Thương hiệu"
@@ -224,6 +326,16 @@ export function ProductForm({
         <Field label="Giá bán (bảng giá chung) *">
           <PriceInput aria-label="Giá bán" value={f.basePrice} onChange={(v) => set('basePrice', v)} />
         </Field>
+        {!product && canOpening && f.type === 'GOODS' && (
+          <>
+            <Field label="Giá vốn">
+              <PriceInput aria-label="Giá vốn ban đầu" value={cost} onChange={setCost} />
+            </Field>
+            <Field label="Tồn kho ban đầu">
+              <QtyInput aria-label="Tồn kho ban đầu" value={openQty} onChange={setOpenQty} />
+            </Field>
+          </>
+        )}
         <Field label="Thuế suất VAT (%)">
           <QtyInput
             aria-label="Thuế suất"
