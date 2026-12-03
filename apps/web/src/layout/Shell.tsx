@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronDown,
   ClipboardList,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Package,
@@ -144,6 +145,7 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
   'Sổ quỹ': Wallet,
   'Báo cáo': BarChart3,
   'Bán online': BookOpen,
+  'Thuế & Kế toán': Landmark,
 }
 function NavIcon({ label }: { label: string }) {
   const I = NAV_ICONS[label]

@@ -42,3 +42,12 @@ export {
   type OpenShiftInput,
   type CloseShiftInput,
 } from './shifts.service'
+// CR-037: dữ liệu hóa đơn để lập hóa đơn điện tử (module accounting).
+export {
+  readInvoiceForEInvoice,
+  listInvoicesForEInvoice,
+  type EInvoiceListRow,
+  type EInvoiceSource,
+  type EInvoiceSourceLine,
+  type EInvoiceBuyer,
+} from './einvoice-source'

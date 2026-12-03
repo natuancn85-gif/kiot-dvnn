@@ -90,6 +90,12 @@ export {
   userPermissionOverrides,
   customerGroupMembers,
   invariantRuns,
+  // CR-037: Thuế & Kế toán
+  taxProfiles,
+  taxCategoryGroups,
+  taxDeclarations,
+  einvoiceAccounts,
+  einvoiceDocuments,
 } from './generated/schema'
 export { auditLogs } from './audit-logs'
 export { xid8 } from './types'

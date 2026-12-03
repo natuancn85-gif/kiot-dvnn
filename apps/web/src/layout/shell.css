@@ -1249,3 +1249,26 @@ button.w-bell {
 .k-bento--one {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* CR-037: thêm nhóm "Thuế & Kế toán" (và "Nhân viên") → thanh trên dài hơn. Màn ≤ 1560px: bỏ mũi tên nhóm (rê chuột vẫn mở),
+   ≤ 1440px / 1400px: thu khoảng cách + chữ nhỏ hơn chút để không đè nút "Bán hàng". */
+@media (max-width: 1560px) {
+  .w-nav .w-caret {
+    display: none;
+  }
+}
+@media (max-width: 1440px) {
+  .w-nav__btn {
+    padding: 0 7px;
+    font-size: 14px;
+  }
+  .w-nav {
+    gap: 0;
+  }
+}
+@media (max-width: 1400px) {
+  .w-nav__btn {
+    padding: 0 5px;
+    font-size: 13.5px;
+  }
+}
