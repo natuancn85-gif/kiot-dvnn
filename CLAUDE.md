@@ -106,6 +106,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - H12 (CR-030): bảng dùng chung tự chia trang (15–100 dòng, nhớ ở `k.table.pageSize`) trên các dòng đã tải và tự `onLoadMore` khi cần —
   trang mới cứ truyền `hasMore` / `onLoadMore` như cũ. Lịch sử thao tác hiện câu qua `features/platform/audit-text.ts` (thêm tên trường / đối
   tượng mới vào đó). Chuyển dữ liệu: khách / NCC chi nhánh KiotViet đã ngừng phải `--chi-nhanh-cu` / `--bo-chi-nhanh-cu`, không dồn ngầm.
+- H13 (CR-031): tìm hàng dùng `productMatchSql` / `productRankSql` (`modules/catalog/search-sql.ts`, hàm SQL `bo_dau`) — không dấu, nhiều từ,
+  xếp hạng; máy bán dùng `hangKhop` (domain-core) cùng quy tắc. Ô tìm hàng mới: gọi `/catalog/lookup` hoặc dùng 2 hàm này, không tự viết `LIKE`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

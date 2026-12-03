@@ -21,6 +21,7 @@ import {
 } from '../platform'
 import { CatalogQuery } from './catalog.query'
 import { PriceBookUpdater } from './price-updater'
+import { productMatchSql, productRankSql } from './search-sql'
 
 export interface UnitInput {
   id?: string
@@ -318,12 +319,12 @@ export class ProductsService {
     const sort = SORTS[sortKey] ?? SORTS.code
     const desc = (q.sort ?? '').startsWith('-')
     const cur = decodeCursor<{ code: string; v?: string | null }>(q.cursor)
-    const term = q.q?.trim().toLowerCase() || null
+    // H13: tìm không dấu, nhiều từ, xếp hạng (search-sql.ts). Có từ khóa → lấy hết kết quả theo hạng (≤ 1.000), chia trang theo vị trí.
+    const term = q.q?.trim() || null
     // Lọc tồn: tính trên tồn của chi nhánh / kho (đơn vị cơ bản), qua StockQuery cho từng trang → lấy dư rồi lọc.
     const stockFilter = q.stock && a.branchId ? q.stock : undefined
     const where = `WHERE p.deleted_at IS NULL AND ($1::bool OR p.master_unit_id IS NULL)
-           AND ($2::text IS NULL OR lower(p.code) LIKE '%' || $2 || '%' OR lower(p.full_name) LIKE '%' || $2 || '%' OR p.barcode = $2
-                OR EXISTS (SELECT 1 FROM product_barcodes x WHERE x.product_id = p.id AND x.barcode = $2))
+           AND ($2::text IS NULL OR ${productMatchSql('p', '$2')})
            AND ($3::uuid IS NULL OR p.category_id IN (
                  WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = $3 UNION ALL SELECT c2.id FROM categories c2 JOIN t ON c2.parent_id = t.id)
                  SELECT id FROM t))
@@ -346,6 +347,7 @@ export class ProductsService {
       q.createdTo ?? null,
       q.allowsSale ?? null,
     ]
+    if (term) return this.listRanked(a, q, where, params, sort.expr, desc, limit, stockFilter)
     const cmp = desc ? '<' : '>'
     const dir = desc ? 'DESC' : 'ASC'
     const out: ProductDto[] = []
@@ -416,6 +418,59 @@ export class ProductsService {
           ? encodeCursor({ code: lastItem.code, v: sortV.get(lastItem.id) ?? lastItem.code })
           : null,
       ...(total !== undefined ? { total } : {}),
+      ...(sums ? { sums } : {}),
+    }
+  }
+
+  /** H13: danh sách khi có từ khóa — xếp theo hạng khớp rồi theo cột sắp xếp; con trỏ = vị trí. */
+  private async listRanked(
+    a: AuthContext,
+    q: { cursor?: string; withTotal?: boolean; warehouseId?: string },
+    where: string,
+    params: unknown[],
+    sortExpr: string,
+    desc: boolean,
+    limit: number,
+    stockFilter?: 'in' | 'out' | 'below_min' | 'above_max',
+  ): Promise<Page<ProductDto> & { total?: number; sums?: Record<string, string> }> {
+    const dir = desc ? 'DESC' : 'ASC'
+    const r = await this.pool.query(
+      `SELECT ${COLS} ${FROM} ${where}
+       ORDER BY ${productRankSql('p', '$2')}, ${sortExpr} ${dir}, p.code ${dir} LIMIT 1000`,
+      params,
+    )
+    let rows = r.rows.map(toDto)
+    if (stockFilter) {
+      await this.decorate(rows, a, { warehouseId: q.warehouseId })
+      rows = rows.filter((p) => {
+        const oh = toD(p.onHand ?? '0')
+        if (stockFilter === 'in') return oh.gt(0)
+        if (stockFilter === 'out') return !oh.gt(0)
+        if (stockFilter === 'below_min') return p.minQty !== null && oh.lt(p.minQty)
+        return p.maxQty !== null && oh.gt(p.maxQty)
+      })
+    }
+    const from = decodeCursor<{ i: number }>(q.cursor)?.i ?? 0
+    const items = rows.slice(from, from + limit)
+    if (!stockFilter) await this.decorate(items, a, { warehouseId: q.warehouseId })
+    const next = from + limit
+    const first = q.withTotal && !q.cursor
+    let sums: Record<string, string> | undefined
+    if (first && a.branchId) {
+      const ids = rows.filter((p) => !p.masterUnitId && p.type === 'GOODS').map((p) => p.id)
+      const onHand = ids.length
+        ? await StockQuery.sumOnHand(this.pool, {
+            productIds: ids,
+            warehouseId: q.warehouseId,
+            branchId: q.warehouseId ? undefined : a.branchId,
+          })
+        : '0'
+      sums = { onHand: onHand.toString() }
+    }
+    return {
+      items,
+      nextCursor: next < rows.length ? encodeCursor({ i: next }) : null,
+      ...(first ? { total: rows.length } : {}),
       ...(sums ? { sums } : {}),
     }
   }

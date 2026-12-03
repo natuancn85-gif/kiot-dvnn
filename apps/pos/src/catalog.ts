@@ -9,8 +9,10 @@ import {
   GENERAL_PRICE_BOOK,
   type PriceBookMeta,
   type Promotion,
+  hangKhop,
   isPriceBookApplicable,
   toD,
+  tuKhoa,
 } from '@kiot/domain-core'
 import { db } from './db'
 
@@ -344,22 +346,23 @@ export class Catalog {
     return this.exact.get(code.trim().toLowerCase())
   }
 
-  /** Tìm theo mã, tên (bỏ dấu, nhiều từ), mã vạch; mã khớp đúng lên đầu; biến thể / đơn vị gom về 1 ô. */
+  /**
+   * Tìm như KiotViet (H13): mã, tên (bỏ dấu, nhiều từ, thứ tự nào cũng được), mã vạch. Xếp hạng `hangKhop` (domain-core, giống máy
+   * chủ): đúng mã / mã vạch → mã bắt đầu bằng từ khóa → tên bắt đầu bằng cụm → tên chứa cụm → các từ là đầu từ → còn lại; cùng hạng thì
+   * tên ngắn trước, rồi theo mã.
+   */
   search(q: string, limit = 20): PosProduct[] {
-    const words = fold(q.trim()).split(/\s+/).filter(Boolean)
-    if (!words.length) return []
-    const hit: PosProduct[] = []
-    for (const p of this.products.values())
-      if (p.sellable && words.every((w) => p.search.includes(w))) hit.push(p)
-    const exact = this.lookup(q)
-    hit.sort((a, b) => {
-      if (exact) {
-        if (a.id === exact.id) return -1
-        if (b.id === exact.id) return 1
-      }
-      return a.code.localeCompare(b.code)
-    })
-    return hit.slice(0, limit)
+    if (!tuKhoa(q).length) return []
+    const hit: { p: PosProduct; r: number }[] = []
+    for (const p of this.products.values()) {
+      if (!p.sellable) continue
+      const r = hangKhop({ code: p.code, name: p.fullName, barcodes: p.barcodes }, q)
+      if (r !== null) hit.push({ p, r })
+    }
+    hit.sort(
+      (a, b) => a.r - b.r || a.p.fullName.length - b.p.fullName.length || a.p.code.localeCompare(b.p.code),
+    )
+    return hit.slice(0, limit).map((x) => x.p)
   }
 
   /** Các đơn vị bán của cùng hàng (để đổi đơn vị trên dòng). */
@@ -414,12 +417,16 @@ export class Catalog {
     return (this.settingRows.has(k) ? this.settingRows.get(k) : def.default) as T
   }
 
+  /** Khách: SĐT / mã / tên không dấu, nhiều từ; đúng SĐT / mã lên đầu. */
   searchCustomers(q: string, limit = 20): PosCustomer[] {
-    const term = fold(q.trim())
-    if (!term) return []
+    const words = tuKhoa(q)
+    if (!words.length) return []
+    const raw = q.trim().toLowerCase()
     const out: PosCustomer[] = []
-    for (const c of this.customers.values()) if (c.search.includes(term)) out.push(c)
-    return out.sort((a, b) => a.name.localeCompare(b.name, 'vi')).slice(0, limit)
+    for (const c of this.customers.values()) if (words.every((w) => c.search.includes(w))) out.push(c)
+    const exact = (c: PosCustomer) =>
+      c.code.toLowerCase() === raw || c.search.split(' ').includes(raw) ? 0 : 1
+    return out.sort((a, b) => exact(a) - exact(b) || a.name.localeCompare(b.name, 'vi')).slice(0, limit)
   }
 
   cashFund(): PosFund | undefined {

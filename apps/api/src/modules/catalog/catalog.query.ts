@@ -5,6 +5,7 @@
 import { DomainError } from '@kiot/contracts'
 import { GENERAL_PRICE_BOOK, type Qty, type UnitPrice, qty, unitPrice } from '@kiot/domain-core'
 import type { Queryable } from '@kiot/posting-engine'
+import { productMatchSql, productRankSql } from './search-sql'
 
 export interface ProductForDocument {
   id: string
@@ -124,15 +125,14 @@ export const CatalogQuery = {
     branchId: string,
     o: { limit?: number; activeOnly?: boolean; goodsOnly?: boolean } = {},
   ): Promise<ProductForDocument[]> {
-    const term = q.trim().toLowerCase()
+    const term = q.trim()
     if (!term) return []
+    // H13: không dấu, nhiều từ, xếp hạng như KiotViet (search-sql.ts). $1 = chuỗi gõ; $2 giữ chỗ chi nhánh cho SELECT.
     const r = await db.query<Row>(
       `${SELECT}
-       WHERE p.deleted_at IS NULL AND ($4::bool = false OR p.type = 'GOODS')
-         AND (lower(p.code) = $1 OR p.barcode = $3 OR EXISTS (SELECT 1 FROM product_barcodes b WHERE b.product_id = p.id AND b.barcode = $3)
-              OR lower(p.code) LIKE '%' || $1 || '%' OR lower(p.full_name) LIKE '%' || $1 || '%')
-       ORDER BY (lower(p.code) = $1 OR p.barcode = $3) DESC, p.code LIMIT $5`,
-      [term, branchId, q.trim(), o.goodsOnly ?? false, (o.limit ?? 20) * 2],
+       WHERE p.deleted_at IS NULL AND ($3::bool = false OR p.type = 'GOODS') AND ${productMatchSql('p', '$1')}
+       ORDER BY ${productRankSql('p', '$1')}, p.status = 'ACTIVE' DESC, length(p.full_name), p.code LIMIT $4`,
+      [term, branchId, o.goodsOnly ?? false, (o.limit ?? 20) * 2],
     )
     const out = r.rows.map(toDoc).filter((x) => !o.activeOnly || x.activeInBranch)
     return out.slice(0, o.limit ?? 20)
