@@ -90,7 +90,9 @@ function Bell() {
                 className="w-bell-panel__link"
                 onClick={async () => {
                   await api.post('/api/v1/platform/notifications/read-all', undefined, { branch: false })
-                  setItems((x) => x?.map((i) => ({ ...i, readAt: i.readAt ?? new Date().toISOString() })) ?? x)
+                  setItems(
+                    (x) => x?.map((i) => ({ ...i, readAt: i.readAt ?? new Date().toISOString() })) ?? x,
+                  )
                   setN(0)
                 }}
               >

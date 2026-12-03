@@ -15,7 +15,9 @@ export function useOpenNotification() {
   const branchName = (id: unknown) => s.me?.branches.find((b) => b.id === id)?.name ?? 'chi nhánh khác'
   const open = async (n: NotificationDto) => {
     if (!n.readAt)
-      await api.post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false }).catch(() => {})
+      await api
+        .post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false })
+        .catch(() => {})
     const to = showNotification(n, { branchName }).to
     if (!to) return
     if (n.branchId && n.branchId !== s.branchId && s.me?.branches.some((b) => b.id === n.branchId))
@@ -86,7 +88,8 @@ export function NotificationsPage() {
             key: 'readAt',
             title: 'Trạng thái',
             width: 110,
-            render: (n) => (n.readAt ? <span className="k-muted">Đã đọc</span> : <Badge tone="info">Mới</Badge>),
+            render: (n) =>
+              n.readAt ? <span className="k-muted">Đã đọc</span> : <Badge tone="info">Mới</Badge>,
           },
         ]}
       />

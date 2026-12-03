@@ -65,8 +65,7 @@ function flatten(errs: ValidationError[], parent = ''): Record<string, string[]>
   const out: Record<string, string[]> = {}
   for (const e of errs) {
     const path = parent ? `${parent}.${e.property}` : e.property
-    if (e.constraints)
-      out[path] = Object.entries(e.constraints).map(([k, m]) => viConstraint(k, m))
+    if (e.constraints) out[path] = Object.entries(e.constraints).map(([k, m]) => viConstraint(k, m))
     if (e.children?.length) Object.assign(out, flatten(e.children, path))
   }
   return out
