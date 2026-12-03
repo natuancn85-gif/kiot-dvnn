@@ -13781,7 +13781,7 @@
             "name": "branchId",
             "required": false,
             "in": "query",
-            "description": "trống = chi nhánh đang làm việc",
+            "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
             "schema": {
               "type": "string"
             }

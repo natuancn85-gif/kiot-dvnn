@@ -22,6 +22,11 @@ export interface DashboardDto {
   month: PeriodSummary
   hourly: { hour: number; revenue: string; netRevenue: string; invoiceCount: string }[]
   daily: { date: string; netRevenue: string }[]
+  /** 12/2026: tháng trước theo ngày, theo chi nhánh (khi xem nhiều chi nhánh), theo nhóm hàng, theo cách thanh toán (tháng này). */
+  prevDaily: { date: string; netRevenue: string }[]
+  byBranch: { branchId: string; name: string; netRevenue: string }[]
+  byCategory: { name: string; netRevenue: string }[]
+  payments: { method: string; amount: string }[]
   topProducts: { productId: string; code: string; name: string; qty: string; netRevenue: string }[]
   /** KV-042 */
   topCustomers: { customerId: string; code: string; name: string; netRevenue: string }[]
@@ -119,6 +124,8 @@ export interface SalesReportRow {
   key: string
   label: string
   unitName?: string | null
+  categoryName?: string | null
+  productCount?: string
   qty?: string
   invoiceCount?: string
   returnCount?: string
@@ -135,6 +142,11 @@ export const METHOD_NAMES: Record<string, string> = {
   CARD: 'Thẻ',
   WALLET: 'Ví điện tử',
   QR: 'QR',
+  VOUCHER: 'Voucher',
+  POINTS: 'Điểm',
+  DEPOSIT: 'Tiền cọc',
+  COUPON: 'Phiếu giảm giá',
+  OTHER: 'Khác',
 }
 export const DOC_NAMES: Record<string, string> = {
   HD: 'Hóa đơn',

@@ -915,3 +915,335 @@ button.w-bell {
   font-weight: 500;
   text-decoration: none;
 }
+
+/* ───────────── Biểu đồ Tổng quan / báo cáo (12/2026) ───────────── */
+.k-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--k-muted);
+  margin-bottom: 8px;
+}
+.k-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.k-legend__line {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid;
+}
+.k-legend__line--dash {
+  border-top-style: dashed;
+}
+.k-chart__plot {
+  position: relative;
+}
+.k-chart--line svg {
+  height: 220px;
+  cursor: crosshair;
+}
+.k-chart__cross {
+  stroke: var(--k-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.k-chart__tip {
+  position: absolute;
+  top: 6px;
+  pointer-events: none;
+  background: var(--k-surface, #fff);
+  border: 1px solid var(--k-border, #e5e1d8);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+  padding: 8px 12px;
+  font-size: 13px;
+  min-width: 190px;
+  z-index: 5;
+}
+.k-chart__tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--k-muted);
+}
+.k-chart__tip-row i {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+.k-chart__tip-row b {
+  margin-left: auto;
+  color: var(--k-text);
+  font-variant-numeric: tabular-nums;
+}
+.k-donut {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+.k-donut svg {
+  width: 160px;
+  height: 160px;
+}
+.k-donut svg path {
+  transition: opacity 0.15s ease;
+  cursor: pointer;
+}
+.k-donut__center {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--k-text);
+}
+.k-donut__sub {
+  font-size: 11px;
+  fill: var(--k-muted);
+}
+.k-donut__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.k-donut__legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 6px;
+  transition: background-color 0.15s ease;
+}
+.k-donut__legend li.is-on {
+  background: var(--k-primary-soft);
+}
+.k-donut__legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.k-donut__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-donut__pct {
+  color: var(--k-muted);
+  font-variant-numeric: tabular-nums;
+}
+.k-donut__legend b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 90px;
+  text-align: right;
+}
+.k-hbars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.k-hbars__row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.k-hbars__rank {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--k-bg, #f7f6f2);
+  color: var(--k-muted);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.k-hbars__row:nth-child(-n + 3) .k-hbars__rank {
+  background: var(--k-primary-soft);
+  color: var(--k-primary-dark);
+}
+.k-hbars__main {
+  flex: 1;
+  min-width: 0;
+}
+.k-hbars__head {
+  display: flex;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.k-hbars__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-hbars__value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.k-hbars__track {
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--k-bg, #f1efe9);
+  overflow: hidden;
+}
+.k-hbars__fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--k-primary);
+  transition: width 0.4s ease;
+}
+.k-hbars__row:hover .k-hbars__fill {
+  background: var(--k-primary-dark);
+}
+.k-hbars__sub {
+  font-size: 12px;
+  color: var(--k-muted);
+}
+.k-bento--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.k-bento--even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.k-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.k-card__head h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.k-card__head small {
+  color: var(--k-muted);
+  font-size: 12.5px;
+}
+@media (max-width: 1000px) {
+  .k-bento--3,
+  .k-bento--even {
+    grid-template-columns: 1fr;
+  }
+  .k-donut {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+.k-stat__sub--up {
+  color: var(--k-success);
+  font-weight: 500;
+}
+.k-stat__sub--down {
+  color: var(--k-danger);
+  font-weight: 500;
+}
+.k-stats--bento > .k-stat:first-child .k-stat__sub--up,
+.k-stats--bento > .k-stat:first-child .k-stat__sub--down {
+  color: #fff;
+}
+
+/* ───────────── Báo cáo: thẻ tổng + dòng tổng nổi bật (12/2026) ───────────── */
+.k-report-sums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+.k-report-sum {
+  --sum: var(--k-primary);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px 14px 20px;
+  background: var(--k-surface, #fff);
+  border: 1px solid var(--k-border, #e8e4da);
+  border-radius: 14px;
+  overflow: hidden;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.k-report-sum::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--sum);
+}
+.k-report-sum:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgb(15 23 42 / 8%);
+}
+.k-report-sum--good {
+  --sum: var(--k-success);
+}
+.k-report-sum--bad {
+  --sum: var(--k-danger);
+}
+.k-report-sum--neutral {
+  --sum: #64748b;
+}
+.k-report-sum__label {
+  font-size: 13px;
+  color: var(--k-muted);
+}
+.k-report-sum__value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--sum);
+  font-variant-numeric: tabular-nums;
+}
+.k-report-sum__sub {
+  font-size: 12px;
+  color: var(--k-muted);
+}
+
+/* Dòng tổng của bảng: nền vàng nhạt, chữ lớn hơn, gạch màu chính phía trên, dính đầu bảng khi cuộn */
+.k-table tr.k-row--sum td {
+  font-size: 14.5px;
+  font-weight: 700;
+  background: #fbf3dc;
+  border-top: 2px solid var(--k-primary);
+  border-bottom: 1px solid #ecd9a6;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.k-table tr.k-row--sum td.k-num {
+  color: var(--k-primary-dark);
+}
+.k-table tr.k-row--sum td:first-child {
+  color: var(--k-primary-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: 13px;
+}
+.k-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+}

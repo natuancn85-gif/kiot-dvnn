@@ -87,7 +87,7 @@ test('hóa đơn: chọn nhiều chi nhánh, hiện cột Chi nhánh', async ({ 
   await page.goto('/invoices')
   const pick = page.getByTestId('invoice-branches')
   await pick.locator('summary').click()
-  await pick.getByLabel('Tất cả').check()
+  await pick.getByRole('button', { name: 'Tất cả' }).click()
   await expect(pick.locator('summary')).toHaveText('Tất cả chi nhánh')
   await expect(page.getByRole('columnheader', { name: 'Chi nhánh' })).toBeVisible()
 })

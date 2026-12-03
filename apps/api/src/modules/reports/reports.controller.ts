@@ -21,9 +21,9 @@ class DashboardQuery {
 }
 class EndOfDayQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) date?: string
-  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc' })
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
   @IsOptional()
-  @IsUuidStr()
+  @Matches(BRANCH_LIST)
   branchId?: string
   @ApiPropertyOptional({ description: 'Lọc danh sách chứng từ / phiếu thu chi theo người lập' })
   @IsOptional()

@@ -2,7 +2,7 @@
  * Báo cáo cuối ngày (S17): 4 thẻ Tổng hợp / Bán hàng / Hàng hóa / Thu chi của 1 ngày, 1 chi nhánh. Đọc bảng tổng hợp ngày —
  * chứng từ hủy hôm nay ghi âm vào HÔM NAY, ngày gốc giữ nguyên (QĐ-11). Xuất Excel từng bảng, in bản tổng hợp.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { businessDate } from '@kiot/domain-core'
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
   ErrorBanner,
   PageHeader,
   Tabs,
+  TextField,
   formatDateTime,
   formatMoney,
   formatQty,
@@ -19,7 +20,10 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useShop } from '../../lib/print'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { SumCards, matchText, sumOf } from './report-ui'
 import {
   DOC_NAMES,
   METHOD_NAMES,
@@ -73,15 +77,32 @@ function SummaryTab({ x, showCost }: { x: EodSummaryDto; showCost: boolean }) {
   const rows = summaryRows(x, showCost)
   const strong = new Set(['Doanh thu thuần', 'Lợi nhuận gộp', 'Thu − chi'])
   return (
-    <Card>
-      <table className="k-table" data-testid="eod-summary" style={{ maxWidth: 560 }}>
-        <tbody>
-          {rows.map(([l, v]) => (
-            <Line key={l} label={l} value={v} strong={strong.has(l)} />
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <>
+      <SumCards
+        items={[
+          {
+            label: 'Doanh thu thuần',
+            value: x.sales.netRevenue,
+            tone: 'primary',
+            sub: `${x.sales.invoiceCount} hóa đơn`,
+          },
+          { label: 'Trả hàng', value: x.sales.returnValue, tone: 'bad', sub: `${x.sales.returnCount} phiếu` },
+          ...(showCost && x.sales.grossProfit !== undefined
+            ? [{ label: 'Lợi nhuận gộp', value: x.sales.grossProfit, tone: 'good' as const }]
+            : []),
+          { label: 'Thu − chi trong ngày', value: x.cash.net, tone: 'neutral' },
+        ]}
+      />
+      <Card>
+        <table className="k-table" data-testid="eod-summary" style={{ maxWidth: 560 }}>
+          <tbody>
+            {rows.map(([l, v]) => (
+              <Line key={l} label={l} value={v} strong={strong.has(l)} />
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </>
   )
 }
 
@@ -90,7 +111,10 @@ export function EndOfDayPage() {
   const shop = useShop()
   const [date, setDate] = useState(() => businessDate(new Date()))
   const [view, setView] = useState<View>('summary')
-  const [mine, setMine] = useState(false)
+  const [userId, setUserId] = useState('')
+  const [q, setQ] = useState('')
+  const users = useBranchUsers()
+  const scope = useBranchScope()
   const [sum, setSum] = useState<EodSummaryDto | null>(null)
   const [sales, setSales] = useState<{ items: EodSalesRow[]; totals: Record<string, string> } | null>(null)
   const [products, setProducts] = useState<{ items: EodProductRow[]; showCost: boolean } | null>(null)
@@ -98,12 +122,16 @@ export function EndOfDayPage() {
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
   const showCost = s.can('cost.view')
-  const userId = mine ? s.me?.user.id : undefined
 
   useEffect(() => {
     setErr(null)
     setLoading(true)
-    const q = { date, view, ...(userId ? { userId } : {}) }
+    const q = {
+      date,
+      view,
+      ...(userId ? { userId } : {}),
+      ...(scope.param ? { branchId: scope.param } : {}),
+    }
     const p =
       view === 'summary'
         ? api.get<EodSummaryDto>('/api/v1/reports/end-of-day', q).then(setSum)
@@ -119,7 +147,22 @@ export function EndOfDayPage() {
                 .get<{ items: EodCashRow[]; totals: Record<string, string> }>('/api/v1/reports/end-of-day', q)
                 .then(setCash)
     void p.catch(setErr).finally(() => setLoading(false))
-  }, [date, view, userId, s.branchId])
+  }, [date, view, userId, scope.key])
+  const salesRows = useMemo(
+    () => (sales?.items ?? []).filter((x) => matchText(`${x.code} ${x.customerName} ${x.userName ?? ''}`, q)),
+    [sales, q],
+  )
+  const productRows = useMemo(
+    () => (products?.items ?? []).filter((x) => matchText(`${x.code} ${x.name}`, q)),
+    [products, q],
+  )
+  const cashRows = useMemo(
+    () =>
+      (cash?.items ?? []).filter((x) =>
+        matchText(`${x.code} ${x.payerPayeeName ?? ''} ${x.sourceDocCode ?? ''} ${x.fundName}`, q),
+      ),
+    [cash, q],
+  )
 
   const printSummary = () => {
     if (!sum) return
@@ -140,29 +183,41 @@ export function EndOfDayPage() {
       <PageHeader
         title="Báo cáo cuối ngày"
         actions={
-          view === 'summary' ? (
-            <Button onClick={printSummary} disabled={!sum}>
-              In
-            </Button>
-          ) : undefined
+          <>
+            {scope.multi && <BranchPicker value={scope.ids} onChange={scope.setIds} />}
+            {view === 'summary' && (
+              <Button onClick={printSummary} disabled={!sum}>
+                In
+              </Button>
+            )}
+          </>
         }
       />
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-        <label>
-          Ngày{' '}
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Ngày báo cáo"
-            value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-          />
-        </label>
+      <div className="k-filters">
+        <input
+          type="date"
+          className="k-input"
+          aria-label="Ngày báo cáo"
+          title="Ngày báo cáo"
+          value={date}
+          onChange={(e) => e.target.value && setDate(e.target.value)}
+        />
         {(view === 'sales' || view === 'cash') && (
-          <label>
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Chỉ chứng từ
-            tôi lập
-          </label>
+          <UserSelect label="Người lập" users={users} value={userId} onChange={setUserId} />
+        )}
+        {view !== 'summary' && (
+          <TextField
+            aria-label="Tìm"
+            placeholder={
+              view === 'products'
+                ? 'Tìm mã, tên hàng'
+                : view === 'sales'
+                  ? 'Tìm mã phiếu, khách'
+                  : 'Tìm mã phiếu, người nộp / nhận'
+            }
+            value={q}
+            onChange={setQ}
+          />
         )}
       </div>
       <Tabs<View>
@@ -185,7 +240,14 @@ export function EndOfDayPage() {
       {view === 'sales' && (
         <DataTable
           id="eod-sales"
-          rows={sales?.items ?? []}
+          rows={salesRows}
+          sums={{
+            at: 'Tổng',
+            code: `${salesRows.length} chứng từ`,
+            revenue: formatMoney(sumOf(salesRows, (x) => x.revenue)),
+            returnValue: formatMoney(sumOf(salesRows, (x) => x.returnValue)),
+            netRevenue: formatMoney(sumOf(salesRows, (x) => x.netRevenue)),
+          }}
           loading={loading}
           rowKey={(x) => `${x.docId}-${x.kind}`}
           exportName={`cuoi-ngay-ban-hang-${date}`}
@@ -241,7 +303,20 @@ export function EndOfDayPage() {
       {view === 'products' && (
         <DataTable
           id="eod-products"
-          rows={products?.items ?? []}
+          rows={productRows}
+          sums={{
+            code: 'Tổng',
+            name: `${productRows.length} mặt hàng`,
+            qtySold: formatQty(sumOf(productRows, (x) => x.qtySold)),
+            qtyReturned: formatQty(sumOf(productRows, (x) => x.qtyReturned)),
+            netRevenue: formatMoney(sumOf(productRows, (x) => x.netRevenue)),
+            ...(products?.showCost
+              ? {
+                  cogs: formatMoney(sumOf(productRows, (x) => x.cogs)),
+                  grossProfit: formatMoney(sumOf(productRows, (x) => x.grossProfit)),
+                }
+              : {}),
+          }}
           loading={loading}
           rowKey={(x) => x.productId}
           exportName={`cuoi-ngay-hang-hoa-${date}`}
@@ -294,7 +369,7 @@ export function EndOfDayPage() {
       {view === 'cash' && (
         <DataTable
           id="eod-cash"
-          rows={cash?.items ?? []}
+          rows={cashRows}
           loading={loading}
           rowKey={(x) => x.id}
           exportName={`cuoi-ngay-thu-chi-${date}`}

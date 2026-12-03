@@ -15,7 +15,8 @@ import {
   formatMoney,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
-import { useSession } from '../../lib/session'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
+import { SumCards } from './report-ui'
 
 interface Row {
   period: string
@@ -55,11 +56,10 @@ const label = (p: string) =>
       : p
 
 export function BusinessResultPage() {
-  const s = useSession()
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: `${today.slice(0, 4)}-01-01`, to: today })
   const [period, setPeriod] = useState<'month' | 'quarter' | 'year'>('month')
-  const [scope, setScope] = useState<'' | 'all'>('')
+  const scope = useBranchScope()
   const [d, setD] = useState<Dto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
@@ -72,7 +72,7 @@ export function BusinessResultPage() {
         from: range.from,
         to: range.to,
         period,
-        branchIds: scope,
+        ...(scope.param ? { branchIds: scope.param } : {}),
       })
       .then((x) => !stale && setD(x))
       .catch((e) => !stale && setErr(e))
@@ -80,7 +80,7 @@ export function BusinessResultPage() {
     return () => {
       stale = true
     }
-  }, [range.from, range.to, period, scope, s.branchId])
+  }, [range.from, range.to, period, scope.key])
   const cols: Column<Row>[] = [
     {
       key: 'period',
@@ -100,11 +100,39 @@ export function BusinessResultPage() {
   const sums = d ? Object.fromEntries(cols.map((c) => [c.key, c.render!(d.total)])) : undefined
   return (
     <div className="k-page">
-      <PageHeader title="Kết quả kinh doanh" />
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
+      <PageHeader
+        title="Kết quả kinh doanh"
+        actions={scope.multi ? <BranchPicker value={scope.ids} onChange={scope.setIds} /> : undefined}
+      />
+      <div className="k-filters">
         <DateRangePicker value={range} onChange={setRange} />
+        <select
+          className="k-select"
+          aria-label="Xem theo"
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as 'month' | 'quarter' | 'year')}
+        >
+          <option value="month">Theo tháng</option>
+          <option value="quarter">Theo quý</option>
+          <option value="year">Theo năm</option>
+        </select>
       </div>
       <ErrorBanner error={err} />
+      {d && (
+        <SumCards
+          items={[
+            { label: 'Doanh thu thuần', value: d.total.netRevenue, tone: 'primary' },
+            ...(d.showCost && d.total.grossProfit !== undefined
+              ? [{ label: 'Lợi nhuận gộp', value: d.total.grossProfit, tone: 'good' as const }]
+              : []),
+            { label: 'Thu nhập khác', value: d.total.otherIncome, tone: 'neutral' },
+            { label: 'Chi phí', value: d.total.expenses, tone: 'bad' },
+            ...(d.showCost && d.total.netProfit !== undefined
+              ? [{ label: 'Lợi nhuận thuần', value: d.total.netProfit, tone: 'good' as const }]
+              : []),
+          ]}
+        />
+      )}
       <DataTable
         id="business-result"
         rows={d?.items ?? []}
@@ -113,31 +141,6 @@ export function BusinessResultPage() {
         exportName="ket-qua-kinh-doanh"
         empty="Không có số liệu trong kỳ"
         sums={sums ? { ...sums, period: 'Tổng' } : undefined}
-        toolbar={
-          <>
-            <select
-              className="k-select"
-              aria-label="Xem theo"
-              value={period}
-              onChange={(e) => setPeriod(e.target.value as 'month' | 'quarter' | 'year')}
-            >
-              <option value="month">Theo tháng</option>
-              <option value="quarter">Theo quý</option>
-              <option value="year">Theo năm</option>
-            </select>
-            {(s.me?.branches.length ?? 0) > 1 && (
-              <select
-                className="k-select"
-                aria-label="Phạm vi"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as '' | 'all')}
-              >
-                <option value="">Chi nhánh đang làm</option>
-                <option value="all">Toàn chuỗi</option>
-              </select>
-            )}
-          </>
-        }
         columns={cols}
       />
       {d && d.cashTypes.length > 0 && (
@@ -147,7 +150,7 @@ export function BusinessResultPage() {
             <tbody>
               {d.cashTypes.map((x) => (
                 <tr key={`${x.direction}${x.type}`}>
-                  <td>{x.direction === 'IN' ? 'Thu' : 'Chi'}</td>
+                  <td>{x.direction === 'IN' ? 'Thu nhập khác' : 'Chi phí'}</td>
                   <td>{x.type}</td>
                   <td className="k-num">{formatMoney(x.amount)}</td>
                 </tr>

@@ -11815,7 +11815,7 @@ export interface operations {
         parameters: {
             query?: {
                 date?: string;
-                /** @description trống = chi nhánh đang làm việc */
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchId?: string;
                 /** @description Lọc danh sách chứng từ / phiếu thu chi theo người lập */
                 userId?: string;
