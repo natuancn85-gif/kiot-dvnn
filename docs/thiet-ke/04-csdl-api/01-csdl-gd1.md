@@ -790,6 +790,24 @@ chi nhánh) · `auto_issue` · `status`.
 `lookup_code` · `error_message`, `attempts`, `next_attempt_at`, `claimed_until` (gửi lại có giới hạn, nhận việc bằng `claimed_until`).
 Yêu cầu phát hành: `UPDATE invoices SET e_invoice_status = 'PROCESSING' WHERE e_invoice_status IN ('NONE','DRAFT','ERROR')` + chèn dòng `PENDING`
 trong 1 giao dịch; gọi nhà cung cấp **ngoài** giao dịch. `ISSUED` → hóa đơn không hủy / sửa được (QĐ-11).
+### 10.z Nhân viên (migration 0020, CR-038 — NV1)
+
+Bảng danh mục / nghiệp vụ của module `hr`, **không** phải bảng sổ (không đồng bộ xuống máy bán).
+**`employees`**: `code` NV000001 UNIQUE · `attendance_code` (UNIQUE khi chưa xóa) · hồ sơ (`name`, `phone`, `id_number`, `birth_date`,
+`gender`, `email`, `address`, `department`, `job_title`, `start_date`) · `user_id` UNIQUE NULL (tài khoản liên kết) · `pay_branch_id` ·
+`status` · thiết lập lương: `salary_basis` (`SHIFT`/`HOUR`/`STANDARD_DAY`/`FIXED`/NULL), `base_rate` money, `standard_days` 1–31,
+`overtime_per_hour` money, `bonus_tiers` / `allowances` / `deductions` jsonb (tiền dạng chuỗi), `commission_table_id` · `deleted_at`.
+**`employee_branches`** (`employee_id`, `branch_id`) — chi nhánh làm việc. **`work_shifts`**: `branch_id`, `name`, `start_time` /
+`end_time` text HH:MM (kết thúc ≤ bắt đầu = qua đêm), `status`. **`work_schedules`**: UNIQUE (`employee_id`, `shift_id`, `work_date`).
+**`attendances`**: UNIQUE (`employee_id`, `shift_id`, `work_date`) · `status` (`WORKED`/`LEAVE_PAID`/`LEAVE_UNPAID`) · `check_in`/`check_out`
+HH:MM · phút (integer, đếm thời gian): `worked_minutes`, `late_minutes`, `early_minutes`, `overtime_minutes`.
+**`commission_tables`** (`name`, `status`, `branch_ids uuid[]` NULL = mọi chi nhánh) + **`commission_table_items`** (1 trong `product_id` /
+`category_id`; `kind` PERCENT → `commission_ratio numeric(9,4)` ≤ 100, AMOUNT → `amount` money / đơn vị).
+**`paysheets`**: `code` BL000001 · `branch_id` · `period_start` / `period_end` date · `status` `DRAFT`/`LOCKED`/`CANCELLED` · `total`.
+**`payslips`**: `code` PL000001 · UNIQUE (`paysheet_id`, `employee_id`) · đếm ca / ngày / phút / lần muộn / lần sớm · `revenue`,
+`base_salary`, `overtime_pay`, `bonus`, `commission`, `allowance`, `deduction`, `extra_bonus`, `extra_deduction`, `total` money ·
+CHECK `total = Σ khoản cộng − Σ khoản trừ` · `setup` jsonb (thiết lập lương chụp lúc tính).
+Trả lương: `cash_docs` PC với `related_doc_type = 'PAYSLIP'`, `related_doc_id` = phiếu lương (không thêm bảng).
 
 ## 11. Quan hệ chính (tóm tắt)
 ```

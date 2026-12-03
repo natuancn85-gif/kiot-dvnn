@@ -96,6 +96,16 @@ export {
   taxDeclarations,
   einvoiceAccounts,
   einvoiceDocuments,
+  // NV1 (CR-038): nhân viên.
+  commissionTables,
+  commissionTableItems,
+  employees,
+  employeeBranches,
+  workShifts,
+  workSchedules,
+  attendances,
+  paysheets,
+  payslips,
 } from './generated/schema'
 export { auditLogs } from './audit-logs'
 export { xid8 } from './types'

@@ -122,6 +122,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Thuế & Kế toán (CR-037): module `accounting` không ghi sổ, đọc số liệu qua `TaxBooksQuery` (reports) và `readInvoiceForEInvoice` (sales).
   Tỷ lệ thuế hộ kinh doanh chỉ ở `tax-household.ts` (domain-core). HĐĐT: đặt `invoices.e_invoice_status` = PROCESSING bằng UPDATE có điều kiện
   trong giao dịch, gọi nhà cung cấp **ngoài** giao dịch; nhà cung cấp mới = 1 lớp `EInvoiceProvider` khai trong `PROVIDERS`.
+- Nhân viên (NV1 — CR-038): lương chỉ tính bằng `computePayslip` (domain-core); trả lương = phiếu chi sổ quỹ qua `CashDocsService.postCash`
+  với `relatedDocType 'PAYSLIP'`, số đã trả đọc `paidByRelated` (hủy phiếu chi ở Sổ quỹ tự "còn phải trả" lại; sửa phiếu chi lương bị chặn).
+  Doanh thu / hoa hồng theo `invoices.sold_by` của tài khoản liên kết nhân viên. Chấm công trong kỳ bảng lương đã chốt bị khóa.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

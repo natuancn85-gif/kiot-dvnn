@@ -59,6 +59,11 @@ export const PERMISSIONS = [
   // CR-037: Thuế & Kế toán — sổ sách, tờ khai (tax); hóa đơn điện tử (einvoice).
   ...expand('accounting.tax', ['view', 'manage']),
   ...expand('accounting.einvoice', ['view', 'issue', 'config']),
+  // NV1 (CR-038): nhân viên — hồ sơ, chấm công (ca / lịch / bảng chấm công), bảng lương, hoa hồng.
+  ...expand('hr.employee', ['view', 'manage']),
+  ...expand('hr.timekeeping', ['view', 'manage']),
+  ...expand('hr.paysheet', ['view', 'manage', 'pay']),
+  ...expand('hr.commission', ['view', 'manage']),
   ...expand('report', ['dashboard', 'end_of_day', 'cancelled', 'sales', 'inventory', 'debt', 'profit']).map(
     (k) => `${k}.view`,
   ),
