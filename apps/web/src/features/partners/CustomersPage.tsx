@@ -32,15 +32,14 @@ import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DebtAdjustDialog, DebtPaymentDialog, type PartnerRef } from '../cashbook/DebtActions'
 import { saveBlob } from '../catalog/shared'
+import {
+  DOC_LABEL,
+  DebtExportButton,
+  DocLink,
+  CustomerOrderHistory,
+  CustomerSalesHistory,
+} from './PartnerHistory'
 
-const DOC_LABEL: Record<string, string> = {
-  HD: 'Hóa đơn',
-  TH: 'Trả hàng',
-  PT: 'Phiếu thu',
-  PC: 'Phiếu chi',
-  CKTT: 'Chiết khấu TT',
-  DCN: 'Điều chỉnh',
-}
 const EINV_FIELDS: [string, string][] = [
   ['buyerName', 'Tên người mua'],
   ['unitName', 'Tên đơn vị'],
@@ -312,7 +311,7 @@ function CustomerDetail({
   const s = useSession()
   const toast = useToast()
   const [c, setC] = useState<CustomerDto | null>(null)
-  const [tab, setTab] = useState<'info' | 'debt' | 'history' | 'points'>('info')
+  const [tab, setTab] = useState<'info' | 'sales' | 'orders' | 'debt' | 'history' | 'points'>('info')
   const [pts, setPts] = useState<
     {
       id: string
@@ -377,6 +376,10 @@ function CustomerDetail({
             onChange={setTab}
             tabs={[
               { key: 'info', label: 'Thông tin' },
+              ...(s.can('sales.invoice.view') || s.can('sales.return.view')
+                ? [{ key: 'sales' as const, label: 'Lịch sử bán / trả hàng' }]
+                : []),
+              ...(s.can('sales.order.view') ? [{ key: 'orders' as const, label: 'Lịch sử đặt hàng' }] : []),
               ...(s.can('partners.customer.debt.view')
                 ? [
                     { key: 'debt' as const, label: 'Nợ cần thu' },
@@ -473,6 +476,8 @@ function CustomerDetail({
               )}
             </>
           )}
+          {tab === 'sales' && <CustomerSalesHistory customerId={c.id} />}
+          {tab === 'orders' && <CustomerOrderHistory customerId={c.id} />}
           {tab === 'debt' && debt && (
             <>
               <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 8 }}>
@@ -516,7 +521,8 @@ function CustomerDetail({
                     .map((d) => (
                       <tr key={d.docType + d.docId}>
                         <td>
-                          {d.code} <span className="k-muted">{DOC_LABEL[d.docType] ?? d.docType}</span>
+                          <DocLink docType={d.docType} code={d.code} />{' '}
+                          <span className="k-muted">{DOC_LABEL[d.docType] ?? d.docType}</span>
                         </td>
                         <td>{formatDateTime(d.txnTime)}</td>
                         <td className="k-num">{formatMoney(d.original)}</td>
@@ -529,29 +535,35 @@ function CustomerDetail({
             </>
           )}
           {tab === 'history' && (
-            <table className="k-table">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Chứng từ</th>
-                  <th className="k-num">Giá trị</th>
-                  <th className="k-num">Nợ sau</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hist.map((h) => (
-                  <tr key={h.id}>
-                    <td>{formatDateTime(h.txnTime)}</td>
-                    <td>
-                      {h.docCode} <span className="k-muted">{DOC_LABEL[h.docType] ?? h.docType}</span>{' '}
-                      {h.isReversal && <Badge tone="danger">Hủy</Badge>}
-                    </td>
-                    <td className="k-num">{formatMoney(h.amountChange)}</td>
-                    <td className="k-num">{formatMoney(h.balanceAfter)}</td>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                <DebtExportButton kind="customers" id={c.id} code={c.code} />
+              </div>
+              <table className="k-table">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Chứng từ</th>
+                    <th className="k-num">Giá trị</th>
+                    <th className="k-num">Nợ sau</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {hist.map((h) => (
+                    <tr key={h.id}>
+                      <td>{formatDateTime(h.txnTime)}</td>
+                      <td>
+                        <DocLink docType={h.docType} code={h.docCode} />{' '}
+                        <span className="k-muted">{DOC_LABEL[h.docType] ?? h.docType}</span>{' '}
+                        {h.isReversal && <Badge tone="danger">Hủy</Badge>}
+                      </td>
+                      <td className="k-num">{formatMoney(h.amountChange)}</td>
+                      <td className="k-num">{formatMoney(h.balanceAfter)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
           {tab === 'points' && (
             <table className="k-table">

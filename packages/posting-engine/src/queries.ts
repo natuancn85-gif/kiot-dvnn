@@ -387,6 +387,24 @@ export const PartnerQuery = {
     return out
   },
 
+  /** H10 (KV-051): nợ của nhiều NCC 1 lần (danh sách NCC, dòng tổng). NCC chưa có dòng → số 0. */
+  async supplierBalances(
+    db: Queryable,
+    supplierIds: readonly string[],
+  ): Promise<Map<string, { debt: Money; unallocatedCredit: Money }>> {
+    const out = new Map<string, { debt: Money; unallocatedCredit: Money }>()
+    if (!supplierIds.length) return out
+    const r = await db.query<{ supplier_id: string; debt: string; unallocated_credit: string }>(
+      `SELECT supplier_id, debt::text, unallocated_credit::text FROM supplier_stats WHERE supplier_id = ANY($1::uuid[])`,
+      [supplierIds],
+    )
+    for (const x of r.rows)
+      out.set(x.supplier_id, { debt: money(x.debt), unallocatedCredit: money(x.unallocated_credit) })
+    for (const id of supplierIds)
+      if (!out.has(id)) out.set(id, { debt: money(0), unallocatedCredit: money(0) })
+    return out
+  },
+
   /** Chứng từ còn nợ / khoản có chưa phân bổ — tuổi nợ tính theo từng chứng từ. */
   async openDocuments(
     db: Queryable,

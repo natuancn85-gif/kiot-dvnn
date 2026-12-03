@@ -4,7 +4,6 @@ import type {
   Page,
   PartnerDebtDto,
   PartnerHistoryRowDto,
-  PurchaseReceiptListItemDto,
   SupplierDto,
   SupplierGroupDto,
 } from '@kiot/api-client'
@@ -20,8 +19,10 @@ import {
   StatusBadge,
   Tabs,
   TextField,
+  formatDate,
   formatDateTime,
   formatMoney,
+  MoneyInput,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
@@ -29,15 +30,7 @@ import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DebtAdjustDialog, DebtPaymentDialog, type PartnerRef } from '../cashbook/DebtActions'
 import { saveBlob } from '../catalog/shared'
-
-const DOC_LABEL: Record<string, string> = {
-  PN: 'Nhập hàng',
-  THN: 'Trả hàng nhập',
-  PC: 'Phiếu chi',
-  PT: 'Phiếu thu',
-  CKTT: 'Chiết khấu TT',
-  DCN: 'Điều chỉnh',
-}
+import { DOC_LABEL, DebtExportButton, DocLink, SupplierDocHistory } from './PartnerHistory'
 
 type Form = {
   code: string
@@ -192,7 +185,6 @@ function SupplierDetail({
   const toast = useToast()
   const [sup, setSup] = useState<SupplierDto | null>(null)
   const [tab, setTab] = useState<'info' | 'receipts' | 'debt' | 'history'>('info')
-  const [receipts, setReceipts] = useState<PurchaseReceiptListItemDto[]>([])
   const [debt, setDebt] = useState<PartnerDebtDto | null>(null)
   const [hist, setHist] = useState<PartnerHistoryRowDto[]>([])
   const [edit, setEdit] = useState(false)
@@ -202,16 +194,6 @@ function SupplierDetail({
   const load = async () => {
     if (!id) return
     setSup(await api.get<SupplierDto>(`/api/v1/partners/suppliers/${id}`))
-    if (s.can('purchasing.receipt.view'))
-      setReceipts(
-        (
-          await api.get<Page<PurchaseReceiptListItemDto>>('/api/v1/purchasing/purchase-receipts', {
-            supplierId: id,
-            status: 'COMPLETED,CANCELLED',
-            limit: '100',
-          })
-        ).items,
-      )
     if (s.can('partners.supplier.debt.view')) {
       setDebt(await api.get<PartnerDebtDto>(`/api/v1/partners/suppliers/${id}/debt`))
       setHist((await api.get<Page<PartnerHistoryRowDto>>(`/api/v1/partners/suppliers/${id}/history`)).items)
@@ -252,8 +234,8 @@ function SupplierDetail({
             onChange={setTab}
             tabs={[
               { key: 'info', label: 'Thông tin' },
-              ...(s.can('purchasing.receipt.view')
-                ? [{ key: 'receipts' as const, label: 'Lịch sử nhập hàng' }]
+              ...(s.can('purchasing.receipt.view') || s.can('purchasing.return.view')
+                ? [{ key: 'receipts' as const, label: 'Lịch sử nhập / trả hàng' }]
                 : []),
               ...(s.can('partners.supplier.debt.view')
                 ? [
@@ -329,43 +311,7 @@ function SupplierDetail({
               </div>
             </>
           )}
-          {tab === 'receipts' && (
-            <table className="k-table">
-              <thead>
-                <tr>
-                  <th>Mã phiếu</th>
-                  <th>Thời gian</th>
-                  <th className="k-num">Cần trả NCC</th>
-                  <th className="k-num">Đã trả</th>
-                  <th>Trạng thái</th>
-                </tr>
-              </thead>
-              <tbody>
-                {receipts.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.code}</td>
-                    <td>{formatDateTime(r.txnTime)}</td>
-                    <td className="k-num">{formatMoney(r.totalPayable)}</td>
-                    <td className="k-num">{formatMoney(r.paid)}</td>
-                    <td>
-                      {r.status === 'CANCELLED' ? (
-                        <Badge tone="danger">Đã hủy</Badge>
-                      ) : (
-                        <Badge tone="success">Đã nhập</Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!receipts.length && (
-                  <tr>
-                    <td colSpan={5} className="k-muted">
-                      Chưa có phiếu nhập
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          )}
+          {tab === 'receipts' && <SupplierDocHistory supplierId={sup.id} />}
           {tab === 'debt' && debt && (
             <>
               <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 8 }}>
@@ -405,7 +351,8 @@ function SupplierDetail({
                     .map((d) => (
                       <tr key={d.docType + d.docId}>
                         <td>
-                          {d.code} <span className="k-muted">{DOC_LABEL[d.docType] ?? d.docType}</span>
+                          <DocLink docType={d.docType} code={d.code} />{' '}
+                          <span className="k-muted">{DOC_LABEL[d.docType] ?? d.docType}</span>
                         </td>
                         <td>{formatDateTime(d.txnTime)}</td>
                         <td className="k-num">{formatMoney(d.original)}</td>
@@ -418,29 +365,35 @@ function SupplierDetail({
             </>
           )}
           {tab === 'history' && (
-            <table className="k-table">
-              <thead>
-                <tr>
-                  <th>Thời gian</th>
-                  <th>Chứng từ</th>
-                  <th className="k-num">Giá trị</th>
-                  <th className="k-num">Nợ sau</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hist.map((h) => (
-                  <tr key={h.id}>
-                    <td>{formatDateTime(h.txnTime)}</td>
-                    <td>
-                      {h.docCode} <span className="k-muted">{DOC_LABEL[h.docType] ?? h.docType}</span>{' '}
-                      {h.isReversal && <Badge tone="danger">Hủy</Badge>}
-                    </td>
-                    <td className="k-num">{formatMoney(h.amountChange)}</td>
-                    <td className="k-num">{formatMoney(h.balanceAfter)}</td>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                <DebtExportButton kind="suppliers" id={sup.id} code={sup.code} />
+              </div>
+              <table className="k-table">
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Chứng từ</th>
+                    <th className="k-num">Giá trị</th>
+                    <th className="k-num">Nợ sau</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {hist.map((h) => (
+                    <tr key={h.id}>
+                      <td>{formatDateTime(h.txnTime)}</td>
+                      <td>
+                        <DocLink docType={h.docType} code={h.docCode} />{' '}
+                        <span className="k-muted">{DOC_LABEL[h.docType] ?? h.docType}</span>{' '}
+                        {h.isReversal && <Badge tone="danger">Hủy</Badge>}
+                      </td>
+                      <td className="k-num">{formatMoney(h.amountChange)}</td>
+                      <td className="k-num">{formatMoney(h.balanceAfter)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
           <SupplierForm
             open={edit}
@@ -504,11 +457,26 @@ export function SuppliersPage() {
   useEffect(() => {
     void loadGroups()
   }, [s.branchId])
+  // H10 (KV-051): sắp xếp, lọc nợ / tổng mua từ – tới, dòng tổng.
+  const [sort, setSort] = useState('code')
+  const [more, setMore] = useState(false)
+  const [x, setX] = useState({ debtFrom: '', debtTo: '', purchasedFrom: '', purchasedTo: '' })
+  const setF = (k: keyof typeof x, v: string) => setX((o) => ({ ...o, [k]: v }))
+  const extra = Object.fromEntries(Object.entries(x).filter(([, v]) => v !== ''))
   const page = usePage<SupplierDto>(
-    (cursor) => api.get<Page<SupplierDto>>('/api/v1/partners/suppliers', { q, status, groupId, cursor }),
-    [q, status, groupId, s.branchId],
+    (cursor) =>
+      api.get<Page<SupplierDto>>('/api/v1/partners/suppliers', {
+        q,
+        status,
+        groupId,
+        sort,
+        ...extra,
+        cursor,
+      }),
+    [q, status, groupId, sort, JSON.stringify(x), s.branchId],
   )
   const showDebt = s.can('partners.supplier.debt.view')
+  const sums = page.sums
   return (
     <div className="k-page">
       <PageHeader
@@ -612,7 +580,54 @@ export function SuppliersPage() {
               <option value="INACTIVE">Ngừng hoạt động</option>
               <option value="ALL">Tất cả</option>
             </select>
+            <select
+              className="k-select"
+              aria-label="Sắp xếp"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="code">Theo mã</option>
+              <option value="name">Theo tên</option>
+              <option value="created">Mới tạo lên đầu</option>
+            </select>
+            <Button size="sm" onClick={() => setMore((m) => !m)}>
+              {more ? 'Ẩn bộ lọc' : 'Thêm bộ lọc'}
+            </Button>
+            {more && (
+              <div className="k-filter-more" data-testid="supplier-more-filters">
+                {showDebt && (
+                  <label className="k-muted">
+                    Nợ từ
+                    <MoneyInput aria-label="Nợ từ" value={x.debtFrom} onChange={(v) => setF('debtFrom', v)} />
+                    tới
+                    <MoneyInput aria-label="Nợ tới" value={x.debtTo} onChange={(v) => setF('debtTo', v)} />
+                  </label>
+                )}
+                <label className="k-muted">
+                  Tổng mua từ
+                  <MoneyInput
+                    aria-label="Tổng mua từ"
+                    value={x.purchasedFrom}
+                    onChange={(v) => setF('purchasedFrom', v)}
+                  />
+                  tới
+                  <MoneyInput
+                    aria-label="Tổng mua tới"
+                    value={x.purchasedTo}
+                    onChange={(v) => setF('purchasedTo', v)}
+                  />
+                </label>
+              </div>
+            )}
           </>
+        }
+        total={page.total}
+        sums={
+          sums && {
+            ...(showDebt ? { debt: formatMoney(sums.debt ?? '0') } : {}),
+            totalPurchased: formatMoney(sums.totalPurchased ?? '0'),
+            totalNet: formatMoney(sums.totalNet ?? '0'),
+          }
         }
         columns={[
           { key: 'code', title: 'Mã NCC', width: 120 },
@@ -630,6 +645,28 @@ export function SuppliersPage() {
                 },
               ]
             : []),
+          {
+            key: 'totalPurchased',
+            title: 'Tổng mua',
+            align: 'right',
+            width: 130,
+            render: (x: SupplierDto) => formatMoney(x.totalPurchased),
+          },
+          {
+            key: 'totalNet',
+            title: 'Tổng mua trừ trả hàng',
+            align: 'right',
+            width: 160,
+            render: (x: SupplierDto) => formatMoney(x.totalNet),
+          },
+          {
+            key: 'createdAt',
+            title: 'Ngày tạo',
+            width: 110,
+            hidden: true,
+            render: (x: SupplierDto) => formatDate(x.createdAt),
+            exportValue: (x: SupplierDto) => x.createdAt,
+          },
           {
             key: 'status',
             title: 'Trạng thái',

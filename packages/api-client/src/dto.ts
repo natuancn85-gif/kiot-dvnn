@@ -334,6 +334,10 @@ export interface SupplierDto {
   debt: string
   /** Tiền đã trả chưa phân bổ vào phiếu nhập nào. */
   unallocatedCredit: string
+  /** H10 (KV-051): tổng mua (phiếu nhập hoàn thành), tổng mua trừ trả hàng nhập, ngày tạo. */
+  totalPurchased: string
+  totalNet: string
+  createdAt: string
 }
 export interface SupplierGroupDto {
   id: string

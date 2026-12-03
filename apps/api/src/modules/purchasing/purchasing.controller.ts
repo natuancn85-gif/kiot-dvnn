@@ -297,6 +297,8 @@ class PurchaseReturnListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
+  @ApiPropertyOptional({ description: 'H10: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'H10: người trả' }) @IsOptional() @IsUuidStr() returnedBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

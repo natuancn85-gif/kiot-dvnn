@@ -4050,6 +4050,56 @@
             }
           },
           {
+            "name": "debtFrom",
+            "required": false,
+            "in": "query",
+            "description": "H10 (KV-051): nợ cần trả từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtTo",
+            "required": false,
+            "in": "query",
+            "description": "Nợ cần trả tới",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purchasedFrom",
+            "required": false,
+            "in": "query",
+            "description": "Tổng mua từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purchasedTo",
+            "required": false,
+            "in": "query",
+            "description": "Tổng mua tới",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Sắp xếp (mặc định theo mã)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "created"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -7342,6 +7392,24 @@
             }
           },
           {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H10: người tạo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnedBy",
+            "required": false,
+            "in": "query",
+            "description": "H10: người trả",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -9501,6 +9569,42 @@
             "name": "invoiceId",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "description": "H10: khách",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "H10: BY_INVOICE,QUICK,EXCHANGE,DELIVERY_RETURN (cách dấu phẩy)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "H10: người tạo",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "receivedBy",
+            "required": false,
+            "in": "query",
+            "description": "H10: người nhận trả",
             "schema": {
               "type": "string"
             }

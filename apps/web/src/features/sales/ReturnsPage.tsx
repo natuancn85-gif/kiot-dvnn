@@ -30,6 +30,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import {
   type InvoiceListItem,
@@ -207,10 +208,25 @@ export function ReturnsPage() {
   // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
+  // H10 (KV-060): lọc trạng thái, loại trả, người tạo, người nhận trả.
+  const [status, setStatus] = useState('')
+  const [type, setType] = useState('')
+  const [createdBy, setCreatedBy] = useState('')
+  const [receivedBy, setReceivedBy] = useState('')
+  const users = useBranchUsers()
   const page = usePage<ReturnListItem>(
     (cursor) =>
-      api.get<Page<ReturnListItem>>('/api/v1/sales/returns', { from: range.from, to: range.to, q, cursor }),
-    [range.from, range.to, q, s.branchId],
+      api.get<Page<ReturnListItem>>('/api/v1/sales/returns', {
+        from: range.from,
+        to: range.to,
+        q,
+        ...(status ? { status } : {}),
+        ...(type ? { type } : {}),
+        ...(createdBy ? { createdBy } : {}),
+        ...(receivedBy ? { receivedBy } : {}),
+        cursor,
+      }),
+    [range.from, range.to, q, status, type, createdBy, receivedBy, s.branchId],
   )
   return (
     <div className="k-page">
@@ -238,14 +254,41 @@ export function ReturnsPage() {
         onRowClick={(x) => setOpen(x.id)}
         exportName="tra-hang"
         toolbar={
-          <input
-            className="k-input"
-            style={{ width: 260 }}
-            placeholder="Tìm mã phiếu, mã hóa đơn, khách"
-            aria-label="Tìm phiếu trả"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          <>
+            <input
+              className="k-input"
+              style={{ width: 260 }}
+              placeholder="Tìm mã phiếu, mã hóa đơn, khách"
+              aria-label="Tìm phiếu trả"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              className="k-select"
+              aria-label="Trạng thái"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Trạng thái: tất cả</option>
+              <option value="COMPLETED">Đã trả</option>
+              <option value="CANCELLED">Đã hủy</option>
+            </select>
+            <select
+              className="k-select"
+              aria-label="Loại trả hàng"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+            >
+              <option value="">Loại: tất cả</option>
+              {Object.entries(RETURN_TYPE).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserSelect label="Người nhận trả" users={users} value={receivedBy} onChange={setReceivedBy} />
+          </>
         }
         columns={[
           { key: 'code', title: 'Mã phiếu', width: 130 },
@@ -271,6 +314,20 @@ export function ReturnsPage() {
             exportValue: (x) => x.customer?.name ?? '',
           },
           {
+            key: 'createdByName',
+            title: 'Người tạo',
+            width: 130,
+            hidden: true,
+            render: (x) => x.createdByName ?? '',
+          },
+          {
+            key: 'receivedByName',
+            title: 'Người nhận trả',
+            width: 130,
+            hidden: true,
+            render: (x) => x.receivedByName ?? '',
+          },
+          {
             key: 'totalReturn',
             title: 'Tiền hàng trả',
             align: 'right',
@@ -278,8 +335,30 @@ export function ReturnsPage() {
             render: (x) => formatMoney(x.totalReturn),
           },
           {
+            key: 'discount',
+            title: 'Giảm giá',
+            align: 'right',
+            width: 100,
+            hidden: true,
+            render: (x) => formatMoney(x.discount ?? '0'),
+          },
+          {
+            key: 'returnFee',
+            title: 'Phí trả hàng',
+            align: 'right',
+            width: 110,
+            render: (x) => formatMoney(x.returnFee ?? '0'),
+          },
+          {
+            key: 'payable',
+            title: 'Cần trả khách',
+            align: 'right',
+            width: 120,
+            render: (x) => formatMoney(x.payable ?? x.totalReturn),
+          },
+          {
             key: 'refundAmount',
-            title: 'Đã hoàn',
+            title: 'Đã trả khách',
             align: 'right',
             width: 110,
             render: (x) => formatMoney(x.refundAmount),

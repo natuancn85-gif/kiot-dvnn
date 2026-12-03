@@ -30,6 +30,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
@@ -44,6 +45,12 @@ interface PrListItem {
   refundableCosts: string
   supplierPaid: string
   debtChange: string
+  /** H10 (KV-061) — chỉ có ở danh sách. */
+  payable?: string
+  totalQty?: string
+  itemCount?: number
+  createdByName?: string | null
+  returnedByName?: string | null
 }
 interface PrDetail extends PrListItem {
   note: string | null
@@ -218,15 +225,23 @@ export function PurchaseReturnsPage() {
   // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
+  // H10 (KV-061): lọc trạng thái, người tạo, người trả.
+  const [status, setStatus] = useState('')
+  const [createdBy, setCreatedBy] = useState('')
+  const [returnedBy, setReturnedBy] = useState('')
+  const users = useBranchUsers()
   const page = usePage<PrListItem>(
     (cursor) =>
       api.get<Page<PrListItem>>('/api/v1/purchasing/purchase-returns', {
         from: range.from,
         to: range.to,
         q,
+        ...(status ? { status } : {}),
+        ...(createdBy ? { createdBy } : {}),
+        ...(returnedBy ? { returnedBy } : {}),
         cursor,
       }),
-    [range.from, range.to, q, s.branchId],
+    [range.from, range.to, q, status, createdBy, returnedBy, s.branchId],
   )
   return (
     <div className="k-page">
@@ -254,14 +269,28 @@ export function PurchaseReturnsPage() {
         onRowClick={(x) => setOpen(x.id)}
         exportName="tra-hang-nhap"
         toolbar={
-          <input
-            className="k-input"
-            style={{ width: 260 }}
-            placeholder="Tìm mã phiếu, NCC"
-            aria-label="Tìm phiếu trả hàng nhập"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          <>
+            <input
+              className="k-input"
+              style={{ width: 260 }}
+              placeholder="Tìm mã phiếu, NCC"
+              aria-label="Tìm phiếu trả hàng nhập"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              className="k-select"
+              aria-label="Trạng thái"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Trạng thái: tất cả</option>
+              <option value="COMPLETED">Đã trả hàng</option>
+              <option value="CANCELLED">Đã hủy</option>
+            </select>
+            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserSelect label="Người trả" users={users} value={returnedBy} onChange={setReturnedBy} />
+          </>
         }
         columns={[
           { key: 'code', title: 'Mã phiếu', width: 130 },
@@ -286,11 +315,47 @@ export function PurchaseReturnsPage() {
             exportValue: (x) => x.receipt?.code ?? '',
           },
           {
+            key: 'itemCount',
+            title: 'Số mặt hàng',
+            align: 'right',
+            width: 100,
+            hidden: true,
+            render: (x) => x.itemCount ?? '',
+          },
+          {
+            key: 'totalQty',
+            title: 'Tổng số lượng',
+            align: 'right',
+            width: 110,
+            render: (x) => formatQty(x.totalQty ?? '0'),
+          },
+          {
+            key: 'createdByName',
+            title: 'Người tạo',
+            width: 130,
+            hidden: true,
+            render: (x) => x.createdByName ?? '',
+          },
+          {
+            key: 'returnedByName',
+            title: 'Người trả',
+            width: 130,
+            hidden: true,
+            render: (x) => x.returnedByName ?? '',
+          },
+          {
             key: 'totalReturn',
             title: 'Giá trị trả',
             align: 'right',
             width: 120,
             render: (x) => formatMoney(x.totalReturn),
+          },
+          {
+            key: 'payable',
+            title: 'NCC cần trả',
+            align: 'right',
+            width: 120,
+            render: (x) => formatMoney(x.payable ?? x.totalReturn),
           },
           {
             key: 'supplierPaid',

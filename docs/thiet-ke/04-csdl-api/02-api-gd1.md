@@ -478,3 +478,11 @@ S18 — đổi thời gian giao dịch (CR-014):
 
 - `GET /catalog/products?withTotal=true`: trang đầu thêm `sums { onHand }` (Σ tồn hàng thường theo bộ lọc, đơn vị cơ bản). `shelfIds` theo chi nhánh đang làm.
 - `GET /sales/invoices?branchIds=<id,…>|all`: nhiều chi nhánh, quyền xét từng chi nhánh; dòng có `branchId`, `branchName`.
+
+### H10 (CR-028)
+
+- `GET /partners/suppliers`: NCC thêm `totalPurchased`, `totalNet`, `createdAt`; trang đầu `total` + `sums { debt, totalPurchased, totalNet }`;
+  lọc `debtFrom`, `debtTo`, `purchasedFrom`, `purchasedTo`; `sort=code|name|created`.
+- `GET /sales/returns`: lọc `customerId`, `type`, `createdBy`, `receivedBy`; dòng thêm `returnFee`, `discount`, `payable`, `createdByName`, `receivedByName`.
+- `GET /purchasing/purchase-returns`: lọc `createdBy`, `returnedBy`; dòng thêm `totalQty`, `itemCount`, `payable`, `createdByName`, `returnedByName`.
+

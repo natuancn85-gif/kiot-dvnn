@@ -6889,6 +6889,16 @@ export interface operations {
                 /** @description Xem NCC chi nhánh khác (cần quyền partners.other_branch.view) */
                 branchId?: string;
                 withDebt?: string;
+                /** @description H10 (KV-051): nợ cần trả từ */
+                debtFrom?: string;
+                /** @description Nợ cần trả tới */
+                debtTo?: string;
+                /** @description Tổng mua từ */
+                purchasedFrom?: string;
+                /** @description Tổng mua tới */
+                purchasedTo?: string;
+                /** @description Sắp xếp (mặc định theo mã) */
+                sort?: "code" | "name" | "created";
                 cursor?: string;
                 limit?: string;
             };
@@ -8427,6 +8437,10 @@ export interface operations {
                 status?: string;
                 q?: string;
                 supplierId?: string;
+                /** @description H10: người tạo */
+                createdBy?: string;
+                /** @description H10: người trả */
+                returnedBy?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -9537,6 +9551,14 @@ export interface operations {
                 status?: string;
                 q?: string;
                 invoiceId?: string;
+                /** @description H10: khách */
+                customerId?: string;
+                /** @description H10: BY_INVOICE,QUICK,EXCHANGE,DELIVERY_RETURN (cách dấu phẩy) */
+                type?: string;
+                /** @description H10: người tạo */
+                createdBy?: string;
+                /** @description H10: người nhận trả */
+                receivedBy?: string;
                 cursor?: string;
                 limit?: string;
             };
