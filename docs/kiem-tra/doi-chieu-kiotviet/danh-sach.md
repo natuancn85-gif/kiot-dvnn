@@ -30,10 +30,10 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                                                                    | Ưu tiên | Trạng thái |
 | --- | ----------------------------------------------------------------------------------------- | ------- | ---------- |
-| A1  | Đăng nhập, quên mật khẩu, nhớ đăng nhập                                                   | 2       | ⬜         |
-| A2  | Thanh menu, tìm kiếm chung, thông báo, tài khoản                                          | 1       | ⬜         |
-| A3  | Kiểu bảng danh sách chung: phân trang, chọn cột, sắp xếp, chọn nhiều + thao tác hàng loạt | 1       | ⬜         |
-| B1  | Tổng quan (các ô số, biểu đồ, hoạt động gần đây)                                          | 1       | ⬜         |
+| A1  | Đăng nhập, quên mật khẩu, nhớ đăng nhập                                                   | 2       | ✅         |
+| A2  | Thanh menu, tìm kiếm chung, thông báo, tài khoản                                          | 1       | ✅         |
+| A3  | Kiểu bảng danh sách chung: phân trang, chọn cột, sắp xếp, chọn nhiều + thao tác hàng loạt | 1       | ✅         |
+| B1  | Tổng quan (các ô số, biểu đồ, hoạt động gần đây)                                          | 1       | ✅         |
 
 ## C. Hàng hóa & kho
 
@@ -42,58 +42,58 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 | C1  | Danh sách hàng: cột, bộ lọc bên trái, tìm, tổng tồn / giá trị | 1       | ✅         |
 | C2  | Thêm / sửa hàng: các trường, đơn vị, thuộc tính, ảnh, vị trí  | 1       | ✅         |
 | C3  | Chi tiết 1 hàng: thông tin, thẻ kho, tồn theo chi nhánh       | 1       | ✅         |
-| C4  | Nhập / xuất Excel hàng hóa (file mẫu, cột, báo lỗi)           | 2       | ⬜         |
-| C5  | Thiết lập giá / bảng giá                                      | 2       | ⬜         |
-| C6  | In tem mã vạch                                                | 2       | ⬜         |
-| C7  | Nhóm hàng, thương hiệu, vị trí                                | 2       | ⬜         |
-| C8  | Kiểm kho (lập, đếm, cân bằng)                                 | 2       | ⬜         |
-| C9  | Xuất hủy, xuất dùng nội bộ                                    | 3       | ⬜         |
-| C10 | Combo, hàng sản xuất, lô – hạn dùng (ghi phần thiếu)          | 3       | ⬜         |
+| C4  | Nhập / xuất Excel hàng hóa (file mẫu, cột, báo lỗi)           | 2       | ✅         |
+| C5  | Thiết lập giá / bảng giá                                      | 2       | ✅         |
+| C6  | In tem mã vạch                                                | 2       | ✅         |
+| C7  | Nhóm hàng, thương hiệu, vị trí                                | 2       | ✅         |
+| C8  | Kiểm kho (lập, đếm, cân bằng)                                 | 2       | ✅         |
+| C9  | Xuất hủy, xuất dùng nội bộ                                    | 3       | ✅         |
+| C10 | Combo, hàng sản xuất, lô – hạn dùng (ghi phần thiếu)          | 3       | ✅         |
 
 ## D. Giao dịch
 
 | Mã  | Tác vụ                                                                   | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------------------------------------ | ------- | ---------- |
-| D1  | Danh sách hóa đơn: cột, lọc, chi tiết, in lại, hủy, sao chép, xuất Excel | 1       | 🔄         |
-| D2  | Danh sách trả hàng                                                       | 2       | ⬜         |
+| D1  | Danh sách hóa đơn: cột, lọc, chi tiết, in lại, hủy, sao chép, xuất Excel | 1       | ✅         |
+| D2  | Danh sách trả hàng                                                       | 2       | ✅         |
 | D3  | Nhập hàng: danh sách + lập phiếu (thêm hàng, chi phí, trả NCC tiền)      | 1       | ✅         |
-| D4  | Trả hàng nhập                                                            | 2       | ⬜         |
-| D5  | Chuyển hàng giữa chi nhánh                                               | 2       | ⬜         |
-| D6  | Đặt hàng, đặt hàng nhập (app chưa có — ghi phần thiếu)                   | 2       | ⬜         |
+| D4  | Trả hàng nhập                                                            | 2       | ✅         |
+| D5  | Chuyển hàng giữa chi nhánh                                               | 2       | ✅         |
+| D6  | Đặt hàng, đặt hàng nhập (app chưa có — ghi phần thiếu)                   | 2       | ✅         |
 
 ## E. Đối tác
 
 | Mã  | Tác vụ                                                 | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------------------ | ------- | ---------- |
 | E1  | Danh sách khách hàng: cột, lọc, tìm                    | 1       | ✅         |
-| E2  | Thêm / sửa khách hàng ở trang quản lý: các trường      | 1       | ⬜         |
-| E3  | Chi tiết khách: lịch sử mua, công nợ, thanh toán nợ    | 1       | ⬜         |
-| E4  | Nhóm khách hàng                                        | 2       | ⬜         |
-| E5  | Nhà cung cấp: danh sách, thêm / sửa, chi tiết, công nợ | 2       | ⬜         |
+| E2  | Thêm / sửa khách hàng ở trang quản lý: các trường      | 1       | ✅         |
+| E3  | Chi tiết khách: lịch sử mua, công nợ, thanh toán nợ    | 1       | ✅         |
+| E4  | Nhóm khách hàng                                        | 2       | ✅         |
+| E5  | Nhà cung cấp: danh sách, thêm / sửa, chi tiết, công nợ | 2       | ✅         |
 
 ## F. Sổ quỹ
 
 | Mã  | Tác vụ                                               | Ưu tiên | Trạng thái |
 | --- | ---------------------------------------------------- | ------- | ---------- |
 | F1  | Danh sách sổ quỹ, lọc, tổng đầu kỳ / thu / chi / tồn | 1       | ✅         |
-| F2  | Lập phiếu thu / chi, loại thu chi, đối tượng         | 2       | ⬜         |
+| F2  | Lập phiếu thu / chi, loại thu chi, đối tượng         | 2       | ✅         |
 
 ## G. Báo cáo
 
 | Mã  | Tác vụ                                 | Ưu tiên | Trạng thái |
 | --- | -------------------------------------- | ------- | ---------- |
-| G1  | Báo cáo cuối ngày                      | 1       | ⬜         |
-| G2  | Báo cáo bán hàng                       | 1       | ⬜         |
-| G3  | Báo cáo hàng hóa (xuất nhập tồn…)      | 2       | ⬜         |
-| G4  | Báo cáo khách hàng, nhà cung cấp       | 2       | ⬜         |
-| G5  | Báo cáo nhân viên, kênh bán, tài chính | 3       | ⬜         |
+| G1  | Báo cáo cuối ngày                      | 1       | ✅         |
+| G2  | Báo cáo bán hàng                       | 1       | ✅         |
+| G3  | Báo cáo hàng hóa (xuất nhập tồn…)      | 2       | ✅         |
+| G4  | Báo cáo khách hàng, nhà cung cấp       | 2       | ✅         |
+| G5  | Báo cáo nhân viên, kênh bán, tài chính | 3       | ✅         |
 
 ## H. Thiết lập
 
 | Mã  | Tác vụ                                      | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------- | ------- | ---------- |
-| H1  | Thiết lập cửa hàng (các tùy chọn bật / tắt) | 2       | ⬜         |
-| H2  | Người dùng, vai trò, phân quyền             | 2       | ⬜         |
-| H3  | Chi nhánh                                   | 3       | ⬜         |
-| H4  | Mẫu in                                      | 2       | ⬜         |
-| H5  | Lịch sử thao tác                            | 3       | ⬜         |
+| H1  | Thiết lập cửa hàng (các tùy chọn bật / tắt) | 2       | ✅         |
+| H2  | Người dùng, vai trò, phân quyền             | 2       | ✅         |
+| H3  | Chi nhánh                                   | 3       | ✅         |
+| H4  | Mẫu in                                      | 2       | ✅         |
+| H5  | Lịch sử thao tác                            | 3       | ✅         |

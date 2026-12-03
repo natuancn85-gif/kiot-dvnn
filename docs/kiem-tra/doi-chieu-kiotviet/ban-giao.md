@@ -2,6 +2,72 @@
 
 Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mục dở (dừng ở bước nào), số khác biệt mới theo mức, vướng mắc, việc vòng sau.
 
+## Vòng 13 — 03/12/2026 — thiết lập, người dùng, chi nhánh, mẫu in, lịch sử thao tác, đăng nhập
+
+- Chỉ mở các trang Thiết lập của KiotViet để đọc (không bật / tắt, không lưu). App xem trong code + CSDL (chỉ đọc).
+- **Đã xong:** H1 → H5, A1. **Danh sách đối chiếu đã hết mục ⬜.**
+- **H3 Chi nhánh:** 11 chi nhánh đang hoạt động khớp tên với app; KiotViet có thêm cột số người dùng, múi giờ — không ghi khác biệt. Chi nhánh cũ đã ngừng: xem KV-046.
+- **Phát hiện quan trọng:** (1) KiotViet **đang bật Serial/IMEI** và hàng xe VinFast theo serial — app chưa có (KV-069, A, trái QĐ-16 → hỏi chủ dự án);
+  (2) KiotViet có **21 người dùng**, app mới có 3 (KV-071, A); (3) KiotViet **cho bán khi hết tồn**, app chặn (QĐ-03) → hỏi (KV-070);
+  (4) KiotViet vẫn có thao tác trong ngày 03/12 (phiếu nhập lưu tạm 11:46) → phải chuyển dữ liệu lần cuối (KV-047).
+- **Khác biệt mới:** 6 điểm (KV-069 → KV-074) — A: 2 (KV-069, KV-071) · B: 3 · C: 1.
+- **Vòng sau:** xác nhận các gói sửa sau khi làm (mở lại màn hình cả hai bên); KV-027 (sửa hóa đơn) và KV-001 → KV-018 (máy bán) xác nhận từng điểm.
+
+## Vòng 12 — 03/12/2026 — báo cáo
+
+- Mở 8 báo cáo KiotViet (cuối ngày, bán hàng, hàng hóa, khách hàng, NCC, nhân viên, kênh bán, tài chính), xem các "Mối quan tâm" và bộ lọc; app xem trong code
+  (app chưa có hóa đơn nên không so được con số báo cáo — so lại sau khi dùng thật 1 ngày song song).
+- **Đã xong:** G1 → G5.
+- **Phát hiện cho KV-046:** KiotViet có 11 chi nhánh đang hoạt động + khoảng 15 chi nhánh cũ (có "CÔNG TY", "CÔNG TY MỚI"…). App chỉ có 11 chi nhánh thật
+  - CN1 / CN2 mẫu → nghi khách / NCC tạo ở chi nhánh cũ bị dồn vào CN1. Câu hỏi cho chủ dự án đổi thành: khách / NCC của chi nhánh cũ đã ngừng nên gán về chi nhánh nào.
+- **Khác biệt mới:** 5 điểm (KV-064 → KV-068) — B: 5.
+- **Vòng sau:** H1 → H5 thiết lập, A1 đăng nhập.
+
+## Vòng 11 — 03/12/2026 — xuất hủy, nội bộ, combo / lô, trả hàng, trả hàng nhập, chuyển hàng, đặt hàng
+
+- Chi nhánh **CÔNG TY 10.5**. Chỉ mở danh sách và form mới (xuất hủy, xuất dùng nội bộ) rồi rời trang, không lưu. App xem trong code
+  (cả hai bên chưa có phiếu tháng này ở các màn này, trừ chuyển hàng trên KiotViet).
+- **Đã xong:** C9, C10, D2, D4, D5, D6.
+- **C10:** app đã có loại Dịch vụ, Combo – đóng gói và cột lô / serial (lô–HSD để GĐ2 theo QĐ-10, QĐ-16). Dữ liệu chuyển: 1.809 hàng + 6 dịch vụ,
+  không có combo, không hàng theo lô → không ghi khác biệt mới. KiotViet có lọc "Loại hàng" (hàng hóa / dịch vụ / combo) và "Bán trực tiếp".
+- **Con số:** KiotViet có **phiếu chuyển hàng lúc 08:36 ngày 03/12** (sau lúc chuyển dữ liệu 02/12 22:50) → KiotViet vẫn đang dùng; bổ sung KV-047.
+  App chưa có phiếu chuyển nào (không chuyển lịch sử — KV-029).
+- **Khác biệt mới:** 5 điểm (KV-059 → KV-063) — B: 5. Đặt hàng nhập app chưa có — đã nằm trong KV-039.
+- **Vòng sau:** G1 → G5 báo cáo.
+
+## Vòng 10 — 03/12/2026 — thiết lập giá, in tem, lọc hàng, kiểm kho
+
+- Hai bên xem chi nhánh **CÔNG TY 10.5**. Chỉ mở màn hình / form, không lưu (phiếu kiểm kho mới trên KiotViet mở xem rồi rời trang, không Lưu tạm).
+- **Đã xong:** C5 thiết lập giá, C6 in tem (KiotViet tới bước chọn mẫu giấy, không in), C7 lọc nhóm / thương hiệu / vị trí, C8 kiểm kho (danh sách + form phiếu).
+- **Con số:** giá trị tồn CÔNG TY 10.5 KiotViet 135.443.118 / app 135.446.966 (lệch 3.848) — bổ sung KV-047. Danh sách hàng KiotViet chỉ hiện hàng
+  kinh doanh ở chi nhánh đang xem (1.533 hàng ở CÔNG TY 10.5), app luôn 1.596 dòng (KV-057).
+- **Khác biệt mới:** 4 điểm (KV-055 → KV-058) — B: 4.
+- **Vòng sau:** C9 xuất hủy / xuất dùng nội bộ, C10 combo / lô, D2 trả hàng, D4 trả hàng nhập, D5 chuyển hàng, D6 đặt hàng.
+
+## Vòng 9 — 03/12/2026 — nhóm khách, nhà cung cấp, phiếu thu chi, nhập Excel hàng hóa
+
+- Hai bên chuyển sang xem chi nhánh **CÔNG TY 10.5** (KV4) để có NCC và quỹ (chi nhánh Dược không có NCC).
+- **Đã xong:** E4 nhóm khách, E5 nhà cung cấp (danh sách, chi tiết, công nợ), F2 lập phiếu thu (mở form rồi Bỏ qua, không lưu), C4 nhập Excel hàng hóa
+  (chỉ mở hộp Import, không chọn file). ⑦ cột file xuất Excel chưa so vì không tải file.
+- **Con số:** NCC chi nhánh CÔNG TY 10.5: nợ phải trả khớp 16.148.718.126. **47 NCC (nợ 20,99 tỷ) nằm ở chi nhánh mẫu CN1** — bổ sung vào KV-046.
+- **Khác biệt mới:** 5 điểm (KV-050 → KV-054) — B: 5. Bổ sung KV-046, KV-047.
+- **Vòng sau:** C5 thiết lập giá, C6 in tem, C7 nhóm hàng / thương hiệu, C8 kiểm kho.
+
+## Vòng 8 — 03/12/2026 — khung trang quản lý, tổng quan, hóa đơn, khách hàng + xác nhận các màn đã sửa
+
+- App trên Mac mini đã cập nhật lên main `6e176f7` (gồm PR #32 → #43). Phiên này chạy trong trình duyệt của Claude trên Mac mini;
+  chủ dự án đăng nhập KiotViet + app. App đang xem chi nhánh **KV7 DƯỢC** cho cùng chi nhánh với KiotViet.
+- **Xác nhận đã giống (✅):** KV-019 → KV-026, KV-028, KV-030, KV-031, KV-034, KV-035, KV-037 (xem trên app thật);
+  KV-032, KV-033 xem trong code. KV-027 (sửa hóa đơn) chưa xem được vì chi nhánh Dược chưa có hóa đơn nào. KV-036 chủ dự án chưa lập phiếu.
+  KV-001 → KV-018 (máy bán): đã thấy menu ☰ máy bán có Báo cáo cuối ngày, Lập phiếu thu, Đặt hàng, Import giỏ — chưa xác nhận từng điểm.
+- **Đã xong:** A2 menu, A3 bảng chung, B1 Tổng quan, D1 hóa đơn (⑥ cả hai 0 hóa đơn tháng này ở Dược; ⑦ xuất file), E2 form khách, E3 chi tiết khách.
+- **Con số:** tổng nợ khách KiotViet 14.901.876.968, app 14.887.753.268 (lệch 14,1 triệu); tồn Dược 27.312 / 27.570 — nghi do
+  KiotViet vẫn dùng sau lúc chuyển (KV-047). Kiểm mẫu khách nợ lớn nhất: nợ khớp. **93 khách (9,85 tỷ nợ) nằm ở chi nhánh mẫu CN1** → chi nhánh thật không thu nợ được (KV-046, mức A).
+- **Khác biệt mới:** 12 điểm (KV-038 → KV-049) — A: 2 (KV-046, KV-047) · B: 10.
+- **Cần chủ dự án:** (1) chi nhánh "CÔNG TY" cũ trên KiotViet ứng với chi nhánh nào (KV-046); (2) KV-049 — khách dùng chung chuỗi hay riêng từng chi nhánh (QĐ-09);
+  (3) KV-039 — phần nào trong Nhân viên / Phân tích / Đặt hàng nhập cần ở GĐ1; (4) KV-036 lập phiếu thu số dư đầu kỳ.
+- **Vòng sau:** E4 nhóm khách, E5 nhà cung cấp, F2 phiếu thu chi, C4 nhập / xuất Excel hàng hóa.
+
 ## Vòng 7 — 03/12/2026 (sửa điểm còn lại, không đối chiếu mới)
 
 - Làm ở PR #43 (nhánh `h9-con-lai`, CR-027): G8 / KV-025 (form hàng: trọng lượng, vị trí, chi nhánh kinh doanh, giá theo bảng giá khi
