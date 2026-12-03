@@ -409,3 +409,23 @@ export function suggestCash(payable: string, max = 6): string[] {
   }
   return [...out].sort((a, b) => toD(a).comparedTo(toD(b))).slice(0, max)
 }
+
+/** Tiền đã trả ở hóa đơn cũ chuyển sang hóa đơn sửa — cắt bớt từ khoản cuối khi hóa đơn mới nhỏ hơn. */
+export function carriedPayments(
+  paid: { method: string; amount: string; fundId?: string }[],
+  upTo: Decimal,
+): PaymentInput[] {
+  let left = upTo
+  const out: PaymentInput[] = []
+  for (const p of paid) {
+    if (!left.gt(0)) break
+    const a = toD(p.amount).gt(left) ? left : toD(p.amount)
+    out.push({
+      method: p.method as PaymentInput['method'],
+      amount: a.toString(),
+      ...(p.fundId ? { fundId: p.fundId } : {}),
+    })
+    left = left.minus(a)
+  }
+  return out
+}

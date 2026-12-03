@@ -508,3 +508,16 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Vòng 5 (KV-020, KV-021): tiêu đề cột bấm để sắp xếp, dòng tổng đầu bảng. */
+.k-table th.k-th--sort {
+  cursor: pointer;
+  user-select: none;
+}
+.k-table th.k-th--sort:hover {
+  color: var(--k-primary, #0a66c2);
+}
+.k-table tr.k-row--sum td {
+  font-weight: 600;
+  background: var(--k-bg-soft, #f5f8fc);
+}

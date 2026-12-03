@@ -183,3 +183,28 @@
 .w-perm-tree .w-perm-group {
   margin-bottom: 0;
 }
+
+/* Vòng 5 (KV-027): người bán / kênh bán / ghi chú sửa ngay trong chi tiết hóa đơn. */
+.k-inv-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-end;
+  margin: 8px 0 12px;
+}
+.k-inv-info label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.k-inv-info label > span {
+  color: #5b6b7c;
+}
+.k-inv-info__note {
+  flex: 1 1 260px;
+}
+.k-inv-info__note textarea {
+  width: 100%;
+  resize: vertical;
+}

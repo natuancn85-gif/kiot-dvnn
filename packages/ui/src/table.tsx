@@ -15,6 +15,8 @@ export interface Column<T> {
   width?: number | string
   /** Ẩn mặc định (bật lại ở "Chọn cột"). */
   hidden?: boolean
+  /** Bấm tiêu đề cột để sắp xếp (vòng 5 — KV-020); bảng gọi `onSort`. */
+  sortable?: boolean
 }
 
 export interface DataTableProps<T> {
@@ -32,6 +34,13 @@ export interface DataTableProps<T> {
   exportName?: string
   toolbar?: ReactNode
   empty?: ReactNode
+  /** KV-021: tổng số dòng theo bộ lọc (máy chủ đếm) — chân bảng hiện "N / tổng". */
+  total?: number
+  /** KV-021: dòng tổng đầu bảng (giống KiotViet) — giá trị theo `key` của cột. */
+  sums?: Partial<Record<string, ReactNode>>
+  /** KV-020: cột đang sắp xếp. */
+  sort?: { key: string; dir: 'asc' | 'desc' }
+  onSort?: (s: { key: string; dir: 'asc' | 'desc' }) => void
 }
 
 const LS = (id: string) => `k.table.${id}.cols`
@@ -150,18 +159,43 @@ export function DataTable<T>(p: DataTableProps<T>) {
                   />
                 </th>
               )}
-              {visible.map((c) => (
-                <th
-                  key={c.key}
-                  className={c.align === 'right' ? 'k-num' : undefined}
-                  style={{ width: c.width }}
-                >
-                  {c.title}
-                </th>
-              ))}
+              {visible.map((c) => {
+                const on = p.sort?.key === c.key
+                const canSort = c.sortable && p.onSort
+                return (
+                  <th
+                    key={c.key}
+                    className={
+                      [c.align === 'right' ? 'k-num' : '', canSort ? 'k-th--sort' : '']
+                        .filter(Boolean)
+                        .join(' ') || undefined
+                    }
+                    style={{ width: c.width }}
+                    aria-sort={on ? (p.sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    onClick={
+                      canSort
+                        ? () => p.onSort!({ key: c.key, dir: on && p.sort!.dir === 'desc' ? 'asc' : 'desc' })
+                        : undefined
+                    }
+                  >
+                    {c.title}
+                    {on && (p.sort!.dir === 'asc' ? ' ▲' : ' ▼')}
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
+            {p.sums && p.rows.length > 0 && (
+              <tr className="k-row--sum" data-testid="sum-row">
+                {p.selectable && <td />}
+                {visible.map((c) => (
+                  <td key={c.key} className={c.align === 'right' ? 'k-num' : undefined}>
+                    {p.sums![c.key] ?? ''}
+                  </td>
+                ))}
+              </tr>
+            )}
             {p.rows.map((r) => {
               const k = p.rowKey(r)
               return (
@@ -192,7 +226,11 @@ export function DataTable<T>(p: DataTableProps<T>) {
         </table>
         {!p.loading && p.rows.length === 0 && <EmptyState>{p.empty}</EmptyState>}
         <div className="k-table__foot">
-          <span>{p.rows.length} dòng</span>
+          <span data-testid="row-count">
+            {p.total !== undefined && p.total > p.rows.length
+              ? `${p.rows.length} / ${p.total} dòng`
+              : `${p.total ?? p.rows.length} dòng`}
+          </span>
           {p.loading ? (
             <Spinner />
           ) : p.hasMore && p.onLoadMore ? (

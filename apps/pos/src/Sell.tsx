@@ -27,7 +27,14 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from './api'
-import { type CartView, type PaymentInput, invoiceBody, priceCart, suggestCash } from './cart'
+import {
+  type CartView,
+  type PaymentInput,
+  carriedPayments,
+  invoiceBody,
+  priceCart,
+  suggestCash,
+} from './cart'
 import { Catalog, type PosCustomer, type PosProduct } from './catalog'
 import { clockStamp, serverNow } from './clock'
 import { CustomerDialog } from './CustomerDialog'
@@ -68,6 +75,7 @@ import {
 } from './PosMenu'
 import { NewProductDialog } from './NewProductDialog'
 import { ProductGrid } from './ProductGrid'
+import { takeOpenRequest } from './open-request'
 import { catalogMark, syncCatalog } from './sync'
 
 interface InvoiceDetail {
@@ -101,6 +109,35 @@ interface InvoiceDetail {
   }[]
   payments: { method: string; amount: string }[]
 }
+/** Vòng 5: chi tiết hóa đơn để mở thành giỏ (sửa / sao chép). */
+interface OpenableInvoice {
+  id: string
+  code: string
+  status: string
+  customer: { id: string } | null
+  priceBookId: string | null
+  soldBy: string
+  saleChannelId: string | null
+  orderId: string | null
+  promotionId: string | null
+  discountRatio: string | null
+  note: string | null
+  returns: { status: string }[]
+  totals: { discount: string }
+  lines: {
+    productId: string
+    qty: string
+    basePrice: string
+    unitPrice: string
+    lineDiscount: string
+    lineDiscountRatio: string | null
+    note: string | null
+    promotionId: string | null
+  }[]
+  payments: { method: string; amount: string; fundId: string | null }[]
+}
+/** Phương thức của hóa đơn cũ chuyển được sang hóa đơn sửa (qua quỹ, không cần mã / số điểm). */
+const EDIT_CARRY = new Set(['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'])
 interface PriceChanged {
   oldPayable: string
   newPayable: string
@@ -329,6 +366,90 @@ export function Sell({
     },
     [drafts, me.user.id, branchId],
   )
+  /**
+   * Vòng 5 (KV-027): trang quản lý bấm "Sửa hóa đơn" / "Sao chép" → mở hóa đơn đó thành giỏ.
+   * Sao chép: giá theo bảng giá hiện tại (như `POST /invoices/:id/copy`). Sửa: giữ giá sửa tay, khách / người bán / kênh / ghi chú,
+   * tiền khách đã trả chuyển sang hóa đơn mới (chỉ thu thêm / trả lại phần chênh); Thanh toán gọi `replace` → mã `.01`.
+   */
+  const openInvoice = useCallback(
+    async (req: { kind: 'edit' | 'copy'; id: string }) => {
+      const exist = req.kind === 'edit' ? drafts.find((d) => d.edit?.id === req.id) : undefined
+      if (exist) return setActive(exist.id)
+      let x: OpenableInvoice
+      try {
+        x = await api.get<OpenableInvoice>(`/api/v1/sales/invoices/${req.id}`)
+      } catch (e) {
+        return toast.error(errorText(e))
+      }
+      if (req.kind === 'edit') {
+        if (x.status !== 'COMPLETED') return toast.error(`Hóa đơn ${x.code} đã hủy — không sửa được`)
+        if (x.orderId)
+          return toast.error(`Hóa đơn ${x.code} lập từ phiếu đặt hàng — hủy rồi lập lại từ phiếu đặt`)
+        if (x.returns.some((r) => r.status !== 'CANCELLED'))
+          return toast.error(`Hóa đơn ${x.code} đã có phiếu trả hàng — hủy phiếu trả trước khi sửa`)
+        if (x.payments.some((p) => !EDIT_CARRY.has(p.method)))
+          return toast.error(`Hóa đơn ${x.code} trả bằng voucher / điểm / cọc — hủy rồi lập lại`)
+      }
+      const lines: DraftLine[] = x.lines
+        .filter((l) => !l.promotionId)
+        .map((l) => ({
+          lineId: crypto.randomUUID(),
+          productId: l.productId,
+          qty: l.qty,
+          // Giá sửa tay (khác giá bảng giá lúc bán) chỉ giữ khi sửa hóa đơn; sao chép lấy giá hiện tại.
+          unitPrice: req.kind === 'edit' && !toD(l.unitPrice).eq(l.basePrice) ? l.unitPrice : null,
+          discount: l.lineDiscountRatio ?? (toD(l.lineDiscount).gt(0) ? l.lineDiscount : '0'),
+          discountIsRatio: l.lineDiscountRatio !== null,
+          ...(l.note ? { note: l.note } : {}),
+        }))
+      if (!lines.length) return toast.error(`Hóa đơn ${x.code} không có hàng để mở`)
+      const docDiscount = x.discountRatio ?? (toD(x.totals.discount).gt(0) ? x.totals.discount : null)
+      const d: DraftInvoice = {
+        ...newDraft(me.user.id, branchId, 0),
+        title: req.kind === 'edit' ? `Sửa ${x.code}` : `Chép ${x.code}`,
+        customerId: x.customer?.id ?? null,
+        priceBookId: x.priceBookId,
+        lines,
+        ...(docDiscount !== null && !x.promotionId
+          ? { discount: docDiscount, discountIsRatio: x.discountRatio !== null }
+          : {}),
+        ...(x.note ? { note: x.note } : {}),
+        ...(x.saleChannelId ? { saleChannelId: x.saleChannelId } : {}),
+        ...(req.kind === 'edit'
+          ? {
+              ...(x.soldBy !== me.user.id ? { soldBy: x.soldBy } : {}),
+              edit: {
+                id: x.id,
+                code: x.code,
+                paid: x.payments
+                  .filter((p) => toD(p.amount).gt(0))
+                  .map((p) => ({
+                    method: p.method,
+                    amount: p.amount,
+                    ...(p.fundId ? { fundId: p.fundId } : {}),
+                  })),
+              },
+            }
+          : {}),
+      }
+      await db.drafts.put(d)
+      setDrafts((z) => [...z, d])
+      setActive(d.id)
+      toast.show(
+        req.kind === 'edit'
+          ? `Đang sửa ${x.code} — sửa hàng / tiền rồi bấm Thanh toán để lưu thành mã mới`
+          : `Đã chép ${x.code} sang giỏ mới (giá theo bảng giá hiện tại)`,
+      )
+    },
+    [drafts, me.user.id, branchId, toast],
+  )
+  const opened = useRef(false)
+  useEffect(() => {
+    if (opened.current || !catalog || !online) return
+    opened.current = true
+    const req = takeOpenRequest()
+    if (req) void openInvoice(req)
+  }, [catalog, online, openInvoice])
   const closeTab = useCallback(
     async (id: string) => {
       await db.drafts.delete(id)
@@ -385,7 +506,13 @@ export function Sell({
         ? toD(draft.order.depositLeft)
         : toD(payable)
       : toD(0)
-  const need = toD(payable).plus(collectDebt).minus(depositApplied).toString()
+  // Vòng 5 (KV-027): sửa hóa đơn — tiền khách đã trả ở bản cũ chuyển sang (tối đa bằng số phải trả); dư → trả lại khách.
+  const editPaid = (draft?.edit?.paid ?? []).reduce((s, p) => s.plus(p.amount), toD(0))
+  const prepaid = editPaid.gt(toD(payable).minus(depositApplied))
+    ? toD(payable).minus(depositApplied)
+    : editPaid
+  const editRefund = editPaid.minus(prepaid)
+  const need = toD(payable).plus(collectDebt).minus(depositApplied).minus(prepaid).toString()
   const payments: PaymentInput[] = useMemo(() => {
     if (!draft) return []
     if (multiRows) return multiRows
@@ -570,7 +697,7 @@ export function Sell({
       payments: payments.map((p) =>
         // Đã xác nhận giá mới (PRICE_CHANGED) mà khách thanh toán đang để mặc định → theo số mới.
         expected && !multiRows && (paid[draft.id] ?? '') === ''
-          ? { ...p, amount: toD(expected).plus(collectDebt).minus(depositApplied).toString() }
+          ? { ...p, amount: toD(expected).plus(collectDebt).minus(depositApplied).minus(prepaid).toString() }
           : p,
       ),
       collectOldDebt: collectDebt,
@@ -578,15 +705,17 @@ export function Sell({
       ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
     })
     if (expected) body.expectedTotal = expected
-    const sendBody = draft.saleTime && canChangeTime ? { ...body, saleTime: draft.saleTime } : body
+    if (draft.edit) body.payments = [...carriedPayments(draft.edit.paid, prepaid), ...body.payments]
+    const sendBody =
+      draft.saleTime && canChangeTime && !draft.edit ? { ...body, saleTime: draft.saleTime } : body
     setBusy(true)
     try {
       const r = await api.command<{ docId: string; code: string; warnings: { message: string }[] }>(
-        '/api/v1/sales/invoices',
+        draft.edit ? `/api/v1/sales/invoices/${draft.edit.id}/replace` : '/api/v1/sales/invoices',
         sendBody,
         key,
       )
-      toast.success(`Đã lập hóa đơn ${r.code}`)
+      toast.success(draft.edit ? `Đã sửa ${draft.edit.code} → ${r.code}` : `Đã lập hóa đơn ${r.code}`)
       for (const w of r.warnings ?? []) toast.show(w.message)
       setLastInvoice(r.docId)
       lsSet('lastInvoice', r.docId)
@@ -711,6 +840,7 @@ export function Sell({
   const payOffline = async () => {
     if (!draft || !view || !catalog) return
     if (draft.order) return toast.error('Mất mạng — hóa đơn từ phiếu đặt cần có mạng (để trừ tiền cọc)')
+    if (draft.edit) return toast.error(`Mất mạng — sửa hóa đơn ${draft.edit.code} cần có mạng`)
     if (payments.some((p) => p.method === 'VOUCHER' || p.method === 'POINTS'))
       return toast.error('Mất mạng — chưa dùng được voucher / điểm. Bỏ dòng đó hoặc chờ có mạng')
     if (!customer && shortfall.gt(0))
@@ -1044,6 +1174,7 @@ export function Sell({
                 if (!draft?.lines.length) return toast.error('Giỏ hàng trống')
                 if (draft.order)
                   return toast.error(`Giỏ này đang lập hóa đơn cho phiếu đặt ${draft.order.code}`)
+                if (draft.edit) return toast.error(`Giỏ này đang sửa hóa đơn ${draft.edit.code}`)
                 setMenuDlg('order')
               },
               disabled: !online || !perms.has('sales.order.create'),
@@ -1436,6 +1567,18 @@ export function Sell({
             <span>Khách cần trả</span>
             <span data-testid="payable">{formatMoney(payable)}</span>
           </div>
+          {draft.edit && (
+            <div className="p-row p-small" data-testid="edit-paid">
+              <span>Khách đã trả ({draft.edit.code})</span>
+              <span>−{formatMoney(prepaid.toString())}</span>
+            </div>
+          )}
+          {draft.edit && editRefund.gt(0) && (
+            <div className="p-row p-small p-warn" data-testid="edit-refund">
+              <span>Trả lại khách (hóa đơn giảm)</span>
+              <span>{formatMoney(editRefund.toString())}</span>
+            </div>
+          )}
           {draft.order && (
             <div className="p-row p-small" data-testid="order-deposit">
               <span>Trừ tiền cọc ({draft.order.code})</span>

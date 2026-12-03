@@ -14,6 +14,8 @@ export interface InvoiceListItem {
   soldByName: string | null
   source: string
   editedFromCode: string | null
+  /** Vòng 5 (KV-028): mã phiếu trả hàng của hóa đơn (nối bằng dấu phẩy). */
+  returnCodes: string | null
 }
 export interface InvoiceDetail {
   id: string
@@ -21,8 +23,13 @@ export interface InvoiceDetail {
   status: string
   txnTime: string
   customer: { id: string; code: string; name: string; phone: string | null } | null
+  soldBy: string
   soldByName: string | null
   cashierName: string | null
+  saleChannelId: string | null
+  saleChannelName: string | null
+  orderId: string | null
+  returns: { id: string; code: string; status: string }[]
   taxMode: string
   note: string | null
   source: string
