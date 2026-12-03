@@ -9,7 +9,7 @@
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
-import { type Decimal, D, businessDate, toD } from '@kiot/domain-core'
+import { type Decimal, D, businessDate, roundMoney, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { type AuthContext, PermissionService, decodeCursor, pageLimit, toPage } from '../platform'
 import { type ReportScope, resolveScope } from './scope'
@@ -470,7 +470,10 @@ export class ReportsService {
   }
 
   // ───────────────────────── Bán hàng (tối thiểu) ─────────────────────────
-  async sales(sc: ReportScope, q: { from?: string; to?: string; groupBy?: 'day' | 'branch' | 'product' }) {
+  async sales(
+    sc: ReportScope,
+    q: { from?: string; to?: string; groupBy?: 'day' | 'branch' | 'product' | 'staff' | 'channel' },
+  ) {
     const to = checkDay(q.to, 'to')
     const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 8)}01`
     if (from > to) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
@@ -478,6 +481,8 @@ export class ReportsService {
     const groupBy = q.groupBy ?? 'day'
     const withCost = (net: Decimal, cogs: unknown) =>
       sc.cost ? { cogs: s(n(cogs)), grossProfit: s(net.minus(n(cogs))) } : {}
+    if (groupBy === 'staff' || groupBy === 'channel')
+      return { from, to, groupBy, showCost: sc.cost, items: await this.salesByDoc(sc, from, to, groupBy) }
     if (groupBy === 'product') {
       const r = await this.pool.query<Record<string, string | null>>(
         `SELECT p.id, p.code, p.name, p.unit_name, (SUM(t.qty_sold) - SUM(t.qty_returned))::text AS qty,
@@ -569,6 +574,199 @@ export class ReportsService {
           ...withCost(net, cogs.get(x.k)),
         }
       }),
+    }
+  }
+
+  /**
+   * Gói 6: bán hàng theo nhân viên bán / kênh bán. Bảng tổng hợp ngày không có 2 chiều này → đọc chứng từ (hóa đơn, phiếu trả)
+   * theo cùng quy tắc QĐ-11 = B: bản gốc tính ở ngày lập, chứng từ đã hủy ghi âm ở ngày hủy. Giá vốn = giá trị dòng sổ kho của
+   * chứng từ (dòng đảo mang giờ hủy) → khớp báo cáo theo ngày / theo hàng.
+   * Phiếu trả: nhân viên = người nhận trả (trống → người lập); kênh = kênh của hóa đơn gốc.
+   */
+  private async salesByDoc(sc: ReportScope, from: string, to: string, by: 'staff' | 'channel') {
+    const inv = by === 'staff' ? 'i.sold_by::text' : `COALESCE(i.sale_channel_id::text, '')`
+    const ret =
+      by === 'staff'
+        ? 'COALESCE(r.received_by, r.created_by)::text'
+        : `COALESCE(oi.sale_channel_id::text, '')`
+    const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v FROM sales_return_lines GROUP BY 1)`
+    const cogs = sc.cost
+      ? `(SELECT COALESCE(SUM(-m.value_change), 0)
+           FROM stock_movements m JOIN keys ky ON ky.id = m.doc_id AND ky.t = CASE WHEN m.doc_type = 'TH' THEN 'TH' ELSE 'HD' END
+           WHERE m.doc_type IN ('HD','HDO','TH') AND ky.k = d.k
+             AND (m.txn_time AT TIME ZONE ${TZ})::date BETWEEN $2 AND $3)::text`
+      : 'NULL'
+    const r = await this.pool.query<Record<string, string | null>>(
+      `WITH docs AS (
+         SELECT ${inv} AS k, i.id, 'HD' AS t, i.pre_tax_total AS rev, 0::numeric AS ret, 1 AS ic, 0 AS rc,
+                (i.txn_time AT TIME ZONE ${TZ})::date AS d
+         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT ${inv}, i.id, 'HD', -i.pre_tax_total, 0, -1, 0, (i.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status = 'CANCELLED'
+         UNION ALL
+         SELECT ${ret}, r.id, 'TH', 0, x.v, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date
+         FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
+         JOIN ${retVal} x ON x.sales_return_id = r.id
+         WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT ${ret}, r.id, 'TH', 0, -x.v, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
+         JOIN ${retVal} x ON x.sales_return_id = r.id
+         WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'
+       ), keys AS (SELECT DISTINCT k, id, t FROM docs)
+       SELECT d.k, SUM(d.rev)::text AS rev, SUM(d.ret)::text AS ret, SUM(d.ic)::text AS ic, SUM(d.rc)::text AS rc,
+              ${cogs} AS cogs
+       FROM docs d WHERE d.d BETWEEN $2 AND $3 GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC`,
+      [sc.branchIds, from, to],
+    )
+    const ids = r.rows.map((x) => x.k!).filter((x) => x)
+    const names = new Map(
+      (
+        await this.pool.query<{ id: string; name: string }>(
+          by === 'staff'
+            ? `SELECT id::text, display_name AS name FROM users WHERE id::text = ANY($1)`
+            : `SELECT id::text, name FROM sale_channels WHERE id::text = ANY($1)`,
+          [ids],
+        )
+      ).rows.map((x) => [x.id, x.name]),
+    )
+    return r.rows.map((x) => {
+      const net = n(x.rev).minus(n(x.ret))
+      return {
+        key: x.k!,
+        label: names.get(x.k!) ?? (by === 'channel' ? 'Không ghi kênh' : x.k!),
+        invoiceCount: s(n(x.ic)),
+        returnCount: s(n(x.rc)),
+        revenue: s(n(x.rev)),
+        returnValue: s(n(x.ret)),
+        netRevenue: s(net),
+        ...(sc.cost ? { cogs: s(n(x.cogs)), grossProfit: s(net.minus(n(x.cogs))) } : {}),
+      }
+    })
+  }
+
+  /**
+   * Gói 6: xuất nhập tồn theo kỳ (theo hàng, đơn vị cơ bản, mọi kho của chi nhánh trong phạm vi) — đọc sổ kho.
+   * Tồn đầu = Σ trước kỳ; trong kỳ gộp theo loại chứng từ (dòng đảo khi hủy tính vào cùng loại, ở ngày hủy) → nhập = Σ loại dương,
+   * xuất = Σ loại âm; tồn cuối = đầu + nhập − xuất. Giá trị chỉ khi có cost.view.
+   */
+  async stockMovement(sc: ReportScope, q: { from?: string; to?: string; q?: string; categoryId?: string }) {
+    const to = checkDay(q.to, 'to')
+    const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 8)}01`
+    if (from > to) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
+    if (addDays(from, 366) < to) throw new DomainError('VALIDATION_FAILED', 'Tối đa 1 năm mỗi lần xem')
+    const params: unknown[] = [sc.branchIds, from, addDays(to, 1)]
+    const extra: string[] = []
+    if (q.q?.trim()) {
+      params.push(`%${q.q.trim()}%`)
+      extra.push(`(p.code ILIKE $${params.length} OR p.name ILIKE $${params.length})`)
+    }
+    if (q.categoryId) {
+      params.push(q.categoryId)
+      extra.push(`p.category_id = $${params.length}`)
+    }
+    const start = `($2::date::timestamp AT TIME ZONE ${TZ})`
+    const end = `($3::date::timestamp AT TIME ZONE ${TZ})`
+    const r = await this.pool.query<{
+      id: string
+      code: string
+      name: string
+      unit_name: string
+      doc_type: string | null
+      qty: string
+      value: string
+      oq: string
+      ov: string
+    }>(
+      `WITH m AS (
+         SELECT m.product_id, m.doc_type, m.qty_change, m.value_change, m.txn_time
+         FROM stock_movements m WHERE m.branch_id = ANY($1) AND m.txn_time < ${end}
+       ), op AS (
+         SELECT product_id, SUM(qty_change) AS q, SUM(value_change) AS v FROM m WHERE txn_time < ${start} GROUP BY 1
+       ), per AS (
+         SELECT product_id, CASE WHEN doc_type = 'HDO' THEN 'HD' ELSE doc_type END AS doc_type,
+                SUM(qty_change) AS q, SUM(value_change) AS v
+         FROM m WHERE txn_time >= ${start} GROUP BY 1, 2
+       ), ids AS (SELECT product_id FROM op WHERE q <> 0 OR v <> 0 UNION SELECT product_id FROM per)
+       SELECT p.id, p.code, p.name, p.unit_name, per.doc_type, COALESCE(per.q, 0)::text AS qty,
+              COALESCE(per.v, 0)::text AS value, COALESCE(o.q, 0)::text AS oq, COALESCE(o.v, 0)::text AS ov
+       FROM ids JOIN products p ON p.id = ids.product_id
+       LEFT JOIN op o ON o.product_id = ids.product_id
+       LEFT JOIN per ON per.product_id = ids.product_id
+       ${extra.length ? `WHERE ${extra.join(' AND ')}` : ''}
+       ORDER BY p.code LIMIT 20000`,
+      params,
+    )
+    interface Row {
+      productId: string
+      code: string
+      name: string
+      unitName: string
+      openingQty: Decimal
+      openingValue: Decimal
+      inQty: Decimal
+      inValue: Decimal
+      outQty: Decimal
+      outValue: Decimal
+      byType: Record<string, Decimal>
+    }
+    const rows = new Map<string, Row>()
+    for (const x of r.rows) {
+      let row = rows.get(x.id)
+      if (!row) {
+        row = {
+          productId: x.id,
+          code: x.code,
+          name: x.name,
+          unitName: x.unit_name,
+          openingQty: n(x.oq),
+          openingValue: n(x.ov),
+          inQty: new D(0),
+          inValue: new D(0),
+          outQty: new D(0),
+          outValue: new D(0),
+          byType: {},
+        }
+        rows.set(x.id, row)
+      }
+      if (!x.doc_type) continue
+      const dq = n(x.qty)
+      const dv = n(x.value)
+      row.byType[x.doc_type] = (row.byType[x.doc_type] ?? new D(0)).plus(dq)
+      if (dq.gt(0) || (dq.isZero() && dv.gt(0))) {
+        row.inQty = row.inQty.plus(dq)
+        row.inValue = row.inValue.plus(dv)
+      } else {
+        row.outQty = row.outQty.minus(dq)
+        row.outValue = row.outValue.minus(dv)
+      }
+    }
+    const vnd = (v: Decimal) => roundMoney(v).toString()
+    return {
+      from,
+      to,
+      showCost: sc.cost,
+      items: [...rows.values()].map((x) => ({
+        productId: x.productId,
+        code: x.code,
+        name: x.name,
+        unitName: x.unitName,
+        openingQty: s(x.openingQty),
+        inQty: s(x.inQty),
+        outQty: s(x.outQty),
+        closingQty: s(x.openingQty.plus(x.inQty).minus(x.outQty)),
+        /** SL trong kỳ theo loại chứng từ (+ nhập / − xuất): PN, THN, HD, TH, CH, CHN, KK, XH, XD… */
+        byType: Object.fromEntries(Object.entries(x.byType).map(([k, v]) => [k, s(v)])),
+        ...(sc.cost
+          ? {
+              openingValue: vnd(x.openingValue),
+              inValue: vnd(x.inValue),
+              outValue: vnd(x.outValue),
+              closingValue: vnd(x.openingValue.plus(x.inValue).minus(x.outValue)),
+            }
+          : {}),
+      })),
     }
   }
 

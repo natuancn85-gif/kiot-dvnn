@@ -24,6 +24,7 @@ import { DebtAgingPage } from './reports/DebtAgingPage'
 import { EndOfDayPage } from './reports/EndOfDayPage'
 import { SalesReportPage } from './reports/SalesReportPage'
 import { InvoicesPage } from './sales/InvoicesPage'
+import { StockMovementReportPage } from './reports/StockMovementReportPage'
 import { OrdersPage } from './sales/OrdersPage'
 import { ReturnEditorPage, ReturnsPage } from './sales/ReturnsPage'
 import { ShiftsPage } from './sales/ShiftsPage'
@@ -40,6 +41,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/reports/debt': <DebtAgingPage />,
   '/reports/end-of-day': <EndOfDayPage />,
   '/reports/sales': <SalesReportPage key="sales" />,
+  '/reports/inventory': <StockMovementReportPage />,
   '/reports/profit': <SalesReportPage key="profit" profit />,
   '/reports/cancelled': <CancelledDocsPage />,
   '/reports/negative-stock': <NegativeAlertsPage />,

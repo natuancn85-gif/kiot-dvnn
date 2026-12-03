@@ -53,7 +53,7 @@ export const MAIN_MENU: MenuGroup[] = [
     items: [
       { label: 'Cuối ngày', to: '/reports/end-of-day', perm: 'report.end_of_day.view' },
       { label: 'Bán hàng', to: '/reports/sales', perm: 'report.sales.view' },
-      { label: 'Hàng hóa', to: '/reports/inventory', perm: 'report.inventory.view' },
+      { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.inventory.view' },
       { label: 'Công nợ', to: '/reports/debt', perm: 'report.debt.view' },
       { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.profit.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },

@@ -3476,6 +3476,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/stock-movement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_stockMovement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/profit": {
         parameters: {
             query?: never;
@@ -11391,7 +11407,36 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                groupBy?: "day" | "branch" | "product";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6) */
+                groupBy?: "day" | "branch" | "product" | "staff" | "channel";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_stockMovement: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description mã / tên hàng */
+                q?: string;
+                categoryId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -11417,7 +11462,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                groupBy?: "day" | "branch" | "product";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6) */
+                groupBy?: "day" | "branch" | "product" | "staff" | "channel";
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

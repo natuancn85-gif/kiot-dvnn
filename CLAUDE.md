@@ -93,6 +93,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   hủy / sửa hóa đơn trả lại trong `onCancelled`. Khách lẻ không đặt cọc. Bất biến 14.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
+  Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.
 - Chạy thật (từ S21, `infra/`, `docs/trien-khai/`): 2 bản API thay phiên khi cập nhật → **migration phải tương thích ngược** (bản API cũ vẫn chạy trên
   bảng mới: thêm cột có mặc định / bảng mới; bỏ / đổi tên cột thì tách 2 lần cập nhật). Việc nền (`RECALC_WORKER`, `NIGHTLY_CHECK`, `OUTBOX_WORKER`)
   chỉ bật ở dịch vụ `viec-nen`. Biến môi trường mới cho app → thêm vào `infra/compose.yml` (khối `x-app`) + `infra/.env.example`. Route mới mà Chủ
