@@ -85,6 +85,23 @@ const OfflineIssuesPage = lazy(() =>
   import('./sync/OfflinePages').then((m) => ({ default: m.OfflineIssuesPage })),
 )
 
+// CR-037: Thuế & Kế toán
+const EInvoicesPage = lazy(() =>
+  import('./accounting/EInvoicesPage').then((m) => ({ default: m.EInvoicesPage })),
+)
+const EInvoiceAccountsPage = lazy(() =>
+  import('./accounting/EInvoiceAccountsPage').then((m) => ({ default: m.EInvoiceAccountsPage })),
+)
+const TaxBooksPage = lazy(() =>
+  import('./accounting/TaxBooksPage').then((m) => ({ default: m.TaxBooksPage })),
+)
+const TaxDeclarationsPage = lazy(() =>
+  import('./accounting/TaxDeclarationsPage').then((m) => ({ default: m.TaxDeclarationsPage })),
+)
+const TaxSettingsPage = lazy(() =>
+  import('./accounting/TaxSettingsPage').then((m) => ({ default: m.TaxSettingsPage })),
+)
+
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
   '/price-books': <PriceBooksPage />,
@@ -127,4 +144,9 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/transfers': <TransfersPage />,
   '/transfers/new': <TransferEditorPage key="new" />,
   '/transfers/:id/edit': <TransferEditorPage key="edit" />,
+  '/accounting/einvoices': <EInvoicesPage />,
+  '/accounting/einvoice-accounts': <EInvoiceAccountsPage />,
+  '/accounting/books': <TaxBooksPage />,
+  '/accounting/declarations': <TaxDeclarationsPage />,
+  '/accounting/tax-settings': <TaxSettingsPage />,
 }

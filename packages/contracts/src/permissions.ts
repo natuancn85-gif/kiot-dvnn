@@ -56,6 +56,9 @@ export const PERMISSIONS = [
   // Gói 2 (CR-020): khuyến mại, voucher.
   ...expand('marketing.promotion', ['view', 'manage']),
   ...expand('marketing.voucher', ['view', 'manage']),
+  // CR-037: Thuế & Kế toán — sổ sách, tờ khai (tax); hóa đơn điện tử (einvoice).
+  ...expand('accounting.tax', ['view', 'manage']),
+  ...expand('accounting.einvoice', ['view', 'issue', 'config']),
   ...expand('report', ['dashboard', 'end_of_day', 'cancelled', 'sales', 'inventory', 'debt', 'profit']).map(
     (k) => `${k}.view`,
   ),
