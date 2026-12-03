@@ -7846,6 +7846,15 @@
             }
           },
           {
+            "name": "product",
+            "required": false,
+            "in": "query",
+            "description": "Mã / tên hàng có trong hóa đơn (KV-016)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -14321,6 +14330,11 @@
             "type": "string",
             "nullable": true,
             "description": "Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED"
+          },
+          "saleTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giờ bán (ISO) — lệch giờ máy chủ > 60 giây cần quyền sales.invoice.change_time (KV-003); chỉ dùng khi lập mới"
           }
         },
         "required": [
@@ -15229,6 +15243,11 @@
             "type": "string",
             "nullable": true,
             "description": "Khách cần trả màn hình đang hiện — lệch → PRICE_CHANGED"
+          },
+          "saleTime": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giờ bán (ISO) — lệch giờ máy chủ > 60 giây cần quyền sales.invoice.change_time (KV-003); chỉ dùng khi lập mới"
           },
           "taxMode": {
             "type": "string",

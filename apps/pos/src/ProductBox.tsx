@@ -22,6 +22,7 @@ export function ProductBox({
   pinned,
   onTogglePin,
   stockOf,
+  onCreate,
   id = 'p-search',
 }: {
   catalog: Catalog | null
@@ -32,6 +33,8 @@ export function ProductBox({
   onNotFound: (q: string) => void
   pinned: string[]
   onTogglePin: (id: string) => void
+  /** KV-006: dòng "+ Thêm mới hàng hóa" trong gợi ý (có quyền tạo hàng + có mạng); nhận chữ đang gõ. */
+  onCreate?: (q: string) => void
   id?: string
 }) {
   const [q, setQ] = useState('')
@@ -110,8 +113,23 @@ export function ProductBox({
           }
         }}
       />
-      {open && hits.length > 0 && (
+      {open && q.trim() !== '' && (hits.length > 0 || onCreate) && (
         <div className="k-suggest__list" role="listbox">
+          {onCreate && (
+            <div
+              role="option"
+              aria-selected={false}
+              className="k-suggest__item p-hit--new"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                onCreate(q.trim())
+                setQ('')
+                setOpen(false)
+              }}
+            >
+              + Thêm mới hàng hóa
+            </div>
+          )}
           {hits.map((h, i) => (
             <div
               key={h.key}

@@ -56,6 +56,17 @@ import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './Sh
 import { ProductBox } from './ProductBox'
 import { OfflineQueueDialog } from './OfflineQueueDialog'
 import { ReturnScreen } from './ReturnScreen'
+import {
+  EndOfDayDialog,
+  ImportCartDialog,
+  type ImportLine,
+  PosMenu,
+  ReceiptDialog,
+  SHORTCUTS,
+  ShortcutsDialog,
+} from './PosMenu'
+import { NewProductDialog } from './NewProductDialog'
+import { ProductGrid } from './ProductGrid'
 import { catalogMark, syncCatalog } from './sync'
 
 interface InvoiceDetail {
@@ -96,6 +107,12 @@ interface PriceChanged {
 }
 
 const LS = (k: string) => `kiot.pos.${k}`
+/** ISO → giá trị ô datetime-local (giờ máy). */
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
 const lsGet = (k: string, d: string) => {
   try {
     return localStorage.getItem(LS(k)) ?? d
@@ -143,7 +160,6 @@ export function Sell({
   const [drawer, setDrawer] = useState(lsGet('drawer', '0') === '1')
   const [pinned, setPinned] = useState<string[]>(() => JSON.parse(lsGet('pinned', '[]')) as string[])
   const [lastBook, setLastBook] = useState<string | null>(null)
-  const [category, setCategory] = useState('')
   const [custOpen, setCustOpen] = useState(false)
   const [returnOpen, setReturnOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -165,6 +181,25 @@ export function Sell({
   const [openShift, setOpenShift] = useState(false)
   const [closing, setClosing] = useState<ShiftDto | null>(null)
   const needShift = !!shiftState.cur?.required && !shift
+  // KV-001: hộp thoại của menu ☰.
+  const [menuDlg, setMenuDlg] = useState<'' | 'eod' | 'receipt' | 'import' | 'keys'>('')
+  // KV-006: thêm hàng mới ngay trên màn hình bán (tên gõ ở ô tìm).
+  const [newProduct, setNewProduct] = useState<string | null>(null)
+  // KV-002: kênh bán (lưu đệm để bán offline vẫn chọn được).
+  const [channels, setChannels] = useState<{ id: string; name: string; isDefault: boolean }[]>(
+    () => JSON.parse(lsGet('channels', '[]')) as { id: string; name: string; isDefault: boolean }[],
+  )
+  useEffect(() => {
+    if (!online) return
+    api
+      .get<{ id: string; name: string; isDefault: boolean }[]>('/api/v1/sales/sale-channels')
+      .then((r) => {
+        setChannels(r)
+        lsSet('channels', JSON.stringify(r))
+      })
+      .catch(() => undefined)
+  }, [online, branchId])
+  const canChangeTime = perms.has('sales.invoice.change_time')
   const [sellers, setSellers] = useState<{ id: string; name: string }[]>([])
   const canChangeSeller = perms.has('sales.seller.change')
   useEffect(() => {
@@ -324,6 +359,19 @@ export function Sell({
 
   // ───────────── Thêm hàng ─────────────
   const focusSearch = () => document.querySelector<HTMLInputElement>('#p-search input')?.focus()
+  const importLines = (ls: ImportLine[]) => {
+    if (!draft) return
+    const lines: DraftLine[] = ls.map((l) => ({
+      lineId: crypto.randomUUID(),
+      productId: l.product.id,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      discount: '0',
+      discountIsRatio: false,
+    }))
+    save({ ...draft, lines: [...draft.lines, ...lines] })
+    toast.success(`Đã thêm ${lines.length} dòng vào ${draft.title}`)
+  }
   const addProduct = (p: PosProduct) => {
     if (!draft) return
     const same = draft.lines.find(
@@ -469,11 +517,12 @@ export function Sell({
       ...(draft.soldBy && draft.soldBy !== me.user.id ? { soldBy: draft.soldBy } : {}),
     })
     if (expected) body.expectedTotal = expected
+    const sendBody = draft.saleTime && canChangeTime ? { ...body, saleTime: draft.saleTime } : body
     setBusy(true)
     try {
       const r = await api.command<{ docId: string; code: string; warnings: { message: string }[] }>(
         '/api/v1/sales/invoices',
-        body,
+        sendBody,
         key,
       )
       toast.success(`Đã lập hóa đơn ${r.code}`)
@@ -754,17 +803,6 @@ export function Sell({
       ? Date.now() - new Date(customer.oldestOpenDebtAt).getTime() > customer.debtDaysLimit * 86_400_000
       : false
   const overLimit = customer?.debtLimit ? toD(customer.debt).gt(customer.debtLimit) : false
-  const gridProducts =
-    mode === 'NORMAL' && catalog
-      ? [...catalog.products.values()]
-          .filter((p) => p.sellable && (!category || p.categoryId === category))
-          .sort(
-            (a, b) =>
-              (pinned.includes(b.id) ? 1 : 0) - (pinned.includes(a.id) ? 1 : 0) ||
-              a.name.localeCompare(b.name, 'vi'),
-          )
-          .slice(0, 120)
-      : []
   return (
     <div className="p-app">
       <header className="p-top">
@@ -773,6 +811,7 @@ export function Sell({
           priceOf={priceOf}
           onPick={addProduct}
           onNotFound={(q) => toast.error(`Không tìm thấy hàng "${q}"`)}
+          onCreate={perms.has('catalog.product.create') && online ? (q) => setNewProduct(q) : undefined}
           stockOf={(p) =>
             catalog && p.type === 'GOODS'
               ? toD(catalog.onHand(wh, p.baseId)).div(p.conversionValue).toDecimalPlaces(4).toString()
@@ -866,7 +905,8 @@ export function Sell({
             Trả hàng
           </button>
         )}
-        {shiftState.cur && (
+        {/* 03/12: ca không bắt buộc → chỉ hiện nút khi chi nhánh bật ca hoặc đang có ca mở (mở ca tùy ý ở menu ☰). */}
+        {shiftState.cur && (shiftState.cur.required || shift) && (
           <button
             className={'p-mode' + (needShift ? ' p-mode--warn' : '')}
             onClick={() => (shift ? setClosing(shift) : setOpenShift(true))}
@@ -882,17 +922,6 @@ export function Sell({
             {shift ? `Kết ca (${shift.code})` : 'Mở ca'}
           </button>
         )}
-        <button
-          className="p-mode"
-          onClick={() => {
-            const m = mode === 'QUICK' ? 'NORMAL' : 'QUICK'
-            setMode(m)
-            lsSet('mode', m)
-          }}
-          title="Chuyển chế độ bán"
-        >
-          {mode === 'QUICK' ? 'Bán nhanh' : 'Bán thường'}
-        </button>
         <span
           className={'p-net ' + (online ? 'p-net--on' : 'p-net--off')}
           role="status"
@@ -921,39 +950,36 @@ export function Sell({
         >
           {syncing ? '⟳…' : syncErr ? '⚠' : '⟳'}
         </button>
-        <Button size="sm" onClick={onLogout}>
-          Đăng xuất
-        </Button>
+        <PosMenu
+          items={[
+            {
+              label: 'Báo cáo cuối ngày',
+              onClick: () => setMenuDlg('eod'),
+              disabled: !online || !perms.has('report.end_of_day.view'),
+              title: !perms.has('report.end_of_day.view')
+                ? 'Chưa được cấp quyền xem báo cáo cuối ngày'
+                : undefined,
+            },
+            {
+              label: 'Lập phiếu thu',
+              onClick: () => catalog && setMenuDlg('receipt'),
+              disabled: !online || !perms.has('cashbook.receipt.create'),
+              title: !perms.has('cashbook.receipt.create') ? 'Chưa được cấp quyền lập phiếu thu' : undefined,
+            },
+            {
+              label: 'Import giỏ hàng từ file',
+              onClick: () => catalog && setMenuDlg('import'),
+              disabled: !catalog,
+            },
+            ...(shiftState.cur && !shiftState.cur.required && !shift
+              ? [{ label: 'Mở ca (không bắt buộc)', onClick: () => setOpenShift(true), disabled: !online }]
+              : []),
+            { label: 'Phím tắt', onClick: () => setMenuDlg('keys') },
+            { label: 'Đăng xuất', onClick: onLogout },
+          ]}
+        />
       </header>
       <section className={'p-body' + (mode === 'NORMAL' ? ' p-body--normal' : '')}>
-        {mode === 'NORMAL' && (
-          <div className="p-grid">
-            <select
-              className="k-input"
-              aria-label="Nhóm hàng"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">Tất cả nhóm hàng</option>
-              {catalog?.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <div className="p-tiles">
-              {gridProducts.map((p) => (
-                <button key={p.id} className="p-tile" onClick={() => addProduct(p)}>
-                  <span>
-                    {pinned.includes(p.id) ? '★ ' : ''}
-                    {p.fullName}
-                  </span>
-                  <b>{formatMoney(priceOf(p))}</b>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="p-cart">
           {mode === 'QUICK' && pinned.length > 0 && catalog && (
             <div className="p-pins" aria-label="Hàng ghim">
@@ -1123,6 +1149,20 @@ export function Sell({
             <div className="k-empty">Chưa có hàng — tìm hàng (F3) hoặc quét mã vạch.</div>
           )}
         </div>
+        {/* KV-004: Bán thường như KiotViet — giỏ hàng bên trái, lưới hàng hóa bên phải (phân trang). */}
+        {mode === 'NORMAL' && catalog && (
+          <ProductGrid
+            catalog={catalog}
+            pinned={pinned}
+            priceOf={priceOf}
+            stockOf={(p) =>
+              p.type === 'GOODS'
+                ? toD(catalog.onHand(wh, p.baseId)).div(p.conversionValue).toDecimalPlaces(4).toString()
+                : null
+            }
+            onPick={addProduct}
+          />
+        )}
         <aside className="p-pay">
           <div className="p-row">
             <span>{me.user.displayName}</span>
@@ -1455,6 +1495,38 @@ export function Sell({
               <option value="A4">A4</option>
             </select>
           </label>
+          {channels.length > 1 && (
+            <label className="p-row p-small">
+              <span>Kênh bán</span>
+              <select
+                className="k-input p-small"
+                aria-label="Kênh bán"
+                value={draft.saleChannelId ?? channels.find((c) => c.isDefault)?.id ?? ''}
+                onChange={(e) => save({ ...draft, saleChannelId: e.target.value || null })}
+              >
+                {channels.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {canChangeTime && online && (
+            <label className="p-row p-small" title="Để trống = giờ lúc bấm Thanh toán">
+              <span>Giờ bán</span>
+              <input
+                type="datetime-local"
+                className="k-input p-small"
+                aria-label="Giờ bán"
+                value={draft.saleTime ? toLocalInput(draft.saleTime) : ''}
+                max={toLocalInput(new Date(serverNow()).toISOString())}
+                onChange={(e) =>
+                  save({ ...draft, saleTime: e.target.value ? new Date(e.target.value).toISOString() : null })
+                }
+              />
+            </label>
+          )}
           {canChangeSeller && sellers.length > 1 && (
             <label className="p-row p-small">
               <span>Người bán</span>
@@ -1494,26 +1566,73 @@ export function Sell({
         </aside>
       </section>
       <footer className="p-foot">
-        {[
-          ['F1', 'Hóa đơn mới'],
-          ['F3', 'Tìm hàng'],
-          ['F4', 'Khách hàng'],
-          ['F6', 'Quét thêm 1 / nhập SL'],
-          ['F8', 'Khách thanh toán'],
-          ['F9', 'Thanh toán'],
-          ['F2', 'Bật / tắt in tự động'],
-          ['F7', 'Mở két tiền'],
-          ['F11', 'Toàn màn hình'],
-          ['↑ ↓', 'Tăng / giảm SL'],
-          ['Enter', 'Dòng dưới (Shift: dòng trên)'],
-          ['Ctrl+P', 'In lại'],
-          ['Ctrl+Tab', 'Đổi hóa đơn'],
-        ].map(([k, t]) => (
+        {/* KV-012: 2 nút chế độ cố định như KiotViet, nút đang dùng tô đậm. */}
+        <span className="p-modes" role="group" aria-label="Chế độ bán">
+          {(
+            [
+              ['QUICK', 'Bán nhanh'],
+              ['NORMAL', 'Bán thường'],
+            ] as const
+          ).map(([m, t]) => (
+            <button
+              key={m}
+              className={'p-modebtn' + (mode === m ? ' p-modebtn--on' : '')}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m)
+                lsSet('mode', m)
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </span>
+        {SHORTCUTS.slice(0, 6).map(([k, t]) => (
           <span key={k}>
             <span className="k-kbd">{k}</span> {t}
           </span>
         ))}
       </footer>
+      <EndOfDayDialog open={menuDlg === 'eod'} onClose={() => setMenuDlg('')} />
+      <ShortcutsDialog open={menuDlg === 'keys'} onClose={() => setMenuDlg('')} />
+      {catalog && (
+        <ReceiptDialog
+          open={menuDlg === 'receipt'}
+          onClose={() => setMenuDlg('')}
+          catalog={catalog}
+          customer={customer ?? null}
+          onDone={() => {
+            setMenuDlg('')
+            void sync()
+          }}
+        />
+      )}
+      {catalog && (
+        <ImportCartDialog
+          open={menuDlg === 'import'}
+          onClose={() => setMenuDlg('')}
+          catalog={catalog}
+          canEditPrice={perms.has('sales.price.edit')}
+          onImport={(ls) => {
+            importLines(ls)
+            setMenuDlg('')
+          }}
+        />
+      )}
+      {catalog && (
+        <NewProductDialog
+          open={newProduct !== null}
+          name={newProduct ?? ''}
+          catalog={catalog}
+          onClose={() => setNewProduct(null)}
+          onCreated={async (id) => {
+            setNewProduct(null)
+            await sync()
+            const p = (await Catalog.load(branchId)).products.get(id)
+            if (p) addProduct(p)
+          }}
+        />
+      )}
       {catalog && returnOpen && (
         <ReturnScreen
           catalog={catalog}

@@ -193,13 +193,10 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
         k,
         JSON.stringify(v),
       ])
+    // Ca làm việc (shift_required) mặc định tắt — chủ dự án 03/12: bán không cần mở / kết ca, giống KiotViet.
     for (const b of [b1, b2]) {
       await q(
         `INSERT INTO settings(id, scope, branch_id, key, value) VALUES ($1,'BRANCH',$2,'cash_rounding','"NONE"')`,
-        [uuid(), b],
-      )
-      await q(
-        `INSERT INTO settings(id, scope, branch_id, key, value) VALUES ($1,'BRANCH',$2,'shift_required','true')`,
         [uuid(), b],
       )
     }

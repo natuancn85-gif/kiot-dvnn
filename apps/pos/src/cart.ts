@@ -228,6 +228,7 @@ export function invoiceBody(
     ...(x.collectOldDebt && toD(x.collectOldDebt).gt(0) ? { collectOldDebt: x.collectOldDebt } : {}),
     ...(x.overpayHandling ? { overpayHandling: x.overpayHandling } : {}),
     ...(x.soldBy ? { soldBy: x.soldBy } : {}),
+    ...(d.saleChannelId ? { saleChannelId: d.saleChannelId } : {}),
     expectedTotal: v.quote.payable.toString(),
     ...(d.note ? { note: d.note } : {}),
   }

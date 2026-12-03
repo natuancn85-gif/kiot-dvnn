@@ -11,4 +11,13 @@ await admin.query(`CREATE DATABASE kiot_e2e`)
 await admin.end()
 await migrate(E2E_DB_URL)
 await seed(E2E_DB_URL)
+// Ca mặc định tắt (03/12); test giao diện vẫn kiểm luồng mở / kết ca → bật cho mọi chi nhánh demo.
+const db = new pg.Client({ connectionString: E2E_DB_URL })
+await db.connect()
+await db.query(
+  `INSERT INTO settings(id, scope, branch_id, key, value)
+   SELECT gen_random_uuid(), 'BRANCH', id, 'shift_required', 'true' FROM branches
+   ON CONFLICT (scope, branch_id, key) DO UPDATE SET value = 'true'`,
+)
+await db.end()
 console.log('E2E: đã tạo CSDL kiot_e2e')

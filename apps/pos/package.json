@@ -17,6 +17,7 @@
     "@kiot/domain-core": "workspace:*",
     "@kiot/ui": "workspace:*",
     "dexie": "^4.4.7",
+    "exceljs": "^4.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }
