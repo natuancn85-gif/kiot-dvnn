@@ -19,6 +19,7 @@ import {
   PageHeader,
   StatusBadge,
   Tabs,
+  errorText,
   formatDateTime,
   formatMoney,
   formatQty,
@@ -631,6 +632,118 @@ const SORT_PARAM: Record<string, string> = {
   createdAt: 'created',
 }
 
+type BulkAct = 'deactivate' | 'activate' | 'category' | 'delete'
+const BULK_LABEL: Record<BulkAct, string> = {
+  deactivate: 'Ngừng kinh doanh',
+  activate: 'Cho kinh doanh',
+  category: 'Đổi nhóm hàng',
+  delete: 'Xóa hàng',
+}
+
+/** KV-041: thao tác cho nhiều hàng đã tick (Ngừng / cho kinh doanh, Đổi nhóm hàng, Xóa). */
+function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
+  const s = useSession()
+  const toast = useToast()
+  const [act, setAct] = useState<BulkAct | null>(null)
+  const [cats, setCats] = useState<{ id: string; name: string; level: number }[]>([])
+  const [catId, setCatId] = useState('')
+  useEffect(() => {
+    if (act === 'category' && !cats.length) void loadCategories().then(setCats)
+  }, [act])
+  const can: Record<BulkAct, boolean> = {
+    deactivate: s.can('catalog.product.update'),
+    activate: s.can('catalog.product.update'),
+    category: s.can('catalog.product.update'),
+    delete: s.can('catalog.product.delete'),
+  }
+  const acts = (Object.keys(BULK_LABEL) as BulkAct[]).filter((k) => can[k])
+  if (!acts.length) return null
+  const run = async () => {
+    if (act === 'category') {
+      const r = await api.post<{ updated: number }>('/api/v1/catalog/products/set-category', {
+        ids,
+        categoryId: catId,
+      })
+      toast.success(`Đã đổi nhóm ${r.updated} hàng`)
+    } else {
+      let ok = 0
+      const loi: string[] = []
+      for (const id of ids) {
+        try {
+          if (act === 'delete') await api.del(`/api/v1/catalog/products/${id}`)
+          else await api.post(`/api/v1/catalog/products/${id}/${act}`, {})
+          ok++
+        } catch (e) {
+          loi.push(errorText(e))
+        }
+      }
+      if (ok) toast.success(`${BULK_LABEL[act!]}: xong ${ok} hàng`)
+      if (loi.length)
+        toast.error(`${loi.length} hàng không làm được: ${[...new Set(loi)].slice(0, 3).join('; ')}`)
+    }
+    setAct(null)
+    onDone()
+  }
+  return (
+    <>
+      <select
+        className="k-select"
+        aria-label="Thao tác khác"
+        value=""
+        disabled={!ids.length}
+        title={ids.length ? undefined : 'Chọn hàng trong bảng'}
+        onChange={(e) => setAct((e.target.value || null) as BulkAct | null)}
+      >
+        <option value="">Thao tác khác{ids.length ? ` (${ids.length})` : ''}</option>
+        {acts.map((k) => (
+          <option key={k} value={k}>
+            {BULK_LABEL[k]}
+          </option>
+        ))}
+      </select>
+      <ConfirmDialog
+        open={act !== null}
+        title={act ? `${BULK_LABEL[act]} ${ids.length} hàng?` : ''}
+        danger={act === 'delete'}
+        message={
+          act === 'delete'
+            ? 'Hàng đã có giao dịch sẽ không xóa được — dùng Ngừng kinh doanh.'
+            : act === 'deactivate' || act === 'activate'
+              ? 'Áp dụng cho toàn hệ thống (mọi chi nhánh).'
+              : undefined
+        }
+        extra={
+          act === 'category' && (
+            <select
+              className="k-select"
+              aria-label="Nhóm hàng mới"
+              value={catId}
+              onChange={(e) => setCatId(e.target.value)}
+            >
+              <option value="">— chọn nhóm hàng —</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {'— '.repeat(Math.max(0, c.level - 1))}
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )
+        }
+        confirmText={act ? BULK_LABEL[act] : 'Đồng ý'}
+        onConfirm={async () => {
+          if (act === 'category' && !catId) {
+            toast.error('Chọn nhóm hàng mới')
+            return
+          }
+          await run()
+        }}
+        onClose={() => setAct(null)}
+      />
+    </>
+  )
+}
+
 export function ProductsPage() {
   const s = useSession()
   const [cat, setCat] = useState('')
@@ -709,6 +822,13 @@ export function ProductsPage() {
                 In tem mã{selected.length ? ` (${selected.length})` : ''}
               </Button>
             )}
+            <BulkActions
+              ids={selected}
+              onDone={() => {
+                setSelected([])
+                void page.reload()
+              }}
+            />
             {s.can('catalog.product.create') && (
               <Button variant="primary" onClick={() => setCreating(true)}>
                 + Thêm hàng

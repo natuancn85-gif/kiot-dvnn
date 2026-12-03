@@ -203,6 +203,12 @@ class InvoiceCancelBody {
   cancelLinkedVouchers?: boolean
 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+class InvoiceLinesQuery {
+  @ApiProperty({ description: 'id hóa đơn, cách nhau dấu phẩy (tối đa 500)' })
+  @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,499}$/i)
+  ids!: string
+  @ApiPropertyOptional() @IsOptional() @IsString() branchIds?: string
+}
 class ListQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) from?: string
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) to?: string
@@ -476,6 +482,13 @@ export class SalesController {
   @RequirePermission('sales.invoice.view')
   list(@CurrentAuth() a: AuthContext, @Query() q: ListQuery) {
     return this.invoices.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  }
+
+  /** KV-043: file chi tiết (mỗi dòng hàng 1 dòng) cho các hóa đơn đang xem. */
+  @Get('invoices/export-lines')
+  @RequirePermission('sales.invoice.view')
+  exportLines(@CurrentAuth() a: AuthContext, @Query() q: InvoiceLinesQuery) {
+    return this.invoices.exportLines(a, [...new Set(q.ids.split(','))], q.branchIds)
   }
 
   @Get('invoices/:id')

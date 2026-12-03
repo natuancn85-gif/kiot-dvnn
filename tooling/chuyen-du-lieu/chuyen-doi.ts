@@ -5,6 +5,7 @@
 import ExcelJS from 'exceljs'
 import {
   chuanTen,
+  congSo,
   laSoAm,
   laSoKhong,
   type DuLieuNguon,
@@ -296,6 +297,7 @@ export function ghepChiNhanh(
   nguon: NguonChiNhanh[],
   app: ChiNhanhApp[],
   ghepTay: Record<string, string> = {},
+  chiNhanhCu?: string,
 ): Map<string, ChiNhanhApp | null> {
   const out = new Map<string, ChiNhanhApp | null>()
   const theoTen = new Map(app.map((b) => [chuanTen(b.name), b]))
@@ -309,7 +311,69 @@ export function ghepChiNhanh(
     out.set(n.khoa, hit ?? null)
   }
   if (app[0]) out.set('', app[0])
+  if (chiNhanhCu) {
+    const t = chuanTen(chiNhanhCu)
+    const hit = theoTen.get(t) ?? app.find((b) => chuanTen(b.code) === t)
+    if (!hit) throw new Error(`--chi-nhanh-cu "${chiNhanhCu}": không thấy chi nhánh này trong app`)
+    out.set(KHOA_CN_CU, hit)
+  }
   return out
+}
+
+/** Khóa đặc biệt trong bảng ghép: chi nhánh app nhận khách / NCC của chi nhánh KiotViet đã ngừng (KV-046). */
+export const KHOA_CN_CU = '*cu'
+
+/**
+ * Chi nhánh app cho một khóa chi nhánh KiotViet (KV-046):
+ * - khóa có trong danh sách chi nhánh KiotViet → chi nhánh đã ghép (null = chưa có, sẽ tạo / bỏ qua);
+ * - khóa rỗng (file không ghi chi nhánh) → chi nhánh đầu tiên của app;
+ * - khóa lạ (chi nhánh KiotViet đã ngừng, không còn trong danh sách) → chi nhánh theo `--chi-nhanh-cu`, không có thì null
+ *   (KHÔNG tự dồn vào chi nhánh đầu tiên nữa).
+ */
+export function chonChiNhanh(ghep: Map<string, ChiNhanhApp | null>, khoa: string): ChiNhanhApp | null {
+  if (ghep.has(khoa) && khoa !== KHOA_CN_CU) return ghep.get(khoa) ?? null
+  if (khoa === '') return ghep.get('') ?? null
+  return ghep.get(KHOA_CN_CU) ?? null
+}
+
+export interface NhomChiNhanhCu {
+  khoa: string
+  khach: number
+  ncc: number
+  /** Tổng nợ khách cần thu (chuỗi, đồng). */
+  noKhach: string
+  /** Tổng nợ phải trả NCC (chuỗi, đồng). */
+  noNcc: string
+}
+
+/** Khách / NCC thuộc chi nhánh KiotViet không còn trong danh sách chi nhánh (đã ngừng), gom theo khóa chi nhánh cũ. */
+export function doiTacChiNhanhCu(nguon: Pick<DuLieuNguon, 'chiNhanh' | 'khach' | 'ncc'>): NhomChiNhanhCu[] {
+  const biet = new Set(nguon.chiNhanh.map((x) => x.khoa))
+  const out = new Map<string, { khach: number; ncc: number; noKhach: string[]; noNcc: string[] }>()
+  const lay = (k: string) => {
+    const g = out.get(k) ?? { khach: 0, ncc: 0, noKhach: [], noNcc: [] }
+    out.set(k, g)
+    return g
+  }
+  for (const x of nguon.khach)
+    if (x.chiNhanh && !biet.has(x.chiNhanh)) {
+      const g = lay(x.chiNhanh)
+      g.khach++
+      g.noKhach.push(x.no || '0')
+    }
+  for (const x of nguon.ncc)
+    if (x.chiNhanh && !biet.has(x.chiNhanh)) {
+      const g = lay(x.chiNhanh)
+      g.ncc++
+      g.noNcc.push(x.no || '0')
+    }
+  return [...out].map(([khoa, g]) => ({
+    khoa,
+    khach: g.khach,
+    ncc: g.ncc,
+    noKhach: congSo(g.noKhach, 0),
+    noNcc: congSo(g.noNcc, 0),
+  }))
 }
 
 // ───────────────────────── Excel ─────────────────────────
@@ -329,6 +393,25 @@ export async function taoXlsx(cot: readonly string[], dong: string[][], ten = 'D
 }
 
 /** Tóm tắt số lượng nguồn — in ra trước khi nhập. */
+/** Tên nhóm khách cần có trong app (KV-050): nhóm KiotViet + nhóm ghi ở từng khách, bỏ trùng (không phân biệt hoa thường). */
+export function nhomKhachCanTao(nguon: Pick<DuLieuNguon, 'khach' | 'nhomKhach'>, daCo: string[]): string[] {
+  // So như app (lower(name)) để không tạo nhóm trùng tên.
+  const thuong = (x: string) => x.trim().toLowerCase()
+  const co = new Set(daCo.map(thuong))
+  const out: string[] = []
+  const ten = [
+    ...(nguon.nhomKhach ?? []),
+    ...nguon.khach.flatMap((k) => k.nhom.split(',').map((x) => x.trim())),
+  ]
+  for (const t0 of ten) {
+    const t = t0.trim().slice(0, 100)
+    if (!t || co.has(thuong(t))) continue
+    co.add(thuong(t))
+    out.push(t)
+  }
+  return out
+}
+
 export function tomTatNguon(d: DuLieuNguon) {
   return {
     chiNhanh: d.chiNhanh.length,

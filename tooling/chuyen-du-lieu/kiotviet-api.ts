@@ -162,6 +162,18 @@ export async function docKiotVietApi(c: KiotVietApiCauHinh): Promise<DuLieuNguon
     chiNhanh: k.branchId !== undefined && k.branchId !== null ? String(k.branchId) : '',
   }))
 
+  // KV-050: nhóm khách (cả nhóm chưa có khách nào). Gian hàng cũ không có đường dẫn này → bỏ qua, chỉ cảnh báo.
+  let nhomKhach: string[] | undefined
+  try {
+    const r = await get('/customers/group', {})
+    const gs: J[] = Array.isArray(r) ? r : (r.data ?? [])
+    nhomKhach = gs.map((g) => String(g.name ?? g.groupName ?? '').trim()).filter(Boolean)
+  } catch (e) {
+    canhBao.push(
+      `Không đọc được danh sách nhóm khách (${e instanceof Error ? e.message : e}) — chỉ tạo nhóm có khách`,
+    )
+  }
+
   log('Đọc nhà cung cấp…')
   const sups = await all('/suppliers', { includeTotal: 'true', includeSupplierGroup: 'true' })
   // Dấu của nợ NCC trong API không thống nhất giữa các phiên bản KiotViet: nếu phần lớn số nợ khác 0 là ÂM thì
@@ -200,6 +212,7 @@ export async function docKiotVietApi(c: KiotVietApiCauHinh): Promise<DuLieuNguon
     hang,
     khach,
     ncc,
+    nhomKhach,
     canhBao,
   }
 }

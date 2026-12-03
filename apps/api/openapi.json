@@ -3091,6 +3091,45 @@
         ]
       }
     },
+    "/api/v1/catalog/products/set-category": {
+      "post": {
+        "operationId": "ProductsController_setCategory",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCategoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog/products"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{id}/deactivate": {
       "post": {
         "operationId": "ProductsController_deactivate",
@@ -9174,6 +9213,52 @@
         ]
       }
     },
+    "/api/v1/sales/invoices/export-lines": {
+      "get": {
+        "operationId": "SalesController_exportLines",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": true,
+            "in": "query",
+            "description": "id hóa đơn, cách nhau dấu phẩy (tối đa 500)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales/invoices/{id}": {
       "get": {
         "operationId": "SalesController_get",
@@ -13964,6 +14049,75 @@
           "reports"
         ]
       }
+    },
+    "/api/v1/reports/business-result": {
+      "get": {
+        "operationId": "ReportsController_businessResult",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
     }
   },
   "info": {
@@ -14749,6 +14903,24 @@
           "name",
           "categoryId",
           "basePrice"
+        ]
+      },
+      "SetCategoryDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "categoryId"
         ]
       },
       "BranchIdsDto": {

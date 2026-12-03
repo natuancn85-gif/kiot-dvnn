@@ -55,6 +55,18 @@ class SalesQuery {
   @IsIn(['day', 'branch', 'product', 'staff', 'channel'])
   groupBy?: 'day' | 'branch' | 'product' | 'staff' | 'channel'
 }
+class BusinessResultQuery {
+  @ApiPropertyOptional({ example: '2026-01-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({ enum: ['month', 'quarter', 'year'] })
+  @IsOptional()
+  @IsIn(['month', 'quarter', 'year'])
+  period?: 'month' | 'quarter' | 'year'
+}
 class StockMovementQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
   @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
@@ -145,6 +157,18 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       groupBy: q.groupBy ?? 'product',
+    })
+  }
+
+  /** KV-068: kết quả kinh doanh (tài chính) theo tháng / quý / năm. */
+  @Get('business-result')
+  @BranchScope()
+  async businessResult(@CurrentAuth() a: AuthContext, @Query() q: BusinessResultQuery) {
+    const sc = await this.reports.scope(a, 'report.profit.view', q.branchIds)
+    return this.reports.businessResult(sc, {
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.period ? { period: q.period } : {}),
     })
   }
 }

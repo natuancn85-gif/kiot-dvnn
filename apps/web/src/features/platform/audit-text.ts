@@ -1,0 +1,155 @@
+/**
+ * KV-073 — Lịch sử thao tác viết thành câu cho chủ cửa hàng đọc ("Sửa khách hàng KH001: Tên: A → B; Điện thoại: … → …"),
+ * thay cho cột Trước / Sau dạng dữ liệu thô (vẫn giữ ở cột ẩn + file xuất).
+ */
+
+export const ACTIONS: Record<string, string> = {
+  CREATE: 'Thêm',
+  UPDATE: 'Sửa',
+  DELETE: 'Xóa',
+  CANCEL: 'Hủy',
+  LOGIN: 'Đăng nhập',
+  LOGIN_FAILED: 'Đăng nhập sai',
+  LOGOUT: 'Đăng xuất',
+  EXPORT: 'Xuất file',
+  PRINT: 'In',
+  POST: 'Ghi chứng từ',
+  REPLACE: 'Sửa chứng từ',
+  ACTIVATE: 'Cho hoạt động',
+  DEACTIVATE: 'Ngừng',
+  PERMISSION: 'Phân quyền',
+  LOCK: 'Khóa sổ',
+  TIME_CHANGE: 'Đổi thời gian',
+}
+
+export const ENTITIES: Record<string, string> = {
+  branch: 'chi nhánh',
+  brand: 'thương hiệu',
+  cash_fund: 'quỹ tiền',
+  category: 'nhóm hàng',
+  customer: 'khách hàng',
+  customer_group: 'nhóm khách',
+  customer_group_members: 'thành viên nhóm khách',
+  customer_import: 'file khách hàng',
+  device: 'máy bán hàng',
+  invoice: 'hóa đơn',
+  order: 'đơn đặt hàng',
+  price_book: 'bảng giá',
+  price_book_items: 'giá trong bảng giá',
+  print_template: 'mẫu in',
+  product: 'hàng hóa',
+  product_import: 'file hàng hóa',
+  promotion: 'khuyến mại',
+  purchase_cost_type: 'loại chi phí nhập',
+  purchase_receipt: 'phiếu nhập',
+  role: 'vai trò',
+  sale_channels: 'kênh bán',
+  setting: 'thiết lập',
+  shift: 'ca làm việc',
+  stocktake: 'phiếu kiểm kho',
+  supplier: 'nhà cung cấp',
+  supplier_import: 'file nhà cung cấp',
+  surcharge_types: 'loại thu khác',
+  transfer_discrepancies: 'báo lệch chuyển hàng',
+  transfers: 'phiếu chuyển hàng',
+  user: 'người dùng',
+  user_access_window: 'giờ được đăng nhập',
+  user_product_group: 'nhóm hàng được bán',
+  voucher: 'voucher',
+  voucher_campaign: 'đợt phát hành voucher',
+  warehouse: 'kho',
+}
+
+const FIELDS: Record<string, string> = {
+  name: 'Tên',
+  code: 'Mã',
+  phone: 'Điện thoại',
+  phone2: 'Điện thoại 2',
+  email: 'Email',
+  address: 'Địa chỉ',
+  status: 'Trạng thái',
+  note: 'Ghi chú',
+  price: 'Giá',
+  basePrice: 'Giá bán',
+  salePrice: 'Giá bán',
+  costPrice: 'Giá vốn',
+  barcode: 'Mã vạch',
+  unit: 'Đơn vị',
+  categoryId: 'Nhóm hàng',
+  groupIds: 'Nhóm khách',
+  discount: 'Giảm giá',
+  discountRatio: 'Giảm giá (%)',
+  displayName: 'Tên hiển thị',
+  username: 'Tên đăng nhập',
+  roleId: 'Vai trò',
+  value: 'Giá trị',
+  debtLimit: 'Hạn mức nợ',
+  taxCode: 'Mã số thuế',
+  birthday: 'Ngày sinh',
+  gender: 'Giới tính',
+  isActive: 'Đang dùng',
+  reason: 'Lý do',
+  sellerId: 'Người bán',
+  channelId: 'Kênh bán',
+}
+
+/** Trường kỹ thuật không đưa vào câu. */
+const BO_QUA = new Set([
+  'id',
+  'createdAt',
+  'updatedAt',
+  'createdBy',
+  'updatedBy',
+  'txid',
+  'passwordHash',
+  'deletedAt',
+])
+
+function giaTri(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '(trống)'
+  if (typeof v === 'boolean') return v ? 'có' : 'không'
+  if (Array.isArray(v)) return v.length ? v.map(giaTri).join(', ') : '(trống)'
+  if (typeof v === 'object') return JSON.stringify(v)
+  const s = String(v)
+  return s.length > 60 ? `${s.slice(0, 57)}…` : s
+}
+
+const laObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** Các thay đổi "Tên: A → B" giữa trước và sau (tối đa `toiDa` mục). */
+export function thayDoi(before: unknown, after: unknown, toiDa = 6): string[] {
+  if (!laObj(before) || !laObj(after)) return []
+  const out: string[] = []
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !BO_QUA.has(k))
+  for (const k of keys) {
+    const a = before[k]
+    const b = after[k]
+    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    out.push(`${FIELDS[k] ?? k}: ${giaTri(a)} → ${giaTri(b)}`)
+  }
+  return out.length > toiDa ? [...out.slice(0, toiDa), `… và ${out.length - toiDa} mục khác`] : out
+}
+
+export interface AuditRow {
+  action: string
+  entityType: string
+  entityCode: string | null
+  before: unknown
+  after: unknown
+}
+
+/** Câu mô tả 1 dòng lịch sử thao tác. */
+export function moTaThaoTac(r: AuditRow): string {
+  const act = ACTIONS[r.action] ?? r.action
+  const ent = ENTITIES[r.entityType] ?? r.entityType
+  if (r.action === 'LOGIN' || r.action === 'LOGIN_FAILED' || r.action === 'LOGOUT') return act
+  const ten =
+    (laObj(r.after) && typeof r.after.name === 'string' && r.after.name) ||
+    (laObj(r.before) && typeof r.before.name === 'string' && r.before.name) ||
+    ''
+  const dau = [act, ent, r.entityCode, ten && r.entityCode !== ten ? `(${ten})` : '']
+    .filter(Boolean)
+    .join(' ')
+  const ct = r.action === 'UPDATE' || r.action === 'REPLACE' ? thayDoi(r.before, r.after) : []
+  return ct.length ? `${dau}: ${ct.join('; ')}` : dau
+}

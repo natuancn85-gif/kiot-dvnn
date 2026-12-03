@@ -155,7 +155,33 @@ export function DashboardPage() {
               />
             </Card>
             <Card>
+              <h3>Top 10 khách mua nhiều nhất tháng này</h3>
+              <DataTable
+                id="dash-top-customers"
+                rows={d.topCustomers}
+                rowKey={(x) => x.customerId}
+                empty="Chưa có khách mua trong tháng"
+                columns={[
+                  { key: 'code', title: 'Mã', width: 100 },
+                  { key: 'name', title: 'Khách hàng' },
+                  {
+                    key: 'netRevenue',
+                    title: 'Doanh thu thuần',
+                    align: 'right',
+                    width: 130,
+                    render: (x) => formatMoney(x.netRevenue),
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+          <div className="k-grid-2">
+            <Card>
               <h3>Cảnh báo</h3>
+              <p data-testid="receivable">
+                Tổng nợ phải thu khách: <b>{formatMoney(d.receivable.amount)}</b> (
+                {d.receivable.customerCount} khách)
+              </p>
               {d.alerts.transferDiscrepancies.length === 0 && d.alerts.overLimitCustomers.length === 0 && (
                 <p className="k-muted">Không có cảnh báo.</p>
               )}

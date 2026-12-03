@@ -33,9 +33,9 @@ test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', as
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
 
-  // 1 chi nhánh → vào thẳng; menu: có Giao dịch (Hóa đơn), không có Thiết lập, không có Sổ quỹ chi.
+  // 1 chi nhánh → vào thẳng; menu: có Đơn hàng (Hóa đơn), không có Thiết lập, không có Sổ quỹ chi.
   const nav = page.getByRole('navigation', { name: 'Menu chính' })
-  await expect(nav.getByRole('button', { name: /Giao dịch/ })).toBeVisible()
+  await expect(nav.getByRole('button', { name: /Đơn hàng/ })).toBeVisible()
   await expect(nav.getByRole('link', { name: 'Hóa đơn', includeHidden: true })).toHaveCount(1)
   await expect(nav.getByRole('link', { name: 'Nhập hàng', includeHidden: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Thiết lập' })).toHaveCount(0)

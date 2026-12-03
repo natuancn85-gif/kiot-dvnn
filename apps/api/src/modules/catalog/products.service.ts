@@ -797,6 +797,34 @@ export class ProductsService {
     })
   }
 
+  /** KV-041: đổi nhóm hàng cho nhiều hàng cùng lúc (cả các đơn vị quy đổi). Trả số hàng đã đổi. */
+  async setCategory(tx: DbClient, a: AuthContext, ids: string[], categoryId: string): Promise<number> {
+    const c = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [categoryId])
+    if (!c.rowCount) throw new DomainError('NOT_FOUND', 'Không tìm thấy nhóm hàng')
+    const r = await tx.query<{ id: string; code: string; category_id: string | null }>(
+      `SELECT id, code, category_id FROM products
+       WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL AND master_unit_id IS NULL ORDER BY id FOR UPDATE`,
+      [ids],
+    )
+    for (const p of r.rows) {
+      if (p.category_id === categoryId) continue
+      await tx.query(
+        `UPDATE products SET category_id = $2, updated_by = $3, updated_at = now() WHERE id = $1 OR master_unit_id = $1`,
+        [p.id, categoryId, a.userId],
+      )
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'UPDATE',
+        entityType: 'product',
+        entityId: p.id,
+        entityCode: p.code,
+        before: { categoryId: p.category_id },
+        after: { categoryId },
+      })
+    }
+    return r.rows.length
+  }
+
   /** Ngừng / cho kinh doanh: không có branchIds = toàn hệ thống; có = theo chi nhánh. Áp cho cả các đơn vị quy đổi. */
   async setActive(
     tx: DbClient,

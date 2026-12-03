@@ -103,6 +103,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   `<danh sách>?q=<mã>` (mọi danh sách chứng từ đọc `?q=`). Bộ lọc người dùng: `useBranchUsers` + `UserSelect` (`apps/web/src/lib`).
 - H11 (CR-029): tồn + giá vốn vài hàng cho màn hình lập phiếu / bảng giá qua `GET /inventory/stock-hints` (giá vốn theo `cost.view`);
   giá trị dòng trên màn hình chỉ để xem — giá trị thật do bộ ghi sổ tính lúc hoàn thành.
+- H12 (CR-030): bảng dùng chung tự chia trang (15–100 dòng, nhớ ở `k.table.pageSize`) trên các dòng đã tải và tự `onLoadMore` khi cần —
+  trang mới cứ truyền `hasMore` / `onLoadMore` như cũ. Lịch sử thao tác hiện câu qua `features/platform/audit-text.ts` (thêm tên trường / đối
+  tượng mới vào đó). Chuyển dữ liệu: khách / NCC chi nhánh KiotViet đã ngừng phải `--chi-nhanh-cu` / `--bo-chi-nhanh-cu`, không dồn ngầm.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

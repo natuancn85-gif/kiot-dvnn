@@ -1119,6 +1119,47 @@ export class InvoicesService implements OnModuleInit {
     return { branchIds, mineOnly }
   }
 
+  /**
+   * KV-043: "File chi tiết" — mỗi dòng hàng 1 dòng cho các hóa đơn đang xem (tối đa 500 hóa đơn / lần).
+   * Phạm vi như danh sách (`branchIds`, chỉ xem hóa đơn của mình ở chi nhánh bị giới hạn).
+   */
+  async exportLines(a: AuthContext, ids: string[], branchIdsRaw?: string) {
+    const { branchIds, mineOnly } = await this.listScope(a, branchIdsRaw)
+    const r = await this.pool.query<Record<string, string | null>>(
+      `SELECT i.code AS invoice_code, i.txn_time, i.status, b.name AS branch_name, c.code AS customer_code,
+              COALESCE(c.name, 'Khách lẻ') AS customer_name, p.code AS product_code, p.name AS product_name,
+              p.unit_name, l.qty::text, l.unit_price::text, l.line_amount::text,
+              (l.line_discount + l.allocated_doc_discount)::text AS discount, l.net_amount::text, l.gross_amount::text,
+              l.note
+       FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id JOIN products p ON p.id = l.product_id
+       JOIN branches b ON b.id = i.branch_id LEFT JOIN customers c ON c.id = i.customer_id
+       WHERE i.id = ANY($1::uuid[]) AND i.branch_id = ANY($2::uuid[])
+         AND (NOT i.branch_id = ANY($3::uuid[]) OR i.sold_by = $4 OR i.cashier_id = $4)
+       ORDER BY i.txn_time DESC, i.code, l.line_no`,
+      [ids, branchIds, mineOnly, a.userId],
+    )
+    return {
+      items: r.rows.map((x) => ({
+        invoiceCode: x.invoice_code!,
+        txnTime: (x.txn_time as unknown as Date).toISOString(),
+        status: x.status!,
+        branchName: x.branch_name!,
+        customerCode: x.customer_code,
+        customerName: x.customer_name!,
+        productCode: x.product_code!,
+        productName: x.product_name!,
+        unitName: x.unit_name,
+        qty: s(x.qty!),
+        unitPrice: s(x.unit_price!),
+        lineAmount: s(x.line_amount!),
+        discount: s(x.discount!),
+        netAmount: s(x.net_amount!),
+        grossAmount: s(x.gross_amount!),
+        note: x.note,
+      })),
+    }
+  }
+
   async list(
     a: AuthContext,
     q: {

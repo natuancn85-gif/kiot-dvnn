@@ -174,9 +174,37 @@ export class ReportsService {
        ORDER BY s.debt - c.debt_limit DESC LIMIT 20`,
       [sc.branchIds],
     )
+    // KV-042: top 10 khách mua nhiều nhất tháng này (hóa đơn hoàn thành − phiếu trả hoàn thành, trước thuế) + tổng nợ phải thu.
+    const topCus = await this.pool.query<{ id: string; code: string; name: string; v: string }>(
+      `WITH x AS (
+         SELECT i.customer_id AS id, i.pre_tax_total AS v FROM invoices i
+         WHERE i.branch_id = ANY($1) AND i.customer_id IS NOT NULL AND i.status = 'COMPLETED'
+           AND (i.txn_time AT TIME ZONE ${TZ})::date BETWEEN $2 AND $3
+         UNION ALL
+         SELECT r.customer_id, -l.v FROM sales_returns r
+         JOIN (SELECT sales_return_id, SUM(refund_pre_tax) AS v FROM sales_return_lines GROUP BY 1) l ON l.sales_return_id = r.id
+         WHERE r.branch_id = ANY($1) AND r.customer_id IS NOT NULL AND r.status = 'COMPLETED'
+           AND (r.txn_time AT TIME ZONE ${TZ})::date BETWEEN $2 AND $3
+       )
+       SELECT c.id, c.code, c.name, SUM(x.v)::text AS v FROM x JOIN customers c ON c.id = x.id
+       GROUP BY c.id, c.code, c.name HAVING SUM(x.v) > 0 ORDER BY SUM(x.v) DESC, c.code LIMIT 10`,
+      [sc.branchIds, monthStart, d],
+    )
+    const recv = await this.pool.query<{ v: string | null; c: number }>(
+      `SELECT SUM(s.debt)::text AS v, count(*)::int AS c FROM customers c JOIN customer_stats s ON s.customer_id = c.id
+       WHERE c.branch_id = ANY($1) AND c.deleted_at IS NULL AND s.debt > 0`,
+      [sc.branchIds],
+    )
     return {
       date: d,
       branchIds: sc.branchIds,
+      topCustomers: topCus.rows.map((x) => ({
+        customerId: x.id,
+        code: x.code,
+        name: x.name,
+        netRevenue: s(toD(x.v)),
+      })),
+      receivable: { amount: s(n(recv.rows[0]?.v)), customerCount: recv.rows[0]?.c ?? 0 },
       showCost: sc.cost,
       costRecalculating: await this.recalculating(sc),
       today,
@@ -574,6 +602,97 @@ export class ReportsService {
           ...withCost(net, cogs.get(x.k)),
         }
       }),
+    }
+  }
+
+  /**
+   * KV-068: kết quả kinh doanh theo tháng / quý / năm. Doanh thu, trả hàng, giá vốn đọc bảng tổng hợp ngày (như báo cáo bán
+   * hàng); thu nhập khác / chi phí = phiếu thu / chi có "Hạch toán vào kết quả kinh doanh" (phiếu hủy ghi âm vào ngày hủy).
+   * Giá vốn, lợi nhuận chỉ trả khi có cost.view ở mọi chi nhánh trong phạm vi.
+   */
+  async businessResult(
+    sc: ReportScope,
+    q: { from?: string; to?: string; period?: 'month' | 'quarter' | 'year' },
+  ) {
+    const to = checkDay(q.to, 'to')
+    const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 4)}-01-01`
+    if (from > to) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
+    if (addDays(from, 3 * 366) < to) throw new DomainError('VALIDATION_FAILED', 'Tối đa 3 năm mỗi lần xem')
+    const period = q.period ?? 'month'
+    const fmt = period === 'month' ? `'YYYY-MM'` : period === 'quarter' ? `'YYYY-"Q"Q'` : `'YYYY'`
+    const sales = await this.pool.query<{ k: string; rev: string | null; ret: string | null }>(
+      `SELECT to_char(business_date, ${fmt}) AS k,
+              SUM(amount) FILTER (WHERE metric = 'REVENUE_PRE_TAX')::text AS rev,
+              SUM(amount) FILTER (WHERE metric = 'RETURN_VALUE')::text AS ret
+       FROM daily_branch_metrics WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3 GROUP BY 1`,
+      [sc.branchIds, from, to],
+    )
+    const cogs = sc.cost
+      ? await this.pool.query<{ k: string; v: string }>(
+          `SELECT to_char(business_date, ${fmt}) AS k, (SUM(cogs) - SUM(return_cogs))::text AS v
+           FROM daily_product_stats WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3 GROUP BY 1`,
+          [sc.branchIds, from, to],
+        )
+      : { rows: [] as { k: string; v: string }[] }
+    const cash = await this.pool.query<{ k: string; dir: string; type: string; v: string }>(
+      `SELECT to_char(v.business_date, ${fmt}) AS k, v.direction AS dir, t.name AS type,
+              SUM(CASE WHEN v.reverses_voucher_id IS NULL THEN v.amount ELSE -v.amount END)::text AS v
+       FROM cash_vouchers v JOIN cash_voucher_types t ON t.id = v.voucher_type_id
+       WHERE v.branch_id = ANY($1) AND v.business_date BETWEEN $2 AND $3 AND v.business_result
+       GROUP BY 1, 2, 3`,
+      [sc.branchIds, from, to],
+    )
+    const keys = [...new Set([...sales.rows, ...cogs.rows, ...cash.rows].map((x) => x.k))].sort()
+    const cogsBy = new Map(cogs.rows.map((x) => [x.k, n(x.v)]))
+    const sum = (dir: string, k?: string) =>
+      cash.rows.filter((x) => x.dir === dir && (!k || x.k === k)).reduce((a, x) => a.plus(n(x.v)), new D(0))
+    const row = (k: string, rev: Decimal, ret: Decimal, cg: Decimal, inc: Decimal, exp: Decimal) => {
+      const net = rev.minus(ret)
+      return {
+        period: k,
+        revenue: s(rev),
+        returnValue: s(ret),
+        netRevenue: s(net),
+        otherIncome: s(inc),
+        expenses: s(exp),
+        ...(sc.cost
+          ? {
+              cogs: s(cg),
+              grossProfit: s(net.minus(cg)),
+              netProfit: s(net.minus(cg).plus(inc).minus(exp)),
+            }
+          : {}),
+      }
+    }
+    const items = keys.map((k) => {
+      const x = sales.rows.find((y) => y.k === k)
+      return row(k, n(x?.rev), n(x?.ret), cogsBy.get(k) ?? new D(0), sum('IN', k), sum('OUT', k))
+    })
+    const total = row(
+      'Tổng',
+      sales.rows.reduce((a, x) => a.plus(n(x.rev)), new D(0)),
+      sales.rows.reduce((a, x) => a.plus(n(x.ret)), new D(0)),
+      cogs.rows.reduce((a, x) => a.plus(n(x.v)), new D(0)),
+      sum('IN'),
+      sum('OUT'),
+    )
+    const byType = new Map<string, { direction: string; type: string; amount: Decimal }>()
+    for (const x of cash.rows) {
+      const key = `${x.dir}|${x.type}`
+      const g = byType.get(key) ?? { direction: x.dir, type: x.type, amount: new D(0) }
+      g.amount = g.amount.plus(n(x.v))
+      byType.set(key, g)
+    }
+    return {
+      from,
+      to,
+      period,
+      showCost: sc.cost,
+      items,
+      total,
+      cashTypes: [...byType.values()]
+        .filter((g) => !g.amount.isZero())
+        .map((g) => ({ direction: g.direction, type: g.type, amount: s(g.amount) })),
     }
   }
 
