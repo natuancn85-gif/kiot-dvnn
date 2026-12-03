@@ -846,6 +846,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `vat_enabled` | SYSTEM | false | QĐ-17 |
 | `vat_entity_type`, `vat_method`, `vat_default_rate`, `price_includes_vat` | SYSTEM | 'ENTERPRISE', 'DEDUCTION', 8, true | khi bật VAT (giá trị khởi đầu — cần chủ dự án xác nhận 8%) |
 | `lot_tracking_enabled`, `serial_tracking_enabled` | SYSTEM | false, false | QĐ-16 |
+| `allow_negative_stock` | SYSTEM | false | Cho phép giao dịch khi hết tồn kho (CR-032, sửa QĐ-03) |
 | `purchase_cost_enabled` | SYSTEM | true | |
 | `shift_required` | BRANCH | false | kết ca — mặc định tắt từ 03/12 (CR-018, migration 0010) |
 | `shift_open_time_editable` | SYSTEM | false | |

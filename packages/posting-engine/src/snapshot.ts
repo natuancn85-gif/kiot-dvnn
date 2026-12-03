@@ -26,6 +26,8 @@ export class LockedSnapshot implements Snapshot {
   readonly lots = new Map<string, Qty>()
   readonly partners = new Map<string, PartnerSnap>()
   readonly funds = new Map<string, Money>()
+  /** Engine gán sau khi khóa (providers.stockPolicy). */
+  allowNegativeStock = false
 
   constructor(public readonly txnTime: Date) {
     this.businessDate = businessDate(txnTime)
@@ -113,11 +115,12 @@ export function buildStockLines(snap: Snapshot, inputs: readonly StockLineInput[
 }
 
 /**
- * Kiểm tồn đủ sau kế hoạch (QĐ-03: online cấm bán âm; hóa đơn offline luôn nhận).
+ * Kiểm tồn đủ sau kế hoạch (QĐ-03: online cấm bán âm; hóa đơn offline luôn nhận;
+ * thiết lập "Cho phép giao dịch khi hết tồn kho" bật → online cũng nhận — CR-032).
  * Chỉ báo lỗi ở (kho × hàng) mà kế hoạch làm giảm tồn.
  */
 export function checkStockAvailable(plan: LedgerPlan, snap: Snapshot, source: DocSource): Violation[] {
-  if (source === 'offline') return []
+  if (source === 'offline' || snap.allowNegativeStock) return []
   const delta = new Map<
     string,
     { wh: string; p: string; d: InstanceType<typeof D>; supplierReturn: boolean }

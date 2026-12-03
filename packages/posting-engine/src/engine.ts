@@ -391,6 +391,7 @@ export class PostingEngine {
     const snap = await acquireLocks(tx, orderLocks(handler.lockKeys(doc)), {
       ...(meta.source === 'offline' && meta.txnTime ? { txnTimeOverride: meta.txnTime } : {}),
     })
+    snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, meta.branchId)
     await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
     const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const acc = new DailyAccumulator()
@@ -416,6 +417,7 @@ export class PostingEngine {
     for (const it of items) it.handler.validateStatic(it.doc, ctx)
     const keys = items.map((it) => it.handler.lockKeys(it.doc)).reduce((a, b) => mergeLockKeys(a, b))
     const snap = await acquireLocks(tx, orderLocks(keys))
+    snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, meta.branchId)
     await this.providers.periodLock.assertOpen(tx, meta.branchId, snap.txnTime)
     const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const acc = new DailyAccumulator()
@@ -524,6 +526,7 @@ export class PostingEngine {
       source: 'web',
       ...(meta.deviceId ? { deviceId: meta.deviceId } : {}),
     })
+    snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, saved.branchId)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
     await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)
@@ -634,6 +637,7 @@ export class PostingEngine {
     const keys = mergeLockKeys(cancelLockKeys(orig, { cancelLinkedVouchers: true }), handler.lockKeys(newDoc))
     const snap = await acquireLocks(tx, orderLocks(keys))
     const initialOnHand = new Map([...snap.stocks].map(([k, v]) => [k, v.onHand]))
+    snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, saved.branchId)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
     await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)

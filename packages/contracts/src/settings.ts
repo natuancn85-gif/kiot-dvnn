@@ -51,6 +51,8 @@ export const SETTING_DEFS = {
   price_includes_vat: bool('SYSTEM', true),
   lot_tracking_enabled: bool('SYSTEM', false),
   serial_tracking_enabled: bool('SYSTEM', false),
+  /** KV-070 (CR-032): bật → bán, chuyển, trả hàng nhập, xuất hủy… vẫn làm được khi tồn không đủ (tồn âm, tự bù khi nhập). */
+  allow_negative_stock: bool('SYSTEM', false),
   purchase_cost_enabled: bool('SYSTEM', true),
   shift_required: bool('BRANCH', false),
   shift_open_time_editable: bool('SYSTEM', false),

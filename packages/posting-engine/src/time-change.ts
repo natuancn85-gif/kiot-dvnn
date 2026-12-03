@@ -101,9 +101,11 @@ export async function applyTimeChange(
   await providers.periodLock.assertOpen(tx, saved.branchId, oldTime)
   await providers.periodLock.assertOpen(tx, saved.branchId, newTime)
 
-  // ── Tồn không được âm ở bất kỳ thời điểm nào sau khi dời (trừ chỗ vốn đã âm do hóa đơn offline) ──
+  // ── Tồn không được âm ở bất kỳ thời điểm nào sau khi dời (trừ chỗ vốn đã âm do hóa đơn offline;
+  //    thiết lập "Cho phép giao dịch khi hết tồn kho" bật → bỏ kiểm, CR-032) ──
   const movedIds = new Set(moves.map((m) => m.id))
-  for (const k of keys.values()) {
+  const allowNegative = await providers.stockPolicy.allowNegative(tx, saved.branchId)
+  for (const k of allowNegative ? [] : keys.values()) {
     const before = await tx.query<{ oh: string }>(
       `SELECT onhand_after::text AS oh FROM stock_movements WHERE product_id = $1 AND warehouse_id = $2 AND txn_time < $3
        ORDER BY txn_time DESC, seq DESC LIMIT 1`,
@@ -120,10 +122,16 @@ export async function applyTimeChange(
     let run: Decimal = toD(before.rows[0]?.oh ?? 0)
     for (const r of rows) {
       run = run.plus(r.qty_change)
-      if (run.lt(0) && run.lt(r.onhand_after))
+      if (run.lt(0) && run.lt(r.onhand_after)) {
+        const p = await tx.query<{ code: string; name: string }>(
+          `SELECT code, name FROM products WHERE id = $1`,
+          [k.productId],
+        )
+        const ten = p.rows[0] ? `${p.rows[0].code} ${p.rows[0].name}` : 'một mặt hàng'
         throw new DomainError(
           'TIME_CHANGE_NEGATIVE_STOCK',
-          'Đổi thời gian làm tồn kho bị âm ở thời điểm sau đó',
+          `Đổi thời gian làm tồn "${ten}" bị âm (${run.toString()}) lúc ${r.t.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}. ` +
+            'Bật "Cho phép giao dịch khi hết tồn kho" trong Thiết lập nếu muốn cho phép',
           {
             productId: k.productId,
             warehouseId: k.warehouseId,
@@ -131,6 +139,7 @@ export async function applyTimeChange(
             onHand: run.toString(),
           },
         )
+      }
     }
   }
 

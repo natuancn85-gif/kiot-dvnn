@@ -94,6 +94,8 @@ export interface Snapshot {
   partner(type: 'CUSTOMER' | 'SUPPLIER', id: string): PartnerSnap
   /** Chỉ có cho quỹ đã khai trong LockKeys.cashLimitFunds. */
   fundBalance(fundId: string, branchId: string): Money
+  /** Thiết lập "Cho phép giao dịch khi hết tồn kho" (CR-032) — checkStockAvailable bỏ qua khi bật. */
+  readonly allowNegativeStock: boolean
 }
 
 // ───────────── Kế hoạch bút toán ─────────────
