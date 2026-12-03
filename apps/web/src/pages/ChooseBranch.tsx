@@ -13,7 +13,7 @@ export function ChooseBranchPage() {
     )
   if (!s.me) return <Navigate to="/login" replace />
   return (
-    <div className="w-login" style={{ maxWidth: 520 }}>
+    <div className="w-login" style={{ maxWidth: 520, paddingTop: '12vh' }}>
       <Card>
         <h1>Chọn chi nhánh làm việc</h1>
         <div className="w-list">

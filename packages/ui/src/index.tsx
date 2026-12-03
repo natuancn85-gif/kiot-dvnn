@@ -1,4 +1,11 @@
 /** Bộ giao diện dùng chung web + POS (S06). Mọi ô tiền / SL / giá dùng MoneyInput / QtyInput / PriceInput. */
+// Font đóng gói sẵn (không tải từ Google) — máy bán vẫn hiển thị đúng khi mất mạng.
+import '@fontsource/be-vietnam-pro/400.css'
+import '@fontsource/be-vietnam-pro/500.css'
+import '@fontsource/be-vietnam-pro/600.css'
+import '@fontsource/be-vietnam-pro/700.css'
+import '@fontsource/lora/500-italic.css'
+import '@fontsource/lora/600.css'
 import './styles.css'
 
 export * from './basic'

@@ -1,24 +1,38 @@
 /* Bộ giao diện dùng chung (S06) — tự thiết kế, bố cục quen thuộc kiểu phần mềm bán hàng. */
 :root {
-  --k-primary: #0b6bcb;
-  --k-primary-dark: #0856a6;
-  --k-primary-soft: #eaf3fd;
-  --k-primary-ring: rgba(11, 107, 203, 0.18);
-  --k-success: #148a48;
-  --k-danger: #d13438;
+  /* Thiết kế lại 12/2026 — "sang trọng tối giản, nền sáng": nền ngà ấm · xanh lam đậm · điểm nhấn hổ phách */
+  --k-primary: #1e40af;
+  --k-primary-dark: #1e3a8a;
+  --k-primary-soft: #eef2fd;
+  --k-primary-ring: rgba(30, 64, 175, 0.16);
+  --k-accent: #c2710c;
+  --k-accent-soft: #fdf4e3;
+  --k-success: #12804a;
+  --k-danger: #c8322f;
   --k-warning: #b86e00;
-  --k-text: #1c2530;
-  --k-muted: #66727f;
-  --k-border: #dde3ea;
-  --k-border-soft: #edf0f4;
-  --k-bg: #f3f5f8;
+  --k-text: #16181d;
+  --k-muted: #6a6d75;
+  --k-border: #e6e3dc;
+  --k-border-soft: #f0ede7;
+  --k-bg: #f7f6f2;
+  --k-bg-soft: #faf9f6;
   --k-surface: #ffffff;
-  --k-radius: 8px;
-  --k-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --k-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --k-shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.14);
-  --k-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --k-radius: 10px;
+  --k-radius-lg: 16px;
+  --k-shadow-sm: 0 1px 2px rgba(22, 24, 29, 0.04);
+  --k-shadow:
+    0 1px 1px rgba(22, 24, 29, 0.03), 0 2px 4px rgba(22, 24, 29, 0.03), 0 6px 14px rgba(22, 24, 29, 0.04);
+  --k-shadow-hover:
+    0 1px 1px rgba(22, 24, 29, 0.03), 0 4px 8px rgba(22, 24, 29, 0.04), 0 14px 28px rgba(22, 24, 29, 0.07),
+    0 28px 48px rgba(30, 64, 175, 0.06);
+  --k-shadow-lg:
+    0 2px 4px rgba(22, 24, 29, 0.04), 0 12px 24px rgba(22, 24, 29, 0.08), 0 32px 64px rgba(22, 24, 29, 0.1);
+  --k-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --k-font:
+    'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --k-font-serif: 'Lora', Georgia, 'Times New Roman', serif;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   font-family: var(--k-font);
   font-size: 14px;
   color: var(--k-text);
@@ -29,7 +43,7 @@
 body {
   margin: 0;
   background: var(--k-bg);
-  line-height: 1.45;
+  line-height: 1.6;
 }
 ::selection {
   background: var(--k-primary-ring);
@@ -145,11 +159,11 @@ body {
 .k-input:hover,
 .k-select:hover,
 .k-textarea:hover {
-  border-color: #c3ccd6;
+  border-color: #cfcbc2;
 }
 .k-input::placeholder,
 .k-textarea::placeholder {
-  color: #9aa5b1;
+  color: #a3a39f;
 }
 .k-textarea {
   height: auto;
@@ -252,8 +266,8 @@ body {
   vertical-align: top;
 }
 .k-table th {
-  background: #eef4fb;
-  color: #33475b;
+  background: var(--k-bg-soft);
+  color: #4a4d55;
   font-size: 13px;
   font-weight: 600;
   border-bottom: 1px solid var(--k-border);
@@ -266,7 +280,7 @@ body {
   transition: background-color 0.1s;
 }
 .k-table tbody tr:hover {
-  background: #f5f9fe;
+  background: #f8f9fe;
 }
 .k-table tbody tr:last-child td {
   border-bottom: none;
@@ -346,7 +360,7 @@ body {
 }
 .k-modal__foot {
   padding: 12px 20px;
-  background: #fafbfc;
+  background: var(--k-bg-soft);
   border-radius: 0 0 12px 12px;
   border-top: 1px solid var(--k-border-soft);
   display: flex;
@@ -381,7 +395,7 @@ body {
   z-index: 60;
 }
 .k-toast {
-  background: #1f2933;
+  background: #16181d;
   color: #fff;
   padding: 11px 16px;
   border-radius: var(--k-radius);
@@ -502,7 +516,7 @@ body {
   border-bottom-width: 2px;
   border-radius: 4px;
   font-size: 12px;
-  background: #fafbfc;
+  background: var(--k-bg-soft);
 }
 
 /* S13: dòng nhãn — giá trị (khối tổng tiền) */
@@ -657,4 +671,120 @@ body {
 .k-error-text {
   color: var(--k-danger);
   font-size: 12px;
+}
+
+/* ───────────── Thiết kế lại 12/2026: chất liệu + chuyển động vi mô ───────────── */
+.k-btn {
+  border-radius: 9px;
+  transition:
+    background-color 0.18s var(--k-ease),
+    border-color 0.18s var(--k-ease),
+    color 0.18s var(--k-ease),
+    box-shadow 0.18s var(--k-ease),
+    transform 0.18s var(--k-ease);
+}
+.k-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 4px rgba(22, 24, 29, 0.05),
+    0 6px 14px rgba(22, 24, 29, 0.07);
+}
+.k-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  box-shadow: var(--k-shadow-sm);
+}
+.k-btn--primary {
+  background: linear-gradient(180deg, #2449c2 0%, var(--k-primary) 100%);
+  box-shadow:
+    0 1px 2px rgba(30, 64, 175, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.k-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2a51d0 0%, var(--k-primary-dark) 100%);
+  box-shadow:
+    0 2px 4px rgba(30, 64, 175, 0.22),
+    0 8px 18px rgba(30, 64, 175, 0.24);
+}
+.k-btn--ghost:hover:not(:disabled) {
+  box-shadow: none;
+  transform: none;
+}
+.k-input,
+.k-select,
+.k-textarea {
+  border-radius: 9px;
+}
+.k-card {
+  border-color: var(--k-border-soft);
+  transition:
+    box-shadow 0.25s var(--k-ease),
+    border-color 0.25s var(--k-ease),
+    transform 0.25s var(--k-ease);
+}
+.k-card:hover {
+  border-color: var(--k-primary-ring);
+}
+.k-table-wrap {
+  border-color: var(--k-border-soft);
+}
+.k-table th {
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+}
+.k-table th,
+.k-table td {
+  line-height: 1.5;
+}
+.k-page__title {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.k-modal {
+  border-radius: var(--k-radius-lg);
+  box-shadow: var(--k-shadow-lg);
+}
+.k-modal__foot {
+  border-radius: 0 0 var(--k-radius-lg) var(--k-radius-lg);
+}
+.k-modal-back {
+  background: rgba(22, 24, 29, 0.38);
+  backdrop-filter: blur(3px);
+}
+.k-menu-pop,
+.k-suggest__list {
+  border-color: var(--k-border-soft);
+  box-shadow: var(--k-shadow-lg);
+  border-radius: 12px;
+}
+.k-stat {
+  border-left-width: 1px;
+  border-color: var(--k-border-soft);
+  border-radius: 14px;
+  padding: 16px 18px;
+  transition:
+    box-shadow 0.25s var(--k-ease),
+    border-color 0.25s var(--k-ease),
+    transform 0.25s var(--k-ease);
+}
+.k-stat:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--k-shadow-hover);
+  border-color: var(--k-primary-ring);
+}
+.k-stat__value {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.k-chart__bar {
+  transition: fill 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

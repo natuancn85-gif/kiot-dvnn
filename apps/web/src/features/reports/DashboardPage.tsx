@@ -31,7 +31,7 @@ function compare(now: string, before: string): string {
 function Kpis({ d, showCost }: { d: DashboardDto; showCost: boolean }) {
   const t: PeriodSummary = d.today
   return (
-    <div className="k-stats" data-testid="kpis">
+    <div className="k-stats k-stats--bento" data-testid="kpis">
       <Stat
         label="Doanh thu thuần hôm nay"
         value={formatMoney(t.netRevenue)}
@@ -105,7 +105,7 @@ export function DashboardPage() {
       {d && (
         <>
           <Kpis d={d} showCost={d.showCost} />
-          <div className="k-grid-2">
+          <div className="k-bento">
             <Card>
               <h3>Doanh thu thuần theo giờ — hôm nay</h3>
               <BarChart
@@ -133,7 +133,7 @@ export function DashboardPage() {
               />
             </Card>
           </div>
-          <div className="k-grid-2">
+          <div className="k-bento k-bento--flip">
             <Card>
               <h3>Top 10 hàng bán chạy tháng này</h3>
               <DataTable
@@ -175,7 +175,7 @@ export function DashboardPage() {
               />
             </Card>
           </div>
-          <div className="k-grid-2">
+          <div className="k-bento">
             <Card>
               <h3>Cảnh báo</h3>
               <p data-testid="receivable">

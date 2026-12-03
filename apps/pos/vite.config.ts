@@ -16,7 +16,7 @@ export default defineConfig({
         lang: 'vi',
         display: 'standalone',
         start_url: '/',
-        theme_color: '#0b6bcb',
+        theme_color: '#1e40af',
         background_color: '#ffffff',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -25,6 +25,8 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        // Font chữ (tiếng Việt + Latin) tải sẵn để bán offline vẫn đúng font.
+        globPatterns: ['**/*.{js,css,html}', '**/be-vietnam-pro-{vietnamese,latin}-*-normal*.woff2'],
         navigateFallbackDenylist: [/^\/api\//, /^\/health/],
         // Thư viện đọc Excel (~1 MB, chỉ dùng khi Import giỏ hàng) không tải sẵn vào máy bán.
         globIgnores: ['**/node_modules/**/*', '**/exceljs*.js'],
