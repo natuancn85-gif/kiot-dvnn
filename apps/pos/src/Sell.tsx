@@ -332,9 +332,11 @@ export function Sell({
       ? Math.max(...drafts.map((d) => Number.parseInt(d.title.replace(/\D/g, '') || '0', 10))) + 1
       : 1
     const d = newDraft(me.user.id, branchId, n)
-    await db.drafts.put(d)
+    // Chuyển sang tab mới NGAY rồi mới ghi đĩa: bấm F1 xong quét liền thì hàng phải vào tab mới,
+    // không rơi vào hóa đơn đang mở trước đó (thử 10 tài khoản 03/12 — e2e pos: gạo vào nhầm tab 1).
     setDrafts((x) => [...x, d])
     setActive(d.id)
+    await db.drafts.put(d)
   }, [drafts, me.user.id, branchId])
   /** Gói 5: mở phiếu đặt thành giỏ mới — hàng còn lại chưa giao, giá / giảm giá đã chốt trên phiếu đặt. */
   const openOrder = useCallback(
@@ -375,9 +377,9 @@ export function Sell({
         ...(o.note ? { note: o.note } : {}),
         order: { id: o.id, code: o.code, depositLeft: toD(o.deposit).minus(o.depositUsed).toString() },
       }
-      await db.drafts.put(d)
       setDrafts((x) => [...x, d])
       setActive(d.id)
+      await db.drafts.put(d)
       setMenuDlg('')
     },
     [drafts, me.user.id, branchId],
@@ -448,9 +450,9 @@ export function Sell({
             }
           : {}),
       }
-      await db.drafts.put(d)
       setDrafts((z) => [...z, d])
       setActive(d.id)
+      await db.drafts.put(d)
       toast.show(
         req.kind === 'edit'
           ? `Đang sửa ${x.code} — sửa hàng / tiền rồi bấm Thanh toán để lưu thành mã mới`
