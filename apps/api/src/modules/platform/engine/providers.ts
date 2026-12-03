@@ -67,12 +67,41 @@ export class PlatformCodes implements CodeProvider {
     const r = await tx.query<{ n: string }>(`SELECT nextval($1::regclass)::text AS n`, [seq])
     const n = BigInt(r.rows[0]!.n)
     if (docType === 'M') return formatDeviceCode(n)
-    if (!DOCUMENT_TYPES.has(docType)) return formatCode(docType, n) // SP, KH, NCC, CB: luôn tuần tự
+    const table = MASTER_TABLES[docType]
+    if (table) return this.nextFree(tx, docType, seq, table, n) // SP, KH, NCC, CB: luôn tuần tự
+    if (!DOCUMENT_TYPES.has(docType)) return formatCode(docType, n)
     const s = await tx.query<{ value: CodeRule }>(
       `SELECT value FROM settings WHERE scope = 'SYSTEM' AND key = 'code_rule'`,
     )
     return formatDocCode(docType, n, s.rows[0]?.value ?? 'SEQUENTIAL', new Date())
   }
+
+  /**
+   * Mã danh mục (hàng / khách / NCC) có thể đã được gõ tay, nhập Excel hoặc chuyển từ KiotViet (KH014599…) mà bộ đếm
+   * chưa biết → số vừa cấp trùng mã đã có thì nhảy bộ đếm qua mã số lớn nhất cùng dạng rồi cấp tiếp (không bao giờ lùi).
+   */
+  private async nextFree(tx: Tx, prefix: string, seq: string, table: string, n: bigint): Promise<string> {
+    const code = formatCode(prefix, n)
+    const used = await tx.query(`SELECT 1 FROM ${table} WHERE code = $1`, [code])
+    if (!used.rowCount) return code
+    const r = await tx.query<{ n: string }>(
+      `SELECT nextval($1::regclass)::text AS n
+         FROM (SELECT setval($1::regclass, GREATEST(
+                 (SELECT last_value FROM ${seq}),
+                 COALESCE((SELECT max(substring(code FROM $2)::bigint) FROM ${table} WHERE code ~ $2), 0)
+               ))) s`,
+      [seq, `^${prefix}([0-9]{1,15})$`],
+    )
+    return formatCode(prefix, r.rows[0]!.n)
+  }
+}
+
+/** Bảng chứa mã danh mục theo tiền tố (mã danh mục luôn tuần tự, không theo code_rule). */
+const MASTER_TABLES: Record<string, string> = {
+  SP: 'products',
+  CB: 'products',
+  KH: 'customers',
+  NCC: 'suppliers',
 }
 
 /** Số ngày quản lý chi nhánh được hủy (01 A1: chứng từ trong 7 ngày gần nhất). */
