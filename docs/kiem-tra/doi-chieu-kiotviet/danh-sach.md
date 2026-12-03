@@ -39,9 +39,9 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                                        | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------------------------- | ------- | ---------- |
-| C1  | Danh sách hàng: cột, bộ lọc bên trái, tìm, tổng tồn / giá trị | 1       | ⬜         |
-| C2  | Thêm / sửa hàng: các trường, đơn vị, thuộc tính, ảnh, vị trí  | 1       | ⬜         |
-| C3  | Chi tiết 1 hàng: thông tin, thẻ kho, tồn theo chi nhánh       | 1       | ⬜         |
+| C1  | Danh sách hàng: cột, bộ lọc bên trái, tìm, tổng tồn / giá trị | 1       | ✅         |
+| C2  | Thêm / sửa hàng: các trường, đơn vị, thuộc tính, ảnh, vị trí  | 1       | ✅         |
+| C3  | Chi tiết 1 hàng: thông tin, thẻ kho, tồn theo chi nhánh       | 1       | 🔄         |
 | C4  | Nhập / xuất Excel hàng hóa (file mẫu, cột, báo lỗi)           | 2       | ⬜         |
 | C5  | Thiết lập giá / bảng giá                                      | 2       | ⬜         |
 | C6  | In tem mã vạch                                                | 2       | ⬜         |
@@ -54,7 +54,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 
 | Mã  | Tác vụ                                                                   | Ưu tiên | Trạng thái |
 | --- | ------------------------------------------------------------------------ | ------- | ---------- |
-| D1  | Danh sách hóa đơn: cột, lọc, chi tiết, in lại, hủy, sao chép, xuất Excel | 1       | ⬜         |
+| D1  | Danh sách hóa đơn: cột, lọc, chi tiết, in lại, hủy, sao chép, xuất Excel | 1       | 🔄         |
 | D2  | Danh sách trả hàng                                                       | 2       | ⬜         |
 | D3  | Nhập hàng: danh sách + lập phiếu (thêm hàng, chi phí, trả NCC tiền)      | 1       | ⬜         |
 | D4  | Trả hàng nhập                                                            | 2       | ⬜         |

@@ -6,8 +6,22 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
 
 - KiotViet: `https://congtydvnn.kiotviet.vn` (trang quản lý `/man/`, bán hàng `/sale/`). Chủ dự án tự đăng nhập trong trình duyệt của Claude.
 - App: chạy trên Mac mini, địa chỉ `*.trycloudflare.com` **đổi mỗi lần khởi động lại** — hỏi chủ dự án nếu địa chỉ cũ không mở được.
-  Địa chỉ gần nhất: quản lý `https://extension-driving-temp-evans.trycloudflare.com/` (02/12), bán hàng: _chưa có_.
+  Địa chỉ gần nhất (03/12): quản lý `https://extension-driving-temp-evans.trycloudflare.com/`, bán hàng `https://extension-talented-convicted-gourmet.trycloudflare.com/`.
 - App đã có dữ liệu thật chuyển từ KiotViet → hai bên có cùng hàng, khách, NCC để so.
+
+## Vòng 5 — 03/12/2026 — trang quản lý: hàng hóa + hóa đơn
+
+- **Bản app đang chạy trên Mac là nhánh main** — chưa có 8 PR sửa (#33 → #40, chưa gộp). Vì vậy 18 điểm khu bán hàng (KV-001 → KV-018)
+  chỉ đổi trạng thái sang 🔵 (có PR), **chưa xác nhận lại trên app thật**. Xác nhận sau khi chủ dự án gộp PR và cập nhật Mac mini.
+- **Đã xong:** C1 danh sách hàng, C2 form thêm hàng (KiotViet chỉ mở form rồi Bỏ qua, không lưu → mặt ⑤ báo lỗi khi lưu chưa xem).
+- **Dở:** C3 chi tiết hàng (đã xem tab Thông tin; chưa so Thẻ kho, Tồn theo chi nhánh). D1 hóa đơn (đã xem cột, lọc, chi tiết, nút;
+  chưa so ⑥ con số vì app chưa có hóa đơn cũ, chưa so ⑦ xuất Excel / in).
+- **Con số:** tồn chi nhánh Dược khớp (nhóm mã SP0000…: KiotViet 27.570, app 27.570); giá vốn hai bên 0.
+- **Khác biệt mới:** 11 điểm (KV-019 → KV-029) — A: 1 (KV-027 không sửa / sao chép được hóa đơn) · B: 8 · C: 2.
+- **Gói sửa mới:** G5 (sửa hóa đơn — làm trước), G6 (thêm / chi tiết hàng), G7 (lọc, sắp xếp, dòng tổng), G8 (form hàng đầy đủ).
+- **Cần chủ dự án:** (1) gộp PR #32 → #40 rồi cập nhật app trên Mac để vòng sau xác nhận; (2) quyết KV-029 có chuyển lịch sử hóa đơn không.
+- **Ghi chú:** đã đổi chi nhánh đang xem trên app sang KV7 Dược để so cùng chi nhánh với KiotViet.
+- **Vòng sau:** xác nhận KV-001 → KV-018 sau khi gộp; làm tiếp C3, D1 (⑥ ⑦), D3 nhập hàng, E1 khách hàng.
 
 ## Vòng 2 → 4 — 02/12/2026 (23:40 giờ VN) — **bàn giao để sửa khu bán hàng**
 
