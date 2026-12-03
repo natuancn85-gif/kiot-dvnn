@@ -805,6 +805,10 @@ BEGIN NEW.txid := pg_current_xact_id(); RETURN NEW; END $$;
 CREATE TRIGGER trg_<t>_txid BEFORE INSERT OR UPDATE ON <t> FOR EACH ROW EXECUTE FUNCTION bump_sync_txid();
 ```
 
+### 13.2b Hàm `bo_dau(text)` (migration 0015, CR-031)
+Bỏ dấu tiếng Việt + chữ thường (`translate` sau `normalize(NFC)`), IMMUTABLE — dùng cho tìm hàng không dấu / nhiều từ
+(`modules/catalog/search-sql.ts`). Không cần extension `unaccent`.
+
 ### 13.3 Trigger tombstone
 ```sql
 CREATE FUNCTION write_sync_tombstone() RETURNS trigger LANGUAGE plpgsql AS $$

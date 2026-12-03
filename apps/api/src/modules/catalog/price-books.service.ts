@@ -18,6 +18,7 @@ import {
 } from '../platform'
 import { PriceBookUpdater } from './price-updater'
 import { type BaseSource, type FormulaType, type Rounding, applyFormula, computeLevels } from './pricing'
+import { productMatchSql } from './search-sql'
 
 export interface PriceBookInput {
   name: string
@@ -310,7 +311,7 @@ export class PriceBooksService {
          p.conversion_value::text AS conv, ${general ? 'p.base_price::text' : 'i.price::text'} AS price
        FROM products p LEFT JOIN price_book_items i ON i.product_id = p.id AND i.price_book_id = $1::uuid
        WHERE p.deleted_at IS NULL AND p.type <> 'COMBO'
-         AND ($2::text IS NULL OR lower(p.code) LIKE '%' || $2 || '%' OR lower(p.full_name) LIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR ${productMatchSql('p', '$2')})
          AND ($3::uuid IS NULL OR p.category_id IN (WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = $3
                UNION ALL SELECT c.id FROM categories c JOIN t ON c.parent_id = t.id) SELECT id FROM t))
          AND ($4::text IS NULL OR p.code > $4)
@@ -318,7 +319,7 @@ export class PriceBooksService {
        ORDER BY p.code LIMIT $5`,
       [
         general ? null : id,
-        q.q?.trim().toLowerCase() || null,
+        q.q?.trim() || null,
         q.categoryId ?? null,
         cur?.code ?? null,
         q.belowCost ? 1000 : limit + 1,
@@ -544,10 +545,10 @@ export class PriceBooksService {
          COALESCE((SELECT json_object_agg(i.price_book_id, i.price::text) FROM price_book_items i
                    WHERE i.product_id = p.id AND i.price_book_id = ANY($1::uuid[])), '{}'::json) AS prices
        FROM products p WHERE p.deleted_at IS NULL AND p.type <> 'COMBO'
-         AND ($2::text IS NULL OR lower(p.code) LIKE '%' || $2 || '%' OR lower(p.full_name) LIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR ${productMatchSql('p', '$2')})
          AND ($3::text IS NULL OR p.code > $3)
        ORDER BY p.code LIMIT $4`,
-      [books, q.q?.trim().toLowerCase() || null, cur?.code ?? null, limit + 1],
+      [books, q.q?.trim() || null, cur?.code ?? null, limit + 1],
     )
     const more = r.rows.length > limit
     const page = r.rows.slice(0, limit)
