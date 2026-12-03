@@ -254,6 +254,8 @@ export interface StockRowDto {
   warehouseName: string
   onHand: string
   reserved: string
+  /** Vòng 6 (KV-031): SL khách đặt chưa giao (đơn vị cơ bản), gắn ở dòng kho đầu của chi nhánh. */
+  customerOrdered: string
 }
 export interface StockCardRowDto {
   id: string
@@ -267,6 +269,9 @@ export interface StockCardRowDto {
   isReversal: boolean
   partnerType: string | null
   partnerId: string | null
+  /** Vòng 6 (KV-030): tên khách / NCC, giá giao dịch theo đơn vị cơ bản (bán, nhập, trả). */
+  partnerName: string | null
+  txnPrice: string | null
   unitCost?: string
   valueChange?: string
 }
@@ -480,6 +485,8 @@ export interface PurchaseReceiptListItemDto {
   debt: string
   createdByName: string | null
   note: string | null
+  /** Vòng 6 (CR-026). */
+  supplierInvoiceNo: string | null
 }
 export interface PurchaseReceiptLineDto {
   id: string
@@ -517,6 +524,8 @@ export interface PurchaseReceiptDto {
   note: string | null
   receivedBy: string | null
   receivedByName: string | null
+  /** Vòng 6 (CR-026): số hóa đơn đầu vào của NCC. */
+  supplierInvoiceNo: string | null
   createdBy: string
   createdByName: string | null
   cancelledAt: string | null

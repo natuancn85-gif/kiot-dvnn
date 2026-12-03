@@ -419,7 +419,8 @@ export class ProductsController {
   @RequirePermission('catalog.product.view')
   async stock(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     const p = await this.products.get(id)
-    const rows = await StockQuery.onHand(this.pool, { productIds: [p.masterUnitId ?? p.id] })
+    const base = p.masterUnitId ?? p.id
+    const rows = await StockQuery.onHand(this.pool, { productIds: [base] })
     const allowed = a.isOwner
       ? null
       : new Set(
@@ -427,22 +428,47 @@ export class ProductsController {
             await this.pool.query(`SELECT branch_id FROM user_branch_roles WHERE user_id = $1`, [a.userId])
           ).rows.map((x) => x.branch_id),
         )
-    const wh = await this.pool.query(
-      `SELECT w.id, w.name, w.branch_id, b.name AS branch_name FROM warehouses w JOIN branches b ON b.id = w.branch_id`,
+    // Vòng 6 (KV-031): liệt kê mọi kho của mọi chi nhánh được xem (kể cả tồn 0) + SL khách đặt chưa giao.
+    const wh = await this.pool.query<{
+      id: string
+      name: string
+      branch_id: string
+      branch_name: string
+      active: boolean
+    }>(
+      `SELECT w.id, w.name, w.branch_id, b.name AS branch_name, (w.status = 'ACTIVE' AND b.status = 'ACTIVE') AS active
+         FROM warehouses w JOIN branches b ON b.id = w.branch_id
+        ORDER BY b.name, w.is_default DESC, w.name`,
     )
-    const names = new Map(wh.rows.map((x) => [x.id, x]))
+    const ordered = await this.pool.query<{ branch_id: string; qty: string }>(
+      `SELECT o.branch_id, trim_scale(SUM((ol.qty - ol.delivered_qty) * pr.conversion_value))::text AS qty
+         FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products pr ON pr.id = ol.product_id
+        WHERE o.status = 'OPEN' AND COALESCE(pr.master_unit_id, pr.id) = $1 AND ol.qty > ol.delivered_qty
+        GROUP BY o.branch_id`,
+      [base],
+    )
+    const orderedBy = new Map(ordered.rows.map((x) => [x.branch_id, x.qty]))
+    const byWh = new Map(rows.map((r) => [r.warehouseId, r]))
+    const seenBranch = new Set<string>()
     return {
       unitName: p.masterUnitId ? (await this.products.get(p.masterUnitId)).unitName : p.unitName,
-      items: rows
-        .filter((r) => !allowed || allowed.has(r.branchId))
-        .map((r) => ({
-          branchId: r.branchId,
-          branchName: names.get(r.warehouseId)?.branch_name,
-          warehouseId: r.warehouseId,
-          warehouseName: names.get(r.warehouseId)?.name,
-          onHand: r.onHand.toString(),
-          reserved: r.reserved.toString(),
-        })),
+      items: wh.rows
+        .filter((w) => (!allowed || allowed.has(w.branch_id)) && (w.active || byWh.has(w.id)))
+        .map((w) => {
+          const r = byWh.get(w.id)
+          // SL khách đặt tính theo chi nhánh → chỉ gắn vào dòng kho đầu tiên của chi nhánh.
+          const first = !seenBranch.has(w.branch_id)
+          seenBranch.add(w.branch_id)
+          return {
+            branchId: w.branch_id,
+            branchName: w.branch_name,
+            warehouseId: w.id,
+            warehouseName: w.name,
+            onHand: r ? r.onHand.toString() : '0',
+            reserved: r ? r.reserved.toString() : '0',
+            customerOrdered: (first && orderedBy.get(w.branch_id)) || '0',
+          }
+        }),
     }
   }
 
@@ -465,6 +491,7 @@ export class ProductsController {
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
     })
     const showCost = a.permissions.has('cost.view')
+    const extra = await this.stockCardExtra(p.masterUnitId ?? p.id, page.items)
     return {
       items: page.items.map((m) => ({
         id: m.id,
@@ -478,10 +505,59 @@ export class ProductsController {
         isReversal: m.isReversal,
         partnerType: m.partnerType,
         partnerId: m.partnerId,
+        partnerName: (m.partnerId && extra.partners.get(m.partnerId)) ?? null,
+        txnPrice: extra.prices.get(m.docId) ?? null,
         ...(showCost ? { unitCost: m.unitCost.toString(), valueChange: m.valueChange.toString() } : {}),
       })),
       nextCursor: page.nextCursor,
     }
+  }
+
+  /**
+   * Vòng 6 (KV-030): tên đối tác + giá giao dịch (giá / đơn vị cơ bản = Σ thành tiền dòng ÷ Σ SL cơ bản của hàng trong chứng từ)
+   * cho các dòng thẻ kho. Chỉ đọc bảng chứng từ, không đọc bảng sổ.
+   */
+  private async stockCardExtra(
+    productId: string,
+    items: { docType: string; docId: string; partnerId: string | null }[],
+  ) {
+    const ids = (t: string[]) => [...new Set(items.filter((m) => t.includes(m.docType)).map((m) => m.docId))]
+    const partnerIds = [...new Set(items.map((m) => m.partnerId).filter((x): x is string => !!x))]
+    const prices = new Map<string, string>()
+    const partners = new Map<string, string>()
+    const price = async (docIds: string[], sql: string) => {
+      if (!docIds.length) return
+      const r = await this.pool.query<{ doc_id: string; price: string }>(sql, [docIds, productId])
+      for (const x of r.rows) prices.set(x.doc_id, x.price)
+    }
+    await price(
+      ids(['HD', 'HDO']),
+      `SELECT invoice_id AS doc_id, ROUND(SUM(line_amount) / NULLIF(SUM(base_qty), 0))::text AS price
+         FROM invoice_lines WHERE invoice_id = ANY($1) AND base_product_id = $2 GROUP BY invoice_id`,
+    )
+    await price(
+      ids(['PN']),
+      `SELECT receipt_id AS doc_id, ROUND(SUM(line_amount) / NULLIF(SUM(base_qty), 0))::text AS price
+         FROM purchase_receipt_lines WHERE receipt_id = ANY($1) AND base_product_id = $2 GROUP BY receipt_id`,
+    )
+    await price(
+      ids(['TH']),
+      `SELECT sales_return_id AS doc_id, ROUND(SUM(refund_gross) / NULLIF(SUM(base_qty), 0))::text AS price
+         FROM sales_return_lines WHERE sales_return_id = ANY($1) AND base_product_id = $2 GROUP BY sales_return_id`,
+    )
+    await price(
+      ids(['THN']),
+      `SELECT return_id AS doc_id, ROUND(SUM(return_value) / NULLIF(SUM(base_qty), 0))::text AS price
+         FROM purchase_return_lines WHERE return_id = ANY($1) AND base_product_id = $2 GROUP BY return_id`,
+    )
+    if (partnerIds.length) {
+      const r = await this.pool.query<{ id: string; name: string }>(
+        `SELECT id, name FROM customers WHERE id = ANY($1) UNION ALL SELECT id, name FROM suppliers WHERE id = ANY($1)`,
+        [partnerIds],
+      )
+      for (const x of r.rows) partners.set(x.id, x.name)
+    }
+    return { prices, partners }
   }
 
   /** Tìm nhanh khi quét mã / gõ tìm (màn hình bán, lập phiếu). */

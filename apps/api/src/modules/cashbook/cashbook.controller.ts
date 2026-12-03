@@ -182,6 +182,22 @@ class VoucherQuery {
   @ApiPropertyOptional({ enum: ['IN', 'OUT'] }) @IsOptional() @IsIn(['IN', 'OUT']) direction?: 'IN' | 'OUT'
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() typeId?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional({ enum: ['COMPLETED', 'CANCELLED'], description: 'Vòng 6' })
+  @IsOptional()
+  @IsIn(['COMPLETED', 'CANCELLED'])
+  status?: 'COMPLETED' | 'CANCELLED'
+  @ApiPropertyOptional({ enum: ['true', 'false'], description: 'Hạch toán kết quả kinh doanh (vòng 6)' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  businessResult?: string
+  @ApiPropertyOptional({ description: 'Người tạo (vòng 6)' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({
+    enum: ['CUSTOMER', 'SUPPLIER', 'DELIVERY', 'USER', 'OTHER'],
+    description: 'Đối tượng nộp / nhận (vòng 6)',
+  })
+  @IsOptional()
+  @IsIn(['CUSTOMER', 'SUPPLIER', 'DELIVERY', 'USER', 'OTHER'])
+  partnerType?: string
   @ApiPropertyOptional({ description: 'Chủ cửa hàng: xem chi nhánh khác' })
   @IsOptional()
   @IsUuidStr()
@@ -289,6 +305,10 @@ export class CashbookController {
       direction: q.direction,
       voucherTypeId: q.typeId,
       q: q.q,
+      status: q.status,
+      businessResult: q.businessResult === undefined ? undefined : q.businessResult === 'true',
+      createdBy: q.createdBy,
+      partnerType: q.partnerType,
       cursor: q.cursor,
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
     })

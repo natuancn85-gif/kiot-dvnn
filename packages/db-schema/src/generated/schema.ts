@@ -1220,86 +1220,6 @@ export const purchaseCostTypes = pgTable("purchase_cost_types", {
 	check("purchase_cost_types_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
 ]);
 
-export const purchaseReceipts = pgTable("purchase_receipts", {
-	id: uuid().primaryKey().notNull(),
-	code: text().notNull(),
-	branchId: uuid("branch_id").notNull(),
-	status: text().notNull(),
-	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
-	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }),
-	createdBy: uuid("created_by").notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	cancelledBy: uuid("cancelled_by"),
-	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
-	cancelReason: text("cancel_reason"),
-	note: text(),
-	relatedDocType: text("related_doc_type"),
-	relatedDocId: uuid("related_doc_id"),
-	source: text().default('web').notNull(),
-	clientUuid: uuid("client_uuid").notNull(),
-	version: integer().default(1).notNull(),
-	replacesDocId: uuid("replaces_doc_id"),
-	replacedByDocId: uuid("replaced_by_doc_id"),
-	warehouseId: uuid("warehouse_id").notNull(),
-	supplierId: uuid("supplier_id"),
-	purchaseOrderId: uuid("purchase_order_id"),
-	versionNo: integer("version_no").default(1).notNull(),
-	totalGoods: numeric("total_goods", { precision: 18, scale:  2 }).default('0').notNull(),
-	discount: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
-	discountRatio: numeric("discount_ratio", { precision: 9, scale:  4 }),
-	supplierCosts: numeric("supplier_costs", { precision: 18, scale:  2 }).default('0').notNull(),
-	otherCosts: numeric("other_costs", { precision: 18, scale:  2 }).default('0').notNull(),
-	totalPayable: numeric("total_payable", { precision: 18, scale:  2 }).default('0').notNull(),
-	paid: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
-	debt: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
-	paidFundId: uuid("paid_fund_id"),
-	paidMethod: text("paid_method"),
-	receivedBy: uuid("received_by"),
-}, (table) => [
-	index("purchase_receipts_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
-	index("purchase_receipts_supplier_idx").using("btree", table.supplierId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.asc().nullsLast().op("timestamptz_ops")),
-	foreignKey({
-			columns: [table.branchId],
-			foreignColumns: [branches.id],
-			name: "purchase_receipts_branch_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.cancelledBy],
-			foreignColumns: [users.id],
-			name: "purchase_receipts_cancelled_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [users.id],
-			name: "purchase_receipts_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.paidFundId],
-			foreignColumns: [cashFunds.id],
-			name: "purchase_receipts_paid_fund_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.receivedBy],
-			foreignColumns: [users.id],
-			name: "purchase_receipts_received_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.supplierId],
-			foreignColumns: [suppliers.id],
-			name: "purchase_receipts_supplier_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.warehouseId],
-			foreignColumns: [warehouses.id],
-			name: "purchase_receipts_warehouse_id_fkey"
-		}),
-	unique("purchase_receipts_code_key").on(table.code),
-	unique("purchase_receipts_client_uuid_key").on(table.clientUuid),
-	check("purchase_receipts_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
-	check("purchase_receipts_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
-]);
-
 export const purchaseReceiptLines = pgTable("purchase_receipt_lines", {
 	id: uuid().primaryKey().notNull(),
 	receiptId: uuid("receipt_id").notNull(),
@@ -1365,6 +1285,88 @@ export const purchaseReceiptCosts = pgTable("purchase_receipt_costs", {
 			foreignColumns: [purchaseReceipts.id],
 			name: "purchase_receipt_costs_receipt_id_fkey"
 		}),
+]);
+
+export const purchaseReceipts = pgTable("purchase_receipts", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	status: text().notNull(),
+	txnTime: timestamp("txn_time", { withTimezone: true, mode: 'string' }).notNull(),
+	postedAt: timestamp("posted_at", { withTimezone: true, mode: 'string' }),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	cancelledBy: uuid("cancelled_by"),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelReason: text("cancel_reason"),
+	note: text(),
+	relatedDocType: text("related_doc_type"),
+	relatedDocId: uuid("related_doc_id"),
+	source: text().default('web').notNull(),
+	clientUuid: uuid("client_uuid").notNull(),
+	version: integer().default(1).notNull(),
+	replacesDocId: uuid("replaces_doc_id"),
+	replacedByDocId: uuid("replaced_by_doc_id"),
+	warehouseId: uuid("warehouse_id").notNull(),
+	supplierId: uuid("supplier_id"),
+	purchaseOrderId: uuid("purchase_order_id"),
+	versionNo: integer("version_no").default(1).notNull(),
+	totalGoods: numeric("total_goods", { precision: 18, scale:  2 }).default('0').notNull(),
+	discount: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	discountRatio: numeric("discount_ratio", { precision: 9, scale:  4 }),
+	supplierCosts: numeric("supplier_costs", { precision: 18, scale:  2 }).default('0').notNull(),
+	otherCosts: numeric("other_costs", { precision: 18, scale:  2 }).default('0').notNull(),
+	totalPayable: numeric("total_payable", { precision: 18, scale:  2 }).default('0').notNull(),
+	paid: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	debt: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	paidFundId: uuid("paid_fund_id"),
+	paidMethod: text("paid_method"),
+	receivedBy: uuid("received_by"),
+	supplierInvoiceNo: text("supplier_invoice_no"),
+}, (table) => [
+	index("purchase_receipts_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
+	index("purchase_receipts_supplier_idx").using("btree", table.supplierId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.asc().nullsLast().op("timestamptz_ops")),
+	index("purchase_receipts_supplier_invoice_idx").using("btree", table.supplierInvoiceNo.asc().nullsLast().op("text_ops")).where(sql`(supplier_invoice_no IS NOT NULL)`),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "purchase_receipts_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.cancelledBy],
+			foreignColumns: [users.id],
+			name: "purchase_receipts_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "purchase_receipts_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.paidFundId],
+			foreignColumns: [cashFunds.id],
+			name: "purchase_receipts_paid_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.receivedBy],
+			foreignColumns: [users.id],
+			name: "purchase_receipts_received_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.supplierId],
+			foreignColumns: [suppliers.id],
+			name: "purchase_receipts_supplier_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.warehouseId],
+			foreignColumns: [warehouses.id],
+			name: "purchase_receipts_warehouse_id_fkey"
+		}),
+	unique("purchase_receipts_code_key").on(table.code),
+	unique("purchase_receipts_client_uuid_key").on(table.clientUuid),
+	check("purchase_receipts_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
+	check("purchase_receipts_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'COMPLETED'::text, 'CANCELLED'::text])`),
 ]);
 
 export const purchaseReceiptVersions = pgTable("purchase_receipt_versions", {

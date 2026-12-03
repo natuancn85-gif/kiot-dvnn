@@ -24,6 +24,8 @@ export interface PurchaseDoc {
   blockOverdraft: boolean
   note: string | null
   receivedBy: string | null
+  /** Số hóa đơn đầu vào của NCC (vòng 6, CR-026). */
+  supplierInvoiceNo?: string | null
   clientUuid: string
   createdBy: string
   source: DocSource
@@ -49,15 +51,15 @@ export async function writeReceipt(
   await tx.query(
     `INSERT INTO purchase_receipts(id, code, branch_id, status, txn_time, posted_at, created_by, note, source, client_uuid,
        version, version_no, warehouse_id, supplier_id, total_goods, discount, discount_ratio, supplier_costs, other_costs,
-       total_payable, paid, debt, paid_fund_id, paid_method, received_by)
-     VALUES ($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END,$7,$8,$9,$10,$11,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+       total_payable, paid, debt, paid_fund_id, paid_method, received_by, supplier_invoice_no)
+     VALUES ($1,$2,$3,$4,$5,CASE WHEN $6 THEN now() END,$7,$8,$9,$10,$11,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
      ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, status = EXCLUDED.status, txn_time = EXCLUDED.txn_time,
        posted_at = EXCLUDED.posted_at, note = EXCLUDED.note, version = EXCLUDED.version, version_no = EXCLUDED.version_no,
        warehouse_id = EXCLUDED.warehouse_id, supplier_id = EXCLUDED.supplier_id, total_goods = EXCLUDED.total_goods,
        discount = EXCLUDED.discount, discount_ratio = EXCLUDED.discount_ratio, supplier_costs = EXCLUDED.supplier_costs,
        other_costs = EXCLUDED.other_costs, total_payable = EXCLUDED.total_payable, paid = EXCLUDED.paid, debt = EXCLUDED.debt,
        paid_fund_id = EXCLUDED.paid_fund_id, paid_method = EXCLUDED.paid_method, received_by = EXCLUDED.received_by,
-       updated_at = now()`,
+       supplier_invoice_no = EXCLUDED.supplier_invoice_no, updated_at = now()`,
     [
       a.id,
       a.code,
@@ -83,6 +85,7 @@ export async function writeReceipt(
       d.payment?.fundId ?? null,
       d.payment?.method ?? null,
       d.receivedBy,
+      d.supplierInvoiceNo ?? null,
     ],
   )
   await tx.query(`DELETE FROM purchase_receipt_lines WHERE receipt_id = $1`, [a.id])

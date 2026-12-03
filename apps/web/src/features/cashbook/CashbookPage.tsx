@@ -476,6 +476,10 @@ export function CashbookPage() {
   const [fundId, setFundId] = useState('')
   const [direction, setDirection] = useState('')
   const [q, setQ] = useState('')
+  // Vòng 6 (KV-037): lọc loại thu chi, trạng thái, hạch toán KQKD, người tạo, đối tượng nộp / nhận.
+  const [vf, setVf] = useState({ typeId: '', status: '', businessResult: '', createdBy: '', partnerType: '' })
+  const setV = (k: keyof typeof vf, v: string) => setVf((o) => ({ ...o, [k]: v }))
+  const [users, setUsers] = useState<{ id: string; displayName: string }[]>([])
   const [funds, setFunds] = useState<FundDto[]>([])
   const [types, setTypes] = useState<VoucherTypeDto[]>([])
   const [summary, setSummary] = useState<CashSummaryDto | null>(null)
@@ -484,18 +488,33 @@ export function CashbookPage() {
   const [manage, setManage] = useState(false)
   const [open, setOpen] = useState<CashVoucherDto | null>(null)
   const loadMeta = async () => {
-    setFunds((await api.get<{ items: FundDto[] }>('/api/v1/cashbook/funds')).items)
+    const fs = (await api.get<{ items: FundDto[] }>('/api/v1/cashbook/funds')).items
+    setFunds(fs)
     setTypes((await api.get<{ items: VoucherTypeDto[] }>('/api/v1/cashbook/voucher-types')).items)
+    return fs
   }
   useEffect(() => {
     setFundId('')
-    void loadMeta().catch((e) => toast.error(e))
+    // KV-037: mặc định mở quỹ tiền mặt (như thu ngân xem két), vẫn chọn được "Tổng quỹ".
+    void loadMeta()
+      .then((fs) => setFundId(fs.find((f) => f.type === 'CASH' && f.status === 'ACTIVE')?.id ?? ''))
+      .catch((e) => toast.error(e))
+    void api
+      .get<{ items: { id: string; displayName: string }[] }>('/api/v1/inventory/branch-users')
+      .then((r) => setUsers(r.items))
+      .catch(() => setUsers([]))
   }, [s.branchId])
   const filter = { fundIds: fundId, from: range.from, to: range.to }
   const page = usePage<CashVoucherDto>(
     (cursor) =>
-      api.get<Page<CashVoucherDto>>('/api/v1/cashbook/vouchers', { ...filter, direction, q, cursor }),
-    [fundId, range.from, range.to, direction, q, s.branchId],
+      api.get<Page<CashVoucherDto>>('/api/v1/cashbook/vouchers', {
+        ...filter,
+        direction,
+        q,
+        ...Object.fromEntries(Object.entries(vf).filter(([, v]) => v !== '')),
+        cursor,
+      }),
+    [fundId, range.from, range.to, direction, q, JSON.stringify(vf), s.branchId],
   )
   useEffect(() => {
     void api
@@ -590,6 +609,67 @@ export function CashbookPage() {
               <option value="">Thu và chi</option>
               <option value="IN">Phiếu thu</option>
               <option value="OUT">Phiếu chi</option>
+            </select>
+            <select
+              className="k-select"
+              aria-label="Loại thu chi"
+              value={vf.typeId}
+              onChange={(e) => setV('typeId', e.target.value)}
+            >
+              <option value="">Loại thu chi: tất cả</option>
+              {types
+                .filter((t) => !direction || t.direction === direction)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.direction === 'IN' ? 'Thu' : 'Chi'}: {t.name}
+                  </option>
+                ))}
+            </select>
+            <select
+              className="k-select"
+              aria-label="Trạng thái phiếu"
+              value={vf.status}
+              onChange={(e) => setV('status', e.target.value)}
+            >
+              <option value="">Trạng thái: tất cả</option>
+              <option value="COMPLETED">Đã thanh toán</option>
+              <option value="CANCELLED">Đã hủy</option>
+            </select>
+            <select
+              className="k-select"
+              aria-label="Hạch toán kết quả kinh doanh"
+              value={vf.businessResult}
+              onChange={(e) => setV('businessResult', e.target.value)}
+            >
+              <option value="">Hạch toán KQKD: tất cả</option>
+              <option value="true">Có hạch toán</option>
+              <option value="false">Không hạch toán</option>
+            </select>
+            <select
+              className="k-select"
+              aria-label="Người tạo"
+              value={vf.createdBy}
+              onChange={(e) => setV('createdBy', e.target.value)}
+            >
+              <option value="">Người tạo: tất cả</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.displayName}
+                </option>
+              ))}
+            </select>
+            <select
+              className="k-select"
+              aria-label="Đối tượng nộp / nhận"
+              value={vf.partnerType}
+              onChange={(e) => setV('partnerType', e.target.value)}
+            >
+              <option value="">Người nộp / nhận: tất cả</option>
+              {PARTNER_TYPES.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
             </select>
           </>
         }

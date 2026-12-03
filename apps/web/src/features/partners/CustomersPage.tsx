@@ -633,6 +633,13 @@ function CustomerDetail({
   )
 }
 
+/** Số ngày từ khoản nợ cũ nhất còn mở tới hôm nay (KV-035). Trống khi không nợ. */
+function debtDays(oldest: string | null): string {
+  if (!oldest) return ''
+  const days = Math.floor((Date.now() - new Date(oldest).getTime()) / 86_400_000)
+  return String(Math.max(0, days))
+}
+
 export function CustomersPage() {
   const s = useSession()
   const toast = useToast()
@@ -641,6 +648,21 @@ export function CustomersPage() {
   const [groupId, setGroupId] = useState('')
   const [branch, setBranch] = useState('')
   const [withDebt, setWithDebt] = useState(false)
+  // Vòng 6 (KV-035): sắp xếp + bộ lọc thêm.
+  const [sort, setSort] = useState('created')
+  const [more, setMore] = useState(false)
+  const [x, setX] = useState({
+    createdFrom: '',
+    createdTo: '',
+    birthMonth: '',
+    gender: '',
+    type: '',
+    debtFrom: '',
+    debtTo: '',
+    netFrom: '',
+    netTo: '',
+  })
+  const setF = (k: keyof typeof x, v: string) => setX((o) => ({ ...o, [k]: v }))
   const [groups, setGroups] = useState<CustomerGroupDto[]>([])
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
@@ -651,11 +673,14 @@ export function CustomersPage() {
       .then((r) => setGroups(r.items))
       .catch(() => setGroups([]))
   }, [s.branchId])
-  const filter = { q, status, groupId, branchId: branch, withDebt: withDebt ? 'true' : '' }
+  const extra = Object.fromEntries(Object.entries(x).filter(([, v]) => v !== ''))
+  const filter = { q, status, groupId, branchId: branch, withDebt: withDebt ? 'true' : '', sort, ...extra }
   const page = usePage<CustomerDto>(
     (cursor) => api.get<Page<CustomerDto>>('/api/v1/partners/customers', { ...filter, cursor }),
-    [q, status, groupId, branch, withDebt, s.branchId],
+    [q, status, groupId, branch, withDebt, sort, JSON.stringify(x), s.branchId],
   )
+  const showDebt = s.can('partners.customer.debt.view')
+  const sums = page.sums
   const otherBranches = s.can('partners.other_branch.view') && (s.me?.branches.length ?? 0) > 1
   return (
     <div className="k-page">
@@ -765,7 +790,101 @@ export function CustomersPage() {
               </select>
             )}
             <Checkbox label="Đang nợ" checked={withDebt} onChange={setWithDebt} />
+            <select
+              className="k-select"
+              aria-label="Sắp xếp"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="created">Mới tạo lên đầu</option>
+              <option value="code">Theo mã</option>
+              <option value="name">Theo tên</option>
+            </select>
+            <Button size="sm" onClick={() => setMore((m) => !m)}>
+              {more ? 'Ẩn bộ lọc' : 'Thêm bộ lọc'}
+            </Button>
+            {more && (
+              <div className="k-filter-more" data-testid="customer-more-filters">
+                <label className="k-muted">
+                  Tạo từ
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Tạo từ ngày"
+                    value={x.createdFrom}
+                    onChange={(e) => setF('createdFrom', e.target.value)}
+                  />
+                  đến
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Tạo đến ngày"
+                    value={x.createdTo}
+                    onChange={(e) => setF('createdTo', e.target.value)}
+                  />
+                </label>
+                <select
+                  className="k-select"
+                  aria-label="Tháng sinh"
+                  value={x.birthMonth}
+                  onChange={(e) => setF('birthMonth', e.target.value)}
+                >
+                  <option value="">Sinh nhật: mọi tháng</option>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <option key={i} value={String(i + 1)}>
+                      Tháng {i + 1}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="k-select"
+                  aria-label="Giới tính"
+                  value={x.gender}
+                  onChange={(e) => setF('gender', e.target.value)}
+                >
+                  <option value="">Giới tính: tất cả</option>
+                  <option value="MALE">Nam</option>
+                  <option value="FEMALE">Nữ</option>
+                </select>
+                <select
+                  className="k-select"
+                  aria-label="Loại khách"
+                  value={x.type}
+                  onChange={(e) => setF('type', e.target.value)}
+                >
+                  <option value="">Loại khách: tất cả</option>
+                  <option value="PERSON">Cá nhân</option>
+                  <option value="ORGANIZATION">Công ty</option>
+                </select>
+                {showDebt && (
+                  <label className="k-muted">
+                    Nợ từ
+                    <MoneyInput aria-label="Nợ từ" value={x.debtFrom} onChange={(v) => setF('debtFrom', v)} />
+                    tới
+                    <MoneyInput aria-label="Nợ tới" value={x.debtTo} onChange={(v) => setF('debtTo', v)} />
+                  </label>
+                )}
+                <label className="k-muted">
+                  Tổng bán từ
+                  <MoneyInput
+                    aria-label="Tổng bán từ"
+                    value={x.netFrom}
+                    onChange={(v) => setF('netFrom', v)}
+                  />
+                  tới
+                  <MoneyInput aria-label="Tổng bán tới" value={x.netTo} onChange={(v) => setF('netTo', v)} />
+                </label>
+              </div>
+            )}
           </>
+        }
+        total={page.total}
+        sums={
+          sums && {
+            ...(showDebt ? { debt: formatMoney(sums.debt ?? '0') } : {}),
+            totalInvoiced: formatMoney(sums.totalInvoiced ?? '0'),
+            totalNet: formatMoney(sums.totalNet ?? '0'),
+          }
         }
         columns={[
           { key: 'code', title: 'Mã KH', width: 110 },
@@ -790,6 +909,25 @@ export function CustomersPage() {
                 },
               ]
             : []),
+          ...(showDebt
+            ? [
+                {
+                  key: 'debtDays',
+                  title: 'Số ngày nợ',
+                  align: 'right' as const,
+                  width: 100,
+                  render: (c: CustomerDto) => debtDays(c.oldestOpenDebtAt),
+                  exportValue: (c: CustomerDto) => debtDays(c.oldestOpenDebtAt),
+                },
+              ]
+            : []),
+          {
+            key: 'totalInvoiced',
+            title: 'Tổng bán',
+            align: 'right',
+            width: 130,
+            render: (c: CustomerDto) => formatMoney(c.totalInvoiced),
+          },
           {
             key: 'totalNet',
             title: 'Tổng bán trừ trả',

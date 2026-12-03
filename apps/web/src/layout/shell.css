@@ -208,3 +208,37 @@
   width: 100%;
   resize: vertical;
 }
+
+/* Vòng 6 (KV-033): ô ghi chú nhỏ dưới tên hàng trên phiếu nhập. */
+.k-input--note {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-style: italic;
+  border: 1px dashed transparent;
+  background: transparent;
+}
+.k-input--note:hover,
+.k-input--note:focus {
+  border-color: var(--k-border, #cbd5e1);
+  background: #fff;
+}
+
+/* Vòng 6 (KV-035): hàng bộ lọc thêm dưới thanh công cụ bảng. */
+.k-filter-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  width: 100%;
+}
+.k-filter-more label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.k-filter-more .k-input {
+  width: 130px;
+}

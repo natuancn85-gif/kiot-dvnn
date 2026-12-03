@@ -102,7 +102,7 @@ DTO: `UserDto { id, username, displayName, phone?, email?, status, isOwner, bran
 | POST | `/products/import?duplicate=STOP\|REPLACE_NAME` (multipart, trường `file`) → `{ created, updated, rows }` — chạy ngay trong 1 giao dịch, lỗi → `VALIDATION_FAILED` + `details.errors[{row, message}]`, không ghi dòng nào (CR-004); `GET /products/import-template` | `catalog.product.import` |
 | GET | `/products/export` | | `catalog.product.export` |
 | GET | `/products/:id/stock` | tồn theo chi nhánh/kho (chỉ chi nhánh được phân quyền) | `catalog.product.view` |
-| GET | `/products/:id/stock-card?warehouseId&from&to&cursor` | thẻ kho (qua `StockQuery.stockCard`) | `catalog.product.view` |
+| GET | `/products/:id/stock-card?warehouseId&from&to&cursor` | thẻ kho (qua `StockQuery.stockCard`) + `partnerName`, `txnPrice` (vòng 6); `/products/:id/stock` liệt kê mọi kho chi nhánh được xem + `customerOrdered` | `catalog.product.view` |
 | — | in tem (S16): màn hình Hàng hóa chọn hàng + số tem → mẫu `TEM` điền ở trình duyệt, mã vạch Code 128 SVG — không cần API riêng | | `catalog.product.print_label` (ẩn nút) |
 | GET | `/api/v1/catalog/lookup?code|barcode|q` | tìm nhanh khi quét / gõ (màn hình bán, phiếu) | `catalog.product.view` |
 | GET/POST/PUT/DELETE | `/api/v1/catalog/price-books`, `/:id` | công thức, phạm vi, làm tròn, chống vòng lặp, ≤ 2 cấp | `catalog.price_book.*` |
@@ -137,7 +137,7 @@ PriceBookDto { id; name; startAt?; endAt?; status; baseSource?; basePriceBookId?
 | GET | `/suppliers/:id/history`, `/suppliers/:id/debt` (sổ + chứng từ còn nợ) | | `partners.supplier.debt.view` | 1 |
 | POST | `/suppliers/import`, `GET /suppliers/export` | import chạy ngay, 1 giao dịch: có lỗi → `VALIDATION_FAILED` + `details.errors[{row,message}]`, không ghi dòng nào → `{ created, updated }` | `.import` / `.export` | 1 |
 | GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | | `partners.supplier.update` | 1 |
-| GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh; `?branchId=<id>|ALL` cần quyền xem chi nhánh khác; `?withDebt=true`; import / export như NCC | `partners.customer.view` / `.create` | 2 |
+| GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh; `?branchId=<id>|ALL` cần quyền xem chi nhánh khác; `?withDebt=true`; vòng 6 (CR-026): `sort=created` (mặc định) `|code|name`, `createdFrom/To`, `birthMonth`, `gender`, `type`, `debtFrom/To`, `netFrom/To`, trang đầu `total` + `sums`; import / export như NCC | `partners.customer.view` / `.create` | 2 |
 | GET/PUT/DELETE | `/customers/:id`; `/:id/deactivate` | | | 2 |
 | GET | `/customers/:id/history`, `/:id/debt`, `/:id/analysis` | | `partners.customer.debt.view` | 2 |
 | GET | `/api/v1/partners/customers/search-for-sale?q` | tìm cho màn hình bán (tên, mã, SĐT; chỉ chi nhánh đang làm) → nợ, hạn mức, cờ quá hạn, nhóm | `sales.invoice.create` | 2 |
@@ -163,7 +163,7 @@ OpenDocDto  { docType; docId; code; txnTime; side: 'DEBIT'|'CREDIT'; original: M
 |---|---|---|---|
 | GET/POST/PUT | `/api/v1/cashbook/funds`, `/:id` | quỹ tiền mặt / ngân hàng / ví; chi nhánh dùng | `cashbook.fund.manage` |
 | GET | `/api/v1/cashbook/funds/:id/summary?branchId&from&to` · `/api/v1/cashbook/summary?fundIds&branchId&from&to` (nhiều quỹ, trống = mọi quỹ của chi nhánh) | đầu kỳ, tổng thu, tổng chi, tồn quỹ (từ `fund_daily`); `from`/`to` = ngày `YYYY-MM-DD`, mặc định đầu tháng → hôm nay | `cashbook.fund.view` |
-| GET | `/api/v1/cashbook/vouchers?fundId\|fundIds&from&to&direction&typeId&q&branchId&cursor&limit` | sổ quỹ (cả phiếu tự động và tay, gồm phiếu đảo — `isReversal`, cùng chiều phiếu gốc, tính âm); `branchId` khác chi nhánh đang làm cần quyền ở chi nhánh đó | `cashbook.fund.view` (theo quỹ) |
+| GET | `/api/v1/cashbook/vouchers?fundId\|fundIds&from&to&direction&typeId&q&branchId&status&businessResult&createdBy&partnerType&cursor&limit` | (lọc trạng thái / hạch toán / người tạo / đối tượng: vòng 6) sổ quỹ (cả phiếu tự động và tay, gồm phiếu đảo — `isReversal`, cùng chiều phiếu gốc, tính âm); `branchId` khác chi nhánh đang làm cần quyền ở chi nhánh đó | `cashbook.fund.view` (theo quỹ) |
 | — | `/api/v1/cashbook/cash-docs` | **mẫu lệnh chứng từ** (mục 0) cho phiếu thu/chi tay PT/PC; `replace` = hủy + lập lại | `cashbook.receipt.create` / `cashbook.payment.create` / `cashbook.voucher.cancel` |
 | POST | `/api/v1/cashbook/cash-docs/fund-transfer` `{ fromFundId, toFundId, amount, note }` | chuyển quỹ trong chi nhánh → 1 chứng từ PC có 2 dòng sổ quỹ (chi quỹ đi, thu quỹ đến), hủy cùng nhau; không sửa (hủy rồi lập lại). `toBranchId` → GĐ2 | `cashbook.payment.create` |
 | POST | `/api/v1/cashbook/debt-payments/preview` `{ partnerType, partnerId, amount }` | xem trước phân bổ cũ nhất trước | `partners.*.debt.pay` |
@@ -199,6 +199,8 @@ CashSummaryDto  { from; to; opening; totalIn; totalOut; closing }        // Mone
 | GET | `/purchase-receipts/:id/versions` | lịch sử phiên bản | `purchasing.receipt.view` | 1 |
 | POST | `/purchase-receipts/:id/update-sale-prices` `[{ productId, priceBookId?, price }]` | cập nhật giá bán từ phiếu nhập | `catalog.price_book.update` | 1 |
 | POST | `/purchase-receipts/import-lines` (multipart) | đọc Excel thành dòng | `purchasing.receipt.create` | 1 |
+| GET | `/purchase-receipts/product-hints?ids=` (≤ 50) | tồn ở chi nhánh + đơn giá nhập gần nhất từng hàng (vòng 6 — CR-026) | `purchasing.receipt.view` | 1 |
+| GET | `/purchase-receipts?…&createdBy&receivedBy&supplierInvoiceNo` | lọc thêm (vòng 6); trang đầu có `total` + `sums`; thân tạo / sửa / `PATCH …/info` nhận `supplierInvoiceNo` | `purchasing.receipt.view` | 1 |
 | GET/POST/PUT/DELETE | `/api/v1/purchasing/cost-types`, `/:id` | chi phí nhập; GET mặc định = loại đang dùng áp được ở chi nhánh, `?all=true` (quyền quản lý) = tất cả; DELETE chỉ khi chưa dùng (`ENTITY_IN_USE`) | `purchasing.receipt.view` / `purchasing.cost_type.manage` | 1 |
 | POST | `/api/v1/purchasing/purchase-returns` `{ purchaseReceiptId? (trống = trả nhanh), supplierId?, warehouseId?, lines[{ purchaseReceiptLineId? / productId, qty, returnPrice? }], refundableCosts?, supplierPaid? { amount, fundId, method? } }` · `/preview` · GET danh sách, `/:id` · POST `/:id/cancel` · `GET /purchase-receipts/:id/returnable` | THN: giá trả mặc định = giá nhập sau giảm giá dòng (theo phiếu) / giá vốn (trả nhanh); chi phí hoàn gợi ý theo tỷ lệ; vượt tồn → `SUPPLIER_RETURN_EXCEEDS_STOCK`; vượt SL phiếu → `RETURN_EXCEEDS_SOLD` | `purchasing.return.*` | 2 |
 

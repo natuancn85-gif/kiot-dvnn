@@ -4689,6 +4689,108 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Mặc định: mới tạo lên đầu (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "birthMonth",
+            "required": false,
+            "in": "query",
+            "description": "Tháng sinh 1–12",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MALE",
+                "FEMALE",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PERSON",
+                "ORGANIZATION"
+              ]
+            }
+          },
+          {
+            "name": "debtFrom",
+            "required": false,
+            "in": "query",
+            "description": "Nợ hiện tại từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtTo",
+            "required": false,
+            "in": "query",
+            "description": "Nợ hiện tại tới",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "netFrom",
+            "required": false,
+            "in": "query",
+            "description": "Tổng bán trừ trả hàng từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "netTo",
+            "required": false,
+            "in": "query",
+            "description": "Tổng bán trừ trả hàng tới",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -4857,6 +4959,108 @@
             "name": "withDebt",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Mặc định: mới tạo lên đầu (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created",
+                "code",
+                "name"
+              ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "birthMonth",
+            "required": false,
+            "in": "query",
+            "description": "Tháng sinh 1–12",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MALE",
+                "FEMALE",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PERSON",
+                "ORGANIZATION"
+              ]
+            }
+          },
+          {
+            "name": "debtFrom",
+            "required": false,
+            "in": "query",
+            "description": "Nợ hiện tại từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtTo",
+            "required": false,
+            "in": "query",
+            "description": "Nợ hiện tại tới",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "netFrom",
+            "required": false,
+            "in": "query",
+            "description": "Tổng bán trừ trả hàng từ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "netTo",
+            "required": false,
+            "in": "query",
+            "description": "Tổng bán trừ trả hàng tới",
             "schema": {
               "type": "string"
             }
@@ -5908,6 +6112,57 @@
             }
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Vòng 6",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "businessResult",
+            "required": false,
+            "in": "query",
+            "description": "Hạch toán kết quả kinh doanh (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo (vòng 6)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partnerType",
+            "required": false,
+            "in": "query",
+            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CUSTOMER",
+                "SUPPLIER",
+                "DELIVERY",
+                "USER",
+                "OTHER"
+              ]
+            }
+          },
+          {
             "name": "branchId",
             "required": false,
             "in": "query",
@@ -6034,6 +6289,57 @@
             }
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Vòng 6",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "businessResult",
+            "required": false,
+            "in": "query",
+            "description": "Hạch toán kết quả kinh doanh (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo (vòng 6)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partnerType",
+            "required": false,
+            "in": "query",
+            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CUSTOMER",
+                "SUPPLIER",
+                "DELIVERY",
+                "USER",
+                "OTHER"
+              ]
+            }
+          },
+          {
             "name": "branchId",
             "required": false,
             "in": "query",
@@ -6149,6 +6455,57 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Vòng 6",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "COMPLETED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "businessResult",
+            "required": false,
+            "in": "query",
+            "description": "Hạch toán kết quả kinh doanh (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo (vòng 6)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partnerType",
+            "required": false,
+            "in": "query",
+            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CUSTOMER",
+                "SUPPLIER",
+                "DELIVERY",
+                "USER",
+                "OTHER"
+              ]
             }
           },
           {
@@ -7118,6 +7475,51 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-receipts/product-hints": {
+      "get": {
+        "operationId": "PurchasingController_productHints",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": true,
+            "in": "query",
+            "description": "id hàng, cách nhau dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductHintsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
     "/api/v1/purchasing/purchase-receipts": {
       "get": {
         "operationId": "PurchasingController_list",
@@ -7161,6 +7563,33 @@
             "name": "supplierId",
             "required": false,
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo (vòng 6)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "receivedBy",
+            "required": false,
+            "in": "query",
+            "description": "Người nhập (vòng 6)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierInvoiceNo",
+            "required": false,
+            "in": "query",
+            "description": "Số hóa đơn đầu vào (vòng 6)",
             "schema": {
               "type": "string"
             }
@@ -15057,6 +15486,42 @@
           "reason"
         ]
       },
+      "ProductHintDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "onHand": {
+            "type": "string",
+            "description": "Tồn ở chi nhánh, theo đơn vị của hàng"
+          },
+          "lastPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Đơn giá nhập gần nhất ở chi nhánh"
+          }
+        },
+        "required": [
+          "productId",
+          "onHand",
+          "lastPrice"
+        ]
+      },
+      "ProductHintsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductHintDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "LineDto": {
         "type": "object",
         "properties": {
@@ -15157,6 +15622,11 @@
             "nullable": true,
             "description": "Người nhập"
           },
+          "supplierInvoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Số hóa đơn đầu vào của NCC (vòng 6)"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -15222,6 +15692,11 @@
             "nullable": true,
             "description": "Người nhập"
           },
+          "supplierInvoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Số hóa đơn đầu vào của NCC (vòng 6)"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -15267,6 +15742,10 @@
             "nullable": true
           },
           "receivedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierInvoiceNo": {
             "type": "string",
             "nullable": true
           }

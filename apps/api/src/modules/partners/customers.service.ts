@@ -143,6 +143,17 @@ export interface CustomerListQuery {
   ownerUserId?: string
   status?: string
   withDebt?: boolean
+  /** Vòng 6 (KV-035): sắp xếp (mặc định mới tạo lên đầu), lọc ngày tạo, sinh nhật, giới tính, loại khách, nợ / tổng bán từ – tới. */
+  sort?: 'created' | 'code' | 'name'
+  createdFrom?: string
+  createdTo?: string
+  birthMonth?: string
+  gender?: string
+  type?: string
+  debtFrom?: string
+  debtTo?: string
+  netFrom?: string
+  netTo?: string
   cursor?: string
   limit?: string
 }
@@ -172,38 +183,88 @@ export class CustomersService {
    * Chế độ người phụ trách (owner_manager_mode): người không phải chủ chỉ thấy khách của mình / chưa có người phụ trách,
    * riêng tìm ĐÚNG số điện thoại vẫn ra (để bán được).
    */
-  async list(a: AuthContext, branchIds: string[], q: CustomerListQuery): Promise<Page<CustomerDto>> {
+  async list(
+    a: AuthContext,
+    branchIds: string[],
+    q: CustomerListQuery,
+  ): Promise<Page<CustomerDto> & { total?: number; sums?: Record<string, string> }> {
     const limit = pageLimit(q.limit)
-    const cur = decodeCursor<{ code: string }>(q.cursor)
+    const cur = decodeCursor<{ i: number }>(q.cursor)
     const ownerMode = !a.isOwner && (await this.settings.get<boolean>('owner_manager_mode'))
-    const r = await this.pool.query(
-      `${SELECT} WHERE c.branch_id = ANY($1::uuid[]) AND c.deleted_at IS NULL AND c.merged_into_id IS NULL
+    const order =
+      q.sort === 'code' ? 'c.code, c.id' : q.sort === 'name' ? 'c.name, c.id' : 'c.created_at DESC, c.id DESC'
+    // B1: id mọi khách khớp bộ lọc theo cột của khách (thứ tự đã sắp).
+    const r = await this.pool.query<{ id: string }>(
+      `SELECT c.id FROM customers c WHERE c.branch_id = ANY($1::uuid[]) AND c.deleted_at IS NULL AND c.merged_into_id IS NULL
          AND ($2::text IS NULL OR c.code ILIKE '%' || $2 || '%' OR c.name ILIKE '%' || $2 || '%' OR c.phone LIKE '%' || $2 || '%'
               OR c.sub_phone LIKE '%' || $2 || '%')
          AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = $3 AND NOT m.removed))
          AND ($4::uuid IS NULL OR c.owner_user_id = $4)
          AND ($5::text IS NULL OR $5 = 'ALL' OR c.status = $5)
-         AND ($6::text IS NULL OR c.code > $6)
-         AND (NOT $8::bool OR c.owner_user_id IS NULL OR c.owner_user_id = $9 OR c.phone = $2)
-       ORDER BY c.code LIMIT $7`,
+         AND (NOT $6::bool OR c.owner_user_id IS NULL OR c.owner_user_id = $7 OR c.phone = $2)
+         AND ($8::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $8)
+         AND ($9::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $9)
+         AND ($10::int IS NULL OR EXTRACT(MONTH FROM c.birth_date) = $10)
+         AND ($11::text IS NULL OR c.gender = $11)
+         AND ($12::text IS NULL OR c.type = $12)
+       ORDER BY ${order}`,
       [
         branchIds,
         q.q?.trim() || null,
         q.groupId ?? null,
         q.ownerUserId ?? null,
         q.status ?? 'ACTIVE',
-        cur?.code ?? null,
-        limit + 1,
         ownerMode,
         a.userId,
+        q.createdFrom || null,
+        q.createdTo || null,
+        q.birthMonth ? Number.parseInt(q.birthMonth, 10) : null,
+        q.gender || null,
+        q.type || null,
       ],
     )
-    const rows = r.rows.slice(0, limit)
+    // B2: lọc theo chỉ số (nợ, tổng bán trừ trả) — đọc qua PartnerQuery của bộ ghi sổ.
+    let ids = r.rows.map((x) => x.id)
+    const byStats = q.withDebt || q.debtFrom || q.debtTo || q.netFrom || q.netTo
+    const first = !cur
+    const st = byStats || first ? await PartnerQuery.customerStats(this.pool, ids) : null
+    if (st && byStats) {
+      const inRange = (v: ReturnType<typeof toD>, from?: string, to?: string) =>
+        (!from || v.gte(from)) && (!to || v.lte(to))
+      ids = ids.filter((id) => {
+        const x = st.get(id)!
+        return (
+          (!q.withDebt || !x.debt.isZero()) &&
+          inRange(x.debt, q.debtFrom, q.debtTo) &&
+          inRange(x.totalNet, q.netFrom, q.netTo)
+        )
+      })
+    }
+    const start = cur?.i ?? 0
+    const pageIds = ids.slice(start, start + limit)
+    const rows = pageIds.length
+      ? (await this.pool.query(`${SELECT} WHERE c.id = ANY($1::uuid[])`, [pageIds])).rows
+      : []
+    const pos = new Map(pageIds.map((id, k) => [id, k]))
+    rows.sort((x, y) => pos.get(x.id as string)! - pos.get(y.id as string)!)
     const items = await this.withStats(rows)
+    let sums: Record<string, string> | undefined
+    if (st && first) {
+      let debt = toD(0)
+      let invoiced = toD(0)
+      let net = toD(0)
+      for (const id of ids) {
+        const x = st.get(id)!
+        debt = debt.plus(x.debt)
+        invoiced = invoiced.plus(x.totalInvoiced)
+        net = net.plus(x.totalNet)
+      }
+      sums = { debt: debt.toString(), totalInvoiced: invoiced.toString(), totalNet: net.toString() }
+    }
     return {
-      items: q.withDebt ? items.filter((x) => x.debt !== '0') : items,
-      nextCursor:
-        r.rows.length > limit ? encodeCursor({ code: rows[rows.length - 1]!.code as string }) : null,
+      items,
+      nextCursor: start + limit < ids.length ? encodeCursor({ i: start + limit }) : null,
+      ...(first ? { total: ids.length, sums } : {}),
     }
   }
 

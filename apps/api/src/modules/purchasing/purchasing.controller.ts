@@ -19,6 +19,7 @@ import {
   ApiBody,
   ApiConsumes,
   ApiProperty,
+  ApiOkResponse,
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger'
@@ -101,6 +102,11 @@ class ReceiptBody {
   @IsOptional()
   @IsUuidStr()
   receivedBy?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Số hóa đơn đầu vào của NCC (vòng 6)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  supplierInvoiceNo?: string | null
   @ApiProperty({ type: [LineDto] })
   @IsArray()
   @ArrayMinSize(1)
@@ -146,6 +152,11 @@ class InfoBody {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() receivedBy?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  supplierInvoiceNo?: string | null
 }
 class SalePriceItem {
   @ApiProperty() @IsUuidStr() productId!: string
@@ -165,8 +176,29 @@ class ListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
+  @ApiPropertyOptional({ description: 'Người tạo (vòng 6)' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'Người nhập (vòng 6)' }) @IsOptional() @IsUuidStr() receivedBy?: string
+  @ApiPropertyOptional({ description: 'Số hóa đơn đầu vào (vòng 6)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  supplierInvoiceNo?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class ProductHintsQuery {
+  @ApiProperty({ description: 'id hàng, cách nhau dấu phẩy' })
+  @Matches(/^[0-9a-f-]{36}(,[0-9a-f-]{36}){0,49}$/i)
+  ids!: string
+}
+class ProductHintDto {
+  @ApiProperty() productId!: string
+  @ApiProperty({ description: 'Tồn ở chi nhánh, theo đơn vị của hàng' }) onHand!: string
+  @ApiProperty({ type: String, nullable: true, description: 'Đơn giá nhập gần nhất ở chi nhánh' })
+  lastPrice!: string | null
+}
+class ProductHintsDto {
+  @ApiProperty({ type: [ProductHintDto] }) items!: ProductHintDto[]
 }
 class CostTypeBody {
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -326,6 +358,14 @@ export class PurchasingController {
   }
 
   // ───────────── Phiếu nhập ─────────────
+  /** Vòng 6 (KV-032): tồn + giá nhập gần nhất cho các hàng đang gợi ý (ids cách nhau dấu phẩy, tối đa 50). */
+  @Get('purchase-receipts/product-hints')
+  @RequirePermission('purchasing.receipt.view')
+  @ApiOkResponse({ type: ProductHintsDto })
+  productHints(@CurrentAuth() a: AuthContext, @Query() q: ProductHintsQuery) {
+    return this.receipts.productHints(a, q.ids.split(',').filter(Boolean))
+  }
+
   @Get('purchase-receipts')
   @RequirePermission('purchasing.receipt.view')
   list(@CurrentAuth() a: AuthContext, @Query() q: ListQuery) {
