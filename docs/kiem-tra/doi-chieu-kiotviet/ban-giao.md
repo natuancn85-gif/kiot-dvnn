@@ -6,7 +6,7 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
 
 - Làm ở PR #43 (nhánh `h9-con-lai`, CR-027): G8 / KV-025 (form hàng: trọng lượng, vị trí, chi nhánh kinh doanh, giá theo bảng giá khi
   thêm mới); phần còn thiếu của KV-021 (dòng tổng tồn ở danh sách hàng), KV-026 (hóa đơn nhiều chi nhánh), KV-033 (đổi ĐVT trên dòng phiếu nhập).
-- Còn chờ chủ dự án: chọn ngày nhập / tự gõ mã phiếu nhập (đổi giờ chứng từ — QĐ-02), KV-029 (lịch sử hóa đơn).
+- Chủ dự án trả lời (03/12): **không** cho chọn ngày nhập / tự gõ mã phiếu nhập; **không** chuyển lịch sử hóa đơn cũ (KV-029) — bắt đầu sổ mới.
 - Vòng sau: mở lại các màn đã sửa ở #41 → #43 trên cả hai bên sau khi chủ dự án gộp PR và cập nhật Mac mini, xác nhận đã giống.
 
 ## Thông tin dùng chung
