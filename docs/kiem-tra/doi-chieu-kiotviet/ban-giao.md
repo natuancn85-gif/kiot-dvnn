@@ -17,8 +17,8 @@ Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mụ
 - **Con số:** tồn hàng mẫu ở chi nhánh Dược khớp (1.500). **Tồn quỹ tiền mặt KiotViet 19.259.000, app 0** (KV-036, mức A — dữ liệu chưa chuyển).
   Tổng bán của khách: KiotViet 14.024.500, app 0 (do chưa chuyển hóa đơn cũ — gộp vào KV-029).
 - **Khác biệt mới:** 8 điểm (KV-030 → KV-037) — A: 1 (KV-036) · B: 7.
-- **Gói sửa mới:** G9 (thẻ kho, tồn), G10 (nhập hàng), G11 (khách hàng, sổ quỹ) — đã giao làm ngay.
-- **Cần chủ dự án:** (1) gộp PR #32 → #41 và cập nhật Mac; (2) quyết KV-029 và KV-036 (chuyển lịch sử hóa đơn / số dư quỹ, hoặc tự lập phiếu thu tồn quỹ đầu kỳ).
+- **Gói sửa mới:** G9 (thẻ kho, tồn), G10 (nhập hàng), G11 (khách hàng, sổ quỹ) — **đã làm ở PR #42**.
+- **Cần chủ dự án:** (1) gộp PR #32 → #41 và cập nhật Mac; (2) KV-036: tự lập phiếu thu "Số dư đầu kỳ" (không hạch toán) ở từng chi nhánh — đã chọn 03/12; (3) quyết KV-029.
 - **Vòng sau:** xác nhận các gói đã gộp; D1 ⑥ ⑦; E2 – E3 khách hàng; D5 chuyển hàng; G1 báo cáo cuối ngày.
 
 ## Vòng 5 — 03/12/2026 — trang quản lý: hàng hóa + hóa đơn
