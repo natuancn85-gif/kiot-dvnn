@@ -310,8 +310,9 @@ export function Sell({
   )
 
   // ───────────── Tính tiền (domain-core, cùng quy tắc máy chủ) ─────────────
+  // Danh mục vừa tải lại có thể được thay đúng lúc hộp F4 đang lưu khách (hộp ghi khách vào danh mục cũ) → tra thêm bản giữ trên máy.
   const customer: PosCustomer | undefined = draft?.customerId
-    ? catalog?.customers.get(draft.customerId)
+    ? (catalog?.customers.get(draft.customerId) ?? localCustomers.current.get(draft.customerId))
     : undefined
   const bookId = useMemo(() => {
     if (!catalog || !draft) return GENERAL_PRICE_BOOK
@@ -1715,7 +1716,10 @@ export function Sell({
           online={online}
           onClose={() => setCustOpen(false)}
           onPick={(c) => {
-            if (c) localCustomers.current.set(c.id, c)
+            if (c) {
+              localCustomers.current.set(c.id, c)
+              if (!catalog?.customers.has(c.id)) catalog?.customers.set(c.id, c)
+            }
             save({ ...draft, customerId: c?.id ?? null })
             setCustOpen(false)
             focusSearch()
