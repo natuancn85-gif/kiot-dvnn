@@ -10597,6 +10597,106 @@
         ]
       }
     },
+    "/api/v1/inventory/serials": {
+      "get": {
+        "operationId": "InventoryController_serialList",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN_STOCK",
+                "IN_TRANSIT",
+                "SOLD",
+                "RETURNED_TO_SUPPLIER",
+                "DISPOSED",
+                "LOST"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/inventory/serials/declare": {
+      "post": {
+        "operationId": "InventoryController_serialDeclare",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SerialDeclareBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/inventory/negative-alerts": {
       "get": {
         "operationId": "InventoryController_negativeAlerts",
@@ -15939,6 +16039,14 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -16375,6 +16483,14 @@
             "type": "string",
             "nullable": true,
             "description": "Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại"
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI bán ra (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -16663,6 +16779,14 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI khách trả (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -17012,6 +17136,28 @@
           "reason"
         ]
       },
+      "SerialDeclareBody": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "serials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "productId",
+          "serials"
+        ]
+      },
       "NegAlertResolveBody": {
         "type": "object",
         "properties": {
@@ -17046,6 +17192,14 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI gửi đi (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -17514,6 +17668,14 @@
             "type": "string",
             "nullable": true,
             "description": "Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại"
+          },
+          "serials": {
+            "nullable": true,
+            "description": "Serial / IMEI bán ra (CR-035)",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "basePrice": {
             "type": "string",

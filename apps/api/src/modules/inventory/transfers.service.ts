@@ -9,15 +9,16 @@ import { randomUUID } from 'node:crypto'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
-import type { PostResult, PostingEngine } from '@kiot/posting-engine'
+import { type PostResult, type PostingEngine, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { CatalogQuery } from '../catalog'
+import { CatalogQuery, serialsForLines } from '../catalog'
 import {
   AuditService,
   type AuthContext,
   NotificationService,
   POSTING_ENGINE,
   PlatformCodes,
+  SettingsService,
   checkDraftVersion,
   draftUpdatedAt,
 } from '../platform'
@@ -34,7 +35,7 @@ export interface TransferInput {
   toWarehouseId: string
   relatedDocCode?: string | null
   note?: string | null
-  lines: { productId: string; qty: string; note?: string | null }[]
+  lines: { productId: string; qty: string; note?: string | null; serials?: string[] | null }[]
 }
 
 type Row = Record<string, unknown> & {
@@ -59,6 +60,7 @@ export class TransfersService implements OnModuleInit {
     private readonly codes: PlatformCodes,
     private readonly audit: AuditService,
     private readonly notify: NotificationService,
+    private readonly settings: SettingsService,
   ) {}
 
   onModuleInit(): void {
@@ -101,7 +103,14 @@ export class TransfersService implements OnModuleInit {
   private async buildDoc(
     a: AuthContext,
     b: TransferInput,
-    o: { id: string; clientUuid: string; lineKey: string; code?: string; createdBy?: string },
+    o: {
+      id: string
+      clientUuid: string
+      lineKey: string
+      code?: string
+      createdBy?: string
+      draft?: boolean
+    },
   ): Promise<TransferDoc> {
     await requireWarehouse(this.pool, a, b.fromWarehouseId)
     const to = (
@@ -123,6 +132,16 @@ export class TransfersService implements OnModuleInit {
       b.lines.map((l) => l.productId),
       a.branchId!,
     )
+    // CR-035: serial gửi đi — phiếu tạm giữ nguyên chữ đã gõ, gửi thì kiểm theo thiết lập chi nhánh chuyển.
+    const serials = o.draft
+      ? b.lines.map((l) => (l.serials?.length ? chuanSerial(l.serials) : null))
+      : serialsForLines(
+          await this.settings.get<boolean>('serial_tracking_enabled', a.branchId!),
+          b.lines.map((l) => {
+            const p = products.get(l.productId)!
+            return { product: p, baseQty: toD(l.qty).times(p.conversionValue), serials: l.serials ?? null }
+          }),
+        )
     return {
       id: o.id,
       ...(o.code ? { code: o.code } : {}),
@@ -151,6 +170,7 @@ export class TransfersService implements OnModuleInit {
           qty: toD(l.qty).toString(),
           baseQty: toD(l.qty).times(p.conversionValue).toDecimalPlaces(4).toString(),
           note: l.note ?? null,
+          ...(serials[i] ? { serials: serials[i] } : {}),
         }
       }),
       clientUuid: o.clientUuid,
@@ -162,7 +182,7 @@ export class TransfersService implements OnModuleInit {
 
   private async inputOf(x: Row): Promise<TransferInput> {
     const lines = await this.pool.query(
-      `SELECT product_id, qty::text, note FROM transfer_lines WHERE transfer_id = $1 ORDER BY line_no`,
+      `SELECT product_id, qty::text, note, serials FROM transfer_lines WHERE transfer_id = $1 ORDER BY line_no`,
       [x.id],
     )
     const rel = await relatedDocView(this.pool, x.related_doc_type as string, x.related_doc_id as string)
@@ -171,7 +191,12 @@ export class TransfersService implements OnModuleInit {
       toWarehouseId: x.to_warehouse_id,
       relatedDocCode: rel?.code || null,
       note: (x.note as string) ?? null,
-      lines: lines.rows.map((l) => ({ productId: l.product_id, qty: s(l.qty)!, note: l.note })),
+      lines: lines.rows.map((l) => ({
+        productId: l.product_id,
+        qty: s(l.qty)!,
+        note: l.note,
+        ...(l.serials?.length ? { serials: l.serials as string[] } : {}),
+      })),
     }
   }
 
@@ -214,7 +239,7 @@ export class TransfersService implements OnModuleInit {
     }
     const old = await this.pool.query(`SELECT id FROM transfers WHERE client_uuid = $1`, [key])
     if (old.rows[0]) return this.result(old.rows[0].id as string)
-    const doc = await this.buildDoc(a, b, { id: key, clientUuid: key, lineKey: key })
+    const doc = await this.buildDoc(a, b, { id: key, clientUuid: key, lineKey: key, draft: true })
     await withTx(this.pool, async (tx) => {
       const code = await this.codes.next(tx, 'CH')
       await writeTransfer(tx, doc, { id: key, code, status: 'DRAFT', txnTime: new Date(), posted: false })
@@ -241,6 +266,7 @@ export class TransfersService implements OnModuleInit {
       clientUuid: x.client_uuid as string,
       lineKey: `${id}:${randomUUID()}`,
       createdBy: x.created_by as string,
+      draft: true,
     })
     const updatedAt = await withTx(this.pool, async (tx) => {
       const cur = await this.row(id, tx, true)
@@ -631,7 +657,7 @@ export class TransfersService implements OnModuleInit {
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(
       `SELECT l.*, l.qty::text AS q, l.base_qty::text AS bq, l.transfer_price::text AS tp, l.value::text AS v,
-         p.code, p.full_name, p.unit_name
+         p.code, p.full_name, p.unit_name, p.is_serial_tracked
        FROM transfer_lines l JOIN products p ON p.id = l.product_id WHERE l.transfer_id = $1 ORDER BY l.line_no`,
       [id],
     )
@@ -686,6 +712,8 @@ export class TransfersService implements OnModuleInit {
         qty: s(l.q)!,
         baseQty: s(l.bq)!,
         note: (l.note as string) ?? null,
+        isSerialTracked: l.is_serial_tracked === true,
+        serials: (l.serials as string[] | null) ?? null,
         ...(showCost ? { transferPrice: s(l.tp)!, value: s(l.v)! } : {}),
       })),
       discrepancies: await Promise.all(

@@ -96,6 +96,11 @@ function ReturnDetailModal({
                   <td>{l.productCode}</td>
                   <td>
                     {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.serials?.length ? (
+                      <div className="k-muted" data-serials style={{ fontSize: 12 }}>
+                        Serial/IMEI: {l.serials.join(', ')}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="k-num">{formatQty(l.qty)}</td>
                   <td className="k-num">{formatMoney(l.unitPrice)}</td>

@@ -67,6 +67,13 @@ export class SaleLineDto {
   @IsOptional()
   @IsUuidStr()
   promotionId?: string | null
+  @ApiPropertyOptional({ type: [String], nullable: true, description: 'Serial / IMEI bán ra (CR-035)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class SurchargeDto {
   @ApiProperty() @IsUuidStr() surchargeTypeId!: string
@@ -302,6 +309,13 @@ class ReturnLineDto {
   unitPrice?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
+  @ApiPropertyOptional({ type: [String], nullable: true, description: 'Serial / IMEI khách trả (CR-035)' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  serials?: string[] | null
 }
 class ReturnSurchargeDto {
   @ApiProperty() @IsUuidStr() surchargeTypeId!: string

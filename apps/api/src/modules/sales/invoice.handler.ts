@@ -11,6 +11,7 @@ import {
   type LedgerPlan,
   type StockLineInput,
   type Violation,
+  applyDocSerials,
   buildStockLines,
   checkStockAvailable,
   emptyPlan,
@@ -43,6 +44,8 @@ export interface SaleLine {
   promotionId?: string | null
   /** Gói 3: điểm tích của dòng (trả hàng trừ lại). */
   pointsEarned?: string
+  /** CR-035: Serial / IMEI bán ra (đã kiểm ở service; hóa đơn offline không ghi serial). */
+  serials?: string[] | null
   /** Combo: thành phần đóng băng lúc bán (04 C1, 02 B7). */
   components: {
     componentId: string
@@ -433,6 +436,25 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
           ],
         )
       }
+    // CR-035: serial bán ra — phải đang trong kho của hóa đơn (2 quầy cùng bán 1 serial → quầy sau SERIAL_UNAVAILABLE).
+    if (!d.offline)
+      await applyDocSerials(
+        tx,
+        { docType: 'HD', docId: a.id, version: a.version },
+        d.lines.flatMap((l) =>
+          l.serials?.length
+            ? [
+                {
+                  lineId: l.lineId,
+                  productId: l.baseProductId,
+                  serials: l.serials,
+                  from: { status: 'IN_STOCK' as const, warehouseId: d.warehouseId },
+                  to: { status: 'SOLD' as const, warehouseId: null },
+                },
+              ]
+            : [],
+        ),
+      )
   },
 
   /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */

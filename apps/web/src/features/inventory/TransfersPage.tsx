@@ -32,7 +32,9 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
+import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 
@@ -94,6 +96,8 @@ interface TransferDetail extends TransferListItem {
     unitName: string
     qty: string
     note: string | null
+    isSerialTracked?: boolean
+    serials?: string[] | null
     transferPrice?: string
     value?: string
   }[]
@@ -190,6 +194,11 @@ function Detail({
                   <td>{l.productCode}</td>
                   <td>
                     {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.serials?.length ? (
+                      <div className="k-muted" data-serials style={{ fontSize: 12 }}>
+                        Serial/IMEI: {l.serials.join(', ')}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="k-num">{formatQty(l.qty)}</td>
                   {showCost && (
@@ -618,6 +627,10 @@ interface ELine {
   unitName: string
   qty: string
   note: string
+  /** CR-035: Serial/IMEI. */
+  serialTracked?: boolean
+  conv?: string
+  serials?: string[]
 }
 
 export function TransferEditorPage() {
@@ -625,6 +638,7 @@ export function TransferEditorPage() {
   const s = useSession()
   const nav = useNavigate()
   const toast = useToast()
+  const serialOn = useBranchSetting<boolean>('serial_tracking_enabled') === true
   const [mine, setMine] = useState<WarehouseDto[]>([])
   const [targets, setTargets] = useState<Target[]>([])
   const [fromWh, setFromWh] = useState('')
@@ -669,6 +683,8 @@ export function TransferEditorPage() {
             unitName: l.unitName,
             qty: l.qty,
             note: l.note ?? '',
+            serialTracked: l.isSerialTracked,
+            serials: l.serials ?? undefined,
           })),
         )
       })
@@ -684,7 +700,12 @@ export function TransferEditorPage() {
     note: note || null,
     lines: lines
       .filter((l) => toD(l.qty || '0').gt(0))
-      .map((l) => ({ productId: l.productId, qty: l.qty, note: l.note || null })),
+      .map((l) => ({
+        productId: l.productId,
+        qty: l.qty,
+        note: l.note || null,
+        ...(l.serials?.length ? { serials: l.serials } : {}),
+      })),
   })
   const save = async (sendNow: boolean) => {
     setBusy(true)
@@ -795,6 +816,8 @@ export function TransferEditorPage() {
                   unitName: p.unitName,
                   qty: '1',
                   note: '',
+                  serialTracked: p.isSerialTracked,
+                  conv: p.conversionValue,
                 },
               ]
             })
@@ -822,7 +845,30 @@ export function TransferEditorPage() {
           {lines.map((l, i) => (
             <tr key={l.key}>
               <td>{l.code}</td>
-              <td>{l.name}</td>
+              <td>
+                {l.name}
+                {serialOn && l.serialTracked && (
+                  <SerialBox
+                    label={`Serial/IMEI ${l.code}`}
+                    serials={l.serials ?? []}
+                    onChange={(next) =>
+                      setLines((x) =>
+                        x.map((y, j) =>
+                          j === i
+                            ? {
+                                ...y,
+                                serials: next,
+                                ...(next.length && toD(y.conv || '0').eq(1)
+                                  ? { qty: String(next.length) }
+                                  : {}),
+                              }
+                            : y,
+                        ),
+                      )
+                    }
+                  />
+                )}
+              </td>
               <td>{l.unitName}</td>
               <td className="k-num">
                 <QtyInput

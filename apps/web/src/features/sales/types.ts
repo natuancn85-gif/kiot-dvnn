@@ -69,6 +69,8 @@ export interface InvoiceDetail {
     grossAmount: string
     qtyReturned: string
     unitCost?: string
+    /** CR-035: Serial/IMEI đã bán ở dòng. */
+    serials?: string[] | null
     components: { code: string; name: string; qtyBase: string }[]
   }[]
   surcharges: { name: string; amount: string }[]
@@ -174,6 +176,7 @@ export interface ReturnDetail {
     unitPrice: string
     refundGross: string
     isFinal: boolean
+    serials?: string[] | null
   }[]
   vouchers: {
     id: string

@@ -30,6 +30,8 @@ export interface ReceiptLineInput {
   /** Giảm giá dòng theo % (10 = 10%). */
   lineDiscountRatio?: string | null
   note?: string | null
+  /** CR-035: Serial / IMEI (hàng theo dõi serial, chi nhánh bật). */
+  serials?: string[] | null
 }
 export interface ReceiptCostInput {
   costTypeId: string

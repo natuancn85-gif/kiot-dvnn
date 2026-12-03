@@ -2692,6 +2692,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/serials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InventoryController_serialList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/serials/declare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InventoryController_serialDeclare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/negative-alerts": {
         parameters: {
             query?: never;
@@ -4119,6 +4151,8 @@ export interface components {
             /** @description Giảm giá dòng % (10 = 10%) */
             lineDiscountRatio?: string | null;
             note?: string | null;
+            /** @description Serial / IMEI (CR-035) */
+            serials?: string[] | null;
         };
         CostDto: {
             costTypeId: string;
@@ -4245,6 +4279,8 @@ export interface components {
             note?: string | null;
             /** @description Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại */
             promotionId?: string | null;
+            /** @description Serial / IMEI bán ra (CR-035) */
+            serials?: string[] | null;
         };
         SurchargeDto: {
             surchargeTypeId: string;
@@ -4335,6 +4371,8 @@ export interface components {
             /** @description Trả nhanh: giá trả */
             unitPrice?: string | null;
             note?: string | null;
+            /** @description Serial / IMEI khách trả (CR-035) */
+            serials?: string[] | null;
         };
         ReturnSurchargeDto: {
             surchargeTypeId: string;
@@ -4433,6 +4471,11 @@ export interface components {
         OrderCancelBody: {
             reason: string;
         };
+        SerialDeclareBody: {
+            warehouseId: string;
+            productId: string;
+            serials: string[];
+        };
         NegAlertResolveBody: {
             /** @description Cách xử lý (đã kiểm lại, nhập bổ sung…) */
             note: string;
@@ -4445,6 +4488,8 @@ export interface components {
             /** @example 4 */
             qty: string;
             note?: string | null;
+            /** @description Serial / IMEI gửi đi (CR-035) */
+            serials?: string[] | null;
         };
         TransferCreateBody: {
             fromWarehouseId: string;
@@ -4597,6 +4642,8 @@ export interface components {
             note?: string | null;
             /** @description Dòng do khuyến mại tạo / giảm — máy chủ bỏ hiệu lực cũ và áp lại */
             promotionId?: string | null;
+            /** @description Serial / IMEI bán ra (CR-035) */
+            serials?: string[] | null;
             /** @description Giá theo bảng giá lúc bán (để so giá đổi) */
             basePrice: string;
             /** @description Thuế suất máy đã dùng (%) */
@@ -10191,6 +10238,54 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InventoryController_serialList: {
+        parameters: {
+            query: {
+                productId: string;
+                status?: "IN_STOCK" | "IN_TRANSIT" | "SOLD" | "RETURNED_TO_SUPPLIER" | "DISPOSED" | "LOST";
+                q?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InventoryController_serialDeclare: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialDeclareBody"];
+            };
+        };
         responses: {
             200: {
                 headers: {

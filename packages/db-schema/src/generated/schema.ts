@@ -1171,52 +1171,6 @@ export const purchaseCostTypes = pgTable("purchase_cost_types", {
 	check("purchase_cost_types_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
 ]);
 
-export const purchaseReceiptLines = pgTable("purchase_receipt_lines", {
-	id: uuid().primaryKey().notNull(),
-	receiptId: uuid("receipt_id").notNull(),
-	lineNo: integer("line_no").notNull(),
-	productId: uuid("product_id").notNull(),
-	baseProductId: uuid("base_product_id").notNull(),
-	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
-	qty: numeric({ precision: 18, scale:  4 }).notNull(),
-	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
-	note: text(),
-	unitPrice: numeric("unit_price", { precision: 18, scale:  4 }).default('0').notNull(),
-	lineAmount: numeric("line_amount", { precision: 18, scale:  2 }).default('0').notNull(),
-	lineDiscount: numeric("line_discount", { precision: 18, scale:  2 }).default('0').notNull(),
-	lineDiscountRatio: numeric("line_discount_ratio", { precision: 9, scale:  4 }),
-	allocatedDiscount: numeric("allocated_discount", { precision: 18, scale:  2 }).default('0').notNull(),
-	allocatedCost: numeric("allocated_cost", { precision: 18, scale:  2 }).default('0').notNull(),
-	stockValue: numeric("stock_value", { precision: 20, scale:  4 }).default('0').notNull(),
-	unitCostIn: numeric("unit_cost_in", { precision: 18, scale:  6 }).default('0').notNull(),
-	lotId: uuid("lot_id"),
-	qtyReturned: numeric("qty_returned", { precision: 18, scale:  4 }).default('0').notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.baseProductId],
-			foreignColumns: [products.id],
-			name: "purchase_receipt_lines_base_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.lotId],
-			foreignColumns: [productLots.id],
-			name: "purchase_receipt_lines_lot_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.productId],
-			foreignColumns: [products.id],
-			name: "purchase_receipt_lines_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.receiptId],
-			foreignColumns: [purchaseReceipts.id],
-			name: "purchase_receipt_lines_receipt_id_fkey"
-		}),
-	unique("purchase_receipt_lines_receipt_id_line_no_key").on(table.receiptId, table.lineNo),
-	check("purchase_receipt_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
-	check("purchase_receipt_lines_qty_check", sql`qty > (0)::numeric`),
-]);
-
 export const purchaseReceiptCosts = pgTable("purchase_receipt_costs", {
 	id: uuid().primaryKey().notNull(),
 	receiptId: uuid("receipt_id").notNull(),
@@ -1368,6 +1322,53 @@ export const debtAdjustments = pgTable("debt_adjustments", {
 	check("debt_adjustments_partner_type_check", sql`partner_type = ANY (ARRAY['CUSTOMER'::text, 'SUPPLIER'::text])`),
 	check("debt_adjustments_source_check", sql`source = ANY (ARRAY['web'::text, 'pos'::text, 'offline'::text, 'api'::text, 'import'::text])`),
 	check("debt_adjustments_status_check", sql`status = ANY (ARRAY['COMPLETED'::text, 'CANCELLED'::text])`),
+]);
+
+export const purchaseReceiptLines = pgTable("purchase_receipt_lines", {
+	id: uuid().primaryKey().notNull(),
+	receiptId: uuid("receipt_id").notNull(),
+	lineNo: integer("line_no").notNull(),
+	productId: uuid("product_id").notNull(),
+	baseProductId: uuid("base_product_id").notNull(),
+	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
+	note: text(),
+	unitPrice: numeric("unit_price", { precision: 18, scale:  4 }).default('0').notNull(),
+	lineAmount: numeric("line_amount", { precision: 18, scale:  2 }).default('0').notNull(),
+	lineDiscount: numeric("line_discount", { precision: 18, scale:  2 }).default('0').notNull(),
+	lineDiscountRatio: numeric("line_discount_ratio", { precision: 9, scale:  4 }),
+	allocatedDiscount: numeric("allocated_discount", { precision: 18, scale:  2 }).default('0').notNull(),
+	allocatedCost: numeric("allocated_cost", { precision: 18, scale:  2 }).default('0').notNull(),
+	stockValue: numeric("stock_value", { precision: 20, scale:  4 }).default('0').notNull(),
+	unitCostIn: numeric("unit_cost_in", { precision: 18, scale:  6 }).default('0').notNull(),
+	lotId: uuid("lot_id"),
+	qtyReturned: numeric("qty_returned", { precision: 18, scale:  4 }).default('0').notNull(),
+	serials: text().array(),
+}, (table) => [
+	foreignKey({
+			columns: [table.baseProductId],
+			foreignColumns: [products.id],
+			name: "purchase_receipt_lines_base_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.lotId],
+			foreignColumns: [productLots.id],
+			name: "purchase_receipt_lines_lot_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "purchase_receipt_lines_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.receiptId],
+			foreignColumns: [purchaseReceipts.id],
+			name: "purchase_receipt_lines_receipt_id_fkey"
+		}),
+	unique("purchase_receipt_lines_receipt_id_line_no_key").on(table.receiptId, table.lineNo),
+	check("purchase_receipt_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
+	check("purchase_receipt_lines_qty_check", sql`qty > (0)::numeric`),
 ]);
 
 export const purchaseReceiptVersions = pgTable("purchase_receipt_versions", {
@@ -2469,45 +2470,6 @@ export const transfers = pgTable("transfers", {
 	check("transfers_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'IN_TRANSIT'::text, 'RECEIVED'::text, 'CANCELLED'::text])`),
 ]);
 
-export const transferLines = pgTable("transfer_lines", {
-	id: uuid().primaryKey().notNull(),
-	transferId: uuid("transfer_id").notNull(),
-	lineNo: integer("line_no").notNull(),
-	productId: uuid("product_id").notNull(),
-	baseProductId: uuid("base_product_id").notNull(),
-	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
-	qty: numeric({ precision: 18, scale:  4 }).notNull(),
-	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
-	note: text(),
-	lotId: uuid("lot_id"),
-	transferPrice: numeric("transfer_price", { precision: 18, scale:  6 }).default('0').notNull(),
-	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.baseProductId],
-			foreignColumns: [products.id],
-			name: "transfer_lines_base_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.lotId],
-			foreignColumns: [productLots.id],
-			name: "transfer_lines_lot_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.productId],
-			foreignColumns: [products.id],
-			name: "transfer_lines_product_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.transferId],
-			foreignColumns: [transfers.id],
-			name: "transfer_lines_transfer_id_fkey"
-		}),
-	unique("transfer_lines_transfer_id_line_no_key").on(table.transferId, table.lineNo),
-	check("transfer_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
-	check("transfer_lines_qty_check", sql`qty > (0)::numeric`),
-]);
-
 export const transferDiscrepancies = pgTable("transfer_discrepancies", {
 	id: uuid().primaryKey().notNull(),
 	transferId: uuid("transfer_id").notNull(),
@@ -2671,6 +2633,46 @@ export const offlineInvoiceIssues = pgTable("offline_invoice_issues", {
 		}),
 	check("offline_invoice_issues_kind_check", sql`kind = ANY (ARRAY['ERROR'::text, 'REVIEW'::text, 'CLOCK_SUSPECT'::text, 'CUSTOMER_MERGED'::text])`),
 	check("offline_invoice_issues_status_check", sql`status = ANY (ARRAY['OPEN'::text, 'RESOLVED'::text])`),
+]);
+
+export const transferLines = pgTable("transfer_lines", {
+	id: uuid().primaryKey().notNull(),
+	transferId: uuid("transfer_id").notNull(),
+	lineNo: integer("line_no").notNull(),
+	productId: uuid("product_id").notNull(),
+	baseProductId: uuid("base_product_id").notNull(),
+	conversionValue: numeric("conversion_value", { precision: 18, scale:  4 }).notNull(),
+	qty: numeric({ precision: 18, scale:  4 }).notNull(),
+	baseQty: numeric("base_qty", { precision: 18, scale:  4 }).notNull(),
+	note: text(),
+	lotId: uuid("lot_id"),
+	transferPrice: numeric("transfer_price", { precision: 18, scale:  6 }).default('0').notNull(),
+	value: numeric({ precision: 20, scale:  4 }).default('0').notNull(),
+	serials: text().array(),
+}, (table) => [
+	foreignKey({
+			columns: [table.baseProductId],
+			foreignColumns: [products.id],
+			name: "transfer_lines_base_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.lotId],
+			foreignColumns: [productLots.id],
+			name: "transfer_lines_lot_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "transfer_lines_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.transferId],
+			foreignColumns: [transfers.id],
+			name: "transfer_lines_transfer_id_fkey"
+		}),
+	unique("transfer_lines_transfer_id_line_no_key").on(table.transferId, table.lineNo),
+	check("transfer_lines_conversion_value_check", sql`conversion_value > (0)::numeric`),
+	check("transfer_lines_qty_check", sql`qty > (0)::numeric`),
 ]);
 
 export const lotBalances = pgTable("lot_balances", {
@@ -3318,6 +3320,40 @@ export const vouchers = pgTable("vouchers", {
 	unique("vouchers_code_key").on(table.code),
 	check("vouchers_check", sql`(status = 'USED'::text) = (used_invoice_id IS NOT NULL)`),
 	check("vouchers_status_check", sql`status = ANY (ARRAY['ISSUED'::text, 'USED'::text, 'CANCELLED'::text])`),
+]);
+
+export const docLineSerials = pgTable("doc_line_serials", {
+	id: uuid().primaryKey().notNull(),
+	docType: text("doc_type").notNull(),
+	docId: uuid("doc_id").notNull(),
+	docVersion: integer("doc_version").default(1).notNull(),
+	lineId: uuid("line_id"),
+	productId: uuid("product_id").notNull(),
+	serial: text().notNull(),
+	fromStatus: text("from_status"),
+	fromWarehouseId: uuid("from_warehouse_id"),
+	toStatus: text("to_status").notNull(),
+	toWarehouseId: uuid("to_warehouse_id"),
+	reversedAt: timestamp("reversed_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("doc_line_serials_doc_idx").using("btree", table.docType.asc().nullsLast().op("text_ops"), table.docId.asc().nullsLast().op("uuid_ops")),
+	index("doc_line_serials_serial_idx").using("btree", table.productId.asc().nullsLast().op("text_ops"), table.serial.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.fromWarehouseId],
+			foreignColumns: [warehouses.id],
+			name: "doc_line_serials_from_warehouse_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [products.id],
+			name: "doc_line_serials_product_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.toWarehouseId],
+			foreignColumns: [warehouses.id],
+			name: "doc_line_serials_to_warehouse_id_fkey"
+		}),
 ]);
 
 export const orders = pgTable("orders", {

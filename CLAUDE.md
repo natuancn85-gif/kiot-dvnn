@@ -33,7 +33,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - QĐ-13 Khách lẻ không bao giờ ghi nợ, không điểm, không giữ số dư.
 - QĐ-14 TypeScript, NestJS, PostgreSQL + Drizzle, Redis + BullMQ, React + Vite, POS PWA, monorepo pnpm.
 - QĐ-15 _(chờ chủ dự án nói "đóng băng" schema GĐ1)_.
-- QĐ-16 Ngành tạp hóa: GĐ1 không bật lô/serial (cột có sẵn).
+- QĐ-16 Ngành tạp hóa: GĐ1 không bật lô (cột có sẵn). Sửa 03/12 (CR-035): Serial/IMEI bật theo **chi nhánh** (`serial_tracking_enabled` BRANCH, mặc định tắt).
 - QĐ-17 VAT là thiết lập bật/tắt, mặc định tắt; hóa đơn lưu `tax_mode` lúc lập.
 - QĐ-18 Chưa dùng HĐĐT (GĐ2); đội = chủ dự án + Claude.
 
@@ -113,6 +113,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - H14 (CR-032–034): bán khi hết tồn theo thiết lập `allow_negative_stock` (engine đọc qua `providers.stockPolicy`, gán `snap.allowNegativeStock`).
   Nợ đầu kỳ chuyển từ KiotViet mang `debtSince` (khoản nợ mở lấy ngày gốc qua `PlanPartnerLine.openSince`; ngày phiếu không đổi — QĐ-02 giữ nguyên).
   Công cụ chuyển dữ liệu tạo người dùng KiotViet ở trạng thái ngừng hoạt động — không bao giờ in / đặt mật khẩu thay chủ cửa hàng.
+- Serial/IMEI (H14 — CR-035): chỉ khi chi nhánh của chứng từ bật. Service kiểm số serial bằng `serialsForLines` (catalog); handler gọi
+  `applyDocSerials` trong `saveDocument` (posting-engine ghi `product_serials` + `doc_line_serials`), hủy / sửa engine tự `revertDocSerials`.
+  Loại chứng từ mới có serial → khai `SerialMove` trong `saveDocument`, không tự UPDATE `product_serials`. Hóa đơn offline không kiểm serial.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

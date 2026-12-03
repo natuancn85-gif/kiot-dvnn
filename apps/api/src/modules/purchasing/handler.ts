@@ -5,7 +5,13 @@
  */
 import { DomainError, type DocSource, type PaymentMethod } from '@kiot/contracts'
 import { money, toD } from '@kiot/domain-core'
-import { type DocumentHandler, type LedgerPlan, buildStockLines, emptyPlan } from '@kiot/posting-engine'
+import {
+  type DocumentHandler,
+  type LedgerPlan,
+  applyDocSerials,
+  buildStockLines,
+  emptyPlan,
+} from '@kiot/posting-engine'
 import type { DbClient as Tx } from '../../db.provider'
 import type { ReceiptAmounts } from './calc'
 
@@ -20,6 +26,8 @@ export interface PurchaseDoc {
   amounts: ReceiptAmounts
   /** id từng dòng (cùng thứ tự amounts.lines) — sinh tất định từ khóa lệnh. */
   lineIds: string[]
+  /** CR-035: serial từng dòng (cùng thứ tự amounts.lines); null = không có. Đã kiểm số lượng ở service khi nhập hàng. */
+  serials?: (string[] | null)[]
   payment: { fundId: string; fundIsCash: boolean; method: PaymentMethod } | null
   blockOverdraft: boolean
   note: string | null
@@ -91,7 +99,7 @@ export async function writeReceipt(
   await tx.query(`DELETE FROM purchase_receipt_lines WHERE receipt_id = $1`, [a.id])
   await tx.query(`DELETE FROM purchase_receipt_costs WHERE receipt_id = $1`, [a.id])
   if (t.lines.length) {
-    const cols = 17
+    const cols = 18
     const vals: unknown[] = []
     const rows = t.lines.map((l, i) => {
       vals.push(
@@ -112,13 +120,14 @@ export async function writeReceipt(
         l.allocatedCost.toString(),
         l.stockValue.toString(),
         l.unitCostIn.toString(),
+        d.serials?.[i]?.length ? d.serials[i] : null,
       )
       return `(${Array.from({ length: cols }, (_, k) => `$${i * cols + k + 1}`).join(',')})`
     })
     await tx.query(
       `INSERT INTO purchase_receipt_lines(id, receipt_id, line_no, product_id, base_product_id, conversion_value, qty, base_qty,
          note, unit_price, line_amount, line_discount, line_discount_ratio, allocated_discount, allocated_cost, stock_value,
-         unit_cost_in) VALUES ${rows.join(',')}`,
+         unit_cost_in, serials) VALUES ${rows.join(',')}`,
       vals,
     )
   }
@@ -233,6 +242,23 @@ export const purchaseReceiptHandler: DocumentHandler<PurchaseDoc> = {
     } else if (row && row.status !== 'DRAFT')
       throw new DomainError('DOC_STATUS_INVALID', 'Phiếu không còn là phiếu tạm')
     await writeReceipt(tx, d, { ...a, status: 'COMPLETED', posted: true })
+    await applyDocSerials(
+      tx,
+      { docType: 'PN', docId: a.id, version: a.version },
+      d.amounts.lines.flatMap((l, i) =>
+        d.serials?.[i]?.length
+          ? [
+              {
+                lineId: d.lineIds[i]!,
+                productId: l.baseProductId,
+                serials: d.serials[i]!,
+                from: null,
+                to: { status: 'IN_STOCK' as const, warehouseId: d.warehouseId },
+              },
+            ]
+          : [],
+      ),
+    )
   },
 
   /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */

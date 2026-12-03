@@ -40,6 +40,7 @@ const P = {
   pork: '00000000-0000-4000-8000-000000000002',
   candy: '00000000-0000-4000-8000-000000000003',
   box: '00000000-0000-4000-8000-000000000004',
+  phone: '00000000-0000-4000-8000-000000000005',
 }
 const BOOK = '00000000-0000-4000-8000-0000000000f1'
 const catalog = (settings: Record<string, unknown> = {}) =>
@@ -56,6 +57,10 @@ const catalog = (settings: Record<string, unknown> = {}) =>
             master_unit_id: P.soda,
             conversion_value: '24.0000',
           }),
+          prod(P.phone, 'DT1', 'Điện thoại', '3000000.0000', {
+            is_serial_tracked: true,
+            serial_required: true,
+          }),
         ],
       ],
       ['product_barcodes', [{ id: 'x', product_id: P.candy, barcode: '8930003' }]],
@@ -63,8 +68,8 @@ const catalog = (settings: Record<string, unknown> = {}) =>
         'settings',
         Object.entries(settings).map(([key, value]) => ({
           id: key,
-          scope: key === 'cash_rounding' ? 'BRANCH' : 'SYSTEM',
-          branch_id: key === 'cash_rounding' ? B1 : null,
+          scope: ['cash_rounding', 'serial_tracking_enabled'].includes(key) ? 'BRANCH' : 'SYSTEM',
+          branch_id: ['cash_rounding', 'serial_tracking_enabled'].includes(key) ? B1 : null,
           key,
           value,
         })),
@@ -367,5 +372,21 @@ describe('Gói 3 — đổi điểm ở máy bán', () => {
       ],
     })
     expect(b.payments[0]).toEqual({ method: 'POINTS', amount: '0', points: '5' })
+  })
+
+  it('CR-035: chi nhánh bật Serial/IMEI — hàng bắt buộc serial phải đủ số serial = SL; serial gửi kèm dòng', () => {
+    const on = catalog({ serial_tracking_enabled: true })
+    const need = priceCart(draft([line(P.phone, '2', { serials: ['IMEI-1'] })]), ctx(on))
+    expect(need.errors.join(' ')).toMatch(/DT1 cần nhập đủ 2 Serial\/IMEI \(đang có 1\)/)
+    expect(priceCart(draft([line(P.phone, '1')]), ctx(on)).errors.join(' ')).toMatch(/cần nhập đủ 1/)
+    const d = draft([line(P.phone, '2', { serials: ['IMEI-1', 'IMEI-2'] })])
+    const v = priceCart(d, ctx(on))
+    expect(v.errors).toEqual([])
+    expect(invoiceBody(d, v, { warehouseId: WH, payments: [] }).lines[0]).toMatchObject({
+      productId: P.phone,
+      serials: ['IMEI-1', 'IMEI-2'],
+    })
+    // Chi nhánh tắt → không đòi serial.
+    expect(priceCart(draft([line(P.phone, '1')]), ctx(catalog())).errors).toEqual([])
   })
 })

@@ -13,3 +13,4 @@ export {
   type FormulaType,
   type BaseSource,
 } from './pricing'
+export { serialsForLines, type SerialLineIn } from './serial-rules'

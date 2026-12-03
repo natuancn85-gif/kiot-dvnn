@@ -75,6 +75,7 @@ import {
 } from './PosMenu'
 import { NewProductDialog } from './NewProductDialog'
 import { ProductGrid } from './ProductGrid'
+import { SerialBox } from './SerialBox'
 import { takeOpenRequest } from './open-request'
 import { catalogMark, syncCatalog } from './sync'
 
@@ -183,6 +184,8 @@ export function Sell({
   const branchId = me.branchId!
   const perms = useMemo(() => new Set(me.permissions), [me.permissions])
   const [catalog, setCatalog] = useState<Catalog | null>(null)
+  /** CR-035: chi nhánh bật quản lý Serial/IMEI (thiết lập theo chi nhánh, đồng bộ xuống máy bán). */
+  const serialOn = catalog?.setting<boolean>('serial_tracking_enabled') === true
   const [syncing, setSyncing] = useState(false)
   const [syncErr, setSyncErr] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<DraftInvoice[]>([])
@@ -1257,6 +1260,22 @@ export function Sell({
                         {short && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
                         {v.outsideBook && <div className="p-warn">Ngoài bảng giá</div>}
                         {v.promotionName && <div className="p-promo">KM: {v.promotionName}</div>}
+                        {p?.serialTracked && serialOn && (
+                          <SerialBox
+                            label={`Serial/IMEI dòng ${i + 1}`}
+                            serials={l.serials ?? []}
+                            onDone={focusSearch}
+                            onChange={(next) =>
+                              setLine(l.lineId, {
+                                serials: next.length ? next : undefined,
+                                // Hàng đơn vị cơ bản: SL = số serial (như KiotViet).
+                                ...(next.length && toD(p.conversionValue || '1').eq(1)
+                                  ? { qty: String(next.length) }
+                                  : {}),
+                              })
+                            }
+                          />
+                        )}
                         {l.note !== undefined && (
                           <input
                             className="k-input p-small p-note"

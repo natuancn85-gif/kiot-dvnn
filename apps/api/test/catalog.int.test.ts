@@ -152,9 +152,12 @@ describe('Hàng hóa & đơn vị quy đổi (02 B1)', () => {
   })
 
   it('serial + hệ số lẻ → lỗi; hệ số nguyên → lưu được (nghiệm thu 5)', async () => {
-    await T.t.pool
-      .query(`INSERT INTO settings(id, scope, key, value) VALUES (gen_random_uuid(),'SYSTEM','serial_tracking_enabled','true')
-      ON CONFLICT (scope, branch_id, key) DO UPDATE SET value = 'true'`)
+    // CR-035: Serial/IMEI bật theo chi nhánh — cần ít nhất 1 chi nhánh bật.
+    await T.t.pool.query(
+      `INSERT INTO settings(id, scope, branch_id, key, value) VALUES (gen_random_uuid(),'BRANCH',$1,'serial_tracking_enabled','true')
+      ON CONFLICT (scope, branch_id, key) DO UPDATE SET value = 'true'`,
+      [T.ids.b1],
+    )
     const body = (conv: string) => ({
       name: 'Điện thoại X',
       categoryId: catId,

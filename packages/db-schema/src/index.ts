@@ -25,6 +25,7 @@ export {
   priceHistory,
   productLots,
   productSerials,
+  docLineSerials,
   customers,
   customerGroups,
   supplierGroups,

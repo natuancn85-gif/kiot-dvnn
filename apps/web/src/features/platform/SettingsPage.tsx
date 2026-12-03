@@ -4,6 +4,7 @@ import { SETTING_DEFS, type SettingKey } from '@kiot/contracts'
 import { Button, Checkbox, ErrorBanner, PageHeader, SelectField, Tabs, TextField, useToast } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { clearBranchSettingCache } from '../../lib/use-branch-setting'
 
 /** Nhãn tiếng Việt + nhóm (01 A3). */
 const LABELS: Record<SettingKey, { group: string; label: string; options?: Record<string, string> }> = {
@@ -52,7 +53,7 @@ const LABELS: Record<SettingKey, { group: string; label: string; options?: Recor
   vat_default_rate: { group: 'Thuế', label: 'Thuế suất mặc định (%)' },
   price_includes_vat: { group: 'Thuế', label: 'Giá bán đã gồm thuế' },
   lot_tracking_enabled: { group: 'Hàng hóa', label: 'Quản lý Lô – Hạn sử dụng (GĐ2)' },
-  serial_tracking_enabled: { group: 'Hàng hóa', label: 'Quản lý Serial/IMEI (GĐ2)' },
+  serial_tracking_enabled: { group: 'Hàng hóa', label: 'Quản lý Serial/IMEI ở chi nhánh này' },
   allow_negative_stock: { group: 'Hàng hóa', label: 'Cho phép giao dịch khi hết tồn kho' },
   purchase_cost_enabled: { group: 'Mua hàng', label: 'Chi phí nhập hàng' },
   shift_required: { group: 'Kết ca', label: 'Bật kết ca ở chi nhánh này' },
@@ -154,6 +155,7 @@ function SettingsForm({ scope, branchId }: { scope: 'SYSTEM' | 'BRANCH'; branchI
                   })),
                 )
                 toast.success(`Đã lưu ${changed.length} thiết lập`)
+                clearBranchSettingCache()
                 await load()
               } catch (e) {
                 setErr(e)

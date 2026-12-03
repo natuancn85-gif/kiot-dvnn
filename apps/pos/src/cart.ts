@@ -122,6 +122,12 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
     )
       errors.push(`Bạn không được sửa giá bán (${p?.code ?? ''})`)
     if (!toD(l.qty || '0').gt(0)) errors.push(`Dòng ${i + 1}: số lượng phải > 0`)
+    if (p?.serialTracked && c.setting<boolean>('serial_tracking_enabled')) {
+      const n = l.serials?.length ?? 0
+      const need = toD(l.qty || '0').times(toD(p.conversionValue || '1'))
+      if (n > 0 ? !need.eq(n) : p.serialRequired)
+        errors.push(`Dòng ${i + 1}: ${p.code} cần nhập đủ ${need.toString()} Serial/IMEI (đang có ${n})`)
+    }
     const vatRate =
       taxMode === 'NONE'
         ? toD(0)
@@ -350,6 +356,7 @@ export function invoiceBody(
             ...rest,
             ...(l.unitPrice !== null ? { unitPrice: l.unitPrice } : {}),
             ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+            ...(l.serials?.length ? { serials: l.serials } : {}),
           }
         }
         const disc = lineDiscountOf(l, v.lines[i]?.unitPrice ?? l.unitPrice ?? '0')
@@ -363,6 +370,7 @@ export function invoiceBody(
               : { lineDiscount: disc.amount }
             : {}),
           ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+          ...(l.serials?.length ? { serials: l.serials } : {}),
         }
       }),
       ...promoLines.filter((p) => p.i >= d.lines.length).map(({ i: _i, ...rest }) => rest),
