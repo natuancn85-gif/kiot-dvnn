@@ -286,7 +286,7 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
   buildLedgerPlan(d, snap) {
     const plan = emptyPlan()
     const p = snap.partner(d.partnerType, d.partnerId)
-    const delta = toD(d.newDebt).minus(p.debt.minus(p.unallocatedCredit))
+    const delta = toD(d.newDebt).minus(p.debt) // debt đã là số ròng (nợ − tiền dư), không trừ dư lần 2
     if (!delta.isZero())
       plan.partner.push({
         type: d.partnerType,
@@ -303,7 +303,7 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
   },
   async saveDocument(tx, d, a) {
     const b = await PartnerQuery.balance(tx, { type: d.partnerType, partnerId: d.partnerId })
-    const delta = toD(d.newDebt).minus(b.debt.minus(b.unallocatedCredit))
+    const delta = toD(d.newDebt).minus(b.debt)
     await tx.query(
       `INSERT INTO debt_adjustments(${HEAD_COLS}, partner_type, partner_id, new_debt, delta, debt_since)
        VALUES (${HEAD_VALS},$12,$13,$14,$15,$16)`,

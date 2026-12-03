@@ -146,7 +146,8 @@ export class PlatformCancelPolicy implements CancelPolicyProvider {
       )
     }
     if (doc.createdBy !== actorId)
-      throw new DomainError('CANCEL_NOT_ALLOWED_AGE', 'Chỉ được hủy/sửa chứng từ do chính mình lập', {
+      // Không phải chuyện tuổi chứng từ → mã quyền (thử 10 tài khoản 03/12: trước đây trả CANCEL_NOT_ALLOWED_AGE)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ được hủy/sửa chứng từ do chính mình lập', {
         docCode: doc.code,
       })
     if (await this.ownDocRule(tx, actorId, doc, at)) return

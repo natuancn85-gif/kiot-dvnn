@@ -367,10 +367,10 @@ describe('Quyền hủy theo tuổi chứng từ (QĐ-11, 01 A1 nghiệm thu 6)'
     }
   }
 
-  it('thu ngân: chứng từ của mình hôm nay → được; hôm qua / của người khác → CANCEL_NOT_ALLOWED_AGE', async () => {
+  it('thu ngân: chứng từ của mình hôm nay → được; hôm qua → CANCEL_NOT_ALLOWED_AGE; của người khác → PERMISSION_DENIED', async () => {
     expect(await check(T.ids.cashier, ref(T.ids.cashier, 0))).toBe('OK')
     expect(await check(T.ids.cashier, ref(T.ids.cashier, 1))).toBe('CANCEL_NOT_ALLOWED_AGE')
-    expect(await check(T.ids.cashier, ref(T.ids.manager, 0))).toBe('CANCEL_NOT_ALLOWED_AGE')
+    expect(await check(T.ids.cashier, ref(T.ids.manager, 0))).toBe('PERMISSION_DENIED')
     expect(await check(T.ids.cashier, ref(T.ids.cashier, 0, T.ids.b2))).toBe('BRANCH_SCOPE_DENIED')
   })
 
