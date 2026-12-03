@@ -66,9 +66,29 @@ const { values: o } = parseArgs({
     'vai-tro-nguoi-dung': { type: 'string', default: 'Thu ngân' },
     'chi-nhanh-nguoi-dung': { type: 'string' },
     'sua-ngay-no': { type: 'boolean', default: false },
+    /** Chỉ làm một số bước (cách nhau dấu phẩy) — dùng khi dữ liệu đã chuyển rồi, tránh nhập lại hàng / tồn / khách. */
+    chi: { type: 'string' },
     ra: { type: 'string' },
   },
 })
+
+const BUOC = ['chi-nhanh', 'hang', 'ton', 'nhom-khach', 'doi-tac', 'no', 'ngay-no', 'nguoi-dung'] as const
+type Buoc = (typeof BUOC)[number]
+const chiLam = o.chi
+  ? new Set(
+      o.chi
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    )
+  : null
+for (const b of chiLam ?? [])
+  if (!(BUOC as readonly string[]).includes(b))
+    throw new Error(`--chi: không có bước "${b}". Các bước: ${BUOC.join(', ')}`)
+/** Bước này có làm không (không có `--chi` = làm hết như cũ). */
+const lam = (b: Buoc) => !chiLam || chiLam.has(b)
+/** `--chi ngay-no` = chỉ lập lại phiếu nợ đầu với ngày gốc (như `--sua-ngay-no`), không đổi số nợ. */
+const suaNgayNo = o['sua-ngay-no'] || (chiLam?.has('ngay-no') ?? false)
 
 const t0 = Date.now()
 const log = (s: string) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${s}`)
@@ -252,13 +272,22 @@ async function main() {
   const ghep = ghepChiNhanh(nguon.chiNhanh, appCN, ghepTay, appCN.length ? o['chi-nhanh-cu'] : undefined)
   // KV-046: khách / NCC của chi nhánh KiotViet đã ngừng (không còn trong danh sách chi nhánh) — trước đây bị dồn lặng
   // lẽ vào chi nhánh đầu tiên. Giờ: phải chỉ rõ `--chi-nhanh-cu "<chi nhánh app>"`, hoặc `--bo-chi-nhanh-cu` để bỏ qua.
-  if (cnCu.length && ghi && !o['chi-nhanh-cu'] && !o['bo-chi-nhanh-cu'])
+  if (cnCu.length && ghi && (lam('doi-tac') || lam('no')) && !o['chi-nhanh-cu'] && !o['bo-chi-nhanh-cu'])
     throw new Error(
       `Có ${cnCu.reduce((n, g) => n + g.khach + g.ncc, 0)} khách / NCC thuộc chi nhánh KiotViet đã ngừng ` +
         `(${cnCu.map((g) => g.khoa).join(', ')}). Chạy lại với --chi-nhanh-cu "<tên chi nhánh app nhận>" ` +
         'hoặc --bo-chi-nhanh-cu để bỏ qua. Xem báo cáo chạy thử để biết số lượng và nợ.',
     )
-  if (ghi) {
+  if (ghi && chiLam) {
+    // Chỉ làm một phần: không tạo chi nhánh mới — chi nhánh KiotViet chưa ghép được thì dừng, tránh ghi nhầm chi nhánh.
+    const thieu = nguon.chiNhanh.filter((n) => !ghep.get(n.khoa) && !o['khong-tao-chi-nhanh'])
+    if (thieu.length && !lam('chi-nhanh'))
+      throw new Error(
+        `Chi nhánh KiotViet chưa có trong app: ${thieu.map((n) => n.ten).join(', ')}. ` +
+          'Ghép bằng --ghep "Tên KV=Tên app" hoặc thêm --khong-tao-chi-nhanh.',
+      )
+  }
+  if (ghi && lam('chi-nhanh')) {
     // Tạo chi nhánh còn thiếu.
     const codes = new Set(appCN.map((b) => b.code.toUpperCase()))
     let i = 1
@@ -321,23 +350,24 @@ async function main() {
   if (ghi) {
     const cn0 = cnApp('')!
     // 1. Hàng hóa
-    try {
-      const r = await app.nhapFile(
-        '/catalog/products/import?duplicate=REPLACE_NAME',
-        cn0.id,
-        await taoXlsx(COT_HANG_APP, hang.dong, 'Hàng hóa'),
-        'hang-hoa.xlsx',
-      )
-      log(`Hàng hóa: thêm ${r.created}, cập nhật ${r.updated}`)
-      ketQua.push(`Hàng hóa: thêm mới **${r.created}**, cập nhật **${r.updated}**`)
-    } catch (e) {
-      loi.push(`Hàng hóa — chưa nhập dòng nào:\n${moTaLoi(e)}`)
-    }
-    const prods = await app.tatCa('/catalog/products', cn0.id, { status: 'ALL' })
+    if (lam('hang'))
+      try {
+        const r = await app.nhapFile(
+          '/catalog/products/import?duplicate=REPLACE_NAME',
+          cn0.id,
+          await taoXlsx(COT_HANG_APP, hang.dong, 'Hàng hóa'),
+          'hang-hoa.xlsx',
+        )
+        log(`Hàng hóa: thêm ${r.created}, cập nhật ${r.updated}`)
+        ketQua.push(`Hàng hóa: thêm mới **${r.created}**, cập nhật **${r.updated}**`)
+      } catch (e) {
+        loi.push(`Hàng hóa — chưa nhập dòng nào:\n${moTaLoi(e)}`)
+      }
+    const prods = lam('ton') ? await app.tatCa('/catalog/products', cn0.id, { status: 'ALL' }) : []
     const idTheoMa = new Map(prods.map((p) => [String(p.code).toLowerCase(), p.id as string]))
 
     // 2. Tồn đầu kỳ — phiếu kiểm kho đầu kỳ, tối đa 1.000 dòng / phiếu.
-    for (const [k, lines] of ton.theoChiNhanh) {
+    for (const [k, lines] of lam('ton') ? [...ton.theoChiNhanh] : []) {
       const b = cnApp(k)
       if (!b) continue
       const wh = await app.khoMacDinh(b.id)
@@ -375,23 +405,24 @@ async function main() {
     }
 
     // 2b. Nhóm khách (KV-050) — tạo trước cả nhóm chưa có khách; nhóm dùng chung toàn chuỗi.
-    try {
-      const daCo = await app.tatCa('/partners/customer-groups', cn0.id)
-      const moi = nhomKhachCanTao(
-        nguon,
-        daCo.map((g) => String(g.name)),
-      )
-      for (const name of moi)
-        await app.call('POST', '/partners/customer-groups', {
-          branch: cn0.id,
-          body: { name, note: 'Chuyển từ KiotViet' },
-          what: `Nhóm khách ${name}`,
-        })
-      log(`Nhóm khách: tạo ${moi.length}`)
-      ketQua.push(`Nhóm khách: tạo mới **${moi.length}**`)
-    } catch (e) {
-      loi.push(`Nhóm khách:\n${moTaLoi(e)}`)
-    }
+    if (lam('nhom-khach'))
+      try {
+        const daCo = await app.tatCa('/partners/customer-groups', cn0.id)
+        const moi = nhomKhachCanTao(
+          nguon,
+          daCo.map((g) => String(g.name)),
+        )
+        for (const name of moi)
+          await app.call('POST', '/partners/customer-groups', {
+            branch: cn0.id,
+            body: { name, note: 'Chuyển từ KiotViet' },
+            what: `Nhóm khách ${name}`,
+          })
+        log(`Nhóm khách: tạo ${moi.length}`)
+        ketQua.push(`Nhóm khách: tạo mới **${moi.length}**`)
+      } catch (e) {
+        loi.push(`Nhóm khách:\n${moTaLoi(e)}`)
+      }
 
     // 3. NCC rồi khách hàng, theo từng chi nhánh.
     for (const [loai, ds, path, ten] of [
@@ -400,7 +431,7 @@ async function main() {
     ] as const) {
       for (const [k, rows] of ds) {
         const b = cnApp(k)
-        if (!b || !rows.length) continue
+        if (!b || !rows.length || !lam('doi-tac')) continue
         try {
           const r = await app.nhapFile(
             path,
@@ -415,14 +446,18 @@ async function main() {
         }
       }
     }
-
-    // 4. Nợ đầu kỳ.
+  }
+  // Chạy thử với `--chi`: vẫn đếm phần nợ / ngày nợ sẽ sửa (không ghi) để báo trước.
+  if (ghi || (chiLam && matKhau)) {
+    // 4. Nợ đầu kỳ (bước `no`: đưa nợ app về đúng nợ KiotViet; bước `ngay-no`: chỉ sửa ngày nợ gốc).
     let canSuaNgay = 0
+    let lechNo = 0
     let daSuaNgay = 0
     for (const [loai, ds, path] of [
       ['SUPPLIER', nguon.ncc, '/partners/suppliers'],
       ['CUSTOMER', nguon.khach, '/partners/customers'],
     ] as const) {
+      if (!lam('no') && !lam('ngay-no')) break
       const coNo = ds.filter((x) => !laSoKhong(x.no))
       const theoCN = new Map<string, typeof coNo>()
       for (const x of coNo) {
@@ -460,7 +495,7 @@ async function main() {
             const cu = p.oldestOpenDebtAt ? ngayVN(String(p.oldestOpenDebtAt)) : ''
             if (!ngay || !cu || cu <= ngay) continue
             canSuaNgay++
-            if (!o['sua-ngay-no']) continue
+            if (!suaNgayNo || !ghi) continue
             const idCu = khoaCoDinh('no-dau', loai, p.id, x.no)
             try {
               await app.call('POST', `/cashbook/debt-adjustments/${idCu}/cancel`, {
@@ -481,6 +516,15 @@ async function main() {
             }
             continue
           }
+          if (!lam('no')) {
+            // Chỉ sửa ngày nợ: nợ app khác KiotViet (đã có giao dịch mới) → không đụng, chỉ đếm để báo.
+            lechNo++
+            continue
+          }
+          if (!ghi) {
+            n++
+            continue
+          }
           try {
             await app.call('POST', '/cashbook/debt-adjustments', {
               branch: bid,
@@ -494,21 +538,29 @@ async function main() {
           }
         }
       }
-      log(`Nợ đầu ${loai === 'SUPPLIER' ? 'NCC' : 'khách'}: ${n} phiếu điều chỉnh`)
-      ketQua.push(
-        `Nợ đầu ${loai === 'SUPPLIER' ? 'nhà cung cấp' : 'khách hàng'}: **${n}** phiếu điều chỉnh công nợ`,
-      )
+      if (lam('no')) {
+        log(`Nợ đầu ${loai === 'SUPPLIER' ? 'NCC' : 'khách'}: ${ghi ? '' : 'sẽ lập '}${n} phiếu điều chỉnh`)
+        ketQua.push(
+          `Nợ đầu ${loai === 'SUPPLIER' ? 'nhà cung cấp' : 'khách hàng'}: ${ghi ? '' : 'sẽ lập '}**${n}** phiếu điều chỉnh công nợ`,
+        )
+      }
     }
+    if (lechNo)
+      ketQua.push(
+        `Nợ: **${lechNo}** khách / NCC có nợ trong app khác KiotViet — không sửa (chỉ chạy bước \`ngay-no\`)`,
+      )
     if (canSuaNgay)
       ketQua.push(
-        o['sua-ngay-no']
+        suaNgayNo && ghi
           ? `Nợ từ ngày (KV-048): lập lại **${daSuaNgay}/${canSuaNgay}** phiếu nợ đầu với ngày nợ gốc`
-          : `Nợ từ ngày (KV-048): **${canSuaNgay}** khách đã nhập nợ nhưng số ngày nợ đang tính từ ngày chuyển — chạy thêm \`--sua-ngay-no\` để lập lại phiếu với ngày nợ gốc`,
+          : suaNgayNo
+            ? `Nợ từ ngày (KV-048): sẽ lập lại **${canSuaNgay}** phiếu nợ đầu với ngày nợ gốc (số nợ không đổi)`
+            : `Nợ từ ngày (KV-048): **${canSuaNgay}** khách đã nhập nợ nhưng số ngày nợ đang tính từ ngày chuyển — chạy thêm \`--sua-ngay-no\` để lập lại phiếu với ngày nợ gốc`,
       )
   }
 
   // ── Người dùng (KV-071) ──
-  if (nguon.nguoiDung && matKhau) {
+  if (nguon.nguoiDung && matKhau && lam('nguoi-dung')) {
     const cn0 = cnApp('') ?? appCN[0]
     const daCo = cn0 ? (await app.tatCa('/platform/users', cn0.id)).map((u) => String(u.username)) : []
     const { tao, boQua } = nguoiDungCanTao(nguon.nguoiDung, daCo)
@@ -655,7 +707,7 @@ async function main() {
   }
   md()
   if (ketQua.length) {
-    md('## Đã nhập')
+    md(ghi ? '## Đã nhập' : '## Sẽ nhập (chạy thử)')
     md()
     for (const x of ketQua) md(`- ${x}`)
     md()

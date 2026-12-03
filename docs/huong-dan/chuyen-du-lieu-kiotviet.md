@@ -42,6 +42,14 @@ Tham số khác: `--ghep "Tên CN KiotViet=Tên hoặc mã CN app"` (ghép tay, 
 Xác thực 2 lớp: app bắt Chủ cửa hàng bật 2 lớp. Đã bật → đặt `APP_2FA_KHOA=<khóa base32>` (công cụ tự tính mã) hoặc `APP_OTP=<mã 6 số>`.
 Chưa bật → thêm `--bat-2fa`: công cụ bật luôn và ghi khóa vào `<thư mục kết quả>/xac-thuc-2-lop.txt` để thêm vào ứng dụng xác thực trên điện thoại.
 
+**Đã chuyển rồi, chỉ làm thêm một phần** — `--chi <bước,…>` (bước: `chi-nhanh`, `hang`, `ton`, `nhom-khach`, `doi-tac`, `no`,
+`ngay-no`, `nguoi-dung`). Bỏ `--chi` = làm hết như cũ. Dữ liệu đang dùng thật thì **không** chạy lại toàn bộ (tồn KiotViet đã đổi sẽ
+sinh phiếu tồn đầu mới, tên / giá hàng bị ghi đè): chỉ chọn bước cần. `ngay-no` chỉ lập lại phiếu nợ đầu với ngày gốc (số nợ không đổi;
+nợ app đã khác KiotViet thì bỏ qua và báo). Có `--chi` thì không tạo chi nhánh mới — chi nhánh chưa ghép được thì dừng.
+
+Trên Mac mini: `bash tooling/chuyen-du-lieu/chay-nguoi-dung-ngay-no.sh` — hỏi thông tin KiotViet + mật khẩu admin (gõ không hiện,
+không lưu file), chạy thử `--chi nguoi-dung,ngay-no`, in tóm tắt, gõ `GHI` mới ghi thật.
+
 Chạy lại `--ghi` an toàn: hàng / khách / NCC cập nhật theo mã; phiếu tồn đầu dùng khóa sinh từ nội dung (gửi lại → kết quả cũ);
 nợ đã đúng thì bỏ qua. Cuối mỗi lần chạy có bảng **đối chiếu** (số mã, tổng tồn từng chi nhánh, tổng nợ) KiotViet ↔ app.
 
