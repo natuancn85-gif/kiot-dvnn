@@ -167,14 +167,19 @@ export class PayrollService {
     return r.rows.map((x) => this.toSlip(x, n(paid.get(x.id) ?? '0')))
   }
 
-  async list(branchId: string, q: { status?: string } = {}): Promise<PaysheetDto[]> {
+  /** Lọc nhiều điều kiện: trạng thái 1 hoặc nhiều (cách dấu phẩy); kỳ làm việc giao với khoảng from – to. */
+  async list(
+    branchId: string,
+    q: { status?: string; from?: string; to?: string } = {},
+  ): Promise<PaysheetDto[]> {
     const r = await this.pool.query(
       `SELECT s.*, s.total::text AS r_total, to_char(s.period_start, 'YYYY-MM-DD') AS ps, to_char(s.period_end, 'YYYY-MM-DD') AS pe,
               (SELECT count(*)::int FROM payslips p WHERE p.paysheet_id = s.id) AS n,
               COALESCE((SELECT array_agg(p.id) FROM payslips p WHERE p.paysheet_id = s.id), '{}') AS slip_ids
-         FROM paysheets s WHERE s.branch_id = $1 AND ($2::text IS NULL OR s.status = $2)
+         FROM paysheets s WHERE s.branch_id = $1 AND ($2::text IS NULL OR s.status = ANY(string_to_array($2, ',')))
+           AND ($3::date IS NULL OR s.period_end >= $3) AND ($4::date IS NULL OR s.period_start <= $4)
         ORDER BY s.period_start DESC, s.code DESC LIMIT 500`,
-      [branchId, q.status || null],
+      [branchId, q.status || null, q.from || null, q.to || null],
     )
     const paid = await this.cash.paidByRelated(
       'PAYSLIP',

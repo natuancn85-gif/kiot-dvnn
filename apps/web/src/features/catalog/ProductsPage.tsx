@@ -10,6 +10,7 @@ import type {
   StockRowDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   ConfirmDialog,
@@ -27,6 +28,7 @@ import {
 } from '@kiot/ui'
 import { toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
+import { useShelfOptions } from '../../lib/filter-options'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DOC_TYPES } from '../inventory/types'
@@ -757,14 +759,20 @@ export function ProductsPage() {
   const [stock, setStock] = useState('')
   // Vòng 5 (KV-019, KV-020): thêm lọc thương hiệu / loại / NCC / thời gian tạo / bán trực tiếp; mặc định mới tạo lên đầu.
   const [f, setF] = useState({
-    brandId: '',
-    type: '',
-    supplierId: '',
     allowsSale: '',
     createdFrom: '',
     createdTo: '',
   })
   const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  // Lọc nhiều điều kiện (như KiotViet): loại hàng, thương hiệu, NCC, vị trí chọn nhiều.
+  const [mf, setMf] = useState<Record<'type' | 'brandId' | 'supplierId' | 'shelfId', string[]>>({
+    type: [],
+    brandId: [],
+    supplierId: [],
+    shelfId: [],
+  })
+  const setM = (k: keyof typeof mf, v: string[]) => setMf((x) => ({ ...x, [k]: v }))
+  const shelves = useShelfOptions()
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'createdAt', dir: 'desc' })
   const [brands, setBrands] = useState<NamedDto[]>([])
   const [suppliers, setSuppliers] = useState<{ id: string; name: string }[]>([])
@@ -791,11 +799,12 @@ export function ProductsPage() {
         status,
         stock,
         ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)),
+        ...Object.fromEntries(Object.entries(mf).flatMap(([k, v]) => (v.length ? [[k, v.join(',')]] : []))),
         sort: `${sort.dir === 'desc' ? '-' : ''}${SORT_PARAM[sort.key] ?? 'code'}`,
         withTotal: true,
         cursor,
       }),
-    [q, cat, status, stock, f, sort.key, sort.dir, s.branchId],
+    [q, cat, status, stock, f, mf, sort.key, sort.dir, s.branchId],
   )
   const showCost = s.can('cost.view')
   return (
@@ -889,46 +898,39 @@ export function ProductsPage() {
                   <option value="below_min">Dưới định mức</option>
                   <option value="above_max">Vượt định mức</option>
                 </select>
-                <select
-                  className="k-select"
-                  aria-label="Loại hàng"
-                  value={f.type}
-                  onChange={(e) => setFilter('type', e.target.value)}
-                >
-                  <option value="">Loại hàng: tất cả</option>
-                  <option value="GOODS">Hàng hóa</option>
-                  <option value="SERVICE">Dịch vụ</option>
-                  <option value="COMBO">Combo – đóng gói</option>
-                </select>
+                <MultiSelect
+                  label="Loại hàng"
+                  options={[
+                    { value: 'GOODS', label: 'Hàng hóa' },
+                    { value: 'SERVICE', label: 'Dịch vụ' },
+                    { value: 'COMBO', label: 'Combo – đóng gói' },
+                  ]}
+                  value={mf.type}
+                  onChange={(v) => setM('type', v)}
+                />
                 {brands.length > 0 && (
-                  <select
-                    className="k-select"
-                    aria-label="Thương hiệu"
-                    value={f.brandId}
-                    onChange={(e) => setFilter('brandId', e.target.value)}
-                  >
-                    <option value="">Thương hiệu: tất cả</option>
-                    {brands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                  <MultiSelect
+                    label="Thương hiệu"
+                    options={brands.map((b) => ({ value: b.id, label: b.name }))}
+                    value={mf.brandId}
+                    onChange={(v) => setM('brandId', v)}
+                  />
                 )}
                 {suppliers.length > 0 && (
-                  <select
-                    className="k-select"
-                    aria-label="Nhà cung cấp"
-                    value={f.supplierId}
-                    onChange={(e) => setFilter('supplierId', e.target.value)}
-                  >
-                    <option value="">Nhà cung cấp: tất cả</option>
-                    {suppliers.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
+                  <MultiSelect
+                    label="Nhà cung cấp"
+                    options={suppliers.map((x) => ({ value: x.id, label: x.name }))}
+                    value={mf.supplierId}
+                    onChange={(v) => setM('supplierId', v)}
+                  />
+                )}
+                {shelves.length > 0 && (
+                  <MultiSelect
+                    label="Vị trí"
+                    options={shelves}
+                    value={mf.shelfId}
+                    onChange={(v) => setM('shelfId', v)}
+                  />
                 )}
                 <select
                   className="k-select"

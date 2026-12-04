@@ -6478,11 +6478,14 @@ export interface operations {
     AuditController_list: {
         parameters: {
             query?: {
+                /** @description Tính năng — 1 hoặc nhiều, cách dấu phẩy */
                 entityType?: string;
                 entityId?: string;
+                /** @description Người dùng — 1 hoặc nhiều id cách dấu phẩy */
                 userId?: string;
                 branchId?: string;
                 module?: string;
+                /** @description Thao tác — 1 hoặc nhiều, cách dấu phẩy */
                 action?: string;
                 from?: string;
                 to?: string;
@@ -7039,15 +7042,20 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Nhóm hàng (gồm nhóm con) — 1 hoặc nhiều id cách dấu phẩy */
                 categoryId?: string;
+                /** @description Thương hiệu — 1 hoặc nhiều id cách dấu phẩy */
                 brandId?: string;
-                type?: "GOODS" | "SERVICE";
+                /** @description Loại hàng — 1 hoặc nhiều: GOODS, SERVICE, COMBO */
+                type?: string;
                 status?: "ACTIVE" | "INACTIVE" | "ALL";
                 warehouseId?: string;
                 stock?: "in" | "out" | "below_min" | "above_max";
                 includeUnits?: string;
-                /** @description Hàng đã nhập từ NCC này (vòng 5) */
+                /** @description Hàng đã nhập từ NCC này (vòng 5) — 1 hoặc nhiều id */
                 supplierId?: string;
+                /** @description Vị trí (kệ) ở chi nhánh đang làm — 1 hoặc nhiều id */
+                shelfId?: string;
                 /** @description Tạo từ ngày (YYYY-MM-DD) */
                 createdFrom?: string;
                 /** @description Tạo đến ngày (YYYY-MM-DD) */
@@ -8105,8 +8113,20 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Nhóm khách — 1 hoặc nhiều id cách dấu phẩy */
                 groupId?: string;
+                /** @description Người phụ trách — 1 hoặc nhiều id cách dấu phẩy */
                 ownerUserId?: string;
+                /** @description Người tạo — 1 hoặc nhiều id cách dấu phẩy */
+                createdBy?: string;
+                /** @description Ngày giao dịch (mua) cuối từ */
+                lastFrom?: string;
+                /** @description Ngày giao dịch (mua) cuối đến */
+                lastTo?: string;
+                /** @description Số ngày nợ từ (tính từ khoản nợ cũ nhất chưa trả) */
+                debtDaysFrom?: string;
+                /** @description Số ngày nợ tới */
+                debtDaysTo?: string;
                 status?: "ACTIVE" | "INACTIVE" | "ALL";
                 /** @description id chi nhánh hoặc ALL (cần quyền partners.other_branch.view) */
                 branchId?: string;
@@ -8197,8 +8217,20 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                /** @description Nhóm khách — 1 hoặc nhiều id cách dấu phẩy */
                 groupId?: string;
+                /** @description Người phụ trách — 1 hoặc nhiều id cách dấu phẩy */
                 ownerUserId?: string;
+                /** @description Người tạo — 1 hoặc nhiều id cách dấu phẩy */
+                createdBy?: string;
+                /** @description Ngày giao dịch (mua) cuối từ */
+                lastFrom?: string;
+                /** @description Ngày giao dịch (mua) cuối đến */
+                lastTo?: string;
+                /** @description Số ngày nợ từ (tính từ khoản nợ cũ nhất chưa trả) */
+                debtDaysFrom?: string;
+                /** @description Số ngày nợ tới */
+                debtDaysTo?: string;
                 status?: "ACTIVE" | "INACTIVE" | "ALL";
                 /** @description id chi nhánh hoặc ALL (cần quyền partners.other_branch.view) */
                 branchId?: string;
@@ -8789,15 +8821,16 @@ export interface operations {
                 from?: string;
                 to?: string;
                 direction?: "IN" | "OUT";
+                /** @description Loại thu chi — 1 hoặc nhiều id cách dấu phẩy */
                 typeId?: string;
                 q?: string;
                 /** @description Vòng 6 */
                 status?: "COMPLETED" | "CANCELLED";
                 /** @description Hạch toán kết quả kinh doanh (vòng 6) */
                 businessResult?: "true" | "false";
-                /** @description Người tạo (vòng 6) */
+                /** @description Người tạo (vòng 6) — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description Đối tượng nộp / nhận (vòng 6) */
+                /** @description Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy */
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
@@ -8831,15 +8864,16 @@ export interface operations {
                 from?: string;
                 to?: string;
                 direction?: "IN" | "OUT";
+                /** @description Loại thu chi — 1 hoặc nhiều id cách dấu phẩy */
                 typeId?: string;
                 q?: string;
                 /** @description Vòng 6 */
                 status?: "COMPLETED" | "CANCELLED";
                 /** @description Hạch toán kết quả kinh doanh (vòng 6) */
                 businessResult?: "true" | "false";
-                /** @description Người tạo (vòng 6) */
+                /** @description Người tạo (vòng 6) — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description Đối tượng nộp / nhận (vòng 6) */
+                /** @description Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy */
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
@@ -8875,15 +8909,16 @@ export interface operations {
                 from?: string;
                 to?: string;
                 direction?: "IN" | "OUT";
+                /** @description Loại thu chi — 1 hoặc nhiều id cách dấu phẩy */
                 typeId?: string;
                 q?: string;
                 /** @description Vòng 6 */
                 status?: "COMPLETED" | "CANCELLED";
                 /** @description Hạch toán kết quả kinh doanh (vòng 6) */
                 businessResult?: "true" | "false";
-                /** @description Người tạo (vòng 6) */
+                /** @description Người tạo (vòng 6) — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description Đối tượng nộp / nhận (vòng 6) */
+                /** @description Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy */
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
@@ -9294,10 +9329,11 @@ export interface operations {
                 to?: string;
                 status?: string;
                 q?: string;
+                /** @description 1 hoặc nhiều NCC cách dấu phẩy */
                 supplierId?: string;
-                /** @description H10: người tạo */
+                /** @description H10: người tạo — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description H10: người trả */
+                /** @description H10: người trả — 1 hoặc nhiều */
                 returnedBy?: string;
                 cursor?: string;
                 limit?: string;
@@ -9428,10 +9464,11 @@ export interface operations {
                 /** @description DRAFT,COMPLETED,CANCELLED (cách nhau dấu phẩy) */
                 status?: string;
                 q?: string;
+                /** @description 1 hoặc nhiều NCC cách dấu phẩy */
                 supplierId?: string;
-                /** @description Người tạo (vòng 6) */
+                /** @description Người tạo (vòng 6) — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description Người nhập (vòng 6) */
+                /** @description Người nhập (vòng 6) — 1 hoặc nhiều */
                 receivedBy?: string;
                 /** @description Số hóa đơn đầu vào (vòng 6) */
                 supplierInvoiceNo?: string;
@@ -9859,6 +9896,10 @@ export interface operations {
             query?: {
                 status?: "ACTIVE" | "INACTIVE";
                 q?: string;
+                /** @description Hiệu lực: còn / hết hiệu lực */
+                validity?: "valid" | "expired";
+                /** @description Hình thức — 1 hoặc nhiều: INVOICE_DISCOUNT, INVOICE_GIFT, PRODUCT_DISCOUNT, BUY_GET */
+                kind?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -10169,17 +10210,20 @@ export interface operations {
                 status?: string;
                 q?: string;
                 customerId?: string;
+                /** @description Người bán — 1 hoặc nhiều id cách dấu phẩy */
                 soldBy?: string;
-                method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR" | "VOUCHER" | "POINTS" | "DEPOSIT";
+                /** @description Phương thức thanh toán — 1 hoặc nhiều, cách dấu phẩy: CASH, BANK_TRANSFER, CARD, WALLET, QR, VOUCHER, POINTS, DEPOSIT */
+                method?: string;
                 source?: "web" | "pos" | "offline";
                 /** @description Mã / tên hàng có trong hóa đơn (KV-016) */
                 product?: string;
-                /** @description Kênh bán (vòng 5) */
+                /** @description Kênh bán (vòng 5) — 1 hoặc nhiều id cách dấu phẩy */
                 saleChannelId?: string;
-                /** @description Người tạo / thu ngân (vòng 5) */
+                /** @description Người tạo / thu ngân (vòng 5) — 1 hoặc nhiều id cách dấu phẩy */
                 createdBy?: string;
                 /** @description Có / không có phiếu trả hàng (vòng 5) */
                 returned?: "yes" | "no";
+                /** @description Bảng giá — 1 hoặc nhiều id cách dấu phẩy; `general` = bảng giá chung */
                 priceBookId?: string;
                 /** @description Vòng 7: nhiều chi nhánh — id cách dấu phẩy hoặc `all` */
                 branchIds?: string;
@@ -10437,10 +10481,12 @@ export interface operations {
                 customerId?: string;
                 /** @description H10: BY_INVOICE,QUICK,EXCHANGE,DELIVERY_RETURN (cách dấu phẩy) */
                 type?: string;
-                /** @description H10: người tạo */
+                /** @description H10: người tạo (1 hoặc nhiều, cách dấu phẩy) */
                 createdBy?: string;
-                /** @description H10: người nhận trả */
+                /** @description H10: người nhận trả (1 hoặc nhiều, cách dấu phẩy) */
                 receivedBy?: string;
+                /** @description Kênh bán của hóa đơn gốc (1 hoặc nhiều, cách dấu phẩy) */
+                saleChannelId?: string;
                 cursor?: string;
                 limit?: string;
             };
@@ -10819,6 +10865,14 @@ export interface operations {
                 customerId?: string;
                 from?: string;
                 to?: string;
+                /** @description Người tạo — 1 hoặc nhiều id cách dấu phẩy */
+                createdBy?: string;
+                /** @description Người nhận đặt — 1 hoặc nhiều id cách dấu phẩy */
+                soldBy?: string;
+                /** @description Kênh bán — 1 hoặc nhiều id cách dấu phẩy */
+                saleChannelId?: string;
+                /** @description Phương thức thanh toán tiền cọc — 1 hoặc nhiều, cách dấu phẩy */
+                method?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -11068,7 +11122,7 @@ export interface operations {
                 status?: string;
                 q?: string;
                 discrepancy?: "true" | "false";
-                /** @description H11: người tạo */
+                /** @description H11: người tạo — 1 hoặc nhiều */
                 createdBy?: string;
                 /** @description H11: lọc ngày theo ngày chuyển / ngày nhận */
                 dateBy?: "sent" | "received";
@@ -11478,8 +11532,9 @@ export interface operations {
                 to?: string;
                 status?: string;
                 q?: string;
+                /** @description 1 hoặc nhiều kho */
                 warehouseId?: string;
-                /** @description H11: người tạo */
+                /** @description H11: người tạo — 1 hoặc nhiều */
                 createdBy?: string;
                 cursor?: string;
                 limit?: string;
@@ -11785,10 +11840,11 @@ export interface operations {
                 to?: string;
                 status?: string;
                 q?: string;
+                /** @description Lý do / loại xuất — 1 hoặc nhiều */
                 categoryId?: string;
-                /** @description H11: người tạo */
+                /** @description H11: người tạo — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description H11: người xuất */
+                /** @description H11: người xuất — 1 hoặc nhiều */
                 handledBy?: string;
                 cursor?: string;
                 limit?: string;
@@ -11995,10 +12051,11 @@ export interface operations {
                 to?: string;
                 status?: string;
                 q?: string;
+                /** @description Lý do / loại xuất — 1 hoặc nhiều */
                 categoryId?: string;
-                /** @description H11: người tạo */
+                /** @description H11: người tạo — 1 hoặc nhiều */
                 createdBy?: string;
-                /** @description H11: người xuất */
+                /** @description H11: người xuất — 1 hoặc nhiều */
                 handledBy?: string;
                 cursor?: string;
                 limit?: string;
@@ -13178,6 +13235,8 @@ export interface operations {
             query?: {
                 q?: string;
                 status?: "ACTIVE" | "INACTIVE";
+                /** @description Lọc theo chi nhánh làm việc (mặc định) hay chi nhánh trả lương (chi nhánh đang chọn) */
+                branchBy?: "work" | "pay";
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -13689,7 +13748,12 @@ export interface operations {
     HrController_paysheets: {
         parameters: {
             query?: {
-                status?: "DRAFT" | "LOCKED" | "CANCELLED";
+                /** @description Trạng thái — 1 hoặc nhiều, cách dấu phẩy: DRAFT, LOCKED, CANCELLED */
+                status?: string;
+                /** @description Kỳ làm việc giao với khoảng này — từ ngày */
+                from?: string;
+                /** @description Kỳ làm việc giao với khoảng này — đến ngày */
+                to?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

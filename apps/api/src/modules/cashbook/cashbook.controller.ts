@@ -23,6 +23,8 @@ import {
   CurrentAuth,
   IdempotencyKey,
   IsDecimalString,
+  IsInList,
+  IsUuidList,
   IsUuidStr,
   PermissionService,
   RequirePermission,
@@ -118,7 +120,8 @@ class AdjustDto {
     type: String,
     nullable: true,
     example: '2023-05-20',
-    description: 'Nợ từ ngày (CR-033): ngày phát sinh gốc của khoản nợ nhập đầu kỳ — tính "số ngày nợ"; ngày phiếu giữ nguyên',
+    description:
+      'Nợ từ ngày (CR-033): ngày phát sinh gốc của khoản nợ nhập đầu kỳ — tính "số ngày nợ"; ngày phiếu giữ nguyên',
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Nợ từ ngày dạng YYYY-MM-DD' })
@@ -189,7 +192,10 @@ class VoucherQuery {
   @ApiPropertyOptional({ example: '2026-11-01' }) @IsOptional() @Matches(DATE) from?: string
   @ApiPropertyOptional({ example: '2026-11-30' }) @IsOptional() @Matches(DATE) to?: string
   @ApiPropertyOptional({ enum: ['IN', 'OUT'] }) @IsOptional() @IsIn(['IN', 'OUT']) direction?: 'IN' | 'OUT'
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() typeId?: string
+  @ApiPropertyOptional({ description: 'Loại thu chi — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  typeId?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional({ enum: ['COMPLETED', 'CANCELLED'], description: 'Vòng 6' })
   @IsOptional()
@@ -199,13 +205,16 @@ class VoucherQuery {
   @IsOptional()
   @IsIn(['true', 'false'])
   businessResult?: string
-  @ApiPropertyOptional({ description: 'Người tạo (vòng 6)' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'Người tạo (vòng 6) — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
   @ApiPropertyOptional({
     enum: ['CUSTOMER', 'SUPPLIER', 'DELIVERY', 'USER', 'OTHER'],
-    description: 'Đối tượng nộp / nhận (vòng 6)',
+    description: 'Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy',
   })
   @IsOptional()
-  @IsIn(['CUSTOMER', 'SUPPLIER', 'DELIVERY', 'USER', 'OTHER'])
+  @IsInList(['CUSTOMER', 'SUPPLIER', 'DELIVERY', 'USER', 'OTHER'])
   partnerType?: string
   @ApiPropertyOptional({ description: 'Chủ cửa hàng: xem chi nhánh khác' })
   @IsOptional()

@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import type { FundDto, PaysheetDetailDto, PaysheetDto, PayslipDto } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   ConfirmDialog,
@@ -599,13 +600,20 @@ export function PaysheetsPage() {
   const s = useSession()
   const toast = useToast()
   const [rows, setRows] = useState<PaysheetDto[]>([])
-  const [status, setStatus] = useState('')
+  // Như KiotViet: trạng thái đánh dấu nhiều, mặc định ẩn bảng đã hủy; lọc theo kỳ làm việc.
+  const [status, setStatus] = useState<string[]>(['DRAFT', 'LOCKED'])
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [err, setErr] = useState<unknown>(null)
   const [create, setCreate] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const load = () =>
     api
-      .get<{ items: PaysheetDto[] }>('/api/v1/hr/paysheets', status ? { status } : {})
+      .get<{ items: PaysheetDto[] }>('/api/v1/hr/paysheets', {
+        ...(status.length ? { status: status.join(',') } : {}),
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      })
       .then((r) => {
         setRows(r.items)
         setErr(null)
@@ -613,7 +621,7 @@ export function PaysheetsPage() {
       .catch(setErr)
   useEffect(() => {
     void load()
-  }, [s.branchId, status])
+  }, [s.branchId, status.join(','), from, to])
   return (
     <div className="k-page">
       <PageHeader
@@ -634,17 +642,36 @@ export function PaysheetsPage() {
         onRowClick={(r) => setOpen(r.id)}
         exportName="bang-luong"
         toolbar={
-          <select
-            className="k-select"
-            aria-label="Trạng thái"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">Mọi trạng thái</option>
-            <option value="DRAFT">Tạm tính</option>
-            <option value="LOCKED">Đã chốt lương</option>
-            <option value="CANCELLED">Đã hủy</option>
-          </select>
+          <div className="hr-toolbar">
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'DRAFT', label: 'Tạm tính' },
+                { value: 'LOCKED', label: 'Đã chốt lương' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
+              value={status}
+              onChange={setStatus}
+            />
+            <span className="k-muted">Kỳ làm việc</span>
+            <input
+              className="k-input"
+              type="date"
+              aria-label="Kỳ làm việc từ ngày"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+            <span className="k-muted">→</span>
+            <input
+              className="k-input"
+              type="date"
+              aria-label="Kỳ làm việc đến ngày"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </div>
         }
         empty="Chưa có bảng lương."
         columns={[

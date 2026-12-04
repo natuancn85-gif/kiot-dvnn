@@ -1650,6 +1650,7 @@
             "name": "entityType",
             "required": false,
             "in": "query",
+            "description": "Tính năng — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -1666,6 +1667,7 @@
             "name": "userId",
             "required": false,
             "in": "query",
+            "description": "Người dùng — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -1690,6 +1692,7 @@
             "name": "action",
             "required": false,
             "in": "query",
+            "description": "Thao tác — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -2642,6 +2645,7 @@
             "name": "categoryId",
             "required": false,
             "in": "query",
+            "description": "Nhóm hàng (gồm nhóm con) — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -2650,6 +2654,7 @@
             "name": "brandId",
             "required": false,
             "in": "query",
+            "description": "Thương hiệu — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -2658,12 +2663,9 @@
             "name": "type",
             "required": false,
             "in": "query",
+            "description": "Loại hàng — 1 hoặc nhiều: GOODS, SERVICE, COMBO",
             "schema": {
-              "type": "string",
-              "enum": [
-                "GOODS",
-                "SERVICE"
-              ]
+              "type": "string"
             }
           },
           {
@@ -2713,7 +2715,16 @@
             "name": "supplierId",
             "required": false,
             "in": "query",
-            "description": "Hàng đã nhập từ NCC này (vòng 5)",
+            "description": "Hàng đã nhập từ NCC này (vòng 5) — 1 hoặc nhiều id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "shelfId",
+            "required": false,
+            "in": "query",
+            "description": "Vị trí (kệ) ở chi nhánh đang làm — 1 hoặc nhiều id",
             "schema": {
               "type": "string"
             }
@@ -4735,6 +4746,7 @@
             "name": "groupId",
             "required": false,
             "in": "query",
+            "description": "Nhóm khách — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -4743,6 +4755,54 @@
             "name": "ownerUserId",
             "required": false,
             "in": "query",
+            "description": "Người phụ trách — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastFrom",
+            "required": false,
+            "in": "query",
+            "description": "Ngày giao dịch (mua) cuối từ",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastTo",
+            "required": false,
+            "in": "query",
+            "description": "Ngày giao dịch (mua) cuối đến",
+            "schema": {
+              "example": "2026-11-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtDaysFrom",
+            "required": false,
+            "in": "query",
+            "description": "Số ngày nợ từ (tính từ khoản nợ cũ nhất chưa trả)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtDaysTo",
+            "required": false,
+            "in": "query",
+            "description": "Số ngày nợ tới",
             "schema": {
               "type": "string"
             }
@@ -5010,6 +5070,7 @@
             "name": "groupId",
             "required": false,
             "in": "query",
+            "description": "Nhóm khách — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -5018,6 +5079,54 @@
             "name": "ownerUserId",
             "required": false,
             "in": "query",
+            "description": "Người phụ trách — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastFrom",
+            "required": false,
+            "in": "query",
+            "description": "Ngày giao dịch (mua) cuối từ",
+            "schema": {
+              "example": "2026-11-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "lastTo",
+            "required": false,
+            "in": "query",
+            "description": "Ngày giao dịch (mua) cuối đến",
+            "schema": {
+              "example": "2026-11-30",
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtDaysFrom",
+            "required": false,
+            "in": "query",
+            "description": "Số ngày nợ từ (tính từ khoản nợ cũ nhất chưa trả)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "debtDaysTo",
+            "required": false,
+            "in": "query",
+            "description": "Số ngày nợ tới",
             "schema": {
               "type": "string"
             }
@@ -6188,6 +6297,7 @@
             "name": "typeId",
             "required": false,
             "in": "query",
+            "description": "Loại thu chi — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -6230,7 +6340,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "Người tạo (vòng 6)",
+            "description": "Người tạo (vòng 6) — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -6239,7 +6349,7 @@
             "name": "partnerType",
             "required": false,
             "in": "query",
-            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "description": "Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string",
               "enum": [
@@ -6365,6 +6475,7 @@
             "name": "typeId",
             "required": false,
             "in": "query",
+            "description": "Loại thu chi — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -6407,7 +6518,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "Người tạo (vòng 6)",
+            "description": "Người tạo (vòng 6) — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -6416,7 +6527,7 @@
             "name": "partnerType",
             "required": false,
             "in": "query",
-            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "description": "Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string",
               "enum": [
@@ -6534,6 +6645,7 @@
             "name": "typeId",
             "required": false,
             "in": "query",
+            "description": "Loại thu chi — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -6576,7 +6688,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "Người tạo (vòng 6)",
+            "description": "Người tạo (vòng 6) — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -6585,7 +6697,7 @@
             "name": "partnerType",
             "required": false,
             "in": "query",
-            "description": "Đối tượng nộp / nhận (vòng 6)",
+            "description": "Đối tượng nộp / nhận (vòng 6) — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string",
               "enum": [
@@ -7426,6 +7538,7 @@
             "name": "supplierId",
             "required": false,
             "in": "query",
+            "description": "1 hoặc nhiều NCC cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -7434,7 +7547,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H10: người tạo",
+            "description": "H10: người tạo — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -7443,7 +7556,7 @@
             "name": "returnedBy",
             "required": false,
             "in": "query",
-            "description": "H10: người trả",
+            "description": "H10: người trả — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -7670,6 +7783,7 @@
             "name": "supplierId",
             "required": false,
             "in": "query",
+            "description": "1 hoặc nhiều NCC cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -7678,7 +7792,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "Người tạo (vòng 6)",
+            "description": "Người tạo (vòng 6) — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -7687,7 +7801,7 @@
             "name": "receivedBy",
             "required": false,
             "in": "query",
-            "description": "Người nhập (vòng 6)",
+            "description": "Người nhập (vòng 6) — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -8482,6 +8596,28 @@
             }
           },
           {
+            "name": "validity",
+            "required": false,
+            "in": "query",
+            "description": "Hiệu lực: còn / hết hiệu lực",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "valid",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "Hình thức — 1 hoặc nhiều: INVOICE_DISCOUNT, INVOICE_GIFT, PRODUCT_DISCOUNT, BUY_GET",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -9080,6 +9216,7 @@
             "name": "soldBy",
             "required": false,
             "in": "query",
+            "description": "Người bán — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -9088,18 +9225,9 @@
             "name": "method",
             "required": false,
             "in": "query",
+            "description": "Phương thức thanh toán — 1 hoặc nhiều, cách dấu phẩy: CASH, BANK_TRANSFER, CARD, WALLET, QR, VOUCHER, POINTS, DEPOSIT",
             "schema": {
-              "type": "string",
-              "enum": [
-                "CASH",
-                "BANK_TRANSFER",
-                "CARD",
-                "WALLET",
-                "QR",
-                "VOUCHER",
-                "POINTS",
-                "DEPOSIT"
-              ]
+              "type": "string"
             }
           },
           {
@@ -9128,7 +9256,7 @@
             "name": "saleChannelId",
             "required": false,
             "in": "query",
-            "description": "Kênh bán (vòng 5)",
+            "description": "Kênh bán (vòng 5) — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -9137,7 +9265,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "Người tạo / thu ngân (vòng 5)",
+            "description": "Người tạo / thu ngân (vòng 5) — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -9159,6 +9287,7 @@
             "name": "priceBookId",
             "required": false,
             "in": "query",
+            "description": "Bảng giá — 1 hoặc nhiều id cách dấu phẩy; `general` = bảng giá chung",
             "schema": {
               "type": "string"
             }
@@ -9680,7 +9809,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H10: người tạo",
+            "description": "H10: người tạo (1 hoặc nhiều, cách dấu phẩy)",
             "schema": {
               "type": "string"
             }
@@ -9689,7 +9818,16 @@
             "name": "receivedBy",
             "required": false,
             "in": "query",
-            "description": "H10: người nhận trả",
+            "description": "H10: người nhận trả (1 hoặc nhiều, cách dấu phẩy)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saleChannelId",
+            "required": false,
+            "in": "query",
+            "description": "Kênh bán của hóa đơn gốc (1 hoặc nhiều, cách dấu phẩy)",
             "schema": {
               "type": "string"
             }
@@ -10352,6 +10490,42 @@
             }
           },
           {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "soldBy",
+            "required": false,
+            "in": "query",
+            "description": "Người nhận đặt — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "saleChannelId",
+            "required": false,
+            "in": "query",
+            "description": "Kênh bán — 1 hoặc nhiều id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "description": "Phương thức thanh toán tiền cọc — 1 hoặc nhiều, cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -10867,7 +11041,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H11: người tạo",
+            "description": "H11: người tạo — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -11727,6 +11901,7 @@
             "name": "warehouseId",
             "required": false,
             "in": "query",
+            "description": "1 hoặc nhiều kho",
             "schema": {
               "type": "string"
             }
@@ -11735,7 +11910,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H11: người tạo",
+            "description": "H11: người tạo — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12336,6 +12511,7 @@
             "name": "categoryId",
             "required": false,
             "in": "query",
+            "description": "Lý do / loại xuất — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12344,7 +12520,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H11: người tạo",
+            "description": "H11: người tạo — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12353,7 +12529,7 @@
             "name": "handledBy",
             "required": false,
             "in": "query",
-            "description": "H11: người xuất",
+            "description": "H11: người xuất — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12771,6 +12947,7 @@
             "name": "categoryId",
             "required": false,
             "in": "query",
+            "description": "Lý do / loại xuất — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12779,7 +12956,7 @@
             "name": "createdBy",
             "required": false,
             "in": "query",
-            "description": "H11: người tạo",
+            "description": "H11: người tạo — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -12788,7 +12965,7 @@
             "name": "handledBy",
             "required": false,
             "in": "query",
-            "description": "H11: người xuất",
+            "description": "H11: người xuất — 1 hoặc nhiều",
             "schema": {
               "type": "string"
             }
@@ -15170,6 +15347,19 @@
             }
           },
           {
+            "name": "branchBy",
+            "required": false,
+            "in": "query",
+            "description": "Lọc theo chi nhánh làm việc (mặc định) hay chi nhánh trả lương (chi nhánh đang chọn)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "work",
+                "pay"
+              ]
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -16027,13 +16217,27 @@
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Trạng thái — 1 hoặc nhiều, cách dấu phẩy: DRAFT, LOCKED, CANCELLED",
             "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "LOCKED",
-                "CANCELLED"
-              ]
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Kỳ làm việc giao với khoảng này — từ ngày",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Kỳ làm việc giao với khoảng này — đến ngày",
+            "schema": {
+              "type": "string"
             }
           },
           {

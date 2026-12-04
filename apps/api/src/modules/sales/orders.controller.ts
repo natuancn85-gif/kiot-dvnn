@@ -20,6 +20,8 @@ import {
   CurrentAuth,
   IdempotencyKey,
   IsDecimalString,
+  IsInList,
+  IsUuidList,
   IsUuidStr,
   RequirePermission,
   UuidPipe,
@@ -114,6 +116,22 @@ class OrderListQuery {
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() customerId?: string
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) from?: string
   @ApiPropertyOptional() @IsOptional() @Matches(DATE) to?: string
+  @ApiPropertyOptional({ description: 'Người tạo — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ description: 'Người nhận đặt — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  soldBy?: string
+  @ApiPropertyOptional({ description: 'Kênh bán — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  saleChannelId?: string
+  @ApiPropertyOptional({ description: 'Phương thức thanh toán tiền cọc — 1 hoặc nhiều, cách dấu phẩy' })
+  @IsOptional()
+  @IsInList(['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'])
+  method?: string
 }
 
 /** Gói 5 (CR-023): đặt hàng khách + tiền cọc. */

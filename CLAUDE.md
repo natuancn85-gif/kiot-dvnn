@@ -125,6 +125,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Nhân viên (NV1 — CR-038): lương chỉ tính bằng `computePayslip` (domain-core); trả lương = phiếu chi sổ quỹ qua `CashDocsService.postCash`
   với `relatedDocType 'PAYSLIP'`, số đã trả đọc `paidByRelated` (hủy phiếu chi ở Sổ quỹ tự "còn phải trả" lại; sửa phiếu chi lương bị chặn).
   Doanh thu / hoa hồng theo `invoices.sold_by` của tài khoản liên kết nhân viên. Chấm công trong kỳ bảng lương đã chốt bị khóa.
+- Lọc nhiều điều kiện (CR-039): ô lọc danh sách chọn nhiều dùng `MultiSelect` (`@kiot/ui`, `[]` = tất cả) / `UserMultiSelect`; API nhận
+  1 hoặc nhiều giá trị cách dấu phẩy — DTO `@IsUuidList()` / `@IsInList([...])`, service `idList()` + `= ANY($n)` (1 giá trị vẫn hợp lệ).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

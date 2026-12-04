@@ -46,6 +46,7 @@ import {
   type AuthContext,
   CurrentAuth,
   IsDecimalString,
+  IsUuidList,
   IsUuidStr,
   PermissionService,
   RequirePermission,
@@ -130,8 +131,34 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const SIGNED_MONEY = { maxScale: 2, allowNegative: true }
 class CustomerListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() groupId?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() ownerUserId?: string
+  @ApiPropertyOptional({ description: 'Nhóm khách — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  groupId?: string
+  @ApiPropertyOptional({ description: 'Người phụ trách — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  ownerUserId?: string
+  @ApiPropertyOptional({ description: 'Người tạo — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ example: '2026-11-01', description: 'Ngày giao dịch (mua) cuối từ' })
+  @IsOptional()
+  @Matches(DATE_RE)
+  lastFrom?: string
+  @ApiPropertyOptional({ example: '2026-11-30', description: 'Ngày giao dịch (mua) cuối đến' })
+  @IsOptional()
+  @Matches(DATE_RE)
+  lastTo?: string
+  @ApiPropertyOptional({ description: 'Số ngày nợ từ (tính từ khoản nợ cũ nhất chưa trả)' })
+  @IsOptional()
+  @Matches(/^\d{1,5}$/)
+  debtDaysFrom?: string
+  @ApiPropertyOptional({ description: 'Số ngày nợ tới' })
+  @IsOptional()
+  @Matches(/^\d{1,5}$/)
+  debtDaysTo?: string
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE', 'ALL'] })
   @IsOptional()
   @IsIn(['ACTIVE', 'INACTIVE', 'ALL'])

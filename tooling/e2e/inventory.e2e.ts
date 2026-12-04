@@ -131,7 +131,8 @@ test('xuất hủy: chọn lý do, quét hàng, SL 3 → hoàn thành → tồn 
   await loginWeb(page)
   await page.goto('/disposals')
   await page.getByRole('button', { name: '+ Xuất hủy' }).click()
-  await page.getByLabel('Lý do hủy').selectOption({ label: 'Hết hạn' })
+  // Chờ form mở: trang danh sách cũng có ô lọc "Lý do hủy" (chọn nhiều — CR-039), nên tìm đúng ô chọn của form.
+  await page.getByRole('combobox', { name: 'Lý do hủy', exact: true }).selectOption({ label: 'Hết hạn' })
   await page.getByRole('combobox', { name: 'Tìm hàng xuất' }).fill(P.cake!.barcode)
   await expect(page.getByRole('option', { name: new RegExp(P.cake!.code) })).toBeVisible()
   await page.keyboard.press('Enter')

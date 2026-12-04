@@ -48,6 +48,7 @@ import {
   IdempotencyKey,
   IfMatch,
   IsDecimalString,
+  IsUuidList,
   IsUuidStr,
   RequirePermission,
   UuidPipe,
@@ -182,9 +183,18 @@ class ListQuery {
   @Matches(/^(DRAFT|COMPLETED|CANCELLED)(,(DRAFT|COMPLETED|CANCELLED))*$/)
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
-  @ApiPropertyOptional({ description: 'Người tạo (vòng 6)' }) @IsOptional() @IsUuidStr() createdBy?: string
-  @ApiPropertyOptional({ description: 'Người nhập (vòng 6)' }) @IsOptional() @IsUuidStr() receivedBy?: string
+  @ApiPropertyOptional({ description: '1 hoặc nhiều NCC cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  supplierId?: string
+  @ApiPropertyOptional({ description: 'Người tạo (vòng 6) — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ description: 'Người nhập (vòng 6) — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  receivedBy?: string
   @ApiPropertyOptional({ description: 'Số hóa đơn đầu vào (vòng 6)' })
   @IsOptional()
   @IsString()
@@ -315,9 +325,18 @@ class PurchaseReturnListQuery {
   @Matches(/^(COMPLETED|CANCELLED)(,(COMPLETED|CANCELLED))*$/)
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() supplierId?: string
-  @ApiPropertyOptional({ description: 'H10: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
-  @ApiPropertyOptional({ description: 'H10: người trả' }) @IsOptional() @IsUuidStr() returnedBy?: string
+  @ApiPropertyOptional({ description: '1 hoặc nhiều NCC cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  supplierId?: string
+  @ApiPropertyOptional({ description: 'H10: người tạo — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ description: 'H10: người trả — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  returnedBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

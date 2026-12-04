@@ -13,6 +13,7 @@ import type {
   SalaryBasisDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   ConfirmDialog,
@@ -722,6 +723,10 @@ export function EmployeesPage() {
   const [rows, setRows] = useState<EmployeeDto[]>([])
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('ACTIVE')
+  // Lọc nhiều điều kiện (như KiotViet): chi nhánh làm việc / trả lương, phòng ban, chức danh (chọn nhiều).
+  const [branchBy, setBranchBy] = useState<'work' | 'pay'>('work')
+  const [depts, setDepts] = useState<string[]>([])
+  const [titles, setTitles] = useState<string[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
   const [form, setForm] = useState<{ emp: EmployeeDto | null } | null>(null)
@@ -733,6 +738,7 @@ export function EmployeesPage() {
       .get<{ items: EmployeeDto[] }>('/api/v1/hr/employees', {
         ...(q.trim() ? { q: q.trim() } : {}),
         ...(status ? { status } : {}),
+        ...(branchBy === 'pay' ? { branchBy } : {}),
       })
       .then((r) => {
         setRows(r.items)
@@ -744,7 +750,17 @@ export function EmployeesPage() {
   useEffect(() => {
     const t = setTimeout(() => void load(), 250)
     return () => clearTimeout(t)
-  }, [s.branchId, q, status])
+  }, [s.branchId, q, status, branchBy])
+  // Phòng ban / chức danh lấy từ danh sách đang có (danh sách nhân viên tải đủ, không chia trang máy chủ).
+  const opts = (k: 'department' | 'jobTitle') =>
+    [...new Set(rows.map((e) => e[k]?.trim()).filter((x): x is string => !!x))]
+      .sort((a, b) => a.localeCompare(b, 'vi'))
+      .map((x) => ({ value: x, label: x }))
+  const shown = rows.filter(
+    (e) =>
+      (!depts.length || depts.includes(e.department?.trim() ?? '')) &&
+      (!titles.length || titles.includes(e.jobTitle?.trim() ?? '')),
+  )
   return (
     <div className="k-page">
       <PageHeader
@@ -760,7 +776,7 @@ export function EmployeesPage() {
       <ErrorBanner error={err} />
       <DataTable
         id="hr-employees"
-        rows={rows}
+        rows={shown}
         loading={loading}
         rowKey={(e) => e.id}
         onRowClick={setView}
@@ -784,6 +800,21 @@ export function EmployeesPage() {
               <option value="INACTIVE">Đã nghỉ</option>
               <option value="">Tất cả</option>
             </select>
+            <select
+              className="k-select"
+              aria-label="Lọc theo chi nhánh"
+              value={branchBy}
+              onChange={(e) => setBranchBy(e.target.value as 'work' | 'pay')}
+            >
+              <option value="work">Chi nhánh làm việc</option>
+              <option value="pay">Chi nhánh trả lương</option>
+            </select>
+            {opts('department').length > 0 && (
+              <MultiSelect label="Phòng ban" options={opts('department')} value={depts} onChange={setDepts} />
+            )}
+            {opts('jobTitle').length > 0 && (
+              <MultiSelect label="Chức danh" options={opts('jobTitle')} value={titles} onChange={setTitles} />
+            )}
           </div>
         }
         empty="Chưa có nhân viên ở chi nhánh này."

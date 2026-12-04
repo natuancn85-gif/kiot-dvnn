@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { type Promotion, type PromotionKind, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, newId } from '../platform'
+import { AuditService, type AuthContext, idList, newId } from '../platform'
 import { toPromotion } from './promotion.query'
 import { normalizeRules } from './rules'
 
@@ -77,12 +77,18 @@ export class PromotionsService {
   ) {}
 
   // ───────────── Khuyến mại ─────────────
-  async list(q: { status?: string; q?: string }): Promise<PromotionDto[]> {
+  /**
+   * Lọc nhiều điều kiện (như KiotViet): trạng thái, hiệu lực (còn / hết hiệu lực tại lúc xem), hình thức (1 hoặc nhiều).
+   * Còn hiệu lực = chưa tới ngày kết thúc (kể cả chưa bắt đầu); hết hiệu lực = đã qua ngày kết thúc.
+   */
+  async list(q: { status?: string; q?: string; validity?: string; kind?: string }): Promise<PromotionDto[]> {
     const r = await this.pool.query(
       `SELECT * FROM promotions WHERE ($1::text IS NULL OR status = $1)
          AND ($2::text IS NULL OR code ILIKE '%' || $2 || '%' OR name ILIKE '%' || $2 || '%')
+         AND ($3::text IS NULL OR ($3 = 'valid') = (end_at IS NULL OR end_at >= now()))
+         AND ($4::text[] IS NULL OR kind = ANY($4))
        ORDER BY status, start_at DESC NULLS LAST, code`,
-      [q.status || null, q.q?.trim() || null],
+      [q.status || null, q.q?.trim() || null, q.validity || null, idList(q.kind)],
     )
     return r.rows.map((x) => ({
       ...toPromotion(x),

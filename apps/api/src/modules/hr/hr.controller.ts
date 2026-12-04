@@ -102,6 +102,13 @@ class EmployeeListQuery {
   @IsOptional()
   @IsIn(['ACTIVE', 'INACTIVE'])
   status?: string
+  @ApiPropertyOptional({
+    enum: ['work', 'pay'],
+    description: 'Lọc theo chi nhánh làm việc (mặc định) hay chi nhánh trả lương (chi nhánh đang chọn)',
+  })
+  @IsOptional()
+  @IsIn(['work', 'pay'])
+  branchBy?: 'work' | 'pay'
 }
 
 class ShiftIn {
@@ -189,10 +196,18 @@ class PaysheetIn {
     string | null
 }
 class PaysheetListQuery {
-  @ApiPropertyOptional({ enum: ['DRAFT', 'LOCKED', 'CANCELLED'] })
+  @ApiPropertyOptional({ description: 'Trạng thái — 1 hoặc nhiều, cách dấu phẩy: DRAFT, LOCKED, CANCELLED' })
   @IsOptional()
-  @IsIn(['DRAFT', 'LOCKED', 'CANCELLED'])
+  @Matches(/^(DRAFT|LOCKED|CANCELLED)(,(DRAFT|LOCKED|CANCELLED)){0,2}$/)
   status?: string
+  @ApiPropertyOptional({ description: 'Kỳ làm việc giao với khoảng này — từ ngày' })
+  @IsOptional()
+  @Matches(DATE)
+  from?: string
+  @ApiPropertyOptional({ description: 'Kỳ làm việc giao với khoảng này — đến ngày' })
+  @IsOptional()
+  @Matches(DATE)
+  to?: string
 }
 class PayslipIn {
   @ApiPropertyOptional({ type: String, ...opt }) @IsOptional() @IsDecimalString() extraBonus?: string | null
@@ -231,7 +246,10 @@ export class HrController {
   @Get('employees')
   @RequirePermission('hr.employee.view')
   async listEmployees(@CurrentAuth() a: AuthContext, @Query() q: EmployeeListQuery) {
-    return { items: await this.employees.list(a.branchId!, q), nextCursor: null }
+    return {
+      items: await this.employees.list(a.branchId!, { ...q, payBranch: q.branchBy === 'pay' }),
+      nextCursor: null,
+    }
   }
 
   @Get('employees/:id')

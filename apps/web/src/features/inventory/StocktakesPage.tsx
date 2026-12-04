@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router'
 import type { Page, PostResultDto, WarehouseDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -26,7 +27,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
-import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import type { StocktakeListItem } from './types'
 
@@ -114,10 +115,11 @@ export function StocktakesPage() {
   const toast = useToast()
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
-  const [status, setStatus] = useState('')
+  // Lọc nhiều điều kiện: trạng thái đánh dấu nhiều (như KiotViet); trống = mọi trạng thái.
+  const [status, setStatus] = useState<string[]>([])
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   // H11 (KV-058): lọc người tạo.
-  const [createdBy, setCreatedBy] = useState('')
+  const [createdBy, setCreatedBy] = useState<string[]>([])
   const users = useBranchUsers()
   const [selected, setSelected] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
@@ -127,12 +129,12 @@ export function StocktakesPage() {
       api.get<Page<StocktakeListItem>>('/api/v1/inventory/stocktakes', {
         from: range.from,
         to: range.to,
-        status,
+        status: status.join(',') || undefined,
         q,
-        ...(createdBy ? { createdBy } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, createdBy, s.branchId],
+    [range.from, range.to, status.join(','), q, createdBy.join(','), s.branchId],
   )
   const drafts = page.rows.filter((r) => selected.includes(r.id) && r.status === 'DRAFT')
   const merge = async () => {
@@ -193,18 +195,17 @@ export function StocktakesPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'DRAFT', label: 'Phiếu tạm' },
+                { value: 'COMPLETED', label: 'Đã cân bằng kho' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Mọi trạng thái</option>
-              <option value="DRAFT">Phiếu tạm</option>
-              <option value="COMPLETED">Đã cân bằng kho</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+              onChange={setStatus}
+            />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
           </>
         }
         columns={[

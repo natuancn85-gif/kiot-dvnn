@@ -18,6 +18,7 @@ import {
   POSTING_ENGINE,
   PlatformCodes,
   SettingsService,
+  idList,
 } from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import { ISSUE_TABLES, type IssueDoc, type IssueKind, issueHandler, writeIssue } from './issue.handler'
@@ -416,6 +417,8 @@ export class IssuesService implements OnModuleInit {
       /** H11 (KV-059): lọc người tạo, người xuất. */
       createdBy?: string
       handledBy?: string
+      /** Xuất dùng nội bộ: người nhận (1 hoặc nhiều) — như KiotViet. */
+      receiverUserId?: string
       cursor?: string
       limit?: number
     },
@@ -437,10 +440,11 @@ export class IssuesService implements OnModuleInit {
          AND ($5::text IS NULL OR d.code ILIKE '%' || $5 || '%' OR d.note ILIKE '%' || $5 || '%'
               OR EXISTS (SELECT 1 FROM ${t.lines} l JOIN products p ON p.id = l.product_id
                          WHERE l.${t.fk} = d.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
-         AND ($6::uuid IS NULL OR d.${t.categoryCol} = $6)
+         AND ($6::uuid[] IS NULL OR d.${t.categoryCol} = ANY($6))
          AND ($7::text IS NULL OR (d.txn_time, d.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid IS NULL OR d.created_by = $9)
-         AND ($10::uuid IS NULL OR d.${t.handledByCol} = $10)
+         AND ($9::uuid[] IS NULL OR d.created_by = ANY($9))
+         AND ($10::uuid[] IS NULL OR d.${t.handledByCol} = ANY($10))
+         ${k === 'XD' ? 'AND ($11::uuid[] IS NULL OR d.receiver_user_id = ANY($11))' : 'AND ($11::uuid[] IS NULL OR TRUE)'}
        ORDER BY d.txn_time DESC, d.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -448,11 +452,12 @@ export class IssuesService implements OnModuleInit {
         q.to ?? null,
         q.status || null,
         q.q || null,
-        q.categoryId ?? null,
+        idList(q.categoryId),
         q.cursor ?? null,
         limit + 1,
-        q.createdBy ?? null,
-        q.handledBy ?? null,
+        idList(q.createdBy),
+        idList(q.handledBy),
+        k === 'XD' ? idList(q.receiverUserId) : null,
       ],
     )
     const showCost = a.permissions.has('cost.view')

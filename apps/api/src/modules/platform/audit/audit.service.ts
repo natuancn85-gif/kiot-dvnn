@@ -2,6 +2,7 @@
 import { Injectable } from '@nestjs/common'
 import type { Queryable } from '@kiot/posting-engine'
 import { decodeCursor, type Page, pageLimit, toPage } from '../common/pagination'
+import { idList } from '../common/validation'
 
 export type AuditAction =
   | 'CREATE'
@@ -104,19 +105,19 @@ export class AuditService {
       `SELECT a.id::text, a.at, a.user_id, u.display_name AS user_name, a.branch_id, a.device_id, a.ip, a.module, a.action,
               a.entity_type, a.entity_id, a.entity_code, a.before, a.after
        FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id
-       WHERE ($1::text IS NULL OR a.entity_type = $1) AND ($2::uuid IS NULL OR a.entity_id = $2)
-         AND ($3::uuid IS NULL OR a.user_id = $3) AND ($4::uuid[] IS NULL OR a.branch_id = ANY($4))
-         AND ($5::text IS NULL OR a.module = $5) AND ($6::text IS NULL OR a.action = $6)
+       WHERE ($1::text[] IS NULL OR a.entity_type = ANY($1)) AND ($2::uuid IS NULL OR a.entity_id = $2)
+         AND ($3::uuid[] IS NULL OR a.user_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.branch_id = ANY($4))
+         AND ($5::text IS NULL OR a.module = $5) AND ($6::text[] IS NULL OR a.action = ANY($6))
          AND ($7::timestamptz IS NULL OR a.at >= $7) AND ($8::timestamptz IS NULL OR a.at < $8)
          AND ($9::bigint IS NULL OR a.id < $9)
        ORDER BY a.id DESC LIMIT $10`,
       [
-        f.entityType ?? null,
+        idList(f.entityType),
         f.entityId ?? null,
-        f.userId ?? null,
+        idList(f.userId),
         f.branchIds ?? null,
         f.module ?? null,
-        f.action ?? null,
+        idList(f.action),
         f.from ?? null,
         f.to ?? null,
         cur?.id ?? null,

@@ -26,6 +26,8 @@ import {
   CurrentAuth,
   IdempotencyKey,
   IsDecimalString,
+  IsInList,
+  IsUuidList,
   IsUuidStr,
   RequirePermission,
   UuidPipe,
@@ -225,10 +227,15 @@ class ListQuery {
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() customerId?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() soldBy?: string
-  @ApiPropertyOptional({ enum: [...METHODS, 'DEPOSIT'] })
+  @ApiPropertyOptional({ description: 'Người bán — 1 hoặc nhiều id cách dấu phẩy' })
   @IsOptional()
-  @IsIn([...METHODS, 'DEPOSIT'])
+  @IsUuidList()
+  soldBy?: string
+  @ApiPropertyOptional({
+    description: `Phương thức thanh toán — 1 hoặc nhiều, cách dấu phẩy: ${[...METHODS, 'DEPOSIT'].join(', ')}`,
+  })
+  @IsOptional()
+  @IsInList([...METHODS, 'DEPOSIT'])
   method?: string
   @ApiPropertyOptional({ enum: ['web', 'pos', 'offline'] })
   @IsOptional()
@@ -239,16 +246,24 @@ class ListQuery {
   @IsString()
   @MaxLength(100)
   product?: string
-  @ApiPropertyOptional({ description: 'Kênh bán (vòng 5)' }) @IsOptional() @IsUuidStr() saleChannelId?: string
-  @ApiPropertyOptional({ description: 'Người tạo / thu ngân (vòng 5)' })
+  @ApiPropertyOptional({ description: 'Kênh bán (vòng 5) — 1 hoặc nhiều id cách dấu phẩy' })
   @IsOptional()
-  @IsUuidStr()
+  @IsUuidList()
+  saleChannelId?: string
+  @ApiPropertyOptional({ description: 'Người tạo / thu ngân (vòng 5) — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
   createdBy?: string
   @ApiPropertyOptional({ enum: ['yes', 'no'], description: 'Có / không có phiếu trả hàng (vòng 5)' })
   @IsOptional()
   @IsIn(['yes', 'no'])
   returned?: 'yes' | 'no'
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() priceBookId?: string
+  @ApiPropertyOptional({
+    description: 'Bảng giá — 1 hoặc nhiều id cách dấu phẩy; `general` = bảng giá chung',
+  })
+  @IsOptional()
+  @Matches(/^(general|[0-9a-f-]{36})(,(general|[0-9a-f-]{36})){0,49}$/i)
+  priceBookId?: string
   @ApiPropertyOptional({ description: 'Vòng 7: nhiều chi nhánh — id cách dấu phẩy hoặc `all`' })
   @IsOptional()
   @Matches(/^(all|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99})$/i)
@@ -412,8 +427,18 @@ class ReturnListQuery {
   @IsOptional()
   @Matches(/^(BY_INVOICE|QUICK|EXCHANGE|DELIVERY_RETURN)(,(BY_INVOICE|QUICK|EXCHANGE|DELIVERY_RETURN))*$/)
   type?: string
-  @ApiPropertyOptional({ description: 'H10: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
-  @ApiPropertyOptional({ description: 'H10: người nhận trả' }) @IsOptional() @IsUuidStr() receivedBy?: string
+  @ApiPropertyOptional({ description: 'H10: người tạo (1 hoặc nhiều, cách dấu phẩy)' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ description: 'H10: người nhận trả (1 hoặc nhiều, cách dấu phẩy)' })
+  @IsOptional()
+  @IsUuidList()
+  receivedBy?: string
+  @ApiPropertyOptional({ description: 'Kênh bán của hóa đơn gốc (1 hoặc nhiều, cách dấu phẩy)' })
+  @IsOptional()
+  @IsUuidList()
+  saleChannelId?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }

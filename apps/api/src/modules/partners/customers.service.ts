@@ -17,6 +17,7 @@ import {
   decodeCursor,
   encodeCursor,
   newId,
+  idList,
   pageLimit,
 } from '../platform'
 
@@ -154,8 +155,19 @@ export interface CustomerListQuery {
   debtTo?: string
   netFrom?: string
   netTo?: string
+  /** Lọc nhiều điều kiện (như KiotViet): người tạo (1 hoặc nhiều), ngày giao dịch cuối, số ngày nợ từ – tới. */
+  createdBy?: string
+  lastFrom?: string
+  lastTo?: string
+  debtDaysFrom?: string
+  debtDaysTo?: string
   cursor?: string
   limit?: string
+}
+
+/** Mốc 0 giờ (UTC) của ngày theo giờ Việt Nam — để so ngày, không để tính tiền. */
+function vnDay(d: Date): number {
+  return Date.parse(new Date(d.getTime() + 7 * 3_600_000).toISOString().slice(0, 10))
 }
 
 @Injectable()
@@ -198,8 +210,8 @@ export class CustomersService {
       `SELECT c.id FROM customers c WHERE c.branch_id = ANY($1::uuid[]) AND c.deleted_at IS NULL AND c.merged_into_id IS NULL
          AND ($2::text IS NULL OR c.code ILIKE '%' || $2 || '%' OR c.name ILIKE '%' || $2 || '%' OR c.phone LIKE '%' || $2 || '%'
               OR c.sub_phone LIKE '%' || $2 || '%')
-         AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = $3 AND NOT m.removed))
-         AND ($4::uuid IS NULL OR c.owner_user_id = $4)
+         AND ($3::uuid[] IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = ANY($3) AND NOT m.removed))
+         AND ($4::uuid[] IS NULL OR c.owner_user_id = ANY($4))
          AND ($5::text IS NULL OR $5 = 'ALL' OR c.status = $5)
          AND (NOT $6::bool OR c.owner_user_id IS NULL OR c.owner_user_id = $7 OR c.phone = $2)
          AND ($8::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $8)
@@ -207,12 +219,13 @@ export class CustomersService {
          AND ($10::int IS NULL OR EXTRACT(MONTH FROM c.birth_date) = $10)
          AND ($11::text IS NULL OR c.gender = $11)
          AND ($12::text IS NULL OR c.type = $12)
+         AND ($13::uuid[] IS NULL OR c.created_by = ANY($13))
        ORDER BY ${order}`,
       [
         branchIds,
         q.q?.trim() || null,
-        q.groupId ?? null,
-        q.ownerUserId ?? null,
+        idList(q.groupId),
+        idList(q.ownerUserId),
         q.status ?? 'ACTIVE',
         ownerMode,
         a.userId,
@@ -221,22 +234,49 @@ export class CustomersService {
         q.birthMonth ? Number.parseInt(q.birthMonth, 10) : null,
         q.gender || null,
         q.type || null,
+        idList(q.createdBy),
       ],
     )
     // B2: lọc theo chỉ số (nợ, tổng bán trừ trả) — đọc qua PartnerQuery của bộ ghi sổ.
     let ids = r.rows.map((x) => x.id)
-    const byStats = q.withDebt || q.debtFrom || q.debtTo || q.netFrom || q.netTo
+    const byStats =
+      q.withDebt ||
+      q.debtFrom ||
+      q.debtTo ||
+      q.netFrom ||
+      q.netTo ||
+      q.lastFrom ||
+      q.lastTo ||
+      q.debtDaysFrom ||
+      q.debtDaysTo
     const first = !cur
     const st = byStats || first ? await PartnerQuery.customerStats(this.pool, ids) : null
     if (st && byStats) {
       const inRange = (v: ReturnType<typeof toD>, from?: string, to?: string) =>
         (!from || v.gte(from)) && (!to || v.lte(to))
+      // Ngày giao dịch cuối / số ngày nợ tính theo ngày Việt Nam (như cột "Số ngày nợ").
+      const today = vnDay(new Date())
+      // Hai mốc đều là 0 giờ UTC nên hiệu chia hết cho 1 ngày.
+      const days = (d: Date | null) => (d ? (today - vnDay(d)) / 86_400_000 : null)
+      const dayIn = (d: Date | null, from?: string, to?: string) => {
+        if (!from && !to) return true
+        if (!d) return false
+        const k = vnDay(d)
+        return (!from || k >= Date.parse(from)) && (!to || k <= Date.parse(to))
+      }
+      const intIn = (n: number | null, from?: string, to?: string) => {
+        if (!from && !to) return true
+        if (n === null) return false
+        return (!from || n >= Number.parseInt(from, 10)) && (!to || n <= Number.parseInt(to, 10))
+      }
       ids = ids.filter((id) => {
         const x = st.get(id)!
         return (
           (!q.withDebt || !x.debt.isZero()) &&
           inRange(x.debt, q.debtFrom, q.debtTo) &&
-          inRange(x.totalNet, q.netFrom, q.netTo)
+          inRange(x.totalNet, q.netFrom, q.netTo) &&
+          dayIn(x.lastPurchaseAt, q.lastFrom, q.lastTo) &&
+          intIn(x.debt.gt(0) ? days(x.oldestOpenDebtAt) : null, q.debtDaysFrom, q.debtDaysTo)
         )
       })
     }

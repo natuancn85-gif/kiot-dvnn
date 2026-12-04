@@ -20,6 +20,7 @@ import {
   POSTING_ENGINE,
   PlatformCodes,
   SettingsService,
+  idList,
 } from '../platform'
 import { type ReceiptCostInput, type ReceiptLineInput, computeReceipt } from './calc'
 import { type PurchaseDoc, purchaseReceiptHandler, writeReceipt } from './handler'
@@ -574,9 +575,9 @@ export class PurchaseReceiptsService implements OnModuleInit {
               OR r.supplier_invoice_no ILIKE '%' || $5 || '%'
               OR EXISTS (SELECT 1 FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id
                          WHERE l.receipt_id = r.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
-         AND ($6::uuid IS NULL OR r.supplier_id = $6)
-         AND ($7::uuid IS NULL OR r.created_by = $7)
-         AND ($8::uuid IS NULL OR r.received_by = $8)
+         AND ($6::uuid[] IS NULL OR r.supplier_id = ANY($6))
+         AND ($7::uuid[] IS NULL OR r.created_by = ANY($7))
+         AND ($8::uuid[] IS NULL OR r.received_by = ANY($8))
          AND ($9::text IS NULL OR r.supplier_invoice_no ILIKE '%' || $9 || '%')`
     const params = [
       a.branchId,
@@ -584,9 +585,9 @@ export class PurchaseReceiptsService implements OnModuleInit {
       q.to ?? null,
       q.status || null,
       q.q || null,
-      q.supplierId ?? null,
-      q.createdBy || null,
-      q.receivedBy || null,
+      idList(q.supplierId),
+      idList(q.createdBy),
+      idList(q.receivedBy),
       q.supplierInvoiceNo?.trim() || null,
     ]
     const r = await this.pool.query(

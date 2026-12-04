@@ -46,6 +46,8 @@ import {
   type AuthContext,
   CurrentAuth,
   IsDecimalString,
+  IsInList,
+  IsUuidList,
   IsUuidStr,
   PermissionService,
   Public,
@@ -182,11 +184,17 @@ class BranchIdsDto {
 }
 class ProductQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() brandId?: string
-  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
+  @ApiPropertyOptional({ description: 'Nhóm hàng (gồm nhóm con) — 1 hoặc nhiều id cách dấu phẩy' })
   @IsOptional()
-  @IsIn(['GOODS', 'SERVICE', 'COMBO'])
+  @IsUuidList()
+  categoryId?: string
+  @ApiPropertyOptional({ description: 'Thương hiệu — 1 hoặc nhiều id cách dấu phẩy' })
+  @IsOptional()
+  @IsUuidList()
+  brandId?: string
+  @ApiPropertyOptional({ description: 'Loại hàng — 1 hoặc nhiều: GOODS, SERVICE, COMBO' })
+  @IsOptional()
+  @IsInList(['GOODS', 'SERVICE', 'COMBO'])
   type?: string
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE', 'ALL'] })
   @IsOptional()
@@ -198,10 +206,14 @@ class ProductQuery {
   @IsIn(['in', 'out', 'below_min', 'above_max'])
   stock?: 'in' | 'out' | 'below_min' | 'above_max'
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) includeUnits?: string
-  @ApiPropertyOptional({ description: 'Hàng đã nhập từ NCC này (vòng 5)' })
+  @ApiPropertyOptional({ description: 'Hàng đã nhập từ NCC này (vòng 5) — 1 hoặc nhiều id' })
   @IsOptional()
-  @IsUuidStr()
+  @IsUuidList()
   supplierId?: string
+  @ApiPropertyOptional({ description: 'Vị trí (kệ) ở chi nhánh đang làm — 1 hoặc nhiều id' })
+  @IsOptional()
+  @IsUuidList()
+  shelfId?: string
   @ApiPropertyOptional({ description: 'Tạo từ ngày (YYYY-MM-DD)' })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

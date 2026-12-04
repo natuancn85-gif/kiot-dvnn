@@ -51,5 +51,13 @@ export { InvariantsService, type InvariantRunDto } from './cost/invariants.servi
 export { newId, isUuid } from './common/ids'
 export { checkDraftVersion, draftUpdatedAt, type DraftTable } from './common/draft-version'
 export { decodeCursor, encodeCursor, pageLimit, toPage, type Page } from './common/pagination'
-export { IsDecimalString, IsUuidStr, UuidPipe, validationExceptionFactory } from './common/validation'
+export {
+  IsDecimalString,
+  IsInList,
+  IsUuidList,
+  IsUuidStr,
+  UuidPipe,
+  idList,
+  validationExceptionFactory,
+} from './common/validation'
 export { toErrorBody } from './common/error.filter'

@@ -8,6 +8,7 @@ import type {
   PartnerHistoryRowDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -29,6 +30,7 @@ import {
 import { toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { DebtAdjustDialog, DebtPaymentDialog, type PartnerRef } from '../cashbook/DebtActions'
 import { saveBlob } from '../catalog/shared'
@@ -657,7 +659,11 @@ export function CustomersPage() {
   const toast = useToast()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('ACTIVE')
-  const [groupId, setGroupId] = useState('')
+  // Lọc nhiều điều kiện (như KiotViet): nhóm khách, người tạo, người phụ trách chọn nhiều.
+  const [groupIds, setGroupIds] = useState<string[]>([])
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [owners, setOwners] = useState<string[]>([])
+  const users = useBranchUsers()
   const [branch, setBranch] = useState('')
   const [withDebt, setWithDebt] = useState(false)
   // Vòng 6 (KV-035): sắp xếp + bộ lọc thêm.
@@ -673,6 +679,10 @@ export function CustomersPage() {
     debtTo: '',
     netFrom: '',
     netTo: '',
+    lastFrom: '',
+    lastTo: '',
+    debtDaysFrom: '',
+    debtDaysTo: '',
   })
   const setF = (k: keyof typeof x, v: string) => setX((o) => ({ ...o, [k]: v }))
   const [groups, setGroups] = useState<CustomerGroupDto[]>([])
@@ -686,10 +696,31 @@ export function CustomersPage() {
       .catch(() => setGroups([]))
   }, [s.branchId])
   const extra = Object.fromEntries(Object.entries(x).filter(([, v]) => v !== ''))
-  const filter = { q, status, groupId, branchId: branch, withDebt: withDebt ? 'true' : '', sort, ...extra }
+  const filter = {
+    q,
+    status,
+    groupId: groupIds.join(','),
+    createdBy: createdBy.join(','),
+    ownerUserId: owners.join(','),
+    branchId: branch,
+    withDebt: withDebt ? 'true' : '',
+    sort,
+    ...extra,
+  }
   const page = usePage<CustomerDto>(
     (cursor) => api.get<Page<CustomerDto>>('/api/v1/partners/customers', { ...filter, cursor }),
-    [q, status, groupId, branch, withDebt, sort, JSON.stringify(x), s.branchId],
+    [
+      q,
+      status,
+      groupIds.join(','),
+      createdBy.join(','),
+      owners.join(','),
+      branch,
+      withDebt,
+      sort,
+      JSON.stringify(x),
+      s.branchId,
+    ],
   )
   const showDebt = s.can('partners.customer.debt.view')
   const sums = page.sums
@@ -762,19 +793,12 @@ export function CustomersPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Nhóm"
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-            >
-              <option value="">Mọi nhóm</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelect
+              label="Nhóm"
+              options={groups.map((g) => ({ value: g.id, label: g.name }))}
+              value={groupIds}
+              onChange={setGroupIds}
+            />
             <select
               className="k-select"
               aria-label="Trạng thái"
@@ -886,6 +910,48 @@ export function CustomersPage() {
                   tới
                   <MoneyInput aria-label="Tổng bán tới" value={x.netTo} onChange={(v) => setF('netTo', v)} />
                 </label>
+                <label className="k-muted">
+                  Giao dịch cuối từ
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Giao dịch cuối từ ngày"
+                    value={x.lastFrom}
+                    onChange={(e) => setF('lastFrom', e.target.value)}
+                  />
+                  đến
+                  <input
+                    type="date"
+                    className="k-input"
+                    aria-label="Giao dịch cuối đến ngày"
+                    value={x.lastTo}
+                    onChange={(e) => setF('lastTo', e.target.value)}
+                  />
+                </label>
+                {showDebt && (
+                  <label className="k-muted">
+                    Số ngày nợ từ
+                    <input
+                      className="k-input"
+                      style={{ width: 70 }}
+                      inputMode="numeric"
+                      aria-label="Số ngày nợ từ"
+                      value={x.debtDaysFrom}
+                      onChange={(e) => setF('debtDaysFrom', e.target.value.replace(/\D/g, '').slice(0, 5))}
+                    />
+                    tới
+                    <input
+                      className="k-input"
+                      style={{ width: 70 }}
+                      inputMode="numeric"
+                      aria-label="Số ngày nợ tới"
+                      value={x.debtDaysTo}
+                      onChange={(e) => setF('debtDaysTo', e.target.value.replace(/\D/g, '').slice(0, 5))}
+                    />
+                  </label>
+                )}
+                <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+                <UserMultiSelect label="Người phụ trách" users={users} value={owners} onChange={setOwners} />
               </div>
             )}
           </>
