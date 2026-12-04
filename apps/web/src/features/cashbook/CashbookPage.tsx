@@ -206,7 +206,11 @@ function CashDocForm({
       setBusy(false)
     }
   }
-  const title = `${edit ? `Sửa ${edit.code}` : docType === 'PT' ? 'Lập phiếu thu' : 'Lập phiếu chi'}`
+  const title = edit
+    ? `Sửa phiếu ${docType === 'PT' ? 'thu' : 'chi'} ${edit.code}`
+    : docType === 'PT'
+      ? 'Lập phiếu thu'
+      : 'Lập phiếu chi'
   return (
     <Modal
       open
@@ -232,70 +236,76 @@ function CashDocForm({
       }
     >
       <ErrorBanner error={err} />
-      <SelectField
-        label="Quỹ"
-        value={f.fundId}
-        onChange={(v) => set('fundId', v)}
-        options={funds.map((x) => ({ value: x.id, label: x.name }))}
-      />
-      <SelectField
-        label={docType === 'PT' ? 'Loại thu' : 'Loại chi'}
-        value={f.voucherTypeId}
-        onChange={(v) => {
-          set('voucherTypeId', v)
-          set('businessResult', myTypes.find((t) => t.id === v)?.defaultBusinessResult ?? false)
-        }}
-        options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
-      />
-      {s.can('cashbook.fund.manage') && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <TextField
-            label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
-            value={newType}
-            onChange={setNewType}
-          />
-          <Button size="sm" disabled={!newType.trim()} onClick={() => void addType()}>
-            Thêm loại
-          </Button>
-        </div>
-      )}
-      <Field label="Số tiền">
-        <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
-      </Field>
-      <SelectField
-        label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
-        value={f.partnerType}
-        onChange={(v) => set('partnerType', v)}
-        options={PARTNER_TYPES}
-      />
-      {f.partnerType === 'SUPPLIER' && (
+      <div className="k-form-grid">
         <SelectField
-          label="Nhà cung cấp"
-          value={f.partnerId}
-          onChange={(v) => {
-            set('partnerId', v)
-            set('payerPayeeName', suppliers.find((x) => x.id === v)?.name ?? '')
-          }}
-          placeholder="— chọn —"
-          options={suppliers.map((x) => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
+          label="Quỹ"
+          value={f.fundId}
+          onChange={(v) => set('fundId', v)}
+          options={funds.map((x) => ({ value: x.id, label: x.name }))}
         />
-      )}
-      <TextField
-        label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
-        value={f.payerPayeeName}
-        onChange={(v) => set('payerPayeeName', v)}
-      />
-      <Checkbox
-        label="Hạch toán vào kết quả kinh doanh"
-        checked={f.businessResult}
-        onChange={(v) => set('businessResult', v)}
-      />
-      <TextField label="Ghi chú" value={f.note} onChange={(v) => set('note', v)} />
-      {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
-        <p className="k-muted">
-          Phiếu này không trừ công nợ. Muốn trả / thu nợ, mở đối tác và bấm "Thanh toán".
-        </p>
-      )}
+        <SelectField
+          label={docType === 'PT' ? 'Loại thu' : 'Loại chi'}
+          value={f.voucherTypeId}
+          onChange={(v) => {
+            set('voucherTypeId', v)
+            set('businessResult', myTypes.find((t) => t.id === v)?.defaultBusinessResult ?? false)
+          }}
+          options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
+        />
+        {s.can('cashbook.fund.manage') && (
+          <div className="k-form-grid__full k-inline-add">
+            <TextField
+              label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
+              value={newType}
+              onChange={setNewType}
+            />
+            <Button size="sm" disabled={!newType.trim()} onClick={() => void addType()}>
+              Thêm loại
+            </Button>
+          </div>
+        )}
+        <Field label="Số tiền">
+          <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
+        </Field>
+        <SelectField
+          label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
+          value={f.partnerType}
+          onChange={(v) => set('partnerType', v)}
+          options={PARTNER_TYPES}
+        />
+        {f.partnerType === 'SUPPLIER' && (
+          <SelectField
+            label="Nhà cung cấp"
+            value={f.partnerId}
+            onChange={(v) => {
+              set('partnerId', v)
+              set('payerPayeeName', suppliers.find((x) => x.id === v)?.name ?? '')
+            }}
+            placeholder="— chọn —"
+            options={suppliers.map((x) => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
+          />
+        )}
+        <TextField
+          label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
+          value={f.payerPayeeName}
+          onChange={(v) => set('payerPayeeName', v)}
+        />
+        <div className="k-form-grid__full">
+          <Checkbox
+            label="Hạch toán vào kết quả kinh doanh"
+            checked={f.businessResult}
+            onChange={(v) => set('businessResult', v)}
+          />
+        </div>
+        <div className="k-form-grid__full">
+          <TextField label="Ghi chú" value={f.note} onChange={(v) => set('note', v)} />
+        </div>
+        {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
+          <p className="k-muted">
+            Phiếu này không trừ công nợ. Muốn trả / thu nợ, mở đối tác và bấm "Thanh toán".
+          </p>
+        )}
+      </div>
     </Modal>
   )
 }

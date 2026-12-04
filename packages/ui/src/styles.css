@@ -1185,12 +1185,58 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
     0 2px 6px rgba(17, 24, 52, 0.06),
     0 24px 48px rgba(17, 24, 52, 0.16),
     0 60px 120px rgba(30, 64, 175, 0.14);
-  max-height: 88vh;
+  /* Đầu + chân hộp đứng yên, chỉ thân hộp cuộn; cao tối đa gần hết màn hình. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 5vh - 24px);
   transform-origin: 50% 30%;
-  animation: k-modal-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* backwards: hết hiệu ứng thì không giữ transform (tránh hộp con bị kẹp trong hộp cha). */
+  animation: k-modal-in 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
+.k-modal__head,
+.k-modal__foot {
+  flex: none;
+}
+.k-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+/* Hộp chi tiết phiếu: tận dụng màn hình rộng (74% bề rộng, tối thiểu 1040px, tối đa 1720px). */
 .k-modal--wide {
-  width: min(1040px, 96vw);
+  width: min(max(1040px, 74vw), 1720px, calc(100vw - 48px));
+}
+/* Hộp bị hộp "thay chỗ" (vd. Sửa) phủ lên: ẩn tạm, mở lại khi hộp trên đóng. */
+.k-modal-back.is-covered {
+  animation: k-back-out 160ms ease both;
+  pointer-events: none;
+}
+.k-modal-back.is-covered .k-modal {
+  animation: k-modal-out 160ms var(--k-ease-in-out) both;
+}
+/* Hộp đè (xác nhận): nền mờ nhẹ hơn để thấy hộp phía dưới. */
+.k-modal-back--over {
+  background: rgba(17, 24, 52, 0.22);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Biểu mẫu trong hộp: 2 cột trên màn hình đủ rộng, mục k-form-grid__full chiếm cả hàng. */
+.k-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.k-form-grid > .k-form-grid__full,
+.k-form-grid > .k-alert,
+.k-form-grid > p {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .k-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .k-modal-back.is-closing {
   animation: k-back-out 180ms ease both;
@@ -1384,5 +1430,32 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   .k-modal-back,
   .k-modal__body > * {
     animation: none !important;
+  }
+}
+/* Ô "thêm nhanh" (vd. thêm loại thu / chi) trong biểu mẫu: ô nhập giãn hết hàng, nút nằm cùng dòng. */
+.k-inline-add {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.k-inline-add > .k-field {
+  flex: 1;
+}
+.k-inline-add > .k-btn {
+  margin-bottom: 10px;
+  height: 34px;
+}
+/* Màn hình rất rộng (≥ 1800px): chữ trong hộp to hơn một bậc cho dễ đọc. */
+@media (min-width: 1800px) {
+  .k-modal {
+    font-size: 15px;
+  }
+  .k-modal__title b {
+    font-size: 26px;
+  }
+  .k-modal .k-table th,
+  .k-modal .k-table td {
+    padding-top: 11px;
+    padding-bottom: 11px;
   }
 }
