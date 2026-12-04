@@ -3,12 +3,13 @@
  * Chỉ dùng số thực để VẼ (vị trí, độ dài); số hiển thị luôn lấy từ chuỗi tiền gốc qua formatMoney.
  * Màu: dãy 1 = màu chính của app; các phần của vòng dùng bảng màu phân loại cố định (không xoay vòng), "khác" màu xám.
  */
-import { type ReactNode, useState } from 'react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
 
 /** Bảng màu phân loại (thứ tự cố định — màu theo vị trí phần, không theo hạng). */
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#6a4ce2']
+// Bảng màu nhóm (thứ tự cố định, không tím) — đã chạy bộ kiểm màu của skill dataviz: đạt cả 6 điều kiện với màu kề nhau.
+export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#a35c2b']
 export const OTHER = '#a8a29e'
 
 const num = (v: string | undefined) => toD(v ?? '0').toNumber()
@@ -146,6 +147,8 @@ export function LineChart({
               strokeLinejoin="round"
               strokeLinecap="round"
               strokeDasharray={s.dashed ? '5 4' : undefined}
+              pathLength={s.dashed ? undefined : 1}
+              className={s.dashed ? 'k-chart__line k-chart__line--dash' : 'k-chart__line'}
             />
           ))}
           {hover !== null &&
@@ -284,7 +287,12 @@ export function HBarList({
   return (
     <ol className="k-hbars" aria-label={title}>
       {bars.map((b, i) => (
-        <li key={b.key} className="k-hbars__row" title={`${b.label}: ${format(b.value)}`}>
+        <li
+          key={b.key}
+          className="k-hbars__row"
+          title={`${b.label}: ${format(b.value)}`}
+          style={{ '--i': i } as CSSProperties}
+        >
           <span className="k-hbars__rank">{i + 1}</span>
           <div className="k-hbars__main">
             <div className="k-hbars__head">
