@@ -101,6 +101,12 @@ const TaxDeclarationsPage = lazy(() =>
 const TaxSettingsPage = lazy(() =>
   import('./accounting/TaxSettingsPage').then((m) => ({ default: m.TaxSettingsPage })),
 )
+// NV1 (CR-038): nhân viên.
+const EmployeesPage = lazy(() => import('./hr/EmployeesPage').then((m) => ({ default: m.EmployeesPage })))
+const SchedulePage = lazy(() => import('./hr/TimekeepingPage').then((m) => ({ default: m.SchedulePage })))
+const TimesheetPage = lazy(() => import('./hr/TimekeepingPage').then((m) => ({ default: m.TimesheetPage })))
+const PaysheetsPage = lazy(() => import('./hr/PaysheetsPage').then((m) => ({ default: m.PaysheetsPage })))
+const CommissionPage = lazy(() => import('./hr/CommissionPage').then((m) => ({ default: m.CommissionPage })))
 
 export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/products': <ProductsPage />,
@@ -149,4 +155,9 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/accounting/books': <TaxBooksPage />,
   '/accounting/declarations': <TaxDeclarationsPage />,
   '/accounting/tax-settings': <TaxSettingsPage />,
+  '/employees': <EmployeesPage />,
+  '/employees/schedule': <SchedulePage />,
+  '/employees/timesheet': <TimesheetPage />,
+  '/employees/paysheets': <PaysheetsPage />,
+  '/employees/commission': <CommissionPage />,
 }

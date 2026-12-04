@@ -4,6 +4,7 @@ import { HealthController } from './health/health.controller'
 import { AccountingModule } from './modules/accounting'
 import { CashbookModule } from './modules/cashbook'
 import { CatalogModule } from './modules/catalog'
+import { HrModule } from './modules/hr'
 import { InventoryModule } from './modules/inventory'
 import { PartnersModule } from './modules/partners'
 import { PromotionsModule } from './modules/promotions'
@@ -27,6 +28,7 @@ import { SyncModule } from './modules/sync'
     SyncModule,
     ReportsModule,
     AccountingModule,
+    HrModule,
   ],
   controllers: [HealthController],
 })

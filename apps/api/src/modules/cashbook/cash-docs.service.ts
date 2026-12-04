@@ -43,6 +43,9 @@ export interface CashDocInput {
   note?: string | null
   allocationMode?: AllocationMode
   allocations?: AllocationInput[]
+  /** Chứng từ gốc của phiếu (vd. 'PAYSLIP' — chi lương từ module Nhân viên, CR-038). Không nhận từ API sổ quỹ. */
+  relatedDocType?: string | null
+  relatedDocId?: string | null
 }
 
 const HANDLERS = { PT: cashDocHandler('PT'), PC: cashDocHandler('PC') }
@@ -118,6 +121,8 @@ export class CashDocsService implements OnModuleInit {
       allocationMode: mode,
       allocations: b.allocations ?? [],
       blockOverdraft: await this.settings.get<boolean>('block_cash_overdraft'),
+      relatedDocType: b.relatedDocType ?? null,
+      relatedDocId: b.relatedDocId ?? null,
       note: b.note ?? null,
       clientUuid,
       createdBy: a.userId,
@@ -162,6 +167,8 @@ export class CashDocsService implements OnModuleInit {
       throw new DomainError('VALIDATION_FAILED', 'Không đổi phiếu thu thành phiếu chi')
     if (old.relatedDocType === 'FUND_TRANSFER')
       throw new DomainError('VALIDATION_FAILED', 'Phiếu chuyển quỹ: hủy rồi lập phiếu mới')
+    if (old.relatedDocType === 'PAYSLIP')
+      throw new DomainError('VALIDATION_FAILED', 'Phiếu chi lương: hủy rồi thanh toán lại ở Bảng lương')
     const doc = await this.buildCashDoc(a, clientUuid, b)
     return this.engine.replace(HANDLERS[doc.docType], oldId, doc, this.meta(a, clientUuid))
   }
@@ -292,6 +299,21 @@ export class CashDocsService implements OnModuleInit {
       cancelLinkedVouchers: true,
       deviceId: a.deviceId,
     })
+  }
+
+  /**
+   * Tổng tiền phiếu chưa hủy theo chứng từ gốc (CR-038: số đã trả của phiếu lương). Phiếu hủy ở sổ quỹ tự không tính.
+   * Trả Map id chứng từ gốc → tổng (chuỗi).
+   */
+  async paidByRelated(relatedDocType: string, ids: readonly string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map()
+    const r = await this.pool.query<{ id: string; total: string }>(
+      `SELECT related_doc_id AS id, SUM(CASE WHEN doc_type = 'PC' THEN amount ELSE -amount END)::text AS total
+         FROM cash_docs WHERE related_doc_type = $1 AND related_doc_id = ANY($2::uuid[]) AND status = 'COMPLETED'
+        GROUP BY related_doc_id`,
+      [relatedDocType, ids],
+    )
+    return new Map(r.rows.map((x) => [x.id, x.total]))
   }
 
   async get(id: string) {
