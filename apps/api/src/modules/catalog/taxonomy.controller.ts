@@ -10,6 +10,7 @@ import {
   CurrentAuth,
   IsUuidStr,
   RequirePermission,
+  Trim,
   UuidPipe,
   newId,
 } from '../platform'
@@ -23,7 +24,7 @@ class CategoryDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) sortOrder?: number
 }
 class NameDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
 }
 
 export interface CategoryNode {

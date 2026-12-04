@@ -3,8 +3,9 @@
  * Tiền / SL / giá nhận dạng CHUỖI số thập phân (IsDecimalString) — không bao giờ number.
  */
 import { type ArgumentMetadata, Injectable, type PipeTransform, ValidationPipe } from '@nestjs/common'
-import { DomainError } from '@kiot/contracts'
+import { DomainError, fieldLabel } from '@kiot/contracts'
 import type { ValidationError } from 'class-validator'
+import { Transform } from 'class-transformer'
 import { Matches, type ValidationOptions } from 'class-validator'
 import { UUID_RE } from './ids'
 
@@ -71,8 +72,25 @@ function flatten(errs: ValidationError[], parent = ''): Record<string, string[]>
   return out
 }
 
-export const validationExceptionFactory = (errs: ValidationError[]) =>
-  new DomainError('VALIDATION_FAILED', 'Dữ liệu không hợp lệ', { fields: flatten(errs) })
+/**
+ * CR-044 (thử 100 lần T7): câu báo nêu ô sai bằng tiếng Việt ("Giá bán: phải là số ≥ 0…"), không chỉ "Dữ liệu không
+ * hợp lệ" + tên trường tiếng Anh. Chi tiết từng trường vẫn ở details.fields (giao diện hiện danh sách).
+ */
+export const validationExceptionFactory = (errs: ValidationError[]) => {
+  const fields = flatten(errs)
+  const parts = Object.entries(fields).flatMap(([k, msgs]) => {
+    const last = k.split('.').pop() ?? k
+    return msgs.map((m) => `${fieldLabel(k)}: ${m.startsWith(`${last} `) ? m.slice(last.length + 1) : m}`)
+  })
+  const head = parts.slice(0, 3).join('; ') + (parts.length > 3 ? ` (và ${parts.length - 3} lỗi khác)` : '')
+  return new DomainError(
+    'VALIDATION_FAILED',
+    parts.length ? `Dữ liệu không hợp lệ — ${head}` : 'Dữ liệu không hợp lệ',
+    {
+      fields,
+    },
+  )
+}
 
 export const createValidationPipe = () =>
   new ValidationPipe({
@@ -91,7 +109,8 @@ export function IsDecimalString(
   const scale = opts.maxScale ?? 4
   const frac = scale > 0 ? `(\\.\\d{1,${scale}})?` : ''
   const re = new RegExp(`^${opts.allowNegative ? '-?' : ''}\\d{1,15}${frac}$`)
-  const msg = scale > 0 ? `chuỗi số thập phân (tối đa ${scale} số lẻ)` : 'số nguyên (dạng chuỗi)'
+  const sign = opts.allowNegative ? '' : ' không âm'
+  const msg = scale > 0 ? `số${sign} (tối đa ${scale} số lẻ)` : `số nguyên${sign}`
   return Matches(re, { message: `$property phải là ${msg}`, ...vo })
 }
 
@@ -140,3 +159,7 @@ export class UuidPipe implements PipeTransform<string, string> {
     return v
   }
 }
+
+/** CR-044 (T7): bỏ khoảng trắng đầu / cuối trước khi kiểm — "   " không lọt qua @IsNotEmpty() thành tên rỗng. */
+export const Trim = () =>
+  Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))

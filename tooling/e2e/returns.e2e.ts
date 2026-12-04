@@ -164,3 +164,26 @@ test('web: trả hàng nhập NHANH (không theo phiếu nhập) — kho mặc �
   expect(r.code).toMatch(/^THN/)
   expect(r.supplierName ?? r.supplier?.name).toBe(supName)
 })
+
+test('máy bán: gõ SL trả rồi bấm F9 NGAY (tiền hoàn chưa tính xong) → vẫn lập phiếu, không bị nuốt phím (CR-044, T8)', async ({
+  page,
+}) => {
+  const inv = await sellOne(P.shirt!.id, '1', '300000')
+  await page.addInitScript(() => localStorage.setItem('kiot.pos.autoPrint', '0'))
+  await page.goto(POS)
+  await page.getByLabel('Tên đăng nhập').fill('thungan')
+  await page.getByLabel('Mật khẩu').fill('123456')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('combobox', { name: 'Tìm hàng' })).toBeEnabled({ timeout: 30_000 })
+  await ensureShiftOpen(page)
+  await page.getByRole('button', { name: 'Trả hàng' }).click()
+  await page.getByRole('textbox', { name: 'Tìm hóa đơn cần trả' }).fill(inv.code)
+  await expect(page.getByRole('button', { name: `Chọn ${inv.code}` })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'SL trả dòng 1' })).toBeFocused()
+  await page.keyboard.type('1')
+  await page.keyboard.press('F9') // ngay lập tức — báo giá còn đang chờ 200 ms
+  await expect(page.getByText(/Đã lập TH\S+/)).toBeVisible()
+  const ret = (await call('GET', `/api/v1/sales/returns?q=${inv.code}`)).items[0]
+  expect(ret.code).toMatch(/^TH/)
+})

@@ -233,7 +233,7 @@ export class PostingEngine {
   private async run(
     command: 'POST' | 'CANCEL' | 'REPLACE' | 'TIME_CHANGE',
     docType: string,
-    meta: { clientUuid: string; actorId: string; deviceId?: string; deviceSeq?: number },
+    meta: { clientUuid: string; actorId: string; deviceId?: string; deviceSeq?: number; bodyHash?: string },
     payload: unknown,
     _branchId: string | undefined,
     fn: (tx: Tx) => Promise<PostResult>,
@@ -247,8 +247,9 @@ export class PostingEngine {
         // Chống trùng (12 §2.3): bản ghi chèn trong CÙNG giao dịch → lệnh trùng đến song song phải chờ,
         // giao dịch đầu commit thì đọc được kết quả cũ; giao dịch đầu lỗi thì lệnh sau được làm lại từ đầu.
         const ins = await tx.query(
-          `INSERT INTO processed_client_events(client_uuid, device_id, device_seq, actor_id, command, doc_type, status, request_hash)
-           VALUES ($1,$2,$3,$4,$5,$6,'IN_PROGRESS',$7) ON CONFLICT (client_uuid) DO NOTHING RETURNING client_uuid`,
+          `INSERT INTO processed_client_events(client_uuid, device_id, device_seq, actor_id, command, doc_type, status, request_hash,
+             body_hash)
+           VALUES ($1,$2,$3,$4,$5,$6,'IN_PROGRESS',$7,$8) ON CONFLICT (client_uuid) DO NOTHING RETURNING client_uuid`,
           [
             meta.clientUuid,
             meta.deviceId ?? null,
@@ -257,6 +258,7 @@ export class PostingEngine {
             command,
             docType,
             hash,
+            meta.bodyHash ?? null,
           ],
         )
         if (!ins.rowCount) {

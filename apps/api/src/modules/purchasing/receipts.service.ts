@@ -371,6 +371,14 @@ export class PurchaseReceiptsService implements OnModuleInit {
     this.need(a, 'purchasing.receipt.cancel')
     const x = await this.row(id)
     this.own(a, x)
+    // CR-044 (T7): hủy lần 2 → "Phiếu đã hủy" (trước đây phiếu tạm đã hủy rơi xuống bộ ghi sổ → 404 lộ id).
+    // Gửi lại đúng lệnh đã xử lý (cùng Idempotency-Key) thì bộ ghi sổ trả kết quả cũ.
+    if (x.status === 'CANCELLED') {
+      const done = await this.pool.query(`SELECT 1 FROM processed_client_events WHERE client_uuid = $1`, [
+        key,
+      ])
+      if (!done.rowCount) throw new DomainError('DOC_STATUS_INVALID', `Phiếu nhập ${x.code as string} đã hủy`)
+    }
     if (x.status === 'DRAFT') {
       await withTx(this.pool, async (tx) => {
         await tx.query(
@@ -420,6 +428,11 @@ export class PurchaseReceiptsService implements OnModuleInit {
     this.need(a, 'purchasing.receipt.update')
     const x = await this.row(id)
     this.own(a, x)
+    if (x.status === 'CANCELLED')
+      throw new DomainError(
+        'DOC_STATUS_INVALID',
+        `Phiếu nhập ${x.code as string} đã hủy — không sửa thông tin được`,
+      )
     await withTx(this.pool, async (tx) => {
       await tx.query(
         `UPDATE purchase_receipts SET note = $2, received_by = $3, supplier_invoice_no = $4, updated_at = now() WHERE id = $1`,

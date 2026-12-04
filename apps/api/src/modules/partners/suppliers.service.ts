@@ -8,6 +8,7 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, toD } from '@kiot/domain-core'
 import { PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import { assertPartnerDeletable } from './delete-rule'
 import {
   AuditService,
   type AuthContext,
@@ -346,6 +347,7 @@ export class SuppliersService {
   /** Xóa = ẩn, giữ giao dịch; tên hiện "{DEL}". SĐT được giải phóng. */
   async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
     const s = await this.get(id, tx)
+    await assertPartnerDeletable(tx, 'SUPPLIER', id, s.code) // CR-044
     await tx.query(
       `UPDATE suppliers SET deleted_at = now(), status = 'INACTIVE', name = name || ' {DEL}', updated_by = $2, updated_at = now() WHERE id = $1`,
       [id, a.userId],
@@ -359,6 +361,40 @@ export class SuppliersService {
       branchId: s.branchId,
       before: s,
     })
+  }
+
+  /** Xóa nhóm NCC (CR-044): không có → NOT_FOUND; còn NCC → phải xác nhận (NCC thành "không nhóm"); ghi lịch sử thao tác. */
+  async removeGroup(
+    tx: DbClient,
+    a: AuthContext,
+    id: string,
+    confirmed = false,
+  ): Promise<{ suppliers: number }> {
+    const g = await tx.query(`SELECT name FROM supplier_groups WHERE id = $1 FOR UPDATE`, [id])
+    if (!g.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy nhóm nhà cung cấp')
+    const n = (
+      await tx.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM suppliers WHERE group_id = $1 AND deleted_at IS NULL`,
+        [id],
+      )
+    ).rows[0]!.n
+    if (n > 0 && !confirmed)
+      throw new DomainError(
+        'ENTITY_IN_USE',
+        `Nhóm "${g.rows[0].name as string}" đang có ${n} nhà cung cấp — xác nhận xóa thì các NCC này thành "không nhóm"`,
+        { suppliers: n },
+      )
+    const moved = await tx.query(`UPDATE suppliers SET group_id = NULL WHERE group_id = $1`, [id])
+    await tx.query(`DELETE FROM supplier_groups WHERE id = $1`, [id])
+    await this.audit.write(tx, a, {
+      module: 'partners',
+      action: 'DELETE',
+      entityType: 'supplier_group',
+      entityId: id,
+      entityCode: g.rows[0].name as string,
+      after: { suppliersUngrouped: moved.rowCount ?? 0 },
+    })
+    return { suppliers: moved.rowCount ?? 0 }
   }
 
   // ───────────── Import / export ─────────────

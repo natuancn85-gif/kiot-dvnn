@@ -56,6 +56,7 @@ export {
   IsInList,
   IsUuidList,
   IsUuidStr,
+  Trim,
   UuidPipe,
   idList,
   validationExceptionFactory,

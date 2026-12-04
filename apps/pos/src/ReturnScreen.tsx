@@ -157,19 +157,37 @@ export function ReturnScreen({
       ...(ex.length ? { exchange: { lines: ex.map((x) => ({ productId: x.product.id, qty: x.qty })) } } : {}),
     }
   }, [inv, qtys, picked, ex, quick, ql, qCust])
+  // CR-044 (thử 100 lần T8): F9 bấm lúc đang tính lại tiền hoàn (nội dung vừa đổi, báo giá chưa về) từng bị bỏ im lặng
+  // → nhớ lệnh "chờ hoàn tất" và tự gửi khi báo giá về; báo giá của nội dung cũ về muộn thì bỏ.
+  const [pending, setPending] = useState(false)
   useEffect(() => {
     setQuote(null)
     if (!body?.lines.length) return
+    let live = true
     const t = setTimeout(
-      () => void api.post<Quote>('/api/v1/sales/returns/quote', body).then(setQuote).catch(setErr),
+      () =>
+        void api
+          .post<Quote>('/api/v1/sales/returns/quote', body)
+          .then((r) => live && setQuote(r))
+          .catch((e) => {
+            if (!live) return
+            setPending(false)
+            setErr(e)
+          }),
       200,
     )
-    return () => clearTimeout(t)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
   }, [body])
   const diff = quote ? toD(quote.difference ?? toD(quote.totals.payable).neg().toString()) : toD(0)
   const submit = async () => {
-    if (!body?.lines.length || !quote || busy) return
+    if (busy) return
+    if (!body?.lines.length) return toast.error('Nhập số lượng hàng trả trước khi hoàn tất')
     if (!online) return toast.error('Mất kết nối — trả hàng cần có mạng')
+    if (!quote) return setPending(true) // đang tính tiền hoàn → gửi ngay khi có số
+    setPending(false)
     setBusy(true)
     setErr(null)
     try {
@@ -189,6 +207,9 @@ export function ReturnScreen({
       setBusy(false)
     }
   }
+  useEffect(() => {
+    if (pending && quote) void submit()
+  }, [pending, quote])
   useHotkeys({
     F7: () => (inv || quick) && setShowEx(true),
     F9: () => void submit(),
@@ -240,7 +261,7 @@ export function ReturnScreen({
         </div>
       )}
       <div className="p-row p-row--big">
-        <span>{diff.gt(0) ? 'Khách trả thêm' : 'Hoàn khách'}</span>
+        <span>{diff.gt(0) ? 'Khách trả thêm' : 'Hoàn khách (tiền mặt)'}</span>
         <span data-testid="return-diff">{formatMoney(diff.abs().toString())}</span>
       </div>
       {diff.gt(0) && (
@@ -258,10 +279,10 @@ export function ReturnScreen({
       <Button
         variant="primary"
         className="p-pay__btn"
-        disabled={busy || !quote || !online}
+        disabled={busy || pending || !body?.lines.length || !online}
         onClick={() => void submit()}
       >
-        {busy ? 'Đang lập phiếu…' : 'Hoàn tất (F9)'}
+        {busy ? 'Đang lập phiếu…' : pending ? 'Đang tính tiền hoàn…' : 'Hoàn tất (F9)'}
       </Button>
     </>
   )

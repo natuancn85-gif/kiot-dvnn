@@ -207,6 +207,184 @@ describe('T4 — trả hàng nhập nhanh', () => {
   })
 })
 
+describe('T6 — xóa đối tác / nhóm NCC', () => {
+  it('NCC còn nợ → chặn; đã có phiếu nhập (nợ 0) → chặn, chỉ ngừng hoạt động; chưa giao dịch → xóa được; xóa lần 2 → 404', async () => {
+    const mk = async (name: string) =>
+      (await T.api('POST', '/api/v1/partners/suppliers', { ...H(), body: { name } })).body
+    const owe = await mk('NCC còn nợ T6')
+    const p = await product('Hàng T6', '9000')
+    const rec = await cmd('POST', PR, {
+      action: 'complete',
+      warehouseId: wh,
+      supplierId: owe.id,
+      lines: [{ productId: p.id, qty: '1', unitPrice: '7000' }],
+    })
+    expect(rec.status).toBe(201)
+    const d1 = await T.api('DELETE', `/api/v1/partners/suppliers/${owe.id}`, H())
+    expect(d1.status).toBe(422)
+    expect(d1.body.message).toMatch(/còn nợ 7\.000đ/)
+    // điều chỉnh nợ về 0 → vẫn có chứng từ → chỉ ngừng hoạt động
+    const adj = await cmd('POST', '/api/v1/cashbook/debt-adjustments', {
+      partnerType: 'SUPPLIER',
+      partnerId: owe.id,
+      newDebt: '0',
+    })
+    expect(adj.status, JSON.stringify(adj.body)).toBe(201)
+    const d2 = await T.api('DELETE', `/api/v1/partners/suppliers/${owe.id}`, H())
+    expect(d2.body.code).toBe('ENTITY_IN_USE')
+    expect(d2.body.message).toContain('Ngừng hoạt động')
+    const fresh = await mk('NCC chưa giao dịch T6')
+    expect((await T.api('DELETE', `/api/v1/partners/suppliers/${fresh.id}`, H())).status).toBe(204)
+    const again = await T.api('DELETE', `/api/v1/partners/suppliers/${fresh.id}`, H())
+    expect(again.status).toBe(404)
+  })
+
+  it('khách đã có hóa đơn → chặn xóa; khách mới → xóa được, lần 2 → 404', async () => {
+    const c = (await T.api('POST', '/api/v1/partners/customers', { ...H(), body: { name: 'Khách xóa T6' } }))
+      .body
+    const p = await product('Hàng khách T6', '9000')
+    await receive([{ productId: p.id, qty: '2', unitPrice: '5000' }])
+    await sell([{ productId: p.id, qty: '1' }], { customerId: c.id })
+    const d = await T.api('DELETE', `/api/v1/partners/customers/${c.id}`, H())
+    expect(d.body.code).toBe('ENTITY_IN_USE')
+    expect(d.body.message).toContain('hóa đơn')
+    const n = (await T.api('POST', '/api/v1/partners/customers', { ...H(), body: { name: 'Khách mới T6' } }))
+      .body
+    expect((await T.api('DELETE', `/api/v1/partners/customers/${n.id}`, H())).status).toBe(204)
+    expect((await T.api('DELETE', `/api/v1/partners/customers/${n.id}`, H())).status).toBe(404)
+  })
+
+  it('nhóm NCC: không có → 404; còn NCC → phải xác nhận; xóa → NCC thành không nhóm + ghi lịch sử', async () => {
+    const none = await T.api('DELETE', `/api/v1/partners/supplier-groups/${randomUUID()}`, H())
+    expect(none.status).toBe(404)
+    const g = (await T.api('POST', '/api/v1/partners/supplier-groups', { ...H(), body: { name: 'Nhóm T6' } }))
+      .body
+    const s1 = (
+      await T.api('POST', '/api/v1/partners/suppliers', {
+        ...H(),
+        body: { name: 'NCC nhóm T6', groupId: g.id },
+      })
+    ).body
+    const ask = await T.api('DELETE', `/api/v1/partners/supplier-groups/${g.id}`, H())
+    expect(ask.body.code).toBe('ENTITY_IN_USE')
+    expect(ask.body.details).toEqual({ suppliers: 1 })
+    expect((await T.api('DELETE', `/api/v1/partners/supplier-groups/${g.id}?confirm=true`, H())).status).toBe(
+      204,
+    )
+    expect((await T.api('GET', `/api/v1/partners/suppliers/${s1.id}`, H())).body.groupId ?? null).toBeNull()
+    const log = await q(
+      `SELECT action FROM audit_logs WHERE entity_type = 'supplier_group' AND entity_id = $1`,
+      [g.id],
+    )
+    expect(log.map((x) => x.action)).toEqual(['DELETE'])
+  })
+})
+
+describe('T7 — mã lỗi / câu báo', () => {
+  it('phiếu nhập: hủy phiếu tạm 2 lần → "đã hủy" (không 404 lộ id); ghi số HĐ NCC vào phiếu đã hủy → chặn', async () => {
+    const p = await product('Hàng T7 nhập', '9000')
+    const d = await cmd('POST', PR, {
+      action: 'draft',
+      warehouseId: wh,
+      supplierId: sup,
+      lines: [{ productId: p.id, qty: '1', unitPrice: '5000' }],
+    })
+    expect(d.status, JSON.stringify(d.body)).toBe(201)
+    expect((await cmd('POST', `${PR}/${d.body.docId}/cancel`, { reason: 'thử' })).status).toBe(200)
+    const again = await cmd('POST', `${PR}/${d.body.docId}/cancel`, { reason: 'thử lần 2' })
+    expect(again.status).toBe(422)
+    expect(again.body).toMatchObject({ code: 'DOC_STATUS_INVALID' })
+    expect(again.body.message).not.toContain(d.body.docId)
+    const info = await T.api('PATCH', `${PR}/${d.body.docId}/info`, {
+      ...H(),
+      body: { supplierInvoiceNo: 'HD-NCC-1' },
+    })
+    expect(info.body.code).toBe('DOC_STATUS_INVALID')
+  })
+
+  it('sửa phiếu đặt đã hủy → "đã hủy" (kiểm trạng thái trước tiền)', async () => {
+    const p = await product('Hàng T7 đặt', '50000')
+    const c = (await T.api('POST', '/api/v1/partners/customers', { ...H(), body: { name: 'Khách đặt T7' } }))
+      .body
+    const o = await cmd('POST', '/api/v1/sales/orders', {
+      customerId: c.id,
+      lines: [{ productId: p.id, qty: '1' }],
+      deposit: { method: 'CASH', amount: '20000' },
+    })
+    expect(o.status, JSON.stringify(o.body)).toBe(201)
+    expect(
+      (await cmd('POST', `/api/v1/sales/orders/${o.body.docId}/cancel`, { reason: 'khách hủy' })).status,
+    ).toBe(200)
+    const u = await T.api('PUT', `/api/v1/sales/orders/${o.body.docId}`, {
+      ...H(),
+      body: { customerId: c.id, lines: [{ productId: p.id, qty: '1', unitPrice: '1000' }] },
+    })
+    expect(u.body.code).toBe('DOC_STATUS_INVALID')
+    expect(u.body.message).toContain('đã hủy')
+  })
+
+  it('kệ tên rỗng → 400; mã hàng khác hoa / thường → trùng; đổi nhóm hàng loạt rỗng / id không có → 400 / 404; câu báo nêu ô bằng tiếng Việt', async () => {
+    const sh = await T.api('POST', '/api/v1/catalog/shelves', { ...H(), body: { name: '   ' } })
+    expect(sh.status).toBe(400)
+    expect(sh.body.message).toContain('Tên')
+    const a = await T.api('POST', '/api/v1/catalog/products', {
+      ...H(),
+      body: { code: 'T7HOA01', name: 'Hàng hoa', categoryId: catId, unitName: 'Cái', basePrice: '1000' },
+    })
+    expect(a.status).toBe(201)
+    const b = await T.api('POST', '/api/v1/catalog/products', {
+      ...H(),
+      body: { code: 't7hoa01', name: 'Hàng thường', categoryId: catId, unitName: 'Cái', basePrice: '1000' },
+    })
+    expect(b.body.code).toBe('DUPLICATE_VALUE')
+    expect(b.body.message).toContain('T7HOA01')
+    // sửa hàng giữ nguyên mã của chính nó → không báo trùng
+    const keep = await T.api('PUT', `/api/v1/catalog/products/${a.body.id}`, {
+      ...H(),
+      body: { code: 'T7HOA01', name: 'Hàng hoa sửa', categoryId: catId, unitName: 'Cái', basePrice: '1200' },
+    })
+    expect(keep.status, JSON.stringify(keep.body)).toBe(200)
+    const e1 = await T.api('POST', '/api/v1/catalog/products/set-category', {
+      ...H(),
+      body: { ids: [], categoryId: catId },
+    })
+    expect(e1.status).toBe(400)
+    const e2 = await T.api('POST', '/api/v1/catalog/products/set-category', {
+      ...H(),
+      body: { ids: [a.body.id, randomUUID()], categoryId: catId },
+    })
+    expect(e2.status).toBe(404)
+    const neg = await T.api('POST', '/api/v1/catalog/products', {
+      ...H(),
+      body: { name: 'Giá âm', categoryId: catId, unitName: 'Cái', basePrice: '-5' },
+    })
+    expect(neg.status).toBe(400)
+    expect(neg.body.message).toMatch(/Giá bán: phải là số không âm/)
+  })
+
+  it('gửi lại cùng Idempotency-Key: cùng nội dung → hóa đơn cũ; nội dung khác → 409 IDEMPOTENCY_KEY_REUSED nêu mã hóa đơn', async () => {
+    const p = await product('Hàng T7 khóa', '10000')
+    await receive([{ productId: p.id, qty: '5', unitPrice: '5000' }])
+    const key = randomUUID()
+    const body = { lines: [{ productId: p.id, qty: '1' }], payments: [{ method: 'CASH', amount: '10000' }] }
+    const r1 = await cmd('POST', INV, body, {}, key)
+    expect(r1.status, JSON.stringify(r1.body)).toBe(201)
+    const r2 = await cmd('POST', INV, body, {}, key)
+    expect(r2.body.docId).toBe(r1.body.docId)
+    const r3 = await cmd(
+      'POST',
+      INV,
+      { lines: [{ productId: p.id, qty: '2' }], payments: [{ method: 'CASH', amount: '20000' }] },
+      {},
+      key,
+    )
+    expect(r3.status).toBe(409)
+    expect(r3.body.code).toBe('IDEMPOTENCY_KEY_REUSED')
+    expect(r3.body.message).toContain(r1.body.code)
+    expect(await onHand(p.id)).toBe('4')
+  })
+})
+
 describe('Kiểm tra số liệu bắt được lỗi nghiệp vụ (CR-044: bất biến 11b, 4c)', () => {
   it('11b: hóa đơn đã hủy còn phiếu trả hiệu lực → báo; 4c: nợ sau phiếu điều chỉnh ≠ số nợ mới → báo', async () => {
     const reg = defaultInvariants()

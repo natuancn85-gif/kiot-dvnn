@@ -483,11 +483,16 @@ export class ProductsService {
   }
 
   // ───────────── Kiểm dữ liệu ─────────────
-  private async validate(tx: DbClient, b: ProductInput, existingIds: string[]) {
+  private async validate(tx: DbClient, b: ProductInput, existingIds: string[], keepCodes: string[] = []) {
     if (b.type === 'COMBO') await this.validateCombo(tx, b, existingIds)
     else if (b.components?.length)
       throw new DomainError('VALIDATION_FAILED', 'Chỉ hàng combo mới có thành phần')
     if (toD(b.basePrice).isNegative()) throw new DomainError('VALIDATION_FAILED', 'Giá bán không được âm')
+    await this.assertCodesFree(
+      tx,
+      [b.code, ...(b.units ?? []).map((u) => u.code)].filter((c) => !c || !keepCodes.includes(c.trim())),
+      existingIds,
+    )
     const cat = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [
       b.categoryId,
     ])
@@ -545,6 +550,28 @@ export class ProductsService {
   }
 
   /** Gói 4: combo = nhiều hàng bán chung 1 giá; không tồn riêng (xuất kho theo thành phần), không đơn vị quy đổi / lô / serial. */
+  /**
+   * CR-044 (T7): mã hàng không phân biệt hoa / thường — "sp002" trùng "SP002" (quét / tìm mã không phân biệt).
+   * Chỉ kiểm lúc tạo / sửa (dữ liệu cũ có thể đã trùng kiểu này nên không đặt ràng buộc CSDL).
+   */
+  private async assertCodesFree(tx: DbClient, codes: (string | null | undefined)[], existingIds: string[]) {
+    const cs = codes.map((c) => c?.trim()).filter((c): c is string => !!c)
+    const lower = cs.map((c) => c.toLowerCase())
+    const dup = lower.find((c, i) => lower.indexOf(c) !== i)
+    if (dup) throw new DomainError('DUPLICATE_VALUE', `Mã hàng "${cs[lower.indexOf(dup)]}" bị nhập 2 lần`)
+    if (!cs.length) return
+    const r = await tx.query<{ code: string; name: string }>(
+      `SELECT code, full_name AS name FROM products WHERE lower(code) = ANY($1::text[]) AND NOT (id = ANY($2::uuid[])) LIMIT 1`,
+      [lower, existingIds],
+    )
+    const x = r.rows[0]
+    if (x)
+      throw new DomainError(
+        'DUPLICATE_VALUE',
+        `Mã hàng ${x.code} đã có (${x.name}) — mã không phân biệt hoa / thường`,
+      )
+  }
+
   private async validateCombo(tx: DbClient, b: ProductInput, existingIds: string[]) {
     const comps = b.components ?? []
     if (!comps.length) throw new DomainError('VALIDATION_FAILED', 'Combo cần ít nhất 1 hàng thành phần')
@@ -750,7 +777,12 @@ export class ProductsService {
     if (b.type && b.type !== before.type)
       throw new DomainError('VALIDATION_FAILED', 'Không đổi loại hàng sau khi tạo')
     const unitIds = before.units.map((u) => u.id)
-    await this.validate(tx, { ...b, type: before.type }, [id, ...unitIds])
+    await this.validate(
+      tx,
+      { ...b, type: before.type },
+      [id, ...unitIds],
+      [before.code, ...before.units.map((u) => u.code)],
+    )
     await tx.query(`SELECT 1 FROM products WHERE id = $1 FOR UPDATE`, [id])
     // CR-035: bỏ theo dõi serial khi còn serial trong kho / đang chuyển → chặn (như KiotViet).
     if (before.isSerialTracked && b.isSerialTracked === false) {
@@ -881,6 +913,7 @@ export class ProductsService {
 
   /** KV-041: đổi nhóm hàng cho nhiều hàng cùng lúc (cả các đơn vị quy đổi). Trả số hàng đã đổi. */
   async setCategory(tx: DbClient, a: AuthContext, ids: string[], categoryId: string): Promise<number> {
+    if (!ids.length) throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 hàng hóa') // CR-044 (T7)
     const c = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [categoryId])
     if (!c.rowCount) throw new DomainError('NOT_FOUND', 'Không tìm thấy nhóm hàng')
     const r = await tx.query<{ id: string; code: string; category_id: string | null }>(
@@ -888,6 +921,12 @@ export class ProductsService {
        WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL AND master_unit_id IS NULL ORDER BY id FOR UPDATE`,
       [ids],
     )
+    // CR-044 (T7): id không có / đã xóa / là đơn vị quy đổi → báo rõ, không trả "updated: 0" im lặng.
+    if (r.rows.length < new Set(ids).size)
+      throw new DomainError(
+        'NOT_FOUND',
+        `${new Set(ids).size - r.rows.length} hàng hóa không tồn tại hoặc đã bị xóa`,
+      )
     for (const p of r.rows) {
       if (p.category_id === categoryId) continue
       await tx.query(

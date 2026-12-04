@@ -5,9 +5,10 @@
 import { Inject, Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
-import { toD } from '@kiot/domain-core'
+import { sheetNumber, toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import { assertPartnerDeletable } from './delete-rule'
 import {
   AuditService,
   type AuthContext,
@@ -485,6 +486,7 @@ export class CustomersService {
   /** Xóa = ẩn, giữ giao dịch; tên hiện "{DEL}". SĐT được giải phóng (chỉ kiểm SĐT trùng trên khách chưa xóa). */
   async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
     const c = await this.get(id, tx)
+    await assertPartnerDeletable(tx, 'CUSTOMER', id, c.code) // CR-044
     await tx.query(
       `UPDATE customers SET deleted_at = now(), status = 'INACTIVE', name = name || ' {DEL}', updated_by = $2, updated_at = now()
        WHERE id = $1`,
@@ -590,7 +592,7 @@ export class CustomersService {
       const g = (name: string) => (col(name) ? cell(r.getCell(col(name)).value) : '')
       if (!g('Tên khách hàng') && !g('Mã khách hàng')) return
       if (!g('Tên khách hàng')) errors.push({ row: n, message: 'Thiếu tên khách hàng' })
-      const limit = g('Hạn mức nợ').replace(/\./g, '')
+      const limit = (col('Hạn mức nợ') ? sheetNumber(r.getCell(col('Hạn mức nợ')).value) : null) ?? '' // CR-044
       if (limit && !/^\d+$/.test(limit)) errors.push({ row: n, message: 'Hạn mức nợ phải là số nguyên đồng' })
       const gt = g('Giới tính').toLowerCase()
       rows.push({
