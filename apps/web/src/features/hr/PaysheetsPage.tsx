@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import type { FundDto, PaysheetDetailDto, PaysheetDto, PayslipDto } from '@kiot/api-client'
 import {
+  DateInput,
   MultiSelect,
   Badge,
   Button,
@@ -115,22 +116,10 @@ function CreateDialog({
       </div>
       <div className="hr-grid3" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <Field label="Kỳ làm việc từ">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Từ ngày"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
+          <DateInput aria-label="Từ ngày" value={from} onChange={(v) => setFrom(v)} />
         </Field>
         <Field label="đến">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Đến ngày"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          <DateInput aria-label="Đến ngày" value={to} onChange={(v) => setTo(v)} />
         </Field>
       </div>
       <TextField label="Tên bảng lương" placeholder="Tự đặt theo kỳ" value={name} onChange={setName} />
@@ -654,22 +643,18 @@ export function PaysheetsPage() {
               onChange={setStatus}
             />
             <span className="k-muted">Kỳ làm việc</span>
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Kỳ làm việc từ ngày"
               value={from}
               max={to || undefined}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(v) => setFrom(v)}
             />
             <span className="k-muted">→</span>
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Kỳ làm việc đến ngày"
               value={to}
               min={from || undefined}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(v) => setTo(v)}
             />
           </div>
         }

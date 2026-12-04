@@ -134,6 +134,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
   = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
+- Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
+  Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

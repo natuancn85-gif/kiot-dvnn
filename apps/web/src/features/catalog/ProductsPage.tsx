@@ -10,6 +10,7 @@ import type {
   StockRowDto,
 } from '@kiot/api-client'
 import {
+  DateInput,
   MultiSelect,
   Badge,
   Button,
@@ -944,20 +945,16 @@ export function ProductsPage() {
                 </select>
                 <label className="k-muted" style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   Tạo từ
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Tạo từ ngày"
                     value={f.createdFrom}
-                    onChange={(e) => setFilter('createdFrom', e.target.value)}
+                    onChange={(v) => setFilter('createdFrom', v)}
                   />
                   đến
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Tạo đến ngày"
                     value={f.createdTo}
-                    onChange={(e) => setFilter('createdTo', e.target.value)}
+                    onChange={(v) => setFilter('createdTo', v)}
                   />
                 </label>
               </>

@@ -15,6 +15,7 @@ import type {
   VoucherDto,
 } from '@kiot/api-client'
 import {
+  DateInput,
   MultiSelect,
   Badge,
   Button,
@@ -507,22 +508,10 @@ function PromotionForm({
           }))}
         />
         <Field label="Từ ngày">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Từ ngày"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
+          <DateInput aria-label="Từ ngày" value={from} onChange={(v) => setFrom(v)} />
         </Field>
         <Field label="Đến ngày">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Đến ngày"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          <DateInput aria-label="Đến ngày" value={to} onChange={(v) => setTo(v)} />
         </Field>
       </div>
       <h4>Điều kiện và ưu đãi</h4>
@@ -770,22 +759,10 @@ function CampaignForm({
           <MoneyInput aria-label="Hóa đơn tối thiểu" value={min} onChange={setMin} />
         </Field>
         <Field label="Từ ngày">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Từ ngày"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
+          <DateInput aria-label="Từ ngày" value={from} onChange={(v) => setFrom(v)} />
         </Field>
         <Field label="Đến ngày">
-          <input
-            type="date"
-            className="k-input"
-            aria-label="Đến ngày"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
+          <DateInput aria-label="Đến ngày" value={to} onChange={(v) => setTo(v)} />
         </Field>
       </div>
       <BranchChecks value={branches} onChange={setBranches} />

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { businessDate } from '@kiot/domain-core'
 import {
+  DateInput,
   Badge,
   Button,
   Card,
@@ -194,13 +195,11 @@ export function EndOfDayPage() {
         }
       />
       <div className="k-filters">
-        <input
-          type="date"
-          className="k-input"
+        <DateInput
           aria-label="Ngày báo cáo"
           title="Ngày báo cáo"
           value={date}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
+          onChange={(v) => v && setDate(v)}
         />
         {(view === 'sales' || view === 'cash') && (
           <UserSelect label="Người lập" users={users} value={userId} onChange={setUserId} />

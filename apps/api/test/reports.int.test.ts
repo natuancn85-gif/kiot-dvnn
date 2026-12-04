@@ -229,6 +229,24 @@ describe('S17 — báo cáo', () => {
     expect(dash.alerts.overLimitCustomers).toEqual([
       expect.objectContaining({ name: 'Chị Lan báo cáo', debt: '25000', debtLimit: '10000' }),
     ])
+    // CR-043: chọn khoảng ngày = hôm nay → "kỳ" = hôm nay, kỳ trước = hôm qua; Σ theo ngày / giờ khớp kỳ.
+    const pick = (await T.api('GET', `${R}/dashboard?date=${today}&from=${today}&to=${today}`, H())).body
+    expect(pick.range).toEqual({
+      from: today,
+      to: today,
+      prevFrom: yesterday,
+      prevTo: yesterday,
+      custom: true,
+    })
+    expect(pick.month).toEqual(dash.today)
+    expect(pick.prevPeriod).toEqual(dash.yesterday)
+    expect(add(...pick.daily.map((x: any) => x.netRevenue))).toBe(pick.month.netRevenue)
+    expect(add(...pick.hourly.map((x: any) => x.invoiceCount))).toBe(dash.today.invoiceCount)
+    const two = (await T.api('GET', `${R}/dashboard?from=${yesterday}&to=${today}`, H())).body
+    expect(two.month.invoiceCount).toBe(add(dash.today.invoiceCount, dash.yesterday.invoiceCount))
+    expect((await T.api('GET', `${R}/dashboard?from=${today}&to=${yesterday}`, H())).body.code).toBe(
+      'VALIDATION_FAILED',
+    )
     // Bán hàng theo ngày: dòng hôm nay = cuối ngày.
     const rep = (await T.api('GET', `${R}/sales?from=${yesterday}&to=${today}&groupBy=day`, H())).body
     expect(rep.items.find((x: any) => x.key === today)).toMatchObject({

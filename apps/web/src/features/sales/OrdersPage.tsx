@@ -14,6 +14,7 @@ import type {
 } from '@kiot/api-client'
 import { toD } from '@kiot/domain-core'
 import {
+  DateInput,
   Badge,
   Button,
   ConfirmDialog,
@@ -764,24 +765,20 @@ export function OrdersPage() {
               value={q}
               onChange={setQ}
             />
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Đặt từ ngày"
               title="Đặt từ ngày (trống = mọi lúc)"
               value={from}
               max={to || undefined}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(v) => setFrom(v)}
             />
             <span className="k-muted">→</span>
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Đặt đến ngày"
               title="Đặt đến ngày"
               value={to}
               min={from || undefined}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(v) => setTo(v)}
             />
             {sellers.length > 0 && (
               <>

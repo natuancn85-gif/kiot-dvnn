@@ -1733,3 +1733,11 @@ button.w-bell {
 .w-app--wide .w-nav__drop {
   left: calc(100% + 24px);
 }
+
+/* Tổng quan: ô thời gian + chi nhánh trên đầu trang (CR-043) */
+.k-dash-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}

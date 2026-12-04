@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { DateInput } from './date-picker'
 import { formatDecimal, parseDecimalText } from './format'
 
 export function Field({
@@ -39,6 +40,21 @@ export function TextField({
   ...rest
 }: BaseInput & { label?: ReactNode; value: string; onChange: (v: string) => void; error?: string }) {
   const id = useId()
+  if (rest.type === 'date')
+    return (
+      <Field label={label === undefined ? undefined : <span id={id}>{label}</span>} error={error}>
+        <DateInput
+          aria-labelledby={label === undefined ? undefined : id}
+          aria-label={rest['aria-label']}
+          value={value}
+          onChange={onChange}
+          min={typeof rest.min === 'string' ? rest.min : undefined}
+          max={typeof rest.max === 'string' ? rest.max : undefined}
+          disabled={rest.disabled}
+          clearable={!rest.required}
+        />
+      </Field>
+    )
   return (
     <Field label={label === undefined ? undefined : <span id={id}>{label}</span>} error={error}>
       <input

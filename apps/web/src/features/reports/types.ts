@@ -13,6 +13,9 @@ export interface PeriodSummary {
 }
 export interface DashboardDto {
   date: string
+  /** CR-043: khoảng ngày của biểu đồ / danh sách; custom = người dùng tự chọn (kỳ trước = cùng độ dài liền trước). */
+  range: { from: string; to: string; prevFrom: string; prevTo: string; custom: boolean }
+  prevPeriod: PeriodSummary | null
   branchIds: string[]
   showCost: boolean
   /** S18: còn tính lại giá vốn chạy nền → giá vốn / lợi nhuận chưa cuối cùng. */
