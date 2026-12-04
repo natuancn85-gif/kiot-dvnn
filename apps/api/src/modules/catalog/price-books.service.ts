@@ -571,6 +571,9 @@ export class PriceBooksService {
 
   /** Bảng giá vừa dùng theo người + máy (QĐ-07) — bản lưu máy chủ. */
   async setUserDevicePref(a: AuthContext, deviceId: string, lastPriceBookId: string | null): Promise<void> {
+    // CR-045: máy bán chỉ lưu cho chính máy của phiên.
+    if (a.deviceId && deviceId !== a.deviceId)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ lưu được bảng giá cho máy bán đang dùng')
     const book = lastPriceBookId === GENERAL_PRICE_BOOK ? null : lastPriceBookId
     await this.pool.query(
       `INSERT INTO user_device_prefs(user_id, device_id, last_price_book_id, updated_at) VALUES ($1,$2,$3, now())

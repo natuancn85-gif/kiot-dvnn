@@ -73,6 +73,17 @@ describe('Vé chuyển phiên trang quản lý → bán hàng', () => {
     expect(bad.status).toBe(401)
   })
 
+  it('vé chỉ dùng 1 lần (CR-045): đổi vé lần 2 → 401 "đã được dùng"', async () => {
+    const tok = await handoff(await T.token('quanly'))
+    const body = { handoffToken: tok, installId: randomUUID(), branchId: T.ids.b1 }
+    expect((await T.api('POST', '/api/v1/auth/handoff/exchange', { body })).status).toBe(200)
+    const again = await T.api('POST', '/api/v1/auth/handoff/exchange', {
+      body: { ...body, installId: randomUUID() },
+    })
+    expect(again.status).toBe(401)
+    expect(again.body.message).toContain('đã được dùng')
+  })
+
   it('phiên trang quản lý đã đăng xuất → vé hết dùng được', async () => {
     const web = await T.token('quanly')
     const tok = await handoff(web)

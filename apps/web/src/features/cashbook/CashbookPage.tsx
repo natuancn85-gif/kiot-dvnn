@@ -24,6 +24,7 @@ import {
   Modal,
   MoneyInput,
   PageHeader,
+  SearchSuggest,
   SelectField,
   StatusBadge,
   TextField,
@@ -86,7 +87,6 @@ function CashDocForm({
   // KV-053: tạo nhanh loại thu / chi ngay trong phiếu (như KiotViet), không phải ra màn quỹ.
   const [moreTypes, setMoreTypes] = useState<VoucherTypeDto[]>([])
   const [newType, setNewType] = useState('')
-  const [suppliers, setSuppliers] = useState<{ id: string; code: string; name: string }[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const key = useMemo(() => crypto.randomUUID(), [open])
@@ -95,10 +95,7 @@ function CashDocForm({
     (t) =>
       t.direction === dir &&
       t.status === 'ACTIVE' &&
-      t.systemCode !== 'FUND_TRANSFER' &&
-      t.systemCode !== 'FUND_TRANSFER_IN' &&
-      t.systemCode !== 'FUND_BRANCH_OUT' &&
-      t.systemCode !== 'FUND_BRANCH_IN',
+      (!t.systemCode || !AUTO_ONLY_TYPES.has(t.systemCode) || t.id === edit?.voucherTypeId),
   )
   useEffect(() => {
     if (!open) return
@@ -130,12 +127,6 @@ function CashDocForm({
           },
     )
   }, [open])
-  useEffect(() => {
-    if (open && f?.partnerType === 'SUPPLIER' && !suppliers.length)
-      void api
-        .get<Page<{ id: string; code: string; name: string }>>('/api/v1/partners/suppliers', { limit: '200' })
-        .then((r) => setSuppliers(r.items))
-  }, [open, f?.partnerType])
   if (!open || !f) return null
   const set = <K extends keyof CashForm>(k: K, v: CashForm[K]) => setF((x) => (x ? { ...x, [k]: v } : x))
   const addType = async () => {
@@ -253,20 +244,47 @@ function CashDocForm({
       <SelectField
         label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
         value={f.partnerType}
-        onChange={(v) => set('partnerType', v)}
+        onChange={(v) => setF((x) => (x ? { ...x, partnerType: v, partnerId: '' } : x))}
         options={PARTNER_TYPES}
       />
-      {f.partnerType === 'SUPPLIER' && (
-        <SelectField
-          label="Nhà cung cấp"
-          value={f.partnerId}
-          onChange={(v) => {
-            set('partnerId', v)
-            set('payerPayeeName', suppliers.find((x) => x.id === v)?.name ?? '')
-          }}
-          placeholder="— chọn —"
-          options={suppliers.map((x) => ({ value: x.id, label: `${x.code} — ${x.name}` }))}
-        />
+      {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
+        <Field label={f.partnerType === 'SUPPLIER' ? 'Nhà cung cấp' : 'Khách hàng'}>
+          {f.partnerId ? (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <b>{f.payerPayeeName || 'Đã chọn'}</b>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setF((x) => (x ? { ...x, partnerId: '' } : x))}
+              >
+                Đổi
+              </Button>
+            </div>
+          ) : (
+            <SearchSuggest<{ id: string; code: string; name: string; phone?: string | null }>
+              key={f.partnerType}
+              ariaLabel={f.partnerType === 'SUPPLIER' ? 'Tìm nhà cung cấp' : 'Tìm khách hàng'}
+              placeholder="Gõ mã, tên hoặc SĐT"
+              load={async (q) =>
+                (
+                  await api.get<Page<{ id: string; code: string; name: string; phone?: string | null }>>(
+                    f.partnerType === 'SUPPLIER'
+                      ? '/api/v1/partners/suppliers'
+                      : '/api/v1/partners/customers',
+                    { q, limit: '20' },
+                  )
+                ).items
+              }
+              itemKey={(x) => x.id}
+              renderItem={(x) => (
+                <>
+                  {x.code} — {x.name} {x.phone && <span className="k-muted">{x.phone}</span>}
+                </>
+              )}
+              onPick={(x) => setF((cur) => (cur ? { ...cur, partnerId: x.id, payerPayeeName: x.name } : cur))}
+            />
+          )}
+        </Field>
       )}
       <TextField
         label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
@@ -287,6 +305,24 @@ function CashDocForm({
     </Modal>
   )
 }
+
+/**
+ * Loại thu / chi hệ thống chỉ do chứng từ tự sinh (CR-045, thử 200 lần G5): không cho chọn ở phiếu lập tay —
+ * vd. "Thu nợ khách" lập tay không trừ công nợ → dễ thu 2 lần. Thu / trả nợ đi qua "Thanh toán" ở chi tiết đối tác.
+ */
+const AUTO_ONLY_TYPES = new Set([
+  'FUND_TRANSFER',
+  'FUND_TRANSFER_IN',
+  'FUND_BRANCH_OUT',
+  'FUND_BRANCH_IN',
+  'DEBT_COLLECTION',
+  'SUPPLIER_PAYMENT',
+  'SALE',
+  'REFUND',
+  'ORDER_DEPOSIT',
+  'SUPPLIER_REFUND',
+  'SALARY',
+])
 
 function TransferDialog({
   open,

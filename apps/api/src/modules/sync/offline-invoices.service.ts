@@ -3,10 +3,12 @@
  * - Chống trùng theo client_uuid (gửi lại → DUPLICATE + kết quả cũ).
  * - Ước tính giờ bán (12 §6.3): giờ máy + độ lệch đã đo; nghi sai giờ → dùng giờ nhận + cờ "nghi sai giờ máy".
  * - Số tiền máy đã tính được giữ nguyên; lệch danh mục / quyền → "cần xem" (12 §6.6) — không chặn.
- * - Hóa đơn hỏng → "Hóa đơn offline lỗi", hóa đơn sau vẫn được nhận. Lỗi hệ thống (mất kết nối CSDL…) → ném ra để máy gửi lại cả lô.
+ * - Hóa đơn hỏng → "Hóa đơn offline lỗi", hóa đơn sau vẫn được nhận. Lỗi hệ thống ở 1 hóa đơn (vd. tạo khách tạm lỗi)
+ *   → bỏ qua hóa đơn đó (không trả kết quả → máy giữ lại, gửi lại sau), các hóa đơn khác trong lô vẫn được nhận.
+ *   Cả lô đều lỗi hệ thống (mất kết nối CSDL…) → ném ra để máy gửi lại cả lô.
  * - Khách tạm: gộp theo SĐT trong chi nhánh (QĐ-09) hoặc tạo mới với id = client_uuid của máy.
  */
-import { Inject, Injectable } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import { plainToInstance } from 'class-transformer'
 import { validate } from 'class-validator'
 import { DomainError } from '@kiot/contracts'
@@ -73,6 +75,8 @@ interface Device {
 
 @Injectable()
 export class OfflineInvoicesService {
+  private readonly log = new Logger('OfflineInvoices')
+
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
@@ -99,7 +103,22 @@ export class OfflineInvoicesService {
     const dev = await this.device(a)
     const out: OfflineResultItem[] = []
     const sorted = [...items].sort((x, y) => seqOf(x) - seqOf(y))
-    for (const raw of sorted) out.push(await this.receiveOne(a, dev, raw))
+    let firstError: unknown = null
+    for (const raw of sorted) {
+      try {
+        out.push(await this.receiveOne(a, dev, raw))
+      } catch (e) {
+        // Lỗi hệ thống của riêng hóa đơn này (hoặc đang xử lý song song) → không trả kết quả: máy giữ lại, gửi lại
+        // sau; không làm hỏng cả lô.
+        firstError ??= e
+        if (!(e instanceof DomainError))
+          this.log.error(
+            `Hóa đơn offline ${String((raw as { code?: unknown } | null)?.code ?? '?')} lỗi hệ thống`,
+            e as Error,
+          )
+      }
+    }
+    if (!out.length && firstError) throw firstError
     return out
   }
 

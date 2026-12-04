@@ -18,6 +18,7 @@ import {
   newId,
   pageLimit,
   type Page,
+  textMatchSql,
 } from '../platform'
 
 export interface SupplierInput {
@@ -142,7 +143,7 @@ export class SuppliersService {
           : 's.code, s.id'
     const r = await this.pool.query<{ id: string }>(
       `SELECT s.id FROM suppliers s WHERE s.branch_id = $1 AND s.deleted_at IS NULL
-         AND ($2::text IS NULL OR s.code ILIKE '%' || $2 || '%' OR s.name ILIKE '%' || $2 || '%' OR s.phone LIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR ${textMatchSql(['s.code', 's.name', 's.phone'], '$2')})
          AND ($3::uuid IS NULL OR s.group_id = $3) AND ($4::text IS NULL OR $4 = 'ALL' OR s.status = $4)
        ORDER BY ${order}`,
       [branchId, q.q?.trim() || null, q.groupId ?? null, q.status ?? 'ACTIVE'],

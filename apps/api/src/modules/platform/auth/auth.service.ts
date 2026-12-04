@@ -217,7 +217,14 @@ export class AuthService {
     const now = Math.trunc(Date.now() / 1000)
     return {
       token: signJwt(
-        { sub: a.userId, sid: a.sessionId, typ: 'handoff', iat: now, exp: now + HANDOFF_TTL_SEC },
+        {
+          sub: a.userId,
+          sid: a.sessionId,
+          typ: 'handoff',
+          jti: newId(),
+          iat: now,
+          exp: now + HANDOFF_TTL_SEC,
+        },
         jwtSecret(),
       ),
       expiresIn: HANDOFF_TTL_SEC,
@@ -250,6 +257,16 @@ export class AuthService {
       ).rows[0]
       if (!s || s.user_id !== c.sub)
         throw new DomainError('UNAUTHENTICATED', 'Phiên đăng nhập đã kết thúc, vui lòng đăng nhập lại')
+      // Vé chỉ dùng 1 lần (CR-045): ai lấy được đường dẫn #vao=… sau khi máy đã vào thì không dùng lại được.
+      if (c.jti) {
+        await this.pool.query(`DELETE FROM used_handoff_tickets WHERE used_at < now() - interval '1 day'`)
+        const used = await this.pool.query(
+          `INSERT INTO used_handoff_tickets(jti) VALUES ($1) ON CONFLICT (jti) DO NOTHING`,
+          [c.jti],
+        )
+        if (!used.rowCount)
+          throw new DomainError('UNAUTHENTICATED', 'Vé vào bán hàng đã được dùng — bấm lại nút "Bán hàng"')
+      }
       userId = c.sub
       via = 'HANDOFF'
     } else if (current) {
