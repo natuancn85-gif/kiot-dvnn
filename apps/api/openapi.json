@@ -6270,6 +6270,15 @@
         "operationId": "CashbookController_listFunds",
         "parameters": [
           {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: quỹ dùng ở các chi nhánh này (`all` / id cách dấu phẩy); trống = đang làm",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -6318,6 +6327,35 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/funds/user-options": {
+      "get": {
+        "operationId": "CashbookController_fundUserOptions",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
             "description": ""
           }
         },
@@ -6508,6 +6546,29 @@
             }
           },
           {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundType",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "BANK",
+                "WALLET"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -6686,6 +6747,29 @@
             }
           },
           {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundType",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "BANK",
+                "WALLET"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -6856,6 +6940,29 @@
             }
           },
           {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundType",
+            "required": false,
+            "in": "query",
+            "description": "CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "BANK",
+                "WALLET"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -6881,6 +6988,279 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/branch-transfers": {
+      "get": {
+        "operationId": "CashbookController_listBranchTransfers",
+        "parameters": [
+          {
+            "name": "direction",
+            "required": false,
+            "in": "query",
+            "description": "IN = chuyển đến, OUT = chuyển đi; trống = cả hai",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN",
+                "OUT"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "SENT / RECEIVED / CANCELLED — 1 hoặc nhiều, cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "Chi nhánh: trống = đang làm, `all`, hoặc id cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      },
+      "post": {
+        "operationId": "CashbookController_sendBranchTransfer",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchTransferDtoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/branch-transfers/branches": {
+      "get": {
+        "operationId": "CashbookController_transferBranches",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/branch-transfers/{id}": {
+      "get": {
+        "operationId": "CashbookController_getBranchTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/branch-transfers/{id}/receive": {
+      "post": {
+        "operationId": "CashbookController_receiveBranchTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "cashbook"
+        ]
+      }
+    },
+    "/api/v1/cashbook/branch-transfers/{id}/cancel": {
+      "post": {
+        "operationId": "CashbookController_cancelBranchTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -18015,6 +18395,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "allBranches": {
+            "type": "boolean",
+            "description": "Phạm vi \"Toàn hệ thống\" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau"
+          },
+          "restrictUsers": {
+            "type": "boolean",
+            "description": "Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng"
+          },
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -18053,10 +18451,65 @@
               "ACTIVE",
               "INACTIVE"
             ]
+          },
+          "allBranches": {
+            "type": "boolean",
+            "description": "Phạm vi \"Toàn hệ thống\" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau"
+          },
+          "restrictUsers": {
+            "type": "boolean",
+            "description": "Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng"
+          },
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "name"
+        ]
+      },
+      "BranchTransferDtoIn": {
+        "type": "object",
+        "properties": {
+          "fromFundId": {
+            "type": "string",
+            "description": "Quỹ gửi (tiền mặt / tài khoản dùng ở chi nhánh đang làm)"
+          },
+          "toBranchId": {
+            "type": "string",
+            "description": "Chi nhánh nhận — tiền vào tiền mặt chi nhánh này khi bấm Nhận"
+          },
+          "amount": {
+            "type": "string",
+            "example": "5000000"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "fromFundId",
+          "toBranchId",
+          "amount"
+        ]
+      },
+      "CancelDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "TypeDtoIn": {
@@ -18220,17 +18673,6 @@
           "fromFundId",
           "toFundId",
           "amount"
-        ]
-      },
-      "CancelDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "PartnerAmountDto": {

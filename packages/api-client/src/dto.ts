@@ -392,6 +392,39 @@ export interface FundDto {
   accountName: string | null
   status: 'ACTIVE' | 'INACTIVE'
   branchIds: string[]
+  /** CR-041: phạm vi "Toàn hệ thống". */
+  allBranches: boolean
+  /** CR-041: chỉ người trong userIds (và chủ cửa hàng) thấy / dùng. */
+  restrictUsers: boolean
+  userIds: string[]
+  note: string | null
+}
+/** CR-041: phiếu chuyển tiền giữa chi nhánh (gửi = phiếu chi, nhận = phiếu thu vào tiền mặt chi nhánh nhận). */
+export interface BranchTransferDto {
+  id: string
+  code: string
+  status: 'SENT' | 'RECEIVED' | 'CANCELLED'
+  fromBranchId: string
+  fromBranchName: string
+  toBranchId: string
+  toBranchName: string
+  fromFundId: string
+  fromFundName: string
+  toFundId: string | null
+  amount: string
+  note: string | null
+  sendDocId: string
+  sendDocCode: string | null
+  receiveDocId: string
+  receiveDocCode: string | null
+  sentBy: string
+  sentByName: string | null
+  sentAt: string
+  receivedBy: string | null
+  receivedByName: string | null
+  receivedAt: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
 }
 export interface VoucherTypeDto {
   id: string

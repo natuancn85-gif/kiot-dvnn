@@ -1636,6 +1636,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cashbook/funds/user-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashbookController_fundUserOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cashbook/funds/{id}": {
         parameters: {
             query?: never;
@@ -1694,6 +1710,86 @@ export interface paths {
         get: operations["CashbookController_vouchers"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cashbook/branch-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashbookController_listBranchTransfers"];
+        put?: never;
+        post: operations["CashbookController_sendBranchTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cashbook/branch-transfers/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashbookController_transferBranches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cashbook/branch-transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CashbookController_getBranchTransfer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cashbook/branch-transfers/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashbookController_receiveBranchTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cashbook/branch-transfers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CashbookController_cancelBranchTransfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4600,6 +4696,12 @@ export interface components {
             accountNumber?: string | null;
             accountName?: string | null;
             branchIds: string[];
+            /** @description Phạm vi "Toàn hệ thống" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau */
+            allBranches?: boolean;
+            /** @description Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng */
+            restrictUsers?: boolean;
+            userIds?: string[];
+            note?: string | null;
         };
         FundUpdateDto: {
             name: string;
@@ -4609,6 +4711,24 @@ export interface components {
             branchIds?: string[];
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
+            /** @description Phạm vi "Toàn hệ thống" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau */
+            allBranches?: boolean;
+            /** @description Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng */
+            restrictUsers?: boolean;
+            userIds?: string[];
+            note?: string | null;
+        };
+        BranchTransferDtoIn: {
+            /** @description Quỹ gửi (tiền mặt / tài khoản dùng ở chi nhánh đang làm) */
+            fromFundId: string;
+            /** @description Chi nhánh nhận — tiền vào tiền mặt chi nhánh này khi bấm Nhận */
+            toBranchId: string;
+            /** @example 5000000 */
+            amount: string;
+            note?: string | null;
+        };
+        CancelDto: {
+            reason: string;
         };
         TypeDtoIn: {
             name: string;
@@ -4656,9 +4776,6 @@ export interface components {
             toFundId: string;
             amount: string;
             note?: string | null;
-        };
-        CancelDto: {
-            reason: string;
         };
         PartnerAmountDto: {
             /** @enum {string} */
@@ -8862,7 +8979,10 @@ export interface operations {
     };
     CashbookController_listFunds: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description CR-041: quỹ dùng ở các chi nhánh này (`all` / id cách dấu phẩy); trống = đang làm */
+                branchIds?: string;
+            };
             header: {
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;
@@ -8897,6 +9017,26 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_fundUserOptions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8953,6 +9093,10 @@ export interface operations {
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
+                /** @description CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh) */
+                branchIds?: string;
+                /** @description CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví) */
+                fundType?: "CASH" | "BANK" | "WALLET";
                 cursor?: string;
                 limit?: string;
             };
@@ -8996,6 +9140,10 @@ export interface operations {
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
+                /** @description CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh) */
+                branchIds?: string;
+                /** @description CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví) */
+                fundType?: "CASH" | "BANK" | "WALLET";
                 cursor?: string;
                 limit?: string;
             };
@@ -9041,6 +9189,10 @@ export interface operations {
                 partnerType?: "CUSTOMER" | "SUPPLIER" | "DELIVERY" | "USER" | "OTHER";
                 /** @description Chủ cửa hàng: xem chi nhánh khác */
                 branchId?: string;
+                /** @description CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh) */
+                branchIds?: string;
+                /** @description CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví) */
+                fundType?: "CASH" | "BANK" | "WALLET";
                 cursor?: string;
                 limit?: string;
             };
@@ -9052,6 +9204,152 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_listBranchTransfers: {
+        parameters: {
+            query?: {
+                /** @description IN = chuyển đến, OUT = chuyển đi; trống = cả hai */
+                direction?: "IN" | "OUT";
+                /** @description SENT / RECEIVED / CANCELLED — 1 hoặc nhiều, cách dấu phẩy */
+                status?: string;
+                q?: string;
+                /** @description Chi nhánh: trống = đang làm, `all`, hoặc id cách dấu phẩy */
+                branchIds?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_sendBranchTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchTransferDtoIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_transferBranches: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_getBranchTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_receiveBranchTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CashbookController_cancelBranchTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

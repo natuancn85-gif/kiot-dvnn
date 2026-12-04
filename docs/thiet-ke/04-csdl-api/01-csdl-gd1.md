@@ -326,6 +326,9 @@ Khối DM · `name text NN UNIQUE`.
 | `bank_name`, `account_number`, `account_name` | text | NULL | | BANK / WALLET |
 | `qr_notify_registered` | boolean | NN | false | GĐ2 |
 | `status` | text | NN | 'ACTIVE' | |
+| `all_branches` | boolean | NN | false | CR-041: phạm vi "Toàn hệ thống" — `cash_fund_branches` luôn đủ mọi chi nhánh, chi nhánh tạo sau tự thêm |
+| `restrict_users` | boolean | NN | false | CR-041: chỉ người trong `cash_fund_users` (+ chủ cửa hàng) thấy / lập phiếu / lọc sổ quỹ |
+| `note` | text | NULL | | CR-041 |
 | `txid` | xid8 | NN | | |
 
 CHECK (`type`='CASH') = (`branch_id` IS NOT NULL).
@@ -333,8 +336,17 @@ CHECK (`type`='CASH') = (`branch_id` IS NOT NULL).
 ### 4.2 `cash_fund_branches` ⇣ (tombstone) — tài khoản dùng ở chi nhánh nào
 `fund_id` · `branch_id` · `txid`. PK (`fund_id`, `branch_id`).
 
+### 4.2a `cash_fund_users` — phân quyền tài khoản (CR-041)
+`fund_id` · `user_id` · `created_at`. PK (`fund_id`, `user_id`). Chỉ có nghĩa khi `cash_funds.restrict_users`.
+
+### 4.2b `fund_branch_transfers` — chuyển tiền giữa chi nhánh (CR-041)
+`id` (= Idempotency-Key lúc gửi) · `code` UNIQUE (`CTQ000001`) · `from_branch_id`, `to_branch_id` (CHECK khác nhau) · `from_fund_id` ·
+`to_fund_id` NULL (tiền mặt chi nhánh nhận) · `amount numeric(18,2) > 0, nguyên đồng` · `status` IN ('SENT','RECEIVED','CANCELLED') · `note` ·
+`send_doc_id` → cash_docs (phiếu chi ở chi nhánh gửi) · `receive_doc_id` (id phiếu thu sinh sẵn lúc gửi) · `sent_by/at`, `received_by/at`,
+`cancelled_by/at`, `cancel_reason`. Không phải bảng sổ: ghi sổ là 2 phiếu `cash_docs` có `related_doc_type = 'FUND_BRANCH_TRANSFER'`.
+
 ### 4.3 `cash_voucher_types` — loại thu / chi
-Khối DM · `name text NN` · `direction text NN CHECK IN ('IN','OUT')` · `system_code text NULL UNIQUE` (OPENING_BALANCE, DEBT_COLLECTION, SUPPLIER_PAYMENT, FUND_TRANSFER, BANK_DEPOSIT, SALE, PURCHASE, REFUND…) · `default_business_result boolean NN DEFAULT false` · `status`.
+Khối DM · `name text NN` · `direction text NN CHECK IN ('IN','OUT')` · `system_code text NULL UNIQUE` (OPENING_BALANCE, DEBT_COLLECTION, SUPPLIER_PAYMENT, FUND_TRANSFER, FUND_BRANCH_OUT / FUND_BRANCH_IN (CR-041), BANK_DEPOSIT, SALE, PURCHASE, REFUND…) · `default_business_result boolean NN DEFAULT false` · `status`.
 
 ### 4.4 `cash_docs` — phiếu thu / chi **tay** (PT, PC) + thanh toán công nợ
 Khối CT (code `PT…`/`PC…`; status IN ('COMPLETED','CANCELLED')) +
