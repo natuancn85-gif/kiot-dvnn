@@ -31,6 +31,7 @@ import {
 import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { dt, InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { UserMultiSelect } from '../../lib/use-branch-users'
@@ -55,6 +56,7 @@ function ReceiptDetail({
   const s = useSession()
   const nav = useNavigate()
   const toast = useToast()
+  const branchName = useBranchName()
   const [r, setR] = useState<PurchaseReceiptDto | null>(null)
   const [tab, setTab] = useState<'lines' | 'payments' | 'versions'>('lines')
   const [versions, setVersions] = useState<ReceiptVersionsDto | null>(null)
@@ -84,54 +86,41 @@ function ReceiptDetail({
     <Modal
       open
       wide
-      title={r ? `${r.code}${r.versionNo > 1 ? ` (phiên bản ${r.versionNo})` : ''}` : 'Phiếu nhập'}
+      title={r ? `Phiếu nhập${r.versionNo > 1 ? ` (phiên bản ${r.versionNo})` : ''} ${r.code}` : 'Phiếu nhập'}
       onClose={onClose}
     >
       <ErrorBanner error={err} />
       {r && (
         <>
-          <table className="k-table">
-            <tbody>
-              <tr>
-                <th>Thời gian</th>
-                <td>{formatDateTime(r.txnTime)}</td>
-                <th>Trạng thái</th>
-                <td>
+          <InfoGrid
+            items={[
+              { label: 'Thời gian', value: formatDateTime(r.txnTime) },
+              {
+                label: 'Trạng thái',
+                value: (
                   <Badge
                     tone={r.status === 'COMPLETED' ? 'success' : r.status === 'DRAFT' ? 'warning' : 'danger'}
                   >
                     {STATUS_TEXT[r.status]}
                   </Badge>
-                </td>
-              </tr>
-              <tr>
-                <th>Nhà cung cấp</th>
-                <td>{r.supplier ? `${r.supplier.code} — ${r.supplier.name}` : '—'}</td>
-                <th>Kho nhập</th>
-                <td>{r.warehouseName}</td>
-              </tr>
-              <tr>
-                <th>Người tạo</th>
-                <td>{r.createdByName}</td>
-                <th>Người nhập</th>
-                <td>{r.receivedByName}</td>
-              </tr>
-              <tr>
-                <th>Số hóa đơn đầu vào</th>
-                <td>{r.supplierInvoiceNo}</td>
-                <th>Ghi chú</th>
-                <td>{r.note}</td>
-              </tr>
-              {r.cancelReason && (
-                <tr>
-                  <th>Lý do hủy</th>
-                  <td colSpan={3}>
-                    {r.cancelReason} — {r.cancelledByName} {r.cancelledAt && formatDateTime(r.cancelledAt)}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                ),
+              },
+              { label: 'Nhà cung cấp', value: r.supplier ? `${r.supplier.code} — ${r.supplier.name}` : '—' },
+              { label: 'Chi nhánh', value: branchName(r.branchId) },
+              { label: 'Kho nhập', value: r.warehouseName },
+              { label: 'Số hóa đơn đầu vào', value: r.supplierInvoiceNo },
+              { label: 'Người tạo', value: r.createdByName },
+              { label: 'Người nhập', value: r.receivedByName },
+              { label: 'Số mặt hàng', value: `${r.lines.length} mặt hàng` },
+              { label: 'Cập nhật lúc', value: dt(r.updatedAt) },
+              { label: 'Ghi chú', value: r.note, wide: true },
+              !!r.cancelReason && {
+                label: 'Lý do hủy',
+                value: `${r.cancelReason} — ${r.cancelledByName ?? ''} ${r.cancelledAt ? formatDateTime(r.cancelledAt) : ''}`,
+                wide: true,
+              },
+            ]}
+          />
           <Tabs
             value={tab}
             onChange={setTab}

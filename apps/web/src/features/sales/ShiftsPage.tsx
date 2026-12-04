@@ -23,6 +23,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { dt, InfoGrid } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
@@ -59,12 +60,25 @@ function ShiftDetailModal({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <p>
-            {d.userName} · Mở ca {formatDateTime(d.openedAt)}
-            {d.closedAt && <> · Kết ca {formatDateTime(d.closedAt)}</>} ·{' '}
-            {d.status === 'OPEN' ? <Badge tone="info">Đang mở</Badge> : <Badge>Đã kết ca</Badge>}{' '}
-            {d.confirmedByName && <Badge tone="success">Đã xác nhận: {d.confirmedByName}</Badge>}
-          </p>
+          <InfoGrid
+            items={[
+              { label: 'Nhân viên', value: d.userName },
+              {
+                label: 'Trạng thái',
+                value: d.status === 'OPEN' ? <Badge tone="info">Đang mở</Badge> : <Badge>Đã kết ca</Badge>,
+              },
+              { label: 'Mở ca', value: formatDateTime(d.openedAt) },
+              { label: 'Kết ca', value: dt(d.closedAt) },
+              { label: 'Chi nhánh', value: d.branchName },
+              {
+                label: 'Xác nhận',
+                value: d.confirmedByName ? (
+                  <Badge tone="success">Đã xác nhận: {d.confirmedByName}</Badge>
+                ) : null,
+              },
+              { label: 'Ghi chú', value: d.note, wide: true },
+            ]}
+          />
           <div className="k-grid2">
             <table className="k-table k-table--plain">
               <tbody>

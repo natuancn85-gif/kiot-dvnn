@@ -31,6 +31,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
+import { InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
@@ -56,7 +57,10 @@ interface PrListItem {
   returnedByName?: string | null
 }
 interface PrDetail extends PrListItem {
+  branchId: string
+  warehouseName: string | null
   note: string | null
+  cancelledAt: string | null
   cancelReason: string | null
   lines: {
     id: string
@@ -107,6 +111,7 @@ function Detail({
 }) {
   const s = useSession()
   const toast = useToast()
+  const branchName = useBranchName()
   const [d, setD] = useState<PrDetail | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [cancel, setCancel] = useState(false)
@@ -123,14 +128,31 @@ function Detail({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <p>
-            {formatDateTime(d.txnTime)} · {d.supplier?.name}
-            {d.receipt && <> · từ phiếu nhập {d.receipt.code}</>}{' '}
-            <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
-              {d.status === 'COMPLETED' ? 'Đã trả hàng' : 'Đã hủy'}
-            </Badge>
-          </p>
-          {d.cancelReason && <p className="k-muted">Lý do hủy: {d.cancelReason}</p>}
+          <InfoGrid
+            items={[
+              { label: 'Thời gian', value: formatDateTime(d.txnTime) },
+              {
+                label: 'Trạng thái',
+                value: (
+                  <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
+                    {d.status === 'COMPLETED' ? 'Đã trả hàng' : 'Đã hủy'}
+                  </Badge>
+                ),
+              },
+              { label: 'Nhà cung cấp', value: d.supplier ? `${d.supplier.code} — ${d.supplier.name}` : '—' },
+              { label: 'Phiếu nhập gốc', value: d.receipt?.code },
+              { label: 'Chi nhánh', value: branchName(d.branchId) },
+              { label: 'Kho xuất trả', value: d.warehouseName },
+              { label: 'Người trả', value: d.returnedByName },
+              { label: 'Người tạo', value: d.createdByName },
+              { label: 'Ghi chú', value: d.note, wide: true },
+              !!d.cancelReason && {
+                label: 'Lý do hủy',
+                value: `${d.cancelReason}${d.cancelledAt ? ` — ${formatDateTime(d.cancelledAt)}` : ''}`,
+                wide: true,
+              },
+            ]}
+          />
           <table className="k-table">
             <thead>
               <tr>
@@ -162,10 +184,30 @@ function Detail({
               ))}
             </tbody>
           </table>
-          <p style={{ textAlign: 'right' }}>
-            Giá trị trả {formatMoney(d.totalReturn)} · Chi phí hoàn {formatMoney(d.refundableCosts)} · NCC trả
-            tiền {formatMoney(d.supplierPaid)} · Công nợ NCC {formatMoney(d.debtChange)}
-          </p>
+          <table className="k-table k-table--plain" style={{ maxWidth: 380, marginLeft: 'auto' }}>
+            <tbody>
+              <tr>
+                <td>Giá trị trả</td>
+                <td className="k-num">{formatMoney(d.totalReturn)}</td>
+              </tr>
+              <tr>
+                <td>Chi phí hoàn</td>
+                <td className="k-num">{formatMoney(d.refundableCosts)}</td>
+              </tr>
+              <tr>
+                <td>
+                  <b>NCC trả tiền</b>
+                </td>
+                <td className="k-num">
+                  <b>{formatMoney(d.supplierPaid)}</b>
+                </td>
+              </tr>
+              <tr>
+                <td>Công nợ NCC</td>
+                <td className="k-num">{formatMoney(d.debtChange)}</td>
+              </tr>
+            </tbody>
+          </table>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <PrintButton docType="THN" data={(shop) => supplierReturnPrintData(shop, d)} />
             {d.status === 'COMPLETED' && (

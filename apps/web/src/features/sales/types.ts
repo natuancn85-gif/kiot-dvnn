@@ -26,6 +26,10 @@ export interface InvoiceDetail {
   status: string
   txnTime: string
   customer: { id: string; code: string; name: string; phone: string | null } | null
+  branchId: string
+  promotions: { id: string; code: string; name: string }[]
+  pointsEarned: string
+  pointsUsed: string
   soldBy: string
   soldByName: string | null
   cashierName: string | null
@@ -156,6 +160,9 @@ export interface ReturnDetail {
   invoice: { id: string; code: string } | null
   customer: { id: string; code: string; name: string } | null
   exchangeInvoice: { id: string; code: string } | null
+  branchId: string
+  createdByName: string | null
+  receivedByName: string | null
   note: string | null
   cancelledAt: string | null
   cancelReason: string | null

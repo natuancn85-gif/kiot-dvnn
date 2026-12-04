@@ -36,6 +36,8 @@ import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { PrintButton, usePrint } from '../../lib/print'
+import { InfoGrid, useBranchName } from '../../lib/InfoGrid'
+import { useBranchUsers } from '../../lib/use-branch-users'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DOC_NAMES } from '../reports/types'
@@ -49,6 +51,16 @@ const PARTNER_TYPES = [
   { value: 'USER', label: 'Nhân viên' },
   { value: 'DELIVERY', label: 'Đối tác giao hàng' },
 ]
+
+const METHOD_LABEL: Record<string, string> = {
+  CASH: 'Tiền mặt',
+  BANK_TRANSFER: 'Chuyển khoản',
+  CARD: 'Thẻ',
+  WALLET: 'Ví điện tử',
+  QR: 'Quét mã QR',
+}
+const fundLabel = (f: FundDto) =>
+  f.type === 'CASH' ? f.name : [f.name, f.bankName, f.accountNumber].filter(Boolean).join(' — ')
 
 interface CashForm {
   docType: 'PT' | 'PC'
@@ -388,6 +400,9 @@ function VoucherDetail({
   const [cancel, setCancel] = useState(false)
   const [edit, setEdit] = useState(false)
   const manual = voucher && (voucher.sourceDoc.type === 'PT' || voucher.sourceDoc.type === 'PC')
+  const branchName = useBranchName()
+  const users = useBranchUsers()
+  const fund = voucher ? funds.find((f) => f.id === voucher.fundId) : undefined
   const cancelKey = useMemo(() => crypto.randomUUID(), [cancel])
   useEffect(() => {
     setErr(null)
@@ -408,43 +423,39 @@ function VoucherDetail({
       onClose={onClose}
     >
       <ErrorBanner error={err} />
-      <table className="k-table">
-        <tbody>
-          <tr>
-            <th>Thời gian</th>
-            <td>{formatDateTime(v.txnTime)}</td>
-            <th>Trạng thái</th>
-            <td>
-              <StatusBadge status={doc?.status ?? v.status} />{' '}
-              {v.isReversal && <Badge tone="danger">Phiếu đảo</Badge>}
-            </td>
-          </tr>
-          <tr>
-            <th>Loại</th>
-            <td>{v.voucherTypeName}</td>
-            <th>Số tiền</th>
-            <td>{formatMoney(v.isReversal ? `-${v.amount}` : v.amount)}</td>
-          </tr>
-          <tr>
-            <th>Người nộp / nhận</th>
-            <td>{v.payerPayeeName}</td>
-            <th>Chứng từ gốc</th>
-            <td>{v.sourceDoc.code}</td>
-          </tr>
-          <tr>
-            <th>Hạch toán KQKD</th>
-            <td>{v.businessResult ? 'Có' : 'Không'}</td>
-            <th>Ghi chú</th>
-            <td>{doc?.note ?? v.note}</td>
-          </tr>
-          {doc?.cancelReason && (
-            <tr>
-              <th>Lý do hủy</th>
-              <td colSpan={3}>{doc.cancelReason}</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <InfoGrid
+        items={[
+          { label: 'Thời gian', value: formatDateTime(v.txnTime) },
+          {
+            label: 'Trạng thái',
+            value: (
+              <>
+                <StatusBadge status={doc?.status ?? v.status} />{' '}
+                {v.isReversal && <Badge tone="danger">Phiếu đảo</Badge>}
+              </>
+            ),
+          },
+          { label: 'Loại', value: v.voucherTypeName },
+          { label: 'Số tiền', value: <b>{formatMoney(v.isReversal ? `-${v.amount}` : v.amount)}</b> },
+          { label: 'Quỹ', value: fund ? fundLabel(fund) : doc?.fundName },
+          { label: 'Phương thức', value: METHOD_LABEL[v.method] ?? v.method },
+          { label: v.direction === 'IN' ? 'Người nộp' : 'Người nhận', value: v.payerPayeeName },
+          {
+            label: 'Đối tượng',
+            value: PARTNER_TYPES.find((p) => p.value === (v.partnerType ?? 'OTHER'))?.label,
+          },
+          { label: 'Chứng từ gốc', value: v.sourceDoc.code },
+          { label: 'Chi nhánh', value: branchName(v.branchId) },
+          { label: 'Người tạo', value: users.find((u) => u.id === v.createdBy)?.displayName },
+          { label: 'Hạch toán KQKD', value: v.businessResult ? 'Có' : 'Không' },
+          { label: 'Ghi chú', value: doc?.note ?? v.note, wide: true },
+          !!doc?.cancelReason && {
+            label: 'Lý do hủy',
+            value: `${doc.cancelReason}${doc.cancelledAt ? ` — ${formatDateTime(doc.cancelledAt)}` : ''}`,
+            wide: true,
+          },
+        ]}
+      />
       {doc && doc.allocations.length > 0 && (
         <>
           <h4>Phân bổ công nợ</h4>

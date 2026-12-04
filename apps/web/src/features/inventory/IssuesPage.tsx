@@ -31,6 +31,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
+import { dt, InfoGrid } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
@@ -114,21 +115,25 @@ function Detail({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <p>
-            {formatDateTime(d.txnTime)} · Kho {d.warehouseName} · {c.catLabel}: <b>{d.categoryName}</b>{' '}
-            <StatusBadge status={d.status} />
-          </p>
-          <p>
-            {c.handler}: {d.handledByName ?? ''}
-            {kind === 'XD' && <> · Người nhận: {d.receiverName ?? '—'}</>}
-            {d.relatedDoc && (
-              <>
-                {' '}
-                · Chứng từ liên quan: <b>{d.relatedDoc.code}</b>
-              </>
-            )}
-          </p>
-          {d.cancelReason && <p className="k-muted">Lý do hủy: {d.cancelReason}</p>}
+          <InfoGrid
+            items={[
+              { label: 'Thời gian', value: formatDateTime(d.txnTime) },
+              { label: 'Trạng thái', value: <StatusBadge status={d.status} /> },
+              { label: c.catLabel, value: <b>{d.categoryName}</b> },
+              { label: 'Kho', value: d.warehouseName },
+              { label: c.handler, value: d.handledByName },
+              kind === 'XD' && { label: 'Người nhận', value: d.receiverName ?? '—' },
+              { label: 'Người tạo', value: d.createdByName },
+              { label: 'Số mặt hàng', value: `${d.lines.length} mặt hàng` },
+              { label: 'Chứng từ liên quan', value: d.relatedDoc && <b>{d.relatedDoc.code}</b> },
+              { label: 'Cập nhật lúc', value: dt(d.updatedAt) },
+              !!d.cancelReason && {
+                label: 'Lý do hủy',
+                value: `${d.cancelReason}${d.cancelledAt ? ` — ${formatDateTime(d.cancelledAt)}` : ''}`,
+                wide: true,
+              },
+            ]}
+          />
           <table className="k-table">
             <thead>
               <tr>

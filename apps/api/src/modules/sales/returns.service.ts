@@ -737,9 +737,11 @@ export class ReturnsService implements OnModuleInit {
 
   async get(a: AuthContext, id: string) {
     const r = await this.pool.query(
-      `SELECT r.*, i.code AS invoice_code, c.name AS customer_name, c.code AS customer_code, x.code AS exchange_code
+      `SELECT r.*, i.code AS invoice_code, c.name AS customer_name, c.code AS customer_code, x.code AS exchange_code,
+         uc.display_name AS created_by_name, ur.display_name AS received_by_name
        FROM sales_returns r LEFT JOIN invoices i ON i.id = r.invoice_id LEFT JOIN customers c ON c.id = r.customer_id
-       LEFT JOIN invoices x ON x.id = r.exchange_invoice_id WHERE r.id = $1`,
+       LEFT JOIN invoices x ON x.id = r.exchange_invoice_id
+       LEFT JOIN users uc ON uc.id = r.created_by LEFT JOIN users ur ON ur.id = r.received_by WHERE r.id = $1`,
       [id],
     )
     const x = r.rows[0]
@@ -768,6 +770,9 @@ export class ReturnsService implements OnModuleInit {
       exchangeInvoice: x.exchange_invoice_id
         ? { id: x.exchange_invoice_id as string, code: x.exchange_code as string }
         : null,
+      branchId: x.branch_id as string,
+      createdByName: (x.created_by_name as string) ?? null,
+      receivedByName: (x.received_by_name as string) ?? null,
       taxMode: x.tax_mode as string,
       note: (x.note as string) ?? null,
       cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,
