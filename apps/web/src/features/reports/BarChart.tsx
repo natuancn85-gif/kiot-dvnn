@@ -2,6 +2,7 @@
  * Biểu đồ cột 1 dãy số (S17): doanh thu theo giờ / theo ngày. Cột mảnh bo 4px ở đầu dữ liệu, gốc 0 (số âm — ngày có
  * hủy chứng từ — vẽ xuống dưới), lưới nhạt, chú thích khi rê chuột (title + vùng bấm cao hết khung). 1 dãy → không cần chú giải.
  */
+import type { CSSProperties } from 'react'
 import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
 import { shortMoney } from './Charts'
@@ -74,7 +75,7 @@ export function BarChart({
               ? `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y0} Z`
               : `M${x},${y0} V${y1 - r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 - r} V${y0} Z`
           return (
-            <g key={b.key} className="k-chart__col">
+            <g key={b.key} className="k-chart__col" style={{ '--i': i } as CSSProperties}>
               <title>{b.tip ?? `${b.label}: ${formatMoney(b.value)}`}</title>
               <rect x={PAD_L + i * slot} y={0} width={slot} height={H - PAD_B} fill="transparent" />
               {h > 0 && <path d={d} className={v < 0 ? 'k-chart__bar k-chart__bar--neg' : 'k-chart__bar'} />}
