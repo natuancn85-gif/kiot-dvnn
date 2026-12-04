@@ -144,6 +144,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Xóa khách / NCC qua `assertPartnerDeletable` (còn nợ / có chứng từ → chặn). Tên trong DTO dùng `@Trim()`; tên trường cho câu lỗi ở
   `fieldLabel` (`@kiot/contracts`). Test đụng quyền CSDL (bộ đếm, bảng mới) chạy bằng `bootApp(env, { asAppRole: true })` — bảng / sequence
   mới phải cấp quyền trong migration + `infra/scripts/quyen.sql`.
+- Giao diện (12/2026): kích thước trong CSS dùng `rem` (1rem = 14px; trang quản lý tự phóng ở màn ≥ 1700px) — `px` chỉ cho
+  viền 1–2px; cỡ chữ theo thang 11/12/13/14/15/16/18/20/22/24. Chuyển trang chỉ 1 hiệu ứng nhẹ (≤ 300ms, không nhòe).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

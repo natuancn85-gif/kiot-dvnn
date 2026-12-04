@@ -380,7 +380,9 @@ export function DateRangeBox({
   const text = `${isoToVn(value.from)} – ${isoToVn(value.to)}`
   return (
     <div className="k-field k-date-range" style={{ marginBottom: 0 }}>
-      <label id={labelId}>{label}</label>
+      <label id={labelId} className="k-sr-only">
+        {label}
+      </label>
       <button
         ref={btn}
         type="button"
