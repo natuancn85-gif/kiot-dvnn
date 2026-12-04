@@ -8,6 +8,7 @@ import { toD } from '@kiot/domain-core'
 import { Card, ErrorBanner, PageHeader, formatMoney, formatQty } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
+import { CountUp } from '../../lib/CountUp'
 import { useSession } from '../../lib/session'
 import { BarChart } from './BarChart'
 import { Donut, HBarList, LineChart } from './Charts'
@@ -27,7 +28,9 @@ function Stat({
   return (
     <div className="k-stat">
       <div className="k-stat__label">{label}</div>
-      <div className="k-stat__value">{value}</div>
+      <div className="k-stat__value">
+        <CountUp text={value} />
+      </div>
       {sub && (
         <div className={`k-stat__sub${trend ? ` k-stat__sub--${trend}` : ''}`}>
           {trend === 'up' ? '▲ ' : trend === 'down' ? '▼ ' : ''}
@@ -143,6 +146,12 @@ function DailyCompare({ d }: { d: DashboardDto }) {
   )
 }
 
+/** Lời chào đầu trang theo giờ trong ngày. */
+function greeting(): string {
+  const h = new Date().getHours()
+  return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'
+}
+
 function CardHead({ title, note }: { title: string; note?: string }) {
   return (
     <div className="k-card__head">
@@ -182,6 +191,9 @@ export function DashboardPage() {
     )
   return (
     <div className="k-page">
+      <p className="k-hello">
+        {greeting()}, <em>{s.me?.user.displayName}</em>
+      </p>
       <PageHeader
         title="Tổng quan"
         actions={
