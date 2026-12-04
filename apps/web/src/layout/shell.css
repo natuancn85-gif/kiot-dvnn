@@ -445,8 +445,10 @@ body {
   outline: none;
 }
 .w-main .k-page {
+  /* Nội dung giãn hết bề rộng màn hình (màn hình to không bị co vào giữa), chỉ chừa lề 8px cạnh thanh trên */
   padding: 28px 8px 48px;
-  max-width: 1680px;
+  max-width: none;
+  margin: 0;
 }
 .w-main .k-page__head {
   margin-bottom: var(--k-space-5);
