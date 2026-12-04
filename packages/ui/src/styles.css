@@ -1169,3 +1169,220 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   color: var(--k-muted);
   cursor: not-allowed;
 }
+
+/* ───────────── Hộp chi tiết phiếu (12/2026): mở / đóng mượt, đầu phiếu rõ mã, khối thông tin dạng thẻ ───────────── */
+.k-modal-back {
+  background: rgba(17, 24, 52, 0.36);
+  -webkit-backdrop-filter: blur(6px) saturate(120%);
+  backdrop-filter: blur(6px) saturate(120%);
+  animation: k-back-in 280ms var(--k-ease-out) both;
+  padding-top: 6vh;
+}
+.k-modal {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 2px 6px rgba(17, 24, 52, 0.06),
+    0 24px 48px rgba(17, 24, 52, 0.16),
+    0 60px 120px rgba(30, 64, 175, 0.14);
+  max-height: 88vh;
+  transform-origin: 50% 30%;
+  animation: k-modal-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.k-modal--wide {
+  width: min(1040px, 96vw);
+}
+.k-modal-back.is-closing {
+  animation: k-back-out 180ms ease both;
+  pointer-events: none;
+}
+.k-modal-back.is-closing .k-modal {
+  animation: k-modal-out 180ms var(--k-ease-in-out) both;
+}
+@keyframes k-back-in {
+  from {
+    opacity: 0;
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+@keyframes k-back-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes k-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.955);
+    filter: blur(6px);
+  }
+  60% {
+    filter: blur(0);
+  }
+}
+@keyframes k-modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+    filter: blur(4px);
+  }
+}
+/* Nội dung trong hộp hiện lần lượt sau khung */
+.k-modal__body > * {
+  animation: k-rise 420ms var(--k-ease-out) backwards;
+  animation-delay: 140ms;
+}
+.k-modal__body > :nth-child(2) {
+  animation-delay: 190ms;
+}
+.k-modal__body > :nth-child(3) {
+  animation-delay: 230ms;
+}
+.k-modal__body > :nth-child(4) {
+  animation-delay: 265ms;
+}
+.k-modal__body > :nth-child(n + 5) {
+  animation-delay: 295ms;
+}
+@keyframes k-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Đầu hộp: nền xanh rất nhạt, quầng sáng góc phải, mã phiếu to */
+.k-modal__head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 20px 20px 18px 26px;
+  background:
+    radial-gradient(420px 160px at 100% 0%, rgba(120, 156, 255, 0.22) 0%, transparent 70%),
+    linear-gradient(180deg, #f3f6ff 0%, #ffffff 100%);
+  border-bottom: 1px solid var(--k-border-soft);
+  border-radius: 22px 22px 0 0;
+}
+.k-modal__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+.k-modal__title small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--k-primary);
+  letter-spacing: 0;
+}
+.k-modal__title b {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--k-text);
+  font-variant-numeric: tabular-nums;
+}
+.k-modal__head > .k-btn--ghost {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 0 0 1px var(--k-border-soft);
+  color: var(--k-muted);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 260ms var(--k-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-modal__head > .k-btn--ghost:hover {
+    background: #fff;
+    color: var(--k-text);
+    transform: rotate(90deg);
+  }
+}
+.k-modal__body {
+  padding: 22px 26px 24px;
+}
+.k-modal__foot {
+  padding: 14px 26px;
+  border-radius: 0 0 22px 22px;
+}
+
+/* Khối thông tin phiếu (bảng nhãn — giá trị): thẻ nền nhạt, nhãn nhỏ xám, giá trị đậm */
+.k-modal .k-table:not(.k-table--plain):not(:has(thead)) {
+  border-collapse: separate;
+  border-spacing: 0;
+  background: linear-gradient(180deg, #fafbff 0%, var(--k-bg-soft) 100%);
+  border: 1px solid var(--k-border-soft);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+.k-modal .k-table:not(.k-table--plain):not(:has(thead)) th {
+  position: static;
+  width: 15%;
+  padding: 12px 10px 12px 18px;
+  background: transparent;
+  border-bottom: 1px dashed var(--k-border);
+  color: var(--k-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.k-modal .k-table:not(.k-table--plain):not(:has(thead)) td {
+  padding: 12px 18px 12px 6px;
+  border-bottom: 1px dashed var(--k-border);
+  color: var(--k-text);
+  font-weight: 600;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.k-modal .k-table:not(.k-table--plain):not(:has(thead)) tr:last-child > * {
+  border-bottom: none;
+}
+.k-modal .k-table:not(.k-table--plain):not(:has(thead)) tbody tr:hover {
+  background: none;
+}
+/* Bảng dòng hàng trong hộp: khung bo tròn */
+.k-modal .k-table:has(thead) {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--k-border-soft);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.k-modal .k-table:has(thead) th {
+  position: static;
+}
+.k-modal h4 {
+  margin: 20px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+/* Khối tổng tiền: dòng cuối nổi bật */
+.k-modal .k-table--plain {
+  border-radius: 16px;
+  margin-bottom: 16px;
+}
+.k-modal .k-table--plain tr:last-child td {
+  border-bottom: none;
+}
+
+/* Máy bán hàng: hộp hiện ngay, không làm mờ nền (thu ngân cần nhanh) */
+.p-app .k-modal-back {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-modal,
+  .k-modal-back,
+  .k-modal__body > * {
+    animation: none !important;
+  }
+}

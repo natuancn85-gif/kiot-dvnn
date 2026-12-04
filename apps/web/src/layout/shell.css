@@ -446,6 +446,12 @@ body {
 .w-main:focus {
   outline: none;
 }
+/* Hộp chi tiết nằm trong vùng nội dung (lớp xếp chồng riêng do view-transition-name) → khi mở, đưa cả vùng lên trên
+   thanh trên và menu dọc để nền mờ phủ kín màn hình. */
+.w-main:has(.k-modal-back) {
+  position: relative;
+  z-index: 46;
+}
 .w-main .k-page {
   /* Nội dung giãn hết bề rộng màn hình (màn hình to không bị co vào giữa), chỉ chừa lề 8px cạnh thanh trên */
   padding: 28px 8px 48px;

@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState } from 'react'
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react'
 
 export function Button({
   variant,
@@ -117,6 +117,22 @@ export function Tabs<T extends string>({
   )
 }
 
+const MODAL_EXIT_MS = 180
+const CODE = '[A-Z][A-Z0-9]*[-.]?[A-Z0-9.-]*\\d[A-Z0-9.-]*'
+const CODE_FIRST = new RegExp(`^(${CODE})\\s+[—–·-]\\s+(.+)$`)
+const CODE_LAST = new RegExp(`^(.*\\S)\\s+(${CODE})$`)
+/**
+ * Tiêu đề hộp có mã phiếu ("PC000815 — Phiếu chi", "Hóa đơn HD000123") → [mã, nhãn] để hiện mã to, loại phiếu nhỏ
+ * phía trên. Tiêu đề khác giữ nguyên.
+ */
+export function splitTitle(title: ReactNode): [string, string, string] | null {
+  if (typeof title !== 'string') return null
+  const a = CODE_FIRST.exec(title)
+  if (a && a[1]!.length >= 5) return [title, a[1]!, a[2]!]
+  const b = CODE_LAST.exec(title)
+  return b && b[2]!.length >= 5 ? [title, b[2]!, b[1]!.replace(/\s*[—–·-]$/, '')] : null
+}
+
 export function Modal({
   open,
   title,
@@ -138,23 +154,50 @@ export function Modal({
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [open, onClose])
-  if (!open) return null
+  // Đóng có hiệu ứng: giữ hộp thêm 180ms (lớp is-closing) rồi mới gỡ khỏi trang.
+  const [shown, setShown] = useState(open)
+  useEffect(() => {
+    if (open) {
+      setShown(true)
+      return
+    }
+    const t = setTimeout(() => setShown(false), MODAL_EXIT_MS)
+    return () => clearTimeout(t)
+  }, [open])
+  // Lúc đang đóng, trang thường đã xóa nội dung (sel = null) → giữ bản cuối để hộp không co lại khi mờ đi.
+  const last = useRef({ title, children, footer })
+  if (open) last.current = { title, children, footer }
+  if (!open && !shown) return null
+  const v = open ? { title, children, footer } : last.current
+  const m = splitTitle(v.title)
   return (
-    <div className="k-modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={'k-modal-back' + (open ? '' : ' is-closing')}
+      onMouseDown={(e) => open && e.target === e.currentTarget && onClose()}
+      aria-hidden={open ? undefined : true}
+      inert={!open}
+    >
       <div
         className={'k-modal' + (wide ? ' k-modal--wide' : '')}
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === 'string' ? title : undefined}
+        aria-label={typeof v.title === 'string' ? v.title : undefined}
       >
         <div className="k-modal__head">
-          <span>{title}</span>
+          {m ? (
+            <span className="k-modal__title">
+              <small>{m[2]}</small>
+              <b>{m[1]}</b>
+            </span>
+          ) : (
+            <span>{v.title}</span>
+          )}
           <button className="k-btn k-btn--ghost k-btn--sm" onClick={onClose} aria-label="Đóng">
             ✕
           </button>
         </div>
-        <div className="k-modal__body">{children}</div>
-        {footer && <div className="k-modal__foot">{footer}</div>}
+        <div className="k-modal__body">{v.children}</div>
+        {v.footer && <div className="k-modal__foot">{v.footer}</div>}
       </div>
     </div>
   )
