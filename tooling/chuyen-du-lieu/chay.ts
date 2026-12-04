@@ -446,6 +446,20 @@ async function main() {
         }
       }
     }
+
+    // 4. CR-044: đẩy bộ đếm mã SP / CB / KH / NCC qua mã lớn nhất vừa nhập → thêm mới không gõ mã khỏi phải dò trùng.
+    if (lam('hang') || lam('doi-tac'))
+      try {
+        const r = await app.call('POST', '/admin/code-counters/sync', {
+          branch: cn0.id,
+          what: 'Đẩy bộ đếm mã',
+        })
+        const ds = (r.counters as { prefix: string; next: string }[]).map((x) => x.next).join(', ')
+        log(`Bộ đếm mã: mã tự sinh tiếp theo ${ds}`)
+        ketQua.push(`Bộ đếm mã tự sinh: tiếp theo **${ds}**`)
+      } catch (e) {
+        loi.push(`Đẩy bộ đếm mã:\n${moTaLoi(e)}`)
+      }
   }
   // Chạy thử với `--chi`: vẫn đếm phần nợ / ngày nợ sẽ sửa (không ghi) để báo trước.
   if (ghi || (chiLam && matKhau)) {

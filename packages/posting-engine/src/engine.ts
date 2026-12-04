@@ -14,6 +14,7 @@ import {
   markVouchersCancelled,
   unwindDocDebt,
 } from './cancel'
+import { assertNoActiveReturns } from './child-docs'
 import { DailyAccumulator, type DocInfo, executePlan, finalizeTransaction } from './commit'
 import { mergeLockKeys, orderLocks } from './lock-order'
 import { acquireLocks } from './locks'
@@ -540,6 +541,7 @@ export class PostingEngine {
       required: false,
     })
     const rev = buildReversalPlan(orig, snap, saved, meta)
+    await assertNoActiveReturns(tx, docType, docId, saved.code, 'cancel') // CR-044 — trước "tồn không đủ" để báo đúng lý do
     this.throwIf([...(handler.checkCancel?.(saved, snap, ctx) ?? []), ...rev.violations])
 
     await unwindDocDebt(tx, docType, docId, snap.txnTime, { docType, docId })
@@ -652,6 +654,7 @@ export class PostingEngine {
       { countCancelled: false },
     )
     this.throwIf(handler.checkCancel?.(saved, snap, ctx) ?? [])
+    await assertNoActiveReturns(tx, handler.docType, oldDocId, saved.code, 'replace') // CR-044
     // Tồn lúc hủy bản cũ có thể âm tạm thời (vd. sửa phiếu nhập giảm SL nhưng hàng đã bán) → kiểm cả gói ở cuối.
 
     const policy = handler.replaceCodePolicy ?? 'SUFFIX'

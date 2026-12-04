@@ -29,6 +29,7 @@ const call = async (method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown
   return body
 }
 const P: Record<string, { id: string; barcode: string }> = {}
+let supName = ''
 const sellOne = async (productId: string, qty: string, payable: string) =>
   call(
     'POST',
@@ -59,6 +60,7 @@ test.beforeAll(async () => {
     P[k] = { id: p.id, barcode }
   }
   const sup = await call('POST', '/api/v1/partners/suppliers', { name: `NCC trả E2E ${RUN}` })
+  supName = sup.name
   const wh = (await call('GET', '/api/v1/platform/warehouses')).items.find(
     (w: { isDefault: boolean }) => w.isDefault,
   ).id
@@ -135,4 +137,30 @@ test('máy bán: trả hàng + F7 đổi hàng → khách trả thêm 200.000 �
   const ret = (await call('GET', `/api/v1/sales/returns?q=${inv.code}`)).items[0]
   expect(ret.type).toBe('EXCHANGE')
   expect(ret.exchangeInvoice.code).toMatch(/^HD/)
+})
+
+test('web: trả hàng nhập NHANH (không theo phiếu nhập) — kho mặc định tự chọn, nút bật khi đủ thông tin (CR-044, T4)', async ({
+  page,
+}) => {
+  await loginWeb(page)
+  await page.goto('/purchase-returns/new')
+  await expect(page.getByTestId('pr-hint')).toHaveText('Chọn nhà cung cấp')
+  await page.getByRole('combobox', { name: 'Tìm nhà cung cấp' }).fill(supName)
+  await page
+    .getByRole('option', { name: new RegExp(supName) })
+    .first()
+    .click()
+  await expect(page.getByTestId('pr-hint')).toHaveText('Thêm hàng cần trả')
+  await page.getByRole('combobox', { name: 'Tìm hàng trả' }).fill(P.coat!.barcode)
+  await page
+    .getByRole('option', { name: new RegExp(`Áo khoác E2E ${RUN}`) })
+    .first()
+    .click()
+  const btn = page.getByRole('button', { name: 'Trả hàng nhập', exact: true })
+  await expect(btn).toBeEnabled()
+  await btn.click()
+  await expect(page.getByRole('heading', { name: 'Trả hàng nhập' })).toBeVisible()
+  const r = (await call('GET', '/api/v1/purchasing/purchase-returns?limit=5')).items[0]
+  expect(r.code).toMatch(/^THN/)
+  expect(r.supplierName ?? r.supplier?.name).toBe(supName)
 })

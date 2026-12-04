@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError, type PaymentMethod, type PermissionKey } from '@kiot/contracts'
-import { GENERAL_PRICE_BOOK, toD } from '@kiot/domain-core'
+import { GENERAL_PRICE_BOOK, sheetNumber, toD } from '@kiot/domain-core'
 import { CashQuery, type PostResult, type PostingEngine, StockQuery, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
@@ -826,13 +826,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
     const cDisc = col('giảm giá', 'giam gia')
     if (cCode < 0 || cQty < 0)
       throw new DomainError('VALIDATION_FAILED', 'Thiếu cột "Mã hàng" hoặc "Số lượng"')
-    const num = (v: unknown) => {
-      const t = String((v as { result?: unknown })?.result ?? v ?? '')
-        .trim()
-        .replace(/\./g, '')
-        .replace(',', '.')
-      return t === '' ? null : t
-    }
+    const num = sheetNumber // CR-044: ô số giữ phần lẻ, ô chữ đọc kiểu "1.234,5"
     const errors: { row: number; message: string }[] = []
     const lines: {
       productId: string
