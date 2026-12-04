@@ -31,6 +31,8 @@ import { OfflineInvoiceBuilder, OfflineInvoiceDto, type ReviewReason, invoiceHan
 export const CLOCK_TOLERANCE_MS = 15 * 60_000
 /** Đồng hồ máy bị chỉnh: giờ máy trôi khác đồng hồ đơn điệu quá ngưỡng này. */
 export const CLOCK_JUMP_MS = 5 * 60_000
+/** Rà bảo mật 04/12/2026: giờ bán cũ hơn mức này (máy mất mạng lâu bất thường / lùi ngày) → "cần xem", ghi giờ nhận. */
+export const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
 export interface OfflineResultItem {
   clientUuid: string
@@ -71,6 +73,7 @@ interface Device {
   code: string
   branch_id: string
   status: string
+  created_at: Date
 }
 
 @Injectable()
@@ -87,9 +90,10 @@ export class OfflineInvoicesService {
   private async device(a: AuthContext): Promise<Device> {
     if (!a.deviceId)
       throw new DomainError('VALIDATION_FAILED', 'Chỉ máy bán đã đăng ký mới gửi hóa đơn offline')
-    const r = await this.pool.query<Device>(`SELECT id, code, branch_id, status FROM devices WHERE id = $1`, [
-      a.deviceId,
-    ])
+    const r = await this.pool.query<Device>(
+      `SELECT id, code, branch_id, status, created_at FROM devices WHERE id = $1`,
+      [a.deviceId],
+    )
     const d = r.rows[0]
     if (!d || d.status !== 'ACTIVE')
       throw new DomainError('UNAUTHENTICATED', 'Máy bán không hợp lệ hoặc đã bị thu hồi')
@@ -143,12 +147,24 @@ export class OfflineInvoicesService {
 
       const warnings: ReviewReason[] = []
       // Giờ bán (12 §6.3).
-      const clock = await this.estimateTime(dev.id, it, syncedAt)
+      const clock = await this.estimateTime(dev, it, syncedAt)
+      // Rà bảo mật 04/12/2026: thu ngân máy gửi lên phải là người đang đăng nhập, hoặc người đã từng đăng nhập trên CHÍNH máy này
+      // (đổi ca khi còn hóa đơn chờ gửi). Khác → không tin: xét quyền + ghi theo người đang đăng nhập, gắn "cần xem".
+      const claimedCashier = it.cashierId ?? a.userId
+      const cashierOk =
+        claimedCashier === a.userId ||
+        !!(
+          await this.pool.query(`SELECT 1 FROM sessions WHERE user_id = $1 AND device_id = $2 LIMIT 1`, [
+            claimedCashier,
+            dev.id,
+          ])
+        ).rowCount
+      const cashierId = cashierOk ? claimedCashier : a.userId
       // Khách tạm → khách thật (gộp theo SĐT hoặc tạo mới).
       let customerId = it.invoice.customerId ?? null
       let merged: { from: string; into: string; code: string } | null = null
       if (it.tempCustomer) {
-        const t = await this.resolveTempCustomer(a, dev.branch_id, it.tempCustomer, it.cashierId ?? a.userId)
+        const t = await this.resolveTempCustomer(a, dev.branch_id, it.tempCustomer, cashierId)
         if (!customerId || customerId === it.tempCustomer.clientUuid) customerId = t.id
         if (t.merged) {
           merged = { from: it.tempCustomer.clientUuid, into: t.id, code: t.code }
@@ -159,7 +175,6 @@ export class OfflineInvoicesService {
         }
       }
 
-      const cashierId = it.cashierId ?? a.userId
       const { doc, review } = await this.builder.build(
         a,
         it.clientUuid,
@@ -176,6 +191,11 @@ export class OfflineInvoicesService {
           },
         },
       )
+      if (!cashierOk)
+        review.push({
+          code: 'CASHIER_UNVERIFIED',
+          message: 'Thu ngân trên hóa đơn chưa từng đăng nhập máy này — ghi theo người gửi hóa đơn',
+        })
       const meta = {
         clientUuid: it.clientUuid,
         actorId: cashierId,
@@ -306,7 +326,8 @@ export class OfflineInvoicesService {
    * chưa đo độ lệch, máy lệch > 15 phút, đồng hồ máy bị chỉnh (lệch đồng hồ đơn điệu), giờ ở tương lai,
    * hoặc sớm hơn hóa đơn offline trước đó của cùng máy → dùng giờ nhận.
    */
-  private async estimateTime(deviceId: string, it: OfflineInvoiceDto, now: Date) {
+  private async estimateTime(dev: Device, it: OfflineInvoiceDto, now: Date) {
+    const deviceId = dev.id
     const reasons: string[] = []
     const sold = new Date(it.deviceSoldAt).getTime()
     const offset = it.clockOffsetMs ?? null
@@ -320,6 +341,10 @@ export class OfflineInvoicesService {
     }
     const estimate = offset === null ? null : new Date(sold + offset)
     if (estimate && estimate.getTime() > now.getTime() + 60_000) reasons.push('Giờ bán ở tương lai')
+    if (estimate && estimate.getTime() < dev.created_at.getTime() - 60_000)
+      reasons.push('Giờ bán trước lúc máy được đăng ký')
+    if (estimate && estimate.getTime() < now.getTime() - OFFLINE_MAX_AGE_MS)
+      reasons.push('Giờ bán cũ hơn 7 ngày')
     if (estimate && !reasons.length) {
       const prev = await this.pool.query<{ txn_time: Date }>(
         `SELECT txn_time FROM invoices WHERE device_id = $1 AND doc_type = 'HDO' AND device_seq < $2 AND NOT clock_suspect

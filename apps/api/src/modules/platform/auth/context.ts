@@ -22,3 +22,12 @@ export const header = (req: ApiRequest, name: string): string | undefined => {
   const v = req.headers[name.toLowerCase()]
   return Array.isArray(v) ? v[0] : v
 }
+
+/**
+ * Địa chỉ IP người dùng (rà bảo mật 04/12/2026): qua Cloudflare Tunnel thì lấy `CF-Connecting-IP` (Cloudflare tự ghi, khách
+ * không giả được từ Internet); còn lại `req.ip` — Express tin proxy trong mạng nội bộ (Caddy) qua `trust proxy` (bootstrap.ts).
+ */
+export const clientIp = (req: ApiRequest): string | undefined => {
+  const cf = header(req, 'cf-connecting-ip')?.trim()
+  return cf && cf.length <= 64 ? cf : req.ip
+}

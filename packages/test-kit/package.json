@@ -11,9 +11,9 @@
   "scripts": {},
   "dependencies": {
     "@kiot/db-schema": "workspace:*",
-    "pg": "^8.13.0",
-    "@testcontainers/postgresql": "^10.16.0",
     "@kiot/posting-engine": "workspace:*",
-    "@testcontainers/redis": "^10.16.0"
+    "@testcontainers/postgresql": "^11.14.0",
+    "@testcontainers/redis": "^11.14.0",
+    "pg": "^8.13.0"
   }
 }

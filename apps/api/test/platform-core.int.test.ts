@@ -383,7 +383,7 @@ describe('Quyền hủy theo tuổi chứng từ (QĐ-11, 01 A1 nghiệm thu 6)'
       branch: T.ids.b1,
       body: {
         username: 'quantri2',
-        password: '123456',
+        password: 'mat-khau-8',
         displayName: 'QT',
         branchRoles: [{ branchId: T.ids.b1, roleId: T.ids.roles['Quản trị'] }],
       },

@@ -144,6 +144,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Xóa khách / NCC qua `assertPartnerDeletable` (còn nợ / có chứng từ → chặn). Tên trong DTO dùng `@Trim()`; tên trường cho câu lỗi ở
   `fieldLabel` (`@kiot/contracts`). Test đụng quyền CSDL (bộ đếm, bảng mới) chạy bằng `bootApp(env, { asAppRole: true })` — bảng / sequence
   mới phải cấp quyền trong migration + `infra/scripts/quyen.sql`.
+- Bảo mật (CR-046): cấp vai trò / quyền lẻ chỉ trong phạm vi quyền mình có (`assertGrantable` / `RolesService.assertScope`); sửa người dùng
+  phải quản lý mọi chi nhánh của họ. HTML mẫu in lưu qua `sanitizeTemplateHtml`, khung in có `sandbox`. IP người dùng lấy bằng `clientIp(req)`.
+  File Excel nhập gọi `assertXlsxSafe(buf)` trước `wb.xlsx.load`. Bí mật cấu hình lưu bằng `sealSecret` / `openSecret`. Mật khẩu mới ≥ 8 ký tự.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

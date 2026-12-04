@@ -21,6 +21,7 @@ import {
   idList,
   pageLimit,
   textMatchSql,
+  assertXlsxSafe,
 } from '../platform'
 
 /**
@@ -591,6 +592,7 @@ export class CustomersService {
 
   /** Import vào chi nhánh đang làm việc: có mã → cập nhật, chưa có → thêm. Lỗi bất kỳ → không ghi dòng nào. */
   async import(a: AuthContext, branchId: string, buf: Buffer): Promise<{ created: number; updated: number }> {
+    assertXlsxSafe(buf)
     const wb = new ExcelJS.Workbook()
     try {
       await wb.xlsx.load(buf as unknown as ArrayBuffer)

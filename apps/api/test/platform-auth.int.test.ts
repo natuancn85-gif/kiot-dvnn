@@ -56,21 +56,21 @@ describe('Đăng nhập, token, phiên', () => {
     const cur = await T.token('thungan')
     const bad = await T.api('POST', '/api/v1/auth/password', {
       token: cur,
-      body: { currentPassword: 'sai', newPassword: '654321' },
+      body: { currentPassword: 'sai', newPassword: 'mat-khau-moi' },
     })
     expect(bad.body.code).toBe('VALIDATION_FAILED')
     const ok = await T.api('POST', '/api/v1/auth/password', {
       token: cur,
-      body: { currentPassword: '123456', newPassword: '654321' },
+      body: { currentPassword: '123456', newPassword: 'mat-khau-moi' },
     })
     expect(ok.status).toBe(204)
     expect((await T.api('GET', '/api/v1/auth/me', { token: cur })).status).toBe(200)
     expect((await T.api('GET', '/api/v1/auth/me', { token: other })).status).toBe(401)
-    expect((await T.login('thungan', '654321')).status).toBe(200)
-    await T.api('POST', '/api/v1/auth/password', {
-      token: cur,
-      body: { currentPassword: '654321', newPassword: '123456' },
-    })
+    expect((await T.login('thungan', 'mat-khau-moi')).status).toBe(200)
+    // Trả lại mật khẩu mẫu (123456 — ngắn hơn 8 ký tự nên không đổi qua API được) cho các test sau.
+    await T.t.pool.query(
+      `UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE username = 'quanly') WHERE username = 'thungan'`,
+    )
   })
 
   it('token giả mạo bị từ chối', async () => {

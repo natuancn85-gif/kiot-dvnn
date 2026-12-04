@@ -19,6 +19,11 @@ x-app: &app
     SECRET_BOX_KEY: ${SECRET_BOX_KEY:?Thiếu SECRET_BOX_KEY}
     OWNER_2FA_REQUIRED: ${OWNER_2FA_REQUIRED:-1}
     DB_POOL_MAX: ${DB_POOL_MAX:-20}
+    # Rà bảo mật 04/12/2026: CORS chỉ khi cần gọi API từ địa chỉ khác (cách nhau dấu phẩy); tài liệu API /api/docs tắt khi chạy
+    # thật (API_DOCS=1 để mở); proxy được tin để lấy IP thật (Caddy trong mạng Docker).
+    CORS_ORIGINS: ${CORS_ORIGINS:-}
+    API_DOCS: ${API_DOCS:-0}
+    TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
     # Ảnh hàng tải lên (Gói 1) — ổ "anh" dùng chung cho api-a / api-b.
     ANH_DIR: /data/anh
     # Bản API phục vụ yêu cầu: không chạy việc nền (việc nền ở dịch vụ "viec-nen", đúng 1 bản)

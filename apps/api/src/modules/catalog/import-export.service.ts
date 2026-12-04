@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
 import { sheetNumber, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
-import { AuditService, type AuthContext, newId } from '../platform'
+import { AuditService, type AuthContext, newId, assertXlsxSafe } from '../platform'
 import { PriceBookUpdater } from './price-updater'
 import { type ProductInput, ProductsService, type UnitInput } from './products.service'
 
@@ -127,6 +127,7 @@ export class ProductImportExportService {
   }
 
   async parse(buf: Buffer): Promise<{ rows: Row[]; errors: ImportError[] }> {
+    assertXlsxSafe(buf)
     const wb = new ExcelJS.Workbook()
     try {
       await wb.xlsx.load(buf as unknown as ArrayBuffer)

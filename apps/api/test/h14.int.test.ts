@@ -100,10 +100,7 @@ describe('H14 — cho phép giao dịch khi hết tồn kho', () => {
     expect(c1.body.code, JSON.stringify(c1.body)).toBe('STOCK_INSUFFICIENT')
     await allow(true)
     try {
-      ok(
-        await cmd('POST', `/api/v1/purchasing/purchase-receipts/${pn.docId}/cancel`, { reason: 'Thử' }),
-        200,
-      )
+      ok(await cmd('POST', `/api/v1/purchasing/purchase-receipts/${pn.docId}/cancel`, { reason: 'Thử' }), 200)
       expect(await onHand(p)).toBe('-2')
       await check()
     } finally {
@@ -146,7 +143,9 @@ describe('H14 — nợ từ ngày (CR-033, KV-048)', () => {
         debtSince: '2023-01-15',
       }),
     )
-    const doc = (await q(`SELECT txn_time, debt_since::text FROM debt_adjustments WHERE id = $1`, [r.docId]))[0]
+    const doc = (
+      await q(`SELECT txn_time, debt_since::text FROM debt_adjustments WHERE id = $1`, [r.docId])
+    )[0]
     expect(doc.debt_since).toBe('2023-01-15')
     expect(Date.now() - (doc.txn_time as Date).getTime()).toBeLessThan(3600_000) // ngày phiếu = hôm nay
     const d = ok(await T.api('GET', `/api/v1/partners/customers/${c}`, H()), 200)

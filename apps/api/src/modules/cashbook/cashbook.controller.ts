@@ -605,6 +605,7 @@ export class CashbookController {
     const d = await this.docs.get(id)
     if (d.branchId !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    await this.funds.assertVisible(this.pool, d.fundId, a)
     return d
   }
 

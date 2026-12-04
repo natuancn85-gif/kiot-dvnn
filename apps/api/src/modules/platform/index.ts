@@ -63,3 +63,5 @@ export {
   validationExceptionFactory,
 } from './common/validation'
 export { toErrorBody } from './common/error.filter'
+export { open as openSecret, seal as sealSecret } from './auth/secrets'
+export { assertXlsxSafe } from './common/xlsx-guard'

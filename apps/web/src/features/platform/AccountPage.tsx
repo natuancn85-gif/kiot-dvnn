@@ -33,7 +33,7 @@ export function AccountPage() {
           autoComplete="current-password"
         />
         <TextField
-          label="Mật khẩu mới (ít nhất 6 ký tự)"
+          label="Mật khẩu mới (ít nhất 8 ký tự)"
           type="password"
           value={pw}
           onChange={setPw}
@@ -41,7 +41,7 @@ export function AccountPage() {
         />
         <Button
           variant="primary"
-          disabled={pw.length < 6 || !cur}
+          disabled={pw.length < 8 || !cur}
           onClick={async () => {
             try {
               await api.post('/api/v1/auth/password', { currentPassword: cur, newPassword: pw })

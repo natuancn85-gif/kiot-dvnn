@@ -3,7 +3,7 @@
  * Người không phải Chủ cửa hàng chỉ quản lý được người dùng ở chi nhánh mình có quyền, và không đụng tới Chủ cửa hàng.
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { DomainError, type PermissionKey } from '@kiot/contracts'
+import { DomainError, isPermissionKey, type PermissionKey } from '@kiot/contracts'
 import { DB_POOL, type DbClient, type DbPool } from '../../../db.provider'
 import { AuditService } from '../audit/audit.service'
 import { AuthService } from '../auth/auth.service'
@@ -99,13 +99,25 @@ export class UsersService {
     if (a.isOwner) return t
     if (t.is_owner)
       throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng sửa được tài khoản Chủ cửa hàng')
+    if (userId === a.userId && perm === 'platform.user.permission')
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Không tự phân quyền cho chính mình — nhờ Chủ cửa hàng hoặc quản lý khác',
+      )
     const managed = (await this.managedBranches(tx, a, perm))!
     const tb = await tx.query<{ branch_id: string }>(
       `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
       [userId],
     )
-    if (tb.rows.length && !tb.rows.some((x) => managed.has(x.branch_id)))
-      throw new DomainError('BRANCH_SCOPE_DENIED', 'Người dùng này không thuộc chi nhánh bạn quản lý')
+    // Rà bảo mật 04/12/2026: phải quản lý MỌI chi nhánh của người bị sửa — quản lý 1 chi nhánh không được đặt lại mật khẩu /
+    // đổi quyền của người làm thêm ở chi nhánh khác (rồi đăng nhập bằng tài khoản đó). Người chưa thuộc chi nhánh nào: chỉ Chủ cửa hàng.
+    if (!tb.rows.length)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng sửa người dùng chưa thuộc chi nhánh nào')
+    if (!tb.rows.every((x) => managed.has(x.branch_id)))
+      throw new DomainError(
+        'BRANCH_SCOPE_DENIED',
+        'Người dùng này còn làm ở chi nhánh bạn không quản lý — nhờ Chủ cửa hàng sửa',
+      )
     return t
   }
 
@@ -263,6 +275,8 @@ export class UsersService {
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền phân quyền ở chi nhánh này', {
         branchIds: outside.map((x) => x.branchId),
       })
+    // Rà bảo mật 04/12/2026: không phải Chủ cửa hàng → chỉ cấp được quyền mình đang có ở chi nhánh đó (vai trò lẫn quyền lẻ).
+    if (managed) await this.assertGrantable(tx, a, items)
     if (!isNew) {
       const keep = managed ? [...managed] : null
       // Bỏ dòng của chi nhánh được quản lý mà không còn trong danh sách.
@@ -287,6 +301,26 @@ export class UsersService {
         await tx.query(
           `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,$3,$4)`,
           [userId, it.branchId, o.key, o.granted],
+        )
+    }
+  }
+
+  private async assertGrantable(tx: DbClient, a: AuthContext, items: BranchRoleInput[]) {
+    for (const it of items) {
+      const mine = (await this.perms.branchAccess(tx, a.userId, it.branchId, false)).permissions
+      const rolePerms = (
+        await tx.query<{ k: string }>(`SELECT permission_key AS k FROM role_permissions WHERE role_id = $1`, [
+          it.roleId,
+        ])
+      ).rows.map((x) => x.k)
+      const extra = [...rolePerms, ...(it.overrides ?? []).filter((o) => o.granted).map((o) => o.key)].filter(
+        (k) => isPermissionKey(k) && !mine.has(k),
+      )
+      if (extra.length)
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Không cấp được quyền mà chính bạn không có ở chi nhánh này — nhờ Chủ cửa hàng',
+          { branchId: it.branchId, keys: [...new Set(extra)] },
         )
     }
   }

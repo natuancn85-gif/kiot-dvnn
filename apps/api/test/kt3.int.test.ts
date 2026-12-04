@@ -168,6 +168,10 @@ beforeAll(async () => {
   dev1 = await mk('KT3 máy 1', A())
   const dev2 = await mk('KT3 máy 2', A())
   const dev3 = await mk('KT3 máy 3', B())
+  // Máy đăng ký từ trước hôm qua (giờ bán trước lúc đăng ký máy → cần xem, CR-046).
+  await q(`UPDATE devices SET created_at = now() - interval '6 days' WHERE id = ANY($1)`, [
+    [dev1.id, dev2.id, dev3.id],
+  ])
   m1 = ok(await T.login('thungan', undefined, { deviceCode: dev1.code }), 200).accessToken
   m2 = ok(await T.login('quanly', undefined, { deviceCode: dev2.code }), 200).accessToken
   m3 = ok(await T.login('admin', undefined, { deviceCode: dev3.code }), 200).accessToken

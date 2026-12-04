@@ -166,6 +166,9 @@ export class CashDocsService implements OnModuleInit {
   async replaceCash(a: AuthContext, clientUuid: string, oldId: string, b: CashDocInput): Promise<PostResult> {
     this.need(a, 'cashbook.voucher.update')
     const old = await this.get(oldId)
+    if (old.branchId !== a.branchId)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    await this.funds.assertVisible(this.pool, old.fundId, a)
     if (old.docType !== b.docType)
       throw new DomainError('VALIDATION_FAILED', 'Không đổi phiếu thu thành phiếu chi')
     if (old.relatedDocType === 'FUND_TRANSFER')
@@ -292,7 +295,7 @@ export class CashDocsService implements OnModuleInit {
   ) {
     const row = (
       await this.pool.query(
-        `SELECT branch_id, partner_type${docType === 'PT' || docType === 'PC' ? ', related_doc_type' : ''} FROM ${TABLE_OF[docType]} WHERE id = $1`,
+        `SELECT branch_id, partner_type${docType === 'PT' || docType === 'PC' ? ', related_doc_type, fund_id' : ''} FROM ${TABLE_OF[docType]} WHERE id = $1`,
         [id],
       )
     ).rows[0]
@@ -310,6 +313,7 @@ export class CashDocsService implements OnModuleInit {
       )
     if (row.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    if (!internal && row.fund_id) await this.funds.assertVisible(this.pool, row.fund_id as string, a)
     return this.engine.cancel(docType, id, {
       clientUuid,
       actorId: a.userId,

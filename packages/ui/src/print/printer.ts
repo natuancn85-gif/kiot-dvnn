@@ -6,6 +6,9 @@
 export function printHtml(html: string): void {
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true')
+  // Rà bảo mật 04/12/2026: mẫu in do người dùng sửa → khung in KHÔNG cho chạy mã (không có allow-scripts), chỉ cho
+  // trang cha ghi nội dung (allow-same-origin) và mở hộp in (allow-modals). Mã trong mẫu không đọc được phiên đăng nhập.
+  f.setAttribute('sandbox', 'allow-same-origin allow-modals')
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'
   document.body.appendChild(f)
   const doc = f.contentDocument!

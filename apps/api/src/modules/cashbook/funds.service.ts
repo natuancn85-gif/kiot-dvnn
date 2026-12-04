@@ -149,6 +149,15 @@ export class FundsService implements OnModuleInit, FundResolver {
   }
 
   /** Quỹ dùng được ở chi nhánh: tiền mặt của chính chi nhánh, hoặc TK ngân hàng / ví gắn với chi nhánh. Trả loại quỹ. */
+  /** Rà bảo mật 04/12/2026: tài khoản bị phân quyền (CR-041) — người không có tên không xem / hủy được phiếu của tài khoản đó. */
+  async assertVisible(db: Queryable, fundId: string, viewer: FundViewer): Promise<void> {
+    if (viewer.isOwner) return
+    const r = await db.query(`${FUND_SELECT} WHERE f.id = $1`, [fundId])
+    const f = r.rows[0] ? toFund(r.rows[0]) : null
+    if (f && !fundVisibleTo(f, viewer))
+      throw new DomainError('PERMISSION_DENIED', `Bạn không được phân quyền dùng tài khoản ${f.name}`)
+  }
+
   async assertUsable(db: Queryable, fundId: string, branchId: string, viewer?: FundViewer): Promise<FundDto> {
     const r = await db.query(`${FUND_SELECT} WHERE f.id = $1`, [fundId])
     const f = r.rows[0] ? toFund(r.rows[0]) : null

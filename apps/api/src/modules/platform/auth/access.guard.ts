@@ -9,7 +9,7 @@ import { DB_POOL, type DbPool } from '../../../db.provider'
 import { isUuid } from '../common/ids'
 import { PermissionService } from '../permissions/permission.service'
 import { type AccessWindow, isWithinAccessWindows } from './access-window'
-import { type ApiRequest, header } from './context'
+import { type ApiRequest, clientIp, header } from './context'
 import {
   ALLOW_INACTIVE_BRANCH_KEY,
   ALLOW_WITHOUT_2FA_KEY,
@@ -113,7 +113,7 @@ export class AccessGuard implements CanActivate {
       isOwner: s.is_owner,
       branchId,
       permissions,
-      ip: req.ip,
+      ip: clientIp(req),
     }
     return true
   }

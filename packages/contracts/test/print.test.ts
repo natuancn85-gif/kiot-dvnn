@@ -76,3 +76,21 @@ describe('mẫu gốc', () => {
     }
   })
 })
+
+describe('sanitizeTemplateHtml (rà bảo mật 04/12/2026)', () => {
+  it('bỏ thẻ chạy mã, thuộc tính on…, địa chỉ javascript:', async () => {
+    const { sanitizeTemplateHtml } = await import('../src')
+    const bad =
+      '<div onclick="x()">A</div><script>steal()</script><SCRIPT src=//x></SCRIPT><img src=x onerror=alert(1)>' +
+      '<a href="javascript:alert(1)">b</a><iframe src="//x"></iframe><scr<script></script>ipt>c</script>' +
+      '<svg><a xlink:href=\'javascript:1\'>s</a></svg><p style="width:expression(alert(1))">e</p><meta http-equiv="refresh">'
+    const out = sanitizeTemplateHtml(bad)
+    expect(out).not.toMatch(/<script|onerror|onclick|javascript:|<iframe|expression\(|<meta/i)
+    expect(out).toContain('<div>A</div>')
+    expect(out).toContain('<a>b</a>')
+  })
+  it('mẫu gốc giữ nguyên', async () => {
+    const { sanitizeTemplateHtml } = await import('../src')
+    for (const t of BUILTIN_TEMPLATES) expect(sanitizeTemplateHtml(t.html)).toBe(t.html)
+  })
+})

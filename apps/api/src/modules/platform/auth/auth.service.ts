@@ -16,6 +16,9 @@ import { newTotpSecret, otpauthUrl, verifyTotp } from './totp'
 export const ACCESS_TTL_SEC = 15 * 60
 /** S21: sai mật khẩu / mã 2FA LOCK_FAILS lần trong LOCK_MINUTES phút (kể từ lần đăng nhập đúng gần nhất) → tạm khóa tài khoản. */
 export const LOCK_FAILS = 5
+/** Rà bảo mật 04/12/2026: ngưỡng theo tên đăng nhập (mọi nơi) và theo địa chỉ IP (mọi tên). */
+export const LOCK_FAILS_USER = 20
+export const LOCK_FAILS_IP = 30
 export const LOCK_MINUTES = 15
 export const REFRESH_TTL_DAYS = 30
 /** Vé chuyển phiên trang quản lý → bán hàng sống 60 giây. */
@@ -54,29 +57,43 @@ export class AuthService {
   ) {}
 
   /**
-   * Tạm khóa khi đoán mật khẩu (S21): đếm LOGIN_FAILED (sai mật khẩu / mã 2FA) của tên đăng nhập trong LOCK_MINUTES phút,
-   * chỉ tính sau lần đăng nhập đúng / được đặt lại (LOGIN_RESET — infra/scripts/dat-lai-dang-nhap.sh) gần nhất. Đủ LOCK_FAILS → LOGIN_LOCKED tới khi lần sai thứ LOCK_FAILS (tính từ mới nhất) quá hạn.
-   * Lúc đang khóa KHÔNG ghi thêm lần sai → không kéo dài khóa mãi. Dựa trên nhật ký sẵn có (index ở migration 0008).
+   * Tạm khóa khi đoán mật khẩu (S21): đếm LOGIN_FAILED (sai mật khẩu / mã 2FA) trong LOCK_MINUTES phút, chỉ tính sau lần đăng
+   * nhập đúng / được đặt lại (LOGIN_RESET — infra/scripts/dat-lai-dang-nhap.sh) gần nhất của tên đăng nhập. Lúc đang khóa KHÔNG ghi
+   * thêm lần sai → không kéo dài khóa mãi. Dựa trên nhật ký sẵn có (index ở migration 0008, 0026).
+   * Rà bảo mật 04/12/2026 — 3 ngưỡng:
+   * - cùng tên đăng nhập + cùng địa chỉ IP: LOCK_FAILS lần (người ở nơi khác không bị khóa lây — chống cố tình khóa Chủ cửa hàng);
+   * - cùng tên đăng nhập, mọi nơi: LOCK_FAILS_USER lần (dò mật khẩu từ nhiều địa chỉ);
+   * - cùng địa chỉ IP, mọi tên: LOCK_FAILS_IP lần (dò mật khẩu nhiều tài khoản từ 1 nơi).
+   * Không biết IP → khóa theo tên đăng nhập sau LOCK_FAILS lần như trước.
    */
-  private async checkLock(username: string): Promise<void> {
-    const r = await this.pool.query<{ at: Date }>(
-      `SELECT f.at FROM audit_logs f
-       WHERE f.action = 'LOGIN_FAILED' AND lower(f.entity_code) = lower($1)
-         AND f.after->>'reason' IN ('WRONG_PASSWORD', 'WRONG_OTP')
-         AND f.at > now() - make_interval(mins => $2)
-         AND f.at > coalesce((SELECT max(o.at) FROM audit_logs o
-                              WHERE o.action IN ('LOGIN', 'LOGIN_RESET') AND lower(o.entity_code) = lower($1)), '-infinity')
-       ORDER BY f.at DESC OFFSET $3 - 1 LIMIT 1`,
-      [username, LOCK_MINUTES, LOCK_FAILS],
-    )
-    const nth = r.rows[0]?.at
-    if (!nth) return
+  private async checkLock(username: string, ip?: string): Promise<void> {
+    const sinceOk = `f.at > coalesce((SELECT max(o.at) FROM audit_logs o
+                              WHERE o.action IN ('LOGIN', 'LOGIN_RESET') AND lower(o.entity_code) = lower(f.entity_code)), '-infinity')`
+    const nth = async (where: string, params: unknown[], n: number): Promise<Date | undefined> => {
+      const r = await this.pool.query<{ at: Date }>(
+        `SELECT f.at FROM audit_logs f
+         WHERE f.action = 'LOGIN_FAILED' AND f.after->>'reason' IN ('WRONG_PASSWORD', 'WRONG_OTP')
+           AND f.at > now() - make_interval(mins => $1) AND ${sinceOk} AND ${where}
+         ORDER BY f.at DESC OFFSET $2 - 1 LIMIT 1`,
+        [LOCK_MINUTES, n, ...params],
+      )
+      return r.rows[0]?.at
+    }
+    const hits = ip
+      ? [
+          await nth(`lower(f.entity_code) = lower($3) AND f.ip = $4`, [username, ip], LOCK_FAILS),
+          await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS_USER),
+          await nth(`f.ip = $3`, [ip], LOCK_FAILS_IP),
+        ]
+      : [await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS)]
+    const at = hits.filter((x): x is Date => !!x).sort((x, y) => y.getTime() - x.getTime())[0]
+    if (!at) return
     // số phút còn khóa, làm tròn lên (số nguyên nhỏ — dùng phép chia nguyên)
-    const ms = nth.getTime() + LOCK_MINUTES * 60_000 - Date.now()
+    const ms = at.getTime() + LOCK_MINUTES * 60_000 - Date.now()
     const mins = Math.max(1, ((ms + 59_999) / 60_000) | 0)
     throw new DomainError(
       'LOGIN_LOCKED',
-      `Đăng nhập sai quá ${LOCK_FAILS} lần — tạm khóa, thử lại sau ${mins} phút`,
+      `Đăng nhập sai quá nhiều lần — tạm khóa, thử lại sau ${mins} phút`,
       {
         retryAfterMinutes: mins,
       },
@@ -114,7 +131,7 @@ export class AuthService {
         [input.username],
       )
     ).rows[0]
-    await this.checkLock(input.username)
+    await this.checkLock(input.username, meta.ip)
     const fail = async (reason: string, userId: string | null = null) => {
       await this.audit.write(
         this.pool,

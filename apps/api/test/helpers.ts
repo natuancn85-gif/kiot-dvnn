@@ -24,7 +24,7 @@ export interface TestApp {
   base: string
   api<T = any>(method: string, path: string, c?: Call): Promise<Res<T>>
   login(username: string, password?: string, extra?: Record<string, unknown>): Promise<Res>
-  token(username: string): Promise<string>
+  token(username: string, password?: string): Promise<string>
   ids: {
     b1: string
     b2: string
@@ -92,8 +92,8 @@ export async function bootApp(
     base,
     api,
     login,
-    async token(username) {
-      const r = await login(username)
+    async token(username, password) {
+      const r = await login(username, password)
       if (r.status !== 200) throw new Error(`login ${username}: ${JSON.stringify(r.body)}`)
       return r.body.accessToken
     },

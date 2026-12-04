@@ -14,7 +14,7 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleIn
 import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, EventBus, newId } from '../platform'
+import { AuditService, type AuthContext, EventBus, newId, openSecret, sealSecret } from '../platform'
 import { listInvoicesForEInvoice, readInvoiceForEInvoice, type EInvoiceBuyer } from '../sales'
 import {
   type EInvoiceAccountInfo,
@@ -159,6 +159,33 @@ export class EInvoiceService implements OnModuleInit, OnApplicationShutdown {
       )
   }
 
+  /**
+   * Rà bảo mật 04/12/2026: ô bí mật của nhà cung cấp (mật khẩu…) lưu mã hóa AES-GCM (`enc:` + sealSecret, khóa SECRET_BOX_KEY)
+   * — CSDL / bản sao lưu lộ ra cũng không đọc được. Giá trị cũ chưa mã hóa vẫn dùng được.
+   */
+  private sealConfig(provider: string, cfg: Record<string, unknown>): Record<string, unknown> {
+    const secret = new Set(
+      (PROVIDERS.find((p) => p.code === provider)?.fields ?? []).filter((f) => f.secret).map((f) => f.key),
+    )
+    return Object.fromEntries(
+      Object.entries(cfg).map(([k, v]) => [
+        k,
+        secret.has(k) && typeof v === 'string' && v !== '' && !v.startsWith('enc:')
+          ? 'enc:' + sealSecret(v)
+          : v,
+      ]),
+    )
+  }
+
+  private openConfig(cfg: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(cfg).map(([k, v]) => [
+        k,
+        typeof v === 'string' && v.startsWith('enc:') ? openSecret(v.slice(4)) : v,
+      ]),
+    )
+  }
+
   async createAccount(a: AuthContext, b: EInvoiceAccountInput): Promise<EInvoiceAccountDto> {
     this.validateAccount(b)
     const id = newId()
@@ -173,7 +200,7 @@ export class EInvoiceService implements OnModuleInit, OnApplicationShutdown {
           b.taxCode.trim(),
           b.templateCode?.trim() || null,
           b.series.trim().toUpperCase(),
-          JSON.stringify(b.config ?? {}),
+          JSON.stringify(this.sealConfig(b.provider, b.config ?? {})),
           b.branchIds?.length ? b.branchIds : null,
           b.autoIssue ?? false,
           b.status ?? 'ACTIVE',
@@ -211,7 +238,7 @@ export class EInvoiceService implements OnModuleInit, OnApplicationShutdown {
           b.taxCode.trim(),
           b.templateCode?.trim() || null,
           b.series.trim().toUpperCase(),
-          JSON.stringify(cfg),
+          JSON.stringify(this.sealConfig(b.provider, cfg)),
           b.branchIds?.length ? b.branchIds : null,
           b.autoIssue ?? false,
           b.status ?? 'ACTIVE',
@@ -490,7 +517,7 @@ export class EInvoiceService implements OnModuleInit, OnApplicationShutdown {
       taxCode: accRow.tax_code as string,
       templateCode: (accRow.template_code as string) ?? null,
       series: accRow.series as string,
-      config: (accRow.config ?? {}) as Record<string, unknown>,
+      config: this.openConfig((accRow.config ?? {}) as Record<string, unknown>),
     }
     try {
       const res = await provider.issue(documentId, account, d.payload as EInvoicePayload)
