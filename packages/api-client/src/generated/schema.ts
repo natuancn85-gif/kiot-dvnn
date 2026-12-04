@@ -6478,11 +6478,14 @@ export interface operations {
     AuditController_list: {
         parameters: {
             query?: {
+                /** @description Tính năng — 1 hoặc nhiều, cách dấu phẩy */
                 entityType?: string;
                 entityId?: string;
+                /** @description Người dùng — 1 hoặc nhiều id cách dấu phẩy */
                 userId?: string;
                 branchId?: string;
                 module?: string;
+                /** @description Thao tác — 1 hoặc nhiều, cách dấu phẩy */
                 action?: string;
                 from?: string;
                 to?: string;

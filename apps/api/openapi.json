@@ -1650,6 +1650,7 @@
             "name": "entityType",
             "required": false,
             "in": "query",
+            "description": "Tính năng — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -1666,6 +1667,7 @@
             "name": "userId",
             "required": false,
             "in": "query",
+            "description": "Người dùng — 1 hoặc nhiều id cách dấu phẩy",
             "schema": {
               "type": "string"
             }
@@ -1690,6 +1692,7 @@
             "name": "action",
             "required": false,
             "in": "query",
+            "description": "Thao tác — 1 hoặc nhiều, cách dấu phẩy",
             "schema": {
               "type": "string"
             }
