@@ -1282,7 +1282,7 @@ async function invariants() {
 }
 
 function report(fatal: string | null) {
-  const stamp = new Date().toISOString().replace(/[:T]/g, '').slice(0, 13)
+  const stamp = new Date(Date.now() + 7 * 3600_000).toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const bad = checks.filter((c) => !c.dat)
   const md: string[] = [
     `# Chạy thử Nhân viên + Thuế & Kế toán — ${LOCAL ? 'máy tự dựng' : BASE}`,
