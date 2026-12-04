@@ -50,6 +50,8 @@ const GROUPS: Record<string, string> = {
   'sync.offline_issue': 'Hóa đơn offline cần xử lý',
   'marketing.promotion': 'Khuyến mại',
   'marketing.voucher': 'Voucher',
+  'accounting.tax': 'Thuế & sổ sách kế toán',
+  'accounting.einvoice': 'Hóa đơn điện tử',
   report: 'Báo cáo',
 }
 
@@ -85,6 +87,8 @@ const ACTIONS: Record<string, string> = {
   inventory: 'Hàng hóa',
   debt: 'Công nợ',
   profit: 'Lợi nhuận',
+  issue: 'Phát hành',
+  config: 'Kết nối nhà cung cấp',
 }
 
 export interface PermissionNode {

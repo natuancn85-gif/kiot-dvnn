@@ -58,6 +58,12 @@ export const ENTITIES: Record<string, string> = {
   voucher: 'voucher',
   voucher_campaign: 'đợt phát hành voucher',
   warehouse: 'kho',
+  // CR-037: Thuế & Kế toán
+  tax_profile: 'thông tin người nộp thuế',
+  tax_category_group: 'ngành nghề tính thuế',
+  tax_declaration: 'tờ khai thuế',
+  einvoice_account: 'kết nối hóa đơn điện tử',
+  einvoice: 'hóa đơn điện tử',
 }
 
 const FIELDS: Record<string, string> = {
@@ -91,6 +97,12 @@ const FIELDS: Record<string, string> = {
   reason: 'Lý do',
   sellerId: 'Người bán',
   channelId: 'Kênh bán',
+  taxpayerName: 'Tên người nộp thuế',
+  hkdMethod: 'Cách tính thuế',
+  defaultGroup: 'Ngành nghề mặc định',
+  taxOffice: 'Cơ quan thuế',
+  series: 'Ký hiệu hóa đơn',
+  autoIssue: 'Tự phát hành',
 }
 
 /** Trường kỹ thuật không đưa vào câu. */

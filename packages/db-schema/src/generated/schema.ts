@@ -26,6 +26,7 @@ export const seqCodeKh = pgSequence("seq_code_kh", {  startWith: "1", increment:
 export const seqCodeNcc = pgSequence("seq_code_ncc", {  startWith: "1", increment: "1", minValue: "1", maxValue: "9223372036854775807", cache: "1", cycle: false })
 export const seqCodeCb = pgSequence("seq_code_cb", {  startWith: "1", increment: "1", minValue: "1", maxValue: "9223372036854775807", cache: "1", cycle: false })
 export const seqCodeM = pgSequence("seq_code_m", {  startWith: "1", increment: "1", minValue: "1", maxValue: "9223372036854775807", cache: "1", cycle: false })
+export const taxDeclarationCodeSeq = pgSequence("tax_declaration_code_seq", {  startWith: "1", increment: "1", minValue: "1", maxValue: "9223372036854775807", cache: "1", cycle: false })
 
 export const users = pgTable("users", {
 	id: uuid().primaryKey().notNull(),
@@ -3951,4 +3952,179 @@ export const dailyProductStats = pgTable("daily_product_stats", {
 			name: "daily_product_stats_product_id_fkey"
 		}),
 	primaryKey({ columns: [table.businessDate, table.branchId, table.productId], name: "daily_product_stats_pkey"}),
+]);
+
+export const taxProfiles = pgTable("tax_profiles", {
+	branchId: uuid("branch_id").primaryKey().notNull(),
+	taxpayerType: text("taxpayer_type").default('HOUSEHOLD').notNull(),
+	hkdMethod: text("hkd_method").default('RATE').notNull(),
+	taxpayerName: text("taxpayer_name"),
+	taxCode: text("tax_code"),
+	address: text(),
+	phone: text(),
+	email: text(),
+	bankAccount: text("bank_account"),
+	taxOffice: text("tax_office"),
+	defaultGroup: text("default_group").default('GOODS').notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedBy: uuid("updated_by"),
+}, (table) => [
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "tax_profiles_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "tax_profiles_updated_by_fkey"
+		}),
+	check("tax_profiles_taxpayer_type_check", sql`taxpayer_type = ANY (ARRAY['HOUSEHOLD'::text, 'ENTERPRISE'::text])`),
+	check("tax_profiles_hkd_method_check", sql`hkd_method = ANY (ARRAY['RATE'::text, 'PROFIT'::text])`),
+	check("tax_profiles_default_group_check", sql`default_group = ANY (ARRAY['GOODS'::text, 'SERVICE'::text, 'RENTAL'::text, 'PRODUCTION'::text, 'OTHER'::text])`),
+]);
+
+export const taxCategoryGroups = pgTable("tax_category_groups", {
+	categoryId: uuid("category_id").primaryKey().notNull(),
+	groupCode: text("group_code").notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedBy: uuid("updated_by"),
+}, (table) => [
+	foreignKey({
+			columns: [table.categoryId],
+			foreignColumns: [categories.id],
+			name: "tax_category_groups_category_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "tax_category_groups_updated_by_fkey"
+		}),
+	check("tax_category_groups_group_code_check", sql`group_code = ANY (ARRAY['GOODS'::text, 'SERVICE'::text, 'RENTAL'::text, 'PRODUCTION'::text, 'OTHER'::text])`),
+]);
+
+export const taxDeclarations = pgTable("tax_declarations", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	branchId: uuid("branch_id").notNull(),
+	form: text().notNull(),
+	periodYear: integer("period_year").notNull(),
+	periodQuarter: integer("period_quarter"),
+	revision: integer().default(0).notNull(),
+	status: text().default('DRAFT').notNull(),
+	revenue: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	vatAmount: numeric("vat_amount", { precision: 18, scale:  2 }).default('0').notNull(),
+	pitAmount: numeric("pit_amount", { precision: 18, scale:  2 }).default('0').notNull(),
+	data: jsonb().notNull(),
+	note: text(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	submittedAt: timestamp("submitted_at", { withTimezone: true, mode: 'string' }),
+	submittedBy: uuid("submitted_by"),
+}, (table) => [
+	uniqueIndex("tax_declarations_period_uq").using("btree", sql`branch_id`, sql`form`, sql`period_year`, sql`COALESCE(period_quarter, 0)`, sql`revision`),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "tax_declarations_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "tax_declarations_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.submittedBy],
+			foreignColumns: [users.id],
+			name: "tax_declarations_submitted_by_fkey"
+		}),
+	unique("tax_declarations_code_key").on(table.code),
+	check("tax_declarations_form_check", sql`form = ANY (ARRAY['HKD_QUARTER'::text, 'HKD_YEAR'::text])`),
+	check("tax_declarations_period_year_check", sql`(period_year >= 2020) AND (period_year <= 2100)`),
+	check("tax_declarations_period_quarter_check", sql`(period_quarter >= 1) AND (period_quarter <= 4)`),
+	check("tax_declarations_revision_check", sql`revision >= 0`),
+	check("tax_declarations_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text])`),
+	check("tax_declarations_check", sql`(form = 'HKD_QUARTER'::text) = (period_quarter IS NOT NULL)`),
+	check("tax_declarations_check1", sql`(status = 'SUBMITTED'::text) = (submitted_at IS NOT NULL)`),
+]);
+
+export const einvoiceAccounts = pgTable("einvoice_accounts", {
+	id: uuid().primaryKey().notNull(),
+	name: text().notNull(),
+	provider: text().notNull(),
+	taxCode: text("tax_code").notNull(),
+	templateCode: text("template_code"),
+	series: text().notNull(),
+	config: jsonb().default({}).notNull(),
+	branchIds: uuid("branch_ids").array(),
+	autoIssue: boolean("auto_issue").default(false).notNull(),
+	status: text().default('ACTIVE').notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedBy: uuid("updated_by"),
+}, (table) => [
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "einvoice_accounts_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "einvoice_accounts_updated_by_fkey"
+		}),
+	check("einvoice_accounts_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text])`),
+]);
+
+export const einvoiceDocuments = pgTable("einvoice_documents", {
+	id: uuid().primaryKey().notNull(),
+	invoiceId: uuid("invoice_id").notNull(),
+	branchId: uuid("branch_id").notNull(),
+	accountId: uuid("account_id").notNull(),
+	status: text().default('PENDING').notNull(),
+	buyer: jsonb().default({}).notNull(),
+	payload: jsonb().default({}).notNull(),
+	total: numeric({ precision: 18, scale:  2 }).notNull(),
+	vatTotal: numeric("vat_total", { precision: 18, scale:  2 }).default('0').notNull(),
+	providerRef: text("provider_ref"),
+	templateCode: text("template_code"),
+	series: text(),
+	invoiceNo: text("invoice_no"),
+	lookupCode: text("lookup_code"),
+	issuedAt: timestamp("issued_at", { withTimezone: true, mode: 'string' }),
+	errorMessage: text("error_message"),
+	attempts: integer().default(0).notNull(),
+	nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	claimedUntil: timestamp("claimed_until", { withTimezone: true, mode: 'string' }),
+	requestedBy: uuid("requested_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("einvoice_documents_branch_idx").using("btree", table.branchId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	index("einvoice_documents_pending_idx").using("btree", table.nextAttemptAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'PENDING'::text)`),
+	foreignKey({
+			columns: [table.invoiceId],
+			foreignColumns: [invoices.id],
+			name: "einvoice_documents_invoice_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.branchId],
+			foreignColumns: [branches.id],
+			name: "einvoice_documents_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.accountId],
+			foreignColumns: [einvoiceAccounts.id],
+			name: "einvoice_documents_account_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.requestedBy],
+			foreignColumns: [users.id],
+			name: "einvoice_documents_requested_by_fkey"
+		}),
+	unique("einvoice_documents_invoice_id_key").on(table.invoiceId),
+	check("einvoice_documents_status_check", sql`status = ANY (ARRAY['PENDING'::text, 'ISSUED'::text, 'ERROR'::text])`),
+	check("einvoice_documents_check", sql`(status = 'ISSUED'::text) = (issued_at IS NOT NULL)`),
 ]);

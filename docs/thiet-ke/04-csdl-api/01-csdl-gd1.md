@@ -766,6 +766,31 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 **`vouchers`**: `campaign_id → voucher_campaigns` · `code text UNIQUE` · `status` (`ISSUED` / `USED` / `CANCELLED`) · `used_invoice_id → invoices`,
 `used_at` (CHECK: `USED` ⇔ có hóa đơn). Ghi hóa đơn: `UPDATE … SET USED WHERE status = 'ISSUED'` (0 dòng → `VOUCHER_INVALID`); hủy / sửa hóa đơn → trả về `ISSUED`.
 
+### 10.y Thuế & Kế toán, hóa đơn điện tử (migration 0019, CR-037)
+
+Không phải bảng sổ (không do posting-engine ghi). Module `accounting` ghi; đọc số liệu sổ / tổng hợp ngày qua `TaxBooksQuery` của `reports`.
+
+**`tax_profiles`** (PK `branch_id` — mỗi chi nhánh = 1 địa điểm kinh doanh): `taxpayer_type` (`HOUSEHOLD` / `ENTERPRISE`) · `hkd_method`
+(`RATE` / `PROFIT`) · `taxpayer_name`, `tax_code`, `address`, `phone`, `email`, `bank_account`, `tax_office` · `default_group` (ngành mặc định:
+`GOODS` / `SERVICE` / `RENTAL` / `PRODUCTION` / `OTHER`) · `updated_at`, `updated_by`.
+
+**`tax_category_groups`** (PK `category_id`): `group_code` — ngành tính thuế theo nhóm hàng; nhóm con không gán → theo nhóm cha → `default_group`.
+
+**`tax_declarations`**: `code UNIQUE` (TK000001, sequence `tax_declaration_code_seq`) · `branch_id` · `form` (`HKD_QUARTER` 01/CNKD /
+`HKD_YEAR` 01/TKN-CNKD) · `period_year`, `period_quarter` (CHECK: quý ⇔ có quý) · `revision` (0 = lần đầu, > 0 = bổ sung; UNIQUE theo
+chi nhánh + mẫu + kỳ + lần) · `status` (`DRAFT` / `SUBMITTED`, CHECK ⇔ `submitted_at`) · `revenue`, `vat_amount`, `pit_amount money` ·
+`data jsonb` (chụp số liệu lúc lập) · `note`.
+
+**`einvoice_accounts`**: `name` · `provider` (`SANDBOX` / `VIETTEL` / `VNPT` / `MISA` / `BKAV` / `OTHER` — GĐ1 chỉ `SANDBOX` chạy) · `tax_code` ·
+`template_code`, `series` (ký hiệu TT78, vd. `1C26TAA`) · `config jsonb` (thông tin đăng nhập — không trả ra API) · `branch_ids uuid[] NULL` (NULL = mọi
+chi nhánh) · `auto_issue` · `status`.
+
+**`einvoice_documents`** (1 dòng / hóa đơn, `invoice_id UNIQUE`): `branch_id`, `account_id` · `status` (`PENDING` / `ISSUED` / `ERROR`, CHECK `ISSUED` ⇔
+`issued_at`) · `buyer`, `payload jsonb` (chụp lúc yêu cầu) · `total`, `vat_total` · `provider_ref`, `template_code`, `series`, `invoice_no`,
+`lookup_code` · `error_message`, `attempts`, `next_attempt_at`, `claimed_until` (gửi lại có giới hạn, nhận việc bằng `claimed_until`).
+Yêu cầu phát hành: `UPDATE invoices SET e_invoice_status = 'PROCESSING' WHERE e_invoice_status IN ('NONE','DRAFT','ERROR')` + chèn dòng `PENDING`
+trong 1 giao dịch; gọi nhà cung cấp **ngoài** giao dịch. `ISSUED` → hóa đơn không hủy / sửa được (QĐ-11).
+
 ## 11. Quan hệ chính (tóm tắt)
 ```
 branches 1─n warehouses 1─n stock_balances n─1 products

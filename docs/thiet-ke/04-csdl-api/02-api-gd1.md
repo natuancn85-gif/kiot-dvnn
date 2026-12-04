@@ -494,3 +494,15 @@ S18 — đổi thời gian giao dịch (CR-014):
 - `GET /sales/orders?status=a,b`: nhiều trạng thái (+ `OPEN_ONLY`); dòng `phone`, `invoiceCodes`, `waitDays`.
 - `GET /catalog/price-books/:id/items`: dòng `onHand`, `lastPurchasePrice` (cần `cost.view`).
 
+### Thuế & Kế toán (CR-037)
+
+Mọi route dưới `/accounting`, theo chi nhánh đang làm (`x-branch-id`) hoặc `branchId`. Quyền: `accounting.tax.view|manage`, `accounting.einvoice.view|issue|config`.
+
+- `GET|PUT /accounting/tax-profile` — người nộp thuế của chi nhánh (MST 10 hoặc 10-3 số). `GET|PUT /accounting/tax-groups` — ngành theo nhóm hàng.
+- `GET /accounting/books/:book?from&to` — sổ `S1a`, `S2a`, `S2b`, `S2c`, `S2d`, `S2e` (Thông tư 152/2025); có `rows` + `sums`.
+- `GET /accounting/tax-declarations/preview?form&year&quarter` — số liệu tờ khai chưa lưu. `GET|POST /accounting/tax-declarations`,
+  `GET|DELETE /accounting/tax-declarations/:id` (chỉ xóa nháp), `POST …/:id/submit` (đánh dấu đã nộp). Lập lại kỳ đã nộp = tờ khai bổ sung.
+- `GET /accounting/einvoice/providers` · `GET|POST /accounting/einvoice/accounts` · `PUT /accounting/einvoice/accounts/:id` (không trả `config`).
+- `GET /accounting/einvoice/invoices?status&from&to&q` — hóa đơn bán + trạng thái HĐĐT. `GET /accounting/einvoice/documents/:id`.
+- `POST /accounting/einvoice/issue` `{ invoiceIds, accountId?, buyer? }` → từng hóa đơn `ISSUED` / `PENDING` / `ERROR`.
+  `POST /accounting/einvoice/documents/:id/retry` · `POST …/:id/void-sandbox` (chỉ kết nối thử nghiệm).

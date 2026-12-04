@@ -119,6 +119,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - CR-036 (12/2026): ô chọn phạm vi chi nhánh ở trang báo cáo / danh sách dùng `BranchPicker` + `useBranchScope` (`apps/web/src/lib`), không tự
   làm ô "đang làm / toàn chuỗi". Báo cáo mới: thẻ tổng `SumCards` + `sums` của `DataTable`; tìm hàng qua `q` (`productMatchSql`).
   Thông báo mới (mẫu `template`) phải thêm câu vào `features/platform/notification-text.ts`; trạng thái mới thêm vào `STATUS_LABEL` (`@kiot/ui`).
+- Thuế & Kế toán (CR-037): module `accounting` không ghi sổ, đọc số liệu qua `TaxBooksQuery` (reports) và `readInvoiceForEInvoice` (sales).
+  Tỷ lệ thuế hộ kinh doanh chỉ ở `tax-household.ts` (domain-core). HĐĐT: đặt `invoices.e_invoice_status` = PROCESSING bằng UPDATE có điều kiện
+  trong giao dịch, gọi nhà cung cấp **ngoài** giao dịch; nhà cung cấp mới = 1 lớp `EInvoiceProvider` khai trong `PROVIDERS`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

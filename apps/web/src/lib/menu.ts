@@ -73,6 +73,17 @@ export const MAIN_MENU: MenuGroup[] = [
       { label: 'Hóa đơn offline lỗi', to: '/reports/offline-errors', perm: 'sync.offline_issue.manage' },
     ],
   },
+  // CR-037: Thuế & Kế toán (như KiotViet — đứng sau Báo cáo).
+  {
+    label: 'Thuế & Kế toán',
+    items: [
+      { label: 'Hóa đơn điện tử', to: '/accounting/einvoices', perm: 'accounting.einvoice.view' },
+      { label: 'Sổ sách kế toán', to: '/accounting/books', perm: 'accounting.tax.view' },
+      { label: 'Tờ khai thuế', to: '/accounting/declarations', perm: 'accounting.tax.view' },
+      { label: 'Thiết lập thuế', to: '/accounting/tax-settings', perm: 'accounting.tax.view' },
+      { label: 'Kết nối HĐĐT', to: '/accounting/einvoice-accounts', perm: 'accounting.einvoice.view' },
+    ],
+  },
 ]
 
 export const SETTINGS_MENU: MenuItem[] = [
