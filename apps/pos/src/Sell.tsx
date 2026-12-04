@@ -577,6 +577,8 @@ export function Sell({
   }
   const addProduct = (p: PosProduct) => {
     if (!draft) return
+    // Đang gửi hóa đơn: giỏ này sắp đóng — thêm vào sẽ mất hàng vừa quét.
+    if (busy) return toast.show('Đang lập hóa đơn trước — quét lại sau khi xong')
     const same = draft.lines.find(
       (l) => l.productId === p.id && l.unitPrice === null && !toD(l.discount || '0').gt(0) && !l.salePrice,
     )
@@ -1980,9 +1982,15 @@ export function Sell({
           onClose={() => setNewProduct(null)}
           onCreated={async (id) => {
             setNewProduct(null)
-            await sync()
-            const p = (await Catalog.load(branchId)).products.get(id)
-            if (p) addProduct(p)
+            // CR-045: hàng vừa tạo có thể chưa nằm trong lượt đồng bộ ngay sau đó (mốc đồng bộ = giao dịch cũ nhất còn mở)
+            // → thử lại vài lượt; vẫn chưa có thì báo, không im lặng bỏ qua.
+            for (let k = 0; k < 6; k++) {
+              await sync()
+              const p = (await Catalog.load(branchId)).products.get(id)
+              if (p) return addProduct(p)
+              await new Promise((r) => setTimeout(r, 500))
+            }
+            toast.show('Đã tạo hàng — chưa tải kịp về máy, tìm lại (F3) để thêm vào giỏ')
           }}
         />
       )}
