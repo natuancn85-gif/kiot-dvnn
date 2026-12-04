@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { PlatformModule } from '../platform'
+import { BranchTransfersService } from './branch-transfers.service'
 import { CashDocsService } from './cash-docs.service'
 import { CashbookController } from './cashbook.controller'
 import { FundsService } from './funds.service'
@@ -8,7 +9,7 @@ import { FundsService } from './funds.service'
 @Module({
   imports: [PlatformModule],
   controllers: [CashbookController],
-  providers: [FundsService, CashDocsService],
+  providers: [FundsService, CashDocsService, BranchTransfersService],
   exports: [FundsService, CashDocsService],
 })
 export class CashbookModule {}

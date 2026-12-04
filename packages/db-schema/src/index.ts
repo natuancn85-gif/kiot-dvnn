@@ -80,6 +80,8 @@ export {
   rolePermissions,
   productShelves,
   cashFundBranches,
+  cashFundUsers,
+  fundBranchTransfers,
   shiftCashCounts,
   userBranchRoles,
   productBranchStatus,

@@ -127,6 +127,10 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Doanh thu / hoa hồng theo `invoices.sold_by` của tài khoản liên kết nhân viên. Chấm công trong kỳ bảng lương đã chốt bị khóa.
 - Lọc nhiều điều kiện (CR-039): ô lọc danh sách chọn nhiều dùng `MultiSelect` (`@kiot/ui`, `[]` = tất cả) / `UserMultiSelect`; API nhận
   1 hoặc nhiều giá trị cách dấu phẩy — DTO `@IsUuidList()` / `@IsInList([...])`, service `idList()` + `= ANY($n)` (1 giá trị vẫn hợp lệ).
+- Sổ quỹ chi nhánh (CR-041): tài khoản ngân hàng / ví "Toàn hệ thống" (`all_branches`) tự gắn chi nhánh mới; phân quyền từng tài khoản
+  (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
+  = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
+  `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

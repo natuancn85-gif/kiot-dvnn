@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakes, stocktakeLines, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, taxProfiles, taxCategoryGroups, taxDeclarations, einvoiceAccounts, einvoiceDocuments, commissionTables, commissionTableItems, employees, workShifts, workSchedules, attendances, paysheets, payslips, userProductGroupScopes, purchaseCostTypeBranches, employeeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakes, stocktakeLines, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, taxProfiles, taxCategoryGroups, taxDeclarations, einvoiceAccounts, einvoiceDocuments, commissionTables, commissionTableItems, employees, workShifts, workSchedules, attendances, paysheets, payslips, fundBranchTransfers, userProductGroupScopes, purchaseCostTypeBranches, employeeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, cashFundUsers, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -354,7 +354,17 @@ export const usersRelations = relations(users, ({one, many}) => ({
 	paysheets_cancelledBy: many(paysheets, {
 		relationName: "paysheets_cancelledBy_users_id"
 	}),
+	fundBranchTransfers_sentBy: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_sentBy_users_id"
+	}),
+	fundBranchTransfers_receivedBy: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_receivedBy_users_id"
+	}),
+	fundBranchTransfers_cancelledBy: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_cancelledBy_users_id"
+	}),
 	userProductGroupScopes: many(userProductGroupScopes),
+	cashFundUsers: many(cashFundUsers),
 	userBranchRoles: many(userBranchRoles),
 	userDevicePrefs: many(userDevicePrefs),
 	userPermissionOverrides: many(userPermissionOverrides),
@@ -424,6 +434,12 @@ export const branchesRelations = relations(branches, ({one, many}) => ({
 	workSchedules: many(workSchedules),
 	attendances: many(attendances),
 	paysheets: many(paysheets),
+	fundBranchTransfers_fromBranchId: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_fromBranchId_branches_id"
+	}),
+	fundBranchTransfers_toBranchId: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_toBranchId_branches_id"
+	}),
 	purchaseCostTypeBranches: many(purchaseCostTypeBranches),
 	employeeBranches: many(employeeBranches),
 	productShelves: many(productShelves),
@@ -994,7 +1010,14 @@ export const cashFundsRelations = relations(cashFunds, ({one, many}) => ({
 	invoicePayments: many(invoicePayments),
 	cashVouchers: many(cashVouchers),
 	orders: many(orders),
+	fundBranchTransfers_fromFundId: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_fromFundId_cashFunds_id"
+	}),
+	fundBranchTransfers_toFundId: many(fundBranchTransfers, {
+		relationName: "fundBranchTransfers_toFundId_cashFunds_id"
+	}),
 	cashFundBranches: many(cashFundBranches),
+	cashFundUsers: many(cashFundUsers),
 	fundDailies: many(fundDaily),
 }));
 
@@ -1091,6 +1114,7 @@ export const cashDocsRelations = relations(cashDocs, ({one, many}) => ({
 		references: [shifts.id]
 	}),
 	cashDocAllocations: many(cashDocAllocations),
+	fundBranchTransfers: many(fundBranchTransfers),
 }));
 
 export const cashDocAllocationsRelations = relations(cashDocAllocations, ({one}) => ({
@@ -2446,6 +2470,48 @@ export const payslipsRelations = relations(payslips, ({one}) => ({
 	}),
 }));
 
+export const fundBranchTransfersRelations = relations(fundBranchTransfers, ({one}) => ({
+	branch_fromBranchId: one(branches, {
+		fields: [fundBranchTransfers.fromBranchId],
+		references: [branches.id],
+		relationName: "fundBranchTransfers_fromBranchId_branches_id"
+	}),
+	branch_toBranchId: one(branches, {
+		fields: [fundBranchTransfers.toBranchId],
+		references: [branches.id],
+		relationName: "fundBranchTransfers_toBranchId_branches_id"
+	}),
+	cashFund_fromFundId: one(cashFunds, {
+		fields: [fundBranchTransfers.fromFundId],
+		references: [cashFunds.id],
+		relationName: "fundBranchTransfers_fromFundId_cashFunds_id"
+	}),
+	cashFund_toFundId: one(cashFunds, {
+		fields: [fundBranchTransfers.toFundId],
+		references: [cashFunds.id],
+		relationName: "fundBranchTransfers_toFundId_cashFunds_id"
+	}),
+	cashDoc: one(cashDocs, {
+		fields: [fundBranchTransfers.sendDocId],
+		references: [cashDocs.id]
+	}),
+	user_sentBy: one(users, {
+		fields: [fundBranchTransfers.sentBy],
+		references: [users.id],
+		relationName: "fundBranchTransfers_sentBy_users_id"
+	}),
+	user_receivedBy: one(users, {
+		fields: [fundBranchTransfers.receivedBy],
+		references: [users.id],
+		relationName: "fundBranchTransfers_receivedBy_users_id"
+	}),
+	user_cancelledBy: one(users, {
+		fields: [fundBranchTransfers.cancelledBy],
+		references: [users.id],
+		relationName: "fundBranchTransfers_cancelledBy_users_id"
+	}),
+}));
+
 export const userProductGroupScopesRelations = relations(userProductGroupScopes, ({one}) => ({
 	user: one(users, {
 		fields: [userProductGroupScopes.userId],
@@ -2516,6 +2582,17 @@ export const shiftCashCountsRelations = relations(shiftCashCounts, ({one}) => ({
 	shift: one(shifts, {
 		fields: [shiftCashCounts.shiftId],
 		references: [shifts.id]
+	}),
+}));
+
+export const cashFundUsersRelations = relations(cashFundUsers, ({one}) => ({
+	cashFund: one(cashFunds, {
+		fields: [cashFundUsers.fundId],
+		references: [cashFunds.id]
+	}),
+	user: one(users, {
+		fields: [cashFundUsers.userId],
+		references: [users.id]
 	}),
 }));
 
