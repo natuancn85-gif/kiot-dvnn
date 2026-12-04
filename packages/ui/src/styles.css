@@ -1190,12 +1190,58 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
     0 2px 6px rgba(17, 24, 52, 0.06),
     0 24px 48px rgba(17, 24, 52, 0.16),
     0 60px 120px rgba(30, 64, 175, 0.14);
-  max-height: 88vh;
+  /* Đầu + chân hộp đứng yên, chỉ thân hộp cuộn; cao tối đa gần hết màn hình. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 5vh - 24px);
   transform-origin: 50% 30%;
-  animation: k-modal-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* backwards: hết hiệu ứng thì không giữ transform (tránh hộp con bị kẹp trong hộp cha). */
+  animation: k-modal-in 460ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
+.k-modal__head,
+.k-modal__foot {
+  flex: none;
+}
+.k-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+/* Hộp chi tiết phiếu: tận dụng màn hình rộng (74% bề rộng, tối thiểu 1040px, tối đa 1720px). */
 .k-modal--wide {
-  width: min(1040px, 96vw);
+  width: min(max(1040px, 74vw), 1720px, calc(100vw - 48px));
+}
+/* Hộp bị hộp "thay chỗ" (vd. Sửa) phủ lên: ẩn tạm, mở lại khi hộp trên đóng. */
+.k-modal-back.is-covered {
+  animation: k-back-out 160ms ease both;
+  pointer-events: none;
+}
+.k-modal-back.is-covered .k-modal {
+  animation: k-modal-out 160ms var(--k-ease-in-out) both;
+}
+/* Hộp đè (xác nhận): nền mờ nhẹ hơn để thấy hộp phía dưới. */
+.k-modal-back--over {
+  background: rgba(17, 24, 52, 0.22);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Biểu mẫu trong hộp: 2 cột trên màn hình đủ rộng, mục k-form-grid__full chiếm cả hàng. */
+.k-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.k-form-grid > .k-form-grid__full,
+.k-form-grid > .k-alert,
+.k-form-grid > p {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  .k-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .k-modal-back.is-closing {
   animation: k-back-out 180ms ease both;
@@ -1389,6 +1435,271 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   .k-modal-back,
   .k-modal__body > * {
     animation: none !important;
+  }
+}
+/* Ô "thêm nhanh" (vd. thêm loại thu / chi) trong biểu mẫu: ô nhập giãn hết hàng, nút nằm cùng dòng. */
+.k-inline-add {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.k-inline-add > .k-field {
+  flex: 1;
+}
+.k-inline-add > .k-btn {
+  margin-bottom: 10px;
+  height: 34px;
+}
+/* Màn hình rất rộng (≥ 1800px): chữ trong hộp to hơn một bậc cho dễ đọc. */
+@media (min-width: 1800px) {
+  .k-modal {
+    font-size: 15px;
+  }
+  .k-modal__title b {
+    font-size: 26px;
+  }
+  .k-modal .k-table th,
+  .k-modal .k-table td {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+}
+
+/* ───────────── Bộ chọn ngày (12/2026): ô gõ + lịch to, nút chọn nhanh ───────────── */
+.k-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 150px;
+}
+.k-field > .k-date,
+.k-form-grid .k-date {
+  display: flex;
+}
+.k-date__input {
+  width: 100%;
+  padding-right: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.k-date__btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-muted);
+  cursor: pointer;
+}
+.k-date__btn:hover:not(:disabled) {
+  color: var(--k-primary);
+  background: var(--k-primary-soft);
+}
+.k-date-pop {
+  position: fixed;
+  z-index: 80;
+  padding: 14px;
+  background: var(--k-surface);
+  border: 1px solid var(--k-border-soft);
+  border-radius: 18px;
+  box-shadow:
+    0 2px 6px rgba(17, 24, 52, 0.08),
+    0 18px 44px rgba(17, 24, 52, 0.18);
+  transform-origin: top left;
+  animation: k-date-in 180ms var(--k-ease-out) backwards;
+}
+@keyframes k-date-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+.k-cal {
+  width: 336px;
+  user-select: none;
+}
+.k-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.k-cal__head b {
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.k-cal__nav {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--k-bg-soft);
+  font-size: 22px;
+  line-height: 1;
+  color: var(--k-text);
+  cursor: pointer;
+}
+.k-cal__nav:hover {
+  background: var(--k-primary-soft);
+  color: var(--k-primary);
+}
+.k-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 48px);
+  grid-auto-rows: 44px;
+  row-gap: 2px;
+}
+.k-cal__wd {
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--k-muted);
+}
+.k-cal__wd.is-sun {
+  color: var(--k-danger);
+}
+.k-cal__day {
+  position: relative;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--k-text);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.k-cal__day:hover:not(:disabled) {
+  background: var(--k-primary-soft);
+  color: var(--k-primary-dark);
+}
+.k-cal__day.is-out {
+  color: #b5b3ad;
+}
+.k-cal__day.is-today {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--k-primary);
+}
+.k-cal__day.is-in {
+  background: var(--k-primary-soft);
+  border-radius: 0;
+}
+.k-cal__day.is-start {
+  border-radius: 12px 0 0 12px;
+}
+.k-cal__day.is-end {
+  border-radius: 0 12px 12px 0;
+}
+.k-cal__day.is-sel {
+  background: var(--k-primary);
+  color: #fff;
+  font-weight: 700;
+}
+.k-cal__day:disabled {
+  color: #d3d1cb;
+  cursor: not-allowed;
+}
+.k-date-pop__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--k-border-soft);
+}
+.k-date-pop__chip {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--k-border);
+  border-radius: 999px;
+  background: var(--k-surface);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.k-date-pop__chip:hover:not(:disabled) {
+  border-color: var(--k-primary);
+  color: var(--k-primary);
+}
+.k-date-pop__chip--ghost {
+  border-color: transparent;
+  color: var(--k-muted);
+}
+/* Khoảng ngày */
+.k-date-range__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 230px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.k-date-range__btn > svg {
+  color: var(--k-primary);
+  flex: none;
+}
+.k-date-range__pop {
+  display: flex;
+  gap: 14px;
+}
+.k-date-range__presets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  padding-right: 12px;
+  border-right: 1px solid var(--k-border-soft);
+}
+.k-date-range__preset {
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.k-date-range__preset:hover {
+  background: var(--k-primary-soft);
+  color: var(--k-primary-dark);
+}
+.k-date-range__preset.is-on {
+  background: var(--k-primary);
+  color: #fff;
+  font-weight: 600;
+}
+.k-date-range__inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.k-date-range__inputs .k-date {
+  flex: 1;
+  min-width: 0;
+}
+.k-date-range__hint {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .k-date-range__pop {
+    flex-direction: column;
+  }
+  .k-date-range__presets {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    padding-right: 0;
   }
 }
 

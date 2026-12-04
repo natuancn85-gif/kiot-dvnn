@@ -14462,6 +14462,25 @@
             }
           },
           {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "CR-043: khoảng ngày cho biểu đồ / danh sách (trống = tháng này)",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-04",
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",

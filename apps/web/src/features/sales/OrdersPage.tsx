@@ -14,6 +14,7 @@ import type {
 } from '@kiot/api-client'
 import { toD } from '@kiot/domain-core'
 import {
+  DateInput,
   Badge,
   Button,
   ConfirmDialog,
@@ -29,6 +30,7 @@ import {
   Checkbox,
   SelectField,
   TextField,
+  formatDate,
   formatDateTime,
   formatMoney,
   formatQty,
@@ -36,6 +38,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useChannelOptions, useSellerOptions } from '../../lib/filter-options'
+import { dt, InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { METHOD } from './types'
 
@@ -453,6 +456,7 @@ function OrderDetailModal({
 }) {
   const s = useSession()
   const toast = useToast()
+  const branchName = useBranchName()
   const [d, setD] = useState<OrderDetailDto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [cancel, setCancel] = useState(false)
@@ -472,36 +476,29 @@ function OrderDetailModal({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <table className="k-table">
-            <tbody>
-              <tr>
-                <th>Ngày đặt</th>
-                <td>{formatDateTime(d.txnTime)}</td>
-                <th>Trạng thái</th>
-                <td>
-                  <StateBadge s={d.state} />
-                </td>
-              </tr>
-              <tr>
-                <th>Khách hàng</th>
-                <td>{d.customerName ? `${d.customerCode} — ${d.customerName}` : 'Khách lẻ'}</td>
-                <th>Ngày giao dự kiến</th>
-                <td>{d.expectedAt ? formatDateTime(d.expectedAt).slice(0, 10) : ''}</td>
-              </tr>
-              <tr>
-                <th>Người nhận</th>
-                <td>{[d.receiverName, d.receiverPhone].filter(Boolean).join(' — ')}</td>
-                <th>Địa chỉ giao</th>
-                <td>{d.deliveryAddress}</td>
-              </tr>
-              {d.note && (
-                <tr>
-                  <th>Ghi chú</th>
-                  <td colSpan={3}>{d.note}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+          <InfoGrid
+            items={[
+              { label: 'Ngày đặt', value: formatDateTime(d.txnTime) },
+              { label: 'Trạng thái', value: <StateBadge s={d.state} /> },
+              {
+                label: 'Khách hàng',
+                value: d.customerName ? `${d.customerCode} — ${d.customerName}` : 'Khách lẻ',
+              },
+              { label: 'Ngày giao dự kiến', value: formatDate(d.expectedAt) },
+              { label: 'Người nhận', value: [d.receiverName, d.receiverPhone].filter(Boolean).join(' — ') },
+              { label: 'Địa chỉ giao', value: d.deliveryAddress },
+              { label: 'Chi nhánh', value: branchName(d.branchId) },
+              { label: 'Người tạo', value: d.createdByName },
+              d.waitDays !== null &&
+                d.state !== 'COMPLETED' &&
+                d.state !== 'CANCELLED' && {
+                  label: 'Đã chờ',
+                  value: `${d.waitDays} ngày`,
+                },
+              { label: 'Cập nhật lúc', value: dt(d.updatedAt) },
+              { label: 'Ghi chú', value: d.note, wide: true },
+            ]}
+          />
           <table className="k-table">
             <thead>
               <tr>
@@ -559,6 +556,12 @@ function OrderDetailModal({
                 <td>Cọc đã trừ vào hóa đơn</td>
                 <td className="k-num">{formatMoney(d.depositUsed)}</td>
               </tr>
+              {left.gt(0) && (
+                <tr>
+                  <td>Cọc còn lại</td>
+                  <td className="k-num">{formatMoney(left.toString())}</td>
+                </tr>
+              )}
             </tbody>
           </table>
           <h4>Hóa đơn đã lập</h4>
@@ -762,24 +765,20 @@ export function OrdersPage() {
               value={q}
               onChange={setQ}
             />
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Đặt từ ngày"
               title="Đặt từ ngày (trống = mọi lúc)"
               value={from}
               max={to || undefined}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(v) => setFrom(v)}
             />
             <span className="k-muted">→</span>
-            <input
-              className="k-input"
-              type="date"
+            <DateInput
               aria-label="Đặt đến ngày"
               title="Đặt đến ngày"
               value={to}
               min={from || undefined}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(v) => setTo(v)}
             />
             {sellers.length > 0 && (
               <>
@@ -809,7 +808,7 @@ export function OrdersPage() {
           {
             key: 'expectedAt',
             title: 'Ngày giao',
-            render: (r) => (r.expectedAt ? formatDateTime(r.expectedAt).slice(0, 10) : ''),
+            render: (r) => formatDate(r.expectedAt),
           },
           { key: 'total', title: 'Khách cần trả', align: 'right', render: (r) => formatMoney(r.total) },
           { key: 'deposit', title: 'Tiền cọc', align: 'right', render: (r) => formatMoney(r.deposit) },

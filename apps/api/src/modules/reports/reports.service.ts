@@ -118,14 +118,25 @@ export class ReportsService {
   }
 
   // ───────────────────────── Tổng quan ─────────────────────────
-  async dashboard(sc: ReportScope, date?: string) {
+  async dashboard(sc: ReportScope, date?: string, pick?: { from?: string; to?: string }) {
     const d = checkDay(date, 'date')
     const y = addDays(d, -1)
     const monthStart = `${d.slice(0, 8)}01`
-    const [today, yesterday, month] = await Promise.all([
+    // CR-043: khoảng ngày chọn trên trang (from–to). Không gửi → tháng này đến hôm nay, so với tháng trước như cũ.
+    const custom = !!(pick?.from || pick?.to)
+    const rFrom = custom ? checkDay(pick?.from ?? pick?.to, 'from') : monthStart
+    const rTo = custom ? checkDay(pick?.to ?? pick?.from, 'to') : d
+    if (rFrom > rTo) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
+    // Cả 2 mốc là 00:00 UTC nên hiệu chia hết cho 1 ngày.
+    const len = (Date.parse(`${rTo}T00:00:00Z`) - Date.parse(`${rFrom}T00:00:00Z`)) / 86_400_000 + 1
+    if (len > 366) throw new DomainError('VALIDATION_FAILED', 'Khoảng ngày tối đa 366 ngày')
+    const pTo = addDays(rFrom, -1)
+    const pFrom = custom ? addDays(rFrom, -len) : `${pTo.slice(0, 8)}01`
+    const [today, yesterday, month, prevPeriod] = await Promise.all([
       this.summary(sc, d, d),
       this.summary(sc, y, y),
-      this.summary(sc, monthStart, d),
+      this.summary(sc, rFrom, rTo),
+      custom ? this.summary(sc, pFrom, pTo) : Promise.resolve(null),
     ])
     const hourly = await this.pool.query<{
       h: number
@@ -138,10 +149,10 @@ export class ReportsService {
               SUM(m.amount) FILTER (WHERE m.metric = 'RETURN_VALUE')::text AS ret,
               SUM(m.amount) FILTER (WHERE m.metric = 'INVOICE_COUNT')::text AS cnt
        FROM posted_doc_metrics m JOIN posted_documents p ON p.doc_type = m.doc_type AND p.doc_id = m.doc_id
-       WHERE m.target = 'BRANCH' AND m.branch_id = ANY($1) AND m.business_date = $2
+       WHERE m.target = 'BRANCH' AND m.branch_id = ANY($1) AND m.business_date BETWEEN $2 AND $3
          AND m.metric IN ('REVENUE_PRE_TAX', 'RETURN_VALUE', 'INVOICE_COUNT')
        GROUP BY 1 ORDER BY 1`,
-      [sc.branchIds, d],
+      [sc.branchIds, custom ? rFrom : d, custom ? rTo : d],
     )
     const daily = await this.pool.query<{ d: string; rev: string | null; ret: string | null }>(
       `SELECT business_date::text AS d,
@@ -149,7 +160,7 @@ export class ReportsService {
               SUM(amount) FILTER (WHERE metric = 'RETURN_VALUE')::text AS ret
        FROM daily_branch_metrics WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3
        GROUP BY 1 ORDER BY 1`,
-      [sc.branchIds, monthStart, d],
+      [sc.branchIds, rFrom, rTo],
     )
     const top = await this.pool.query<{ id: string; code: string; name: string; qty: string; rev: string }>(
       `SELECT p.id, p.code, p.name, (SUM(t.qty_sold) - SUM(t.qty_returned))::text AS qty,
@@ -159,7 +170,7 @@ export class ReportsService {
        GROUP BY p.id, p.code, p.name
        HAVING SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) <> 0 OR SUM(t.qty_sold) - SUM(t.qty_returned) <> 0
        ORDER BY SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) DESC, p.code LIMIT 10`,
-      [sc.branchIds, monthStart, d],
+      [sc.branchIds, rFrom, rTo],
     )
     const disc = await this.pool.query<{
       transfer_id: string
@@ -204,17 +215,16 @@ export class ReportsService {
        )
        SELECT c.id, c.code, c.name, SUM(x.v)::text AS v FROM x JOIN customers c ON c.id = x.id
        GROUP BY c.id, c.code, c.name HAVING SUM(x.v) > 0 ORDER BY SUM(x.v) DESC, c.code LIMIT 10`,
-      [sc.branchIds, monthStart, d],
+      [sc.branchIds, rFrom, rTo],
     )
     // Biểu đồ thêm (12/2026): cùng kỳ tháng trước theo ngày, theo chi nhánh, theo nhóm hàng, theo cách thanh toán.
-    const prevStart = `${addDays(monthStart, -1).slice(0, 8)}01`
     const prevDaily = await this.pool.query<{ d: string; rev: string | null; ret: string | null }>(
       `SELECT business_date::text AS d,
               SUM(amount) FILTER (WHERE metric = 'REVENUE_PRE_TAX')::text AS rev,
               SUM(amount) FILTER (WHERE metric = 'RETURN_VALUE')::text AS ret
        FROM daily_branch_metrics WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3
        GROUP BY 1 ORDER BY 1`,
-      [sc.branchIds, prevStart, addDays(monthStart, -1)],
+      [sc.branchIds, pFrom, pTo],
     )
     const byBranch =
       sc.branchIds.length > 1
@@ -225,7 +235,7 @@ export class ReportsService {
              FROM branches b LEFT JOIN daily_branch_metrics m ON m.branch_id = b.id
                AND m.business_date BETWEEN $2 AND $3 AND m.metric IN ('REVENUE_PRE_TAX', 'RETURN_VALUE')
              WHERE b.id = ANY($1) GROUP BY b.id, b.name, b.code ORDER BY b.code`,
-            [sc.branchIds, monthStart, d],
+            [sc.branchIds, rFrom, rTo],
           )
         : null
     const byCat = await this.pool.query<{ name: string; rev: string }>(
@@ -233,13 +243,13 @@ export class ReportsService {
        FROM daily_product_stats t JOIN products p ON p.id = t.product_id LEFT JOIN categories c ON c.id = p.category_id
        WHERE t.branch_id = ANY($1) AND t.business_date BETWEEN $2 AND $3
        GROUP BY 1 HAVING SUM(t.revenue_pre_tax) - SUM(t.return_pre_tax) > 0 ORDER BY 2 DESC, 1`,
-      [sc.branchIds, monthStart, d],
+      [sc.branchIds, rFrom, rTo],
     )
     const pays = await this.pool.query<{ method: string; v: string }>(
       `SELECT method, SUM(amount)::text AS v FROM daily_branch_metrics
        WHERE branch_id = ANY($1) AND business_date BETWEEN $2 AND $3 AND metric = 'PAYMENT'
        GROUP BY method HAVING SUM(amount) > 0 ORDER BY SUM(amount) DESC`,
-      [sc.branchIds, monthStart, d],
+      [sc.branchIds, rFrom, rTo],
     )
     // Nhóm hàng: 6 nhóm lớn nhất + "Nhóm khác" (biểu đồ tròn đọc được tối đa ~7 phần).
     const catTop = byCat.rows.slice(0, 6).map((x) => ({ name: x.name, netRevenue: s(toD(x.rev)) }))
@@ -252,6 +262,8 @@ export class ReportsService {
     )
     return {
       date: d,
+      range: { from: rFrom, to: rTo, prevFrom: pFrom, prevTo: pTo, custom },
+      prevPeriod,
       branchIds: sc.branchIds,
       topCustomers: topCus.rows.map((x) => ({
         customerId: x.id,

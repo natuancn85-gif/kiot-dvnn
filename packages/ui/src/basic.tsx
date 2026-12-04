@@ -1,4 +1,12 @@
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { createPortal } from 'react-dom'
 
 export function Button({
   variant,
@@ -135,6 +143,24 @@ export function splitTitle(title: ReactNode): [string, string, string] | null {
   return b && b[2]!.length >= 5 ? [title, b[2]!, b[1]!.replace(/\s*[—–·-]$/, '')] : null
 }
 
+/**
+ * Chồng hộp: hộp mở sau nằm trên. Hộp "thay chỗ" (mặc định — vd. bấm Sửa trong hộp chi tiết) làm hộp dưới ẩn đi
+ * tạm thời, để chỉ còn 1 hộp lớn trên màn hình; hộp "đè lên" (xác nhận) để hộp dưới vẫn hiện mờ phía sau.
+ */
+type StackItem = { id: number; over: boolean }
+let modalSeq = 0
+let modalStack: StackItem[] = []
+const stackSubs = new Set<() => void>()
+const stackEmit = () => stackSubs.forEach((f) => f())
+const stackSub = (f: () => void) => {
+  stackSubs.add(f)
+  return () => stackSubs.delete(f)
+}
+const stackGet = () => modalStack
+
+/** Lớp chứa hộp (trang quản lý đặt `#k-overlay-root` cuối trang) — không có thì hộp nằm tại chỗ như cũ (máy bán). */
+const overlayRoot = () => (typeof document === 'undefined' ? null : document.getElementById('k-overlay-root'))
+
 export function Modal({
   open,
   title,
@@ -142,6 +168,7 @@ export function Modal({
   children,
   footer,
   wide,
+  over,
 }: {
   open: boolean
   title: ReactNode
@@ -149,13 +176,35 @@ export function Modal({
   children: ReactNode
   footer?: ReactNode
   wide?: boolean
+  /** Hộp nhỏ đè lên hộp đang mở (vd. xác nhận) — hộp dưới không ẩn. */
+  over?: boolean
 }) {
+  // Số thứ tự cấp lúc render (cha render trước con) để hộp mở sau luôn ở trên.
+  const idRef = useRef(0)
+  if (open && !idRef.current) idRef.current = ++modalSeq
+  if (!open) idRef.current = 0
+  const id = idRef.current
   useEffect(() => {
     if (!open) return
+    modalStack = [...modalStack, { id, over: !!over }].sort((a, b) => a.id - b.id)
+    stackEmit()
+    return () => {
+      modalStack = modalStack.filter((x) => x.id !== id)
+      stackEmit()
+    }
+  }, [open, id, over])
+  const stack = useSyncExternalStore(stackSub, stackGet, stackGet)
+  const above = open ? stack.filter((x) => x.id > id) : []
+  const isTop = open && above.length === 0
+  // Chỉ ẩn hộp dưới khi các hộp nằm riêng ở lớp phủ (hộp lồng tại chỗ mà ẩn cha thì con cũng mất theo).
+  const root = overlayRoot()
+  const covered = !!root && above.some((x) => !x.over)
+  useEffect(() => {
+    if (!open || !isTop) return
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [open, onClose])
+  }, [open, isTop, onClose])
   // Đóng có hiệu ứng: giữ hộp thêm 180ms (lớp is-closing) rồi mới gỡ khỏi trang.
   const [shown, setShown] = useState(open)
   useEffect(() => {
@@ -172,12 +221,18 @@ export function Modal({
   if (!open && !shown) return null
   const v = open ? { title, children, footer } : last.current
   const m = splitTitle(v.title)
-  return (
+  const hidden = !open || covered
+  const box = (
     <div
-      className={'k-modal-back' + (open ? '' : ' is-closing')}
-      onMouseDown={(e) => open && e.target === e.currentTarget && onClose()}
-      aria-hidden={open ? undefined : true}
-      inert={!open}
+      className={
+        'k-modal-back' +
+        (open ? '' : ' is-closing') +
+        (covered ? ' is-covered' : '') +
+        (over ? ' k-modal-back--over' : '')
+      }
+      onMouseDown={(e) => isTop && e.target === e.currentTarget && onClose()}
+      aria-hidden={hidden ? true : undefined}
+      inert={hidden}
     >
       <div
         className={'k-modal' + (wide ? ' k-modal--wide' : '')}
@@ -203,6 +258,7 @@ export function Modal({
       </div>
     </div>
   )
+  return root ? createPortal(box, root) : box
 }
 
 /** Hộp xác nhận. requireReason = bắt nhập lý do (dùng cho Hủy chứng từ — mọi lần hủy phải có lý do, 01 A1). */
@@ -238,6 +294,7 @@ export function ConfirmDialog({
   return (
     <Modal
       open={open}
+      over
       title={title}
       onClose={onClose}
       footer={

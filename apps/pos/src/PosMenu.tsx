@@ -4,7 +4,17 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { toD } from '@kiot/domain-core'
-import { Button, ErrorBanner, Modal, MoneyInput, errorText, formatMoney, formatQty, useToast } from '@kiot/ui'
+import {
+  DateInput,
+  Button,
+  ErrorBanner,
+  Modal,
+  MoneyInput,
+  errorText,
+  formatMoney,
+  formatQty,
+  useToast,
+} from '@kiot/ui'
 import { api } from './api'
 import { type Catalog, type PosCustomer } from './catalog'
 import { type ImportLine, csvRows, parseCartRows } from './cart-import'
@@ -109,13 +119,12 @@ export function EndOfDayDialog({ open, onClose }: { open: boolean; onClose: () =
     <Modal open={open} title="Báo cáo cuối ngày" onClose={onClose}>
       <label className="p-row p-small">
         <span>Ngày</span>
-        <input
-          type="date"
+        <DateInput
           className="k-input p-small"
           aria-label="Ngày báo cáo"
           value={date}
           max={todayVN()}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
+          onChange={(v) => v && setDate(v)}
         />
       </label>
       {err ? <ErrorBanner error={err} /> : null}

@@ -5,7 +5,18 @@
  */
 import { useEffect, useState } from 'react'
 import { toD } from '@kiot/domain-core'
-import { Card, ErrorBanner, PageHeader, formatMoney, formatQty } from '@kiot/ui'
+import {
+  Card,
+  DATE_PRESETS,
+  type DateRange,
+  DateRangePicker,
+  ErrorBanner,
+  PageHeader,
+  formatMoney,
+  formatQty,
+  isoToVn,
+} from '@kiot/ui'
+import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { CountUp } from '../../lib/CountUp'
@@ -61,10 +72,12 @@ function prevMonthToDate(d: DashboardDto): string {
     .toString()
 }
 
-function Kpis({ d, showCost }: { d: DashboardDto; showCost: boolean }) {
+function Kpis({ d, showCost, label }: { d: DashboardDto; showCost: boolean; label: string }) {
   const t: PeriodSummary = d.today
   const c1 = compare(t.netRevenue, d.yesterday.netRevenue, 'Hôm qua')
-  const c2 = compare(d.month.netRevenue, prevMonthToDate(d), 'Cùng kỳ tháng trước')
+  const c2 = d.prevPeriod
+    ? compare(d.month.netRevenue, d.prevPeriod.netRevenue, 'Kỳ trước')
+    : compare(d.month.netRevenue, prevMonthToDate(d), 'Cùng kỳ tháng trước')
   return (
     <div className="k-stats k-stats--bento" data-testid="kpis">
       <Stat
@@ -77,7 +90,7 @@ function Kpis({ d, showCost }: { d: DashboardDto; showCost: boolean }) {
       <Stat label="Trả hàng" value={formatMoney(t.returnValue)} sub={`${t.returnCount} phiếu`} />
       <Stat label="Chứng từ hủy hôm nay" value={t.cancelledCount} />
       <Stat
-        label="Doanh thu thuần tháng này"
+        label={`Doanh thu thuần ${label}`}
         value={formatMoney(d.month.netRevenue)}
         sub={c2.text}
         trend={c2.trend}
@@ -86,7 +99,7 @@ function Kpis({ d, showCost }: { d: DashboardDto; showCost: boolean }) {
         <Stat
           label="Lợi nhuận gộp hôm nay"
           value={formatMoney(t.grossProfit)}
-          sub={`Tháng: ${formatMoney(d.month.grossProfit)}`}
+          sub={`${cap(label)}: ${formatMoney(d.month.grossProfit)}`}
         />
       )}
     </div>
@@ -115,7 +128,54 @@ function daysIn(ym: string): number {
   return new Date(Date.UTC(y!, m!, 0)).getUTCDate()
 }
 
+/** Khoảng tự chọn: so từng ngày của kỳ với ngày cùng vị trí của kỳ trước (cùng độ dài). */
+function RangeCompare({ d }: { d: DashboardDto }) {
+  const days: string[] = []
+  for (let x = d.range.from; x <= d.range.to; x = addDay(x)) days.push(x)
+  const cur = new Map(d.daily.map((x) => [x.date, x.netRevenue]))
+  const prev = new Map(d.prevDaily.map((x) => [x.date, x.netRevenue]))
+  const prevDays: string[] = []
+  for (let x = d.range.prevFrom; prevDays.length < days.length; x = addDay(x)) prevDays.push(x)
+  const labels = days.map((x) => isoToVn(x).slice(0, 5))
+  return (
+    <LineChart
+      title="Doanh thu thuần theo ngày — kỳ đã chọn so với kỳ trước"
+      labels={labels}
+      labelEvery={Math.max(1, Math.ceil(days.length / 8))}
+      tipLabel={(i) => `${isoToVn(days[i]!)} (kỳ trước ${isoToVn(prevDays[i]!)})`}
+      series={[
+        { name: 'Kỳ đã chọn', color: 'var(--k-primary)', values: days.map((x) => cur.get(x) ?? '0') },
+        {
+          name: 'Kỳ trước',
+          color: '#a8a29e',
+          dashed: true,
+          values: prevDays.map((x) => prev.get(x) ?? '0'),
+        },
+      ]}
+    />
+  )
+}
+
+const addDay = (x: string) => {
+  const t = new Date(`${x}T00:00:00Z`)
+  t.setUTCDate(t.getUTCDate() + 1)
+  return t.toISOString().slice(0, 10)
+}
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1)
+
+/** Nhãn khoảng ngày cho tiêu đề thẻ: "tháng này", "7 ngày qua" hoặc "01/12 – 04/12". */
+function rangeLabel(r: DateRange, today: string): string {
+  const p = DATE_PRESETS.find((x) => {
+    const v = x.range(today)
+    return v.from === r.from && v.to === r.to
+  })
+  if (p) return p.label.toLowerCase()
+  return r.from === r.to ? `ngày ${isoToVn(r.from)}` : `${isoToVn(r.from).slice(0, 5)} – ${isoToVn(r.to)}`
+}
+
 function DailyCompare({ d }: { d: DashboardDto }) {
+  if (d.range.custom) return <RangeCompare d={d} />
   const today = Number.parseInt(d.date.slice(8), 10)
   const prevYm = d.prevDaily[0]?.date.slice(0, 7)
   const len = Math.max(today, prevYm ? daysIn(prevYm) : 0, daysIn(d.date.slice(0, 7)))
@@ -166,19 +226,27 @@ export function DashboardPage() {
   const scope = useBranchScope()
   const [d, setD] = useState<DashboardDto | null>(null)
   const [err, setErr] = useState<unknown>(null)
+  const today = businessDate(new Date())
+  const monthRange = DATE_PRESETS.find((p) => p.key === 'month')!.range(today)
+  const [range, setRange] = useState<DateRange>(monthRange)
+  const isMonth = range.from === monthRange.from && range.to === monthRange.to
+  const label = rangeLabel(range, today)
   const allowed = s.can('report.dashboard.view')
   useEffect(() => {
     if (!allowed) return
     let stale = false
     setErr(null)
     void api
-      .get<DashboardDto>('/api/v1/reports/dashboard', scope.param ? { branchIds: scope.param } : {})
+      .get<DashboardDto>('/api/v1/reports/dashboard', {
+        ...(scope.param ? { branchIds: scope.param } : {}),
+        ...(isMonth ? {} : { from: range.from, to: range.to }),
+      })
       .then((x) => !stale && setD(x))
       .catch((e) => !stale && setErr(e))
     return () => {
       stale = true
     }
-  }, [scope.key, allowed])
+  }, [scope.key, allowed, range.from, range.to])
   if (!allowed)
     return (
       <div className="k-page">
@@ -197,9 +265,10 @@ export function DashboardPage() {
       <PageHeader
         title="Tổng quan"
         actions={
-          scope.multi ? (
-            <BranchPicker value={scope.ids} onChange={scope.setIds} testId="dash-branches" />
-          ) : undefined
+          <div className="k-dash-filters">
+            <DateRangePicker value={range} onChange={setRange} label="Thời gian" />
+            {scope.multi && <BranchPicker value={scope.ids} onChange={scope.setIds} testId="dash-branches" />}
+          </div>
         }
       />
       <ErrorBanner error={err} />
@@ -210,16 +279,21 @@ export function DashboardPage() {
       )}
       {d && (
         <>
-          <Kpis d={d} showCost={d.showCost} />
+          <Kpis d={d} showCost={d.showCost} label={label} />
           <div className="k-bento">
             <Card>
-              <CardHead title="Doanh thu thuần theo ngày" note="Rê chuột để xem từng ngày" />
+              <CardHead
+                title="Doanh thu thuần theo ngày"
+                note={`${cap(label)} · rê chuột để xem từng ngày`}
+              />
               <DailyCompare d={d} />
             </Card>
             <Card>
-              <CardHead title="Doanh thu thuần theo giờ" note="Hôm nay" />
+              <CardHead title="Doanh thu thuần theo giờ" note={d.range.custom ? cap(label) : 'Hôm nay'} />
               {d.hourly.every((h) => toD(h.netRevenue).isZero()) ? (
-                <p className="k-muted">Hôm nay chưa có hóa đơn.</p>
+                <p className="k-muted">
+                  {d.range.custom ? 'Không có hóa đơn trong khoảng này.' : 'Hôm nay chưa có hóa đơn.'}
+                </p>
               ) : (
                 <BarChart
                   title="Doanh thu thuần theo giờ"
@@ -236,7 +310,7 @@ export function DashboardPage() {
           </div>
           <div className="k-bento k-bento--3">
             <Card>
-              <CardHead title="Tỷ trọng theo nhóm hàng" note="Tháng này" />
+              <CardHead title="Tỷ trọng theo nhóm hàng" note={cap(label)} />
               <Donut
                 title="Doanh thu thuần theo nhóm hàng"
                 slices={d.byCategory.map((x) => ({
@@ -247,7 +321,7 @@ export function DashboardPage() {
               />
             </Card>
             <Card>
-              <CardHead title="Khách trả bằng" note="Tháng này" />
+              <CardHead title="Khách trả bằng" note={cap(label)} />
               <Donut
                 title="Tiền khách trả theo hình thức"
                 slices={d.payments.slice(0, 6).map((x) => ({
@@ -257,14 +331,14 @@ export function DashboardPage() {
               />
             </Card>
             <Card>
-              <CardHead title="Doanh thu theo thứ" note="Tháng này" />
+              <CardHead title="Doanh thu theo thứ" note={cap(label)} />
               <BarChart title="Doanh thu thuần theo thứ trong tuần" bars={byWeekday(d.daily)} />
             </Card>
           </div>
           <div className={d.byBranch.length > 1 ? 'k-bento k-bento--3' : 'k-bento k-bento--even'}>
             {d.byBranch.length > 1 && (
               <Card>
-                <CardHead title="Doanh thu theo chi nhánh" note="Tháng này" />
+                <CardHead title="Doanh thu theo chi nhánh" note={cap(label)} />
                 <HBarList
                   title="Doanh thu thuần theo chi nhánh"
                   bars={[...d.byBranch]
@@ -275,7 +349,7 @@ export function DashboardPage() {
               </Card>
             )}
             <Card>
-              <CardHead title="Top 10 hàng bán chạy" note="Tháng này" />
+              <CardHead title="Top 10 hàng bán chạy" note={cap(label)} />
               <HBarList
                 title="Top 10 hàng bán chạy"
                 bars={d.topProducts.map((x) => ({
@@ -287,7 +361,7 @@ export function DashboardPage() {
               />
             </Card>
             <Card>
-              <CardHead title="Top 10 khách mua nhiều nhất" note="Tháng này" />
+              <CardHead title="Top 10 khách mua nhiều nhất" note={cap(label)} />
               <HBarList
                 title="Top 10 khách mua nhiều nhất"
                 bars={d.topCustomers.map((x) => ({

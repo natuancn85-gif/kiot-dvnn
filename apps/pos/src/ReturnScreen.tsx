@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Page } from '@kiot/api-client'
 import { toD } from '@kiot/domain-core'
 import {
+  DateInput,
   Button,
   ErrorBanner,
   Modal,
@@ -313,22 +314,13 @@ export function ReturnScreen({
               value={prodQ}
               onChange={(e) => setProdQ(e.target.value)}
             />
-            <input
-              type="date"
-              className="k-input"
-              aria-label="Từ ngày"
-              value={from}
-              max={to}
-              onChange={(e) => e.target.value && setFrom(e.target.value)}
-            />
-            <input
-              type="date"
-              className="k-input"
+            <DateInput aria-label="Từ ngày" value={from} max={to} onChange={(v) => v && setFrom(v)} />
+            <DateInput
               aria-label="Đến ngày"
               value={to}
               min={from}
               max={todayVN()}
-              onChange={(e) => e.target.value && setTo(e.target.value)}
+              onChange={(v) => v && setTo(v)}
             />
             <Button
               onClick={() => {

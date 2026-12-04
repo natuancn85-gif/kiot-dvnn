@@ -34,6 +34,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
+import { dt, InfoGrid } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
@@ -163,21 +164,25 @@ function Detail({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <p>
-            <b>{d.fromBranchName}</b> ({d.fromWarehouseName}) → <b>{d.toBranchName}</b> ({d.toWarehouseName}){' '}
-            {statusBadge(d)}
-          </p>
-          <p className="k-muted">
-            {d.sentAt
-              ? `Gửi ${formatDateTime(d.sentAt)}${d.sentByName ? ` bởi ${d.sentByName}` : ''}`
-              : 'Chưa gửi'}
-            {d.receivedAt &&
-              ` · Nhận ${formatDateTime(d.receivedAt)}${d.receivedByName ? ` bởi ${d.receivedByName}` : ''}`}
-            {d.relatedDoc && ` · Chứng từ liên quan ${d.relatedDoc.code}`}
-          </p>
-          {d.note && <p>Ghi chú chuyển: {d.note}</p>}
-          {d.noteReceive && <p>Ghi chú nhận: {d.noteReceive}</p>}
-          {d.cancelReason && <p className="k-muted">Lý do hủy: {d.cancelReason}</p>}
+          <InfoGrid
+            items={[
+              { label: 'Ngày tạo phiếu', value: formatDateTime(d.txnTime) },
+              { label: 'Trạng thái', value: statusBadge(d) },
+              { label: 'Từ chi nhánh', value: `${d.fromBranchName} (${d.fromWarehouseName})` },
+              { label: 'Tới chi nhánh', value: `${d.toBranchName} (${d.toWarehouseName})` },
+              { label: 'Ngày gửi', value: d.sentAt ? formatDateTime(d.sentAt) : 'Chưa gửi' },
+              { label: 'Người gửi', value: d.sentByName },
+              { label: 'Ngày nhận', value: dt(d.receivedAt) },
+              { label: 'Người nhận', value: d.receivedByName },
+              { label: 'Người tạo', value: d.createdByName },
+              { label: 'Tổng số lượng', value: formatQty(d.totalQty) },
+              { label: 'Chứng từ liên quan', value: d.relatedDoc?.code },
+              { label: 'Cập nhật lúc', value: dt(d.updatedAt) },
+              { label: 'Ghi chú chuyển', value: d.note, wide: true },
+              { label: 'Ghi chú nhận', value: d.noteReceive, wide: true },
+              !!d.cancelReason && { label: 'Lý do hủy', value: d.cancelReason, wide: true },
+            ]}
+          />
           <table className="k-table" aria-label="Hàng chuyển">
             <thead>
               <tr>

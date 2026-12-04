@@ -8,6 +8,7 @@ import type {
   PartnerHistoryRowDto,
 } from '@kiot/api-client'
 import {
+  DateInput,
   MultiSelect,
   Badge,
   Button,
@@ -843,20 +844,16 @@ export function CustomersPage() {
               <div className="k-filter-more" data-testid="customer-more-filters">
                 <label className="k-muted">
                   Tạo từ
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Tạo từ ngày"
                     value={x.createdFrom}
-                    onChange={(e) => setF('createdFrom', e.target.value)}
+                    onChange={(v) => setF('createdFrom', v)}
                   />
                   đến
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Tạo đến ngày"
                     value={x.createdTo}
-                    onChange={(e) => setF('createdTo', e.target.value)}
+                    onChange={(v) => setF('createdTo', v)}
                   />
                 </label>
                 <select
@@ -912,20 +909,16 @@ export function CustomersPage() {
                 </label>
                 <label className="k-muted">
                   Giao dịch cuối từ
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Giao dịch cuối từ ngày"
                     value={x.lastFrom}
-                    onChange={(e) => setF('lastFrom', e.target.value)}
+                    onChange={(v) => setF('lastFrom', v)}
                   />
                   đến
-                  <input
-                    type="date"
-                    className="k-input"
+                  <DateInput
                     aria-label="Giao dịch cuối đến ngày"
                     value={x.lastTo}
-                    onChange={(e) => setF('lastTo', e.target.value)}
+                    onChange={(v) => setF('lastTo', v)}
                   />
                 </label>
                 {showDebt && (

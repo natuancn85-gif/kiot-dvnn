@@ -34,6 +34,7 @@ import { BranchPicker } from '../../lib/BranchPicker'
 import { api } from '../../lib/api'
 import { openPos, usePosUrl } from '../../lib/pos-link'
 import { PrintButton } from '../../lib/print'
+import { InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { usePriceBookOptions } from '../../lib/filter-options'
@@ -158,6 +159,23 @@ function InfoEditor({ d, onSaved }: { d: InvoiceDetail; onSaved: (x: InvoiceDeta
   )
 }
 
+const SOURCE: Record<string, string> = {
+  pos: 'Máy bán hàng',
+  web: 'Trang quản lý',
+  offline: 'Máy bán (lúc mất mạng)',
+  api: 'Kết nối ngoài',
+  import: 'Nhập từ file',
+}
+const E_INVOICE: Record<string, string> = {
+  DRAFT: 'Bản nháp',
+  PROCESSING: 'Đang phát hành',
+  ISSUED: 'Đã phát hành',
+  SENT: 'Đã gửi cơ quan thuế',
+  ACCEPTED: 'Đã được cấp mã',
+  REJECTED: 'Bị từ chối',
+  ERROR: 'Lỗi phát hành',
+}
+
 function InvoiceDetailModal({
   id,
   onClose,
@@ -171,6 +189,7 @@ function InvoiceDetailModal({
   const nav = useNavigate()
   const toast = useToast()
   const posUrl = usePosUrl()
+  const branchName = useBranchName()
   const [d, setD] = useState<InvoiceDetail | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [cancel, setCancel] = useState(false)
@@ -190,53 +209,66 @@ function InvoiceDetailModal({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <table className="k-table">
-            <tbody>
-              <tr>
-                <th>Thời gian</th>
-                <td>{formatDateTime(d.txnTime)}</td>
-                <th>Trạng thái</th>
-                <td>
+          <InfoGrid
+            items={[
+              { label: 'Thời gian', value: formatDateTime(d.txnTime) },
+              {
+                label: 'Trạng thái',
+                value: (
                   <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
                     {INVOICE_STATUS[d.status] ?? d.status}
                   </Badge>
-                </td>
-              </tr>
-              <tr>
-                <th>Khách hàng</th>
-                <td>{d.customer ? `${d.customer.code} — ${d.customer.name}` : 'Khách lẻ'}</td>
-                <th>Người tạo</th>
-                <td>{d.cashierName}</td>
-              </tr>
-              {d.returns.length > 0 && (
-                <tr>
-                  <th>Trả hàng</th>
-                  <td colSpan={3}>
-                    {d.returns
-                      .map((r) => (r.status === 'CANCELLED' ? `${r.code} (đã hủy)` : r.code))
-                      .join(', ')}
-                  </td>
-                </tr>
-              )}
-              {(d.replaces || d.replacedBy) && (
-                <tr>
-                  <th>Sửa</th>
-                  <td colSpan={3}>
+                ),
+              },
+              {
+                label: 'Khách hàng',
+                value: d.customer ? `${d.customer.code} — ${d.customer.name}` : 'Khách lẻ',
+              },
+              { label: 'Điện thoại', value: d.customer?.phone },
+              { label: 'Chi nhánh', value: branchName(d.branchId) },
+              { label: 'Nguồn', value: SOURCE[d.source] ?? d.source },
+              { label: 'Người bán', value: d.soldByName },
+              { label: 'Người tạo', value: d.cashierName },
+              { label: 'Kênh bán', value: d.saleChannelName },
+              d.taxMode !== 'NONE' && {
+                label: 'Thuế GTGT',
+                value: d.taxMode === 'INCLUSIVE' ? 'Giá đã gồm thuế' : 'Cộng thêm thuế',
+              },
+              d.promotions.length > 0 && {
+                label: 'Khuyến mại',
+                value: d.promotions.map((x) => `${x.code} — ${x.name}`).join(', '),
+                wide: true,
+              },
+              d.pointsEarned !== '0' && { label: 'Điểm cộng', value: formatQty(d.pointsEarned) },
+              d.pointsUsed !== '0' && { label: 'Điểm đã dùng', value: formatQty(d.pointsUsed) },
+              d.eInvoiceStatus !== 'NONE' && {
+                label: 'Hóa đơn điện tử',
+                value: E_INVOICE[d.eInvoiceStatus] ?? d.eInvoiceStatus,
+              },
+              d.returns.length > 0 && {
+                label: 'Trả hàng',
+                value: d.returns
+                  .map((r) => (r.status === 'CANCELLED' ? `${r.code} (đã hủy)` : r.code))
+                  .join(', '),
+                wide: true,
+              },
+              (d.replaces || d.replacedBy) && {
+                label: 'Sửa',
+                value: (
+                  <>
                     {d.replaces && <>Sửa từ {d.replaces.code}. </>}
                     {d.replacedBy && <>Được thay bằng {d.replacedBy.code}.</>}
-                  </td>
-                </tr>
-              )}
-              {d.cancelReason && (
-                <tr>
-                  <th>Lý do hủy</th>
-                  <td colSpan={3}>
-                    {d.cancelReason} {d.cancelledAt && `— ${formatDateTime(d.cancelledAt)}`}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </>
+                ),
+                wide: true,
+              },
+              !!d.cancelReason && {
+                label: 'Lý do hủy',
+                value: `${d.cancelReason}${d.cancelledAt ? ` — ${formatDateTime(d.cancelledAt)}` : ''}`,
+                wide: true,
+              },
+            ]}
+          />
           <InfoEditor
             d={d}
             onSaved={(x) => {
@@ -290,6 +322,12 @@ function InvoiceDetailModal({
                 <td>Tổng tiền hàng</td>
                 <td className="k-num">{formatMoney(d.totals.totalGoods)}</td>
               </tr>
+              {d.totals.lineDiscountTotal !== '0' && (
+                <tr>
+                  <td>Giảm giá trên dòng</td>
+                  <td className="k-num">{formatMoney(d.totals.lineDiscountTotal)}</td>
+                </tr>
+              )}
               <tr>
                 <td>Giảm giá hóa đơn</td>
                 <td className="k-num">{formatMoney(d.totals.discount)}</td>
@@ -322,6 +360,20 @@ function InvoiceDetailModal({
                 <td>Còn nợ</td>
                 <td className="k-num">{formatMoney(d.totals.debt)}</td>
               </tr>
+              {d.totals.cashRounding !== '0' && (
+                <tr>
+                  <td>Làm tròn tiền mặt</td>
+                  <td className="k-num">{formatMoney(d.totals.cashRounding)}</td>
+                </tr>
+              )}
+              {d.totals.customerGiven && (
+                <tr>
+                  <td>Khách đưa / tiền thừa</td>
+                  <td className="k-num">
+                    {formatMoney(d.totals.customerGiven)} / {formatMoney(d.totals.change)}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           <h4>Phiếu thu</h4>

@@ -6,7 +6,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { OrderDetailDto, OrderSummaryDto } from '@kiot/api-client'
 import { toD } from '@kiot/domain-core'
-import { Button, Modal, MoneyInput, errorText, formatDateTime, formatMoney, useToast } from '@kiot/ui'
+import {
+  DateInput,
+  Button,
+  Modal,
+  MoneyInput,
+  errorText,
+  formatDateTime,
+  formatMoney,
+  useToast,
+} from '@kiot/ui'
 import { api } from './api'
 import type { Catalog } from './catalog'
 import { fundTypeOf } from './PayDialog'
@@ -101,13 +110,7 @@ export function SaveOrderDialog({
       </div>
       <label className="p-field">
         Ngày giao dự kiến
-        <input
-          className="k-input"
-          type="date"
-          aria-label="Ngày giao dự kiến"
-          value={expected}
-          onChange={(e) => setExpected(e.target.value)}
-        />
+        <DateInput aria-label="Ngày giao dự kiến" value={expected} onChange={(v) => setExpected(v)} />
       </label>
       <label className="p-field">
         Ghi chú

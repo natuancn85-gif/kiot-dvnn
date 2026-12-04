@@ -137,6 +137,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
   = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
+- Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
+  Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`
   (`posting-engine/src/child-docs.ts`); loại chứng từ có phiếu trả mới thêm 1 dòng ở đó. Ô số đọc từ Excel dùng `sheetNumber` (domain-core).
   Xóa khách / NCC qua `assertPartnerDeletable` (còn nợ / có chứng từ → chặn). Tên trong DTO dùng `@Trim()`; tên trường cho câu lỗi ở

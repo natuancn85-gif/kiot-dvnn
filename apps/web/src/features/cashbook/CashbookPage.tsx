@@ -37,6 +37,8 @@ import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { PrintButton, usePrint } from '../../lib/print'
+import { InfoGrid, useBranchName } from '../../lib/InfoGrid'
+import { useBranchUsers } from '../../lib/use-branch-users'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DOC_NAMES } from '../reports/types'
@@ -50,6 +52,16 @@ const PARTNER_TYPES = [
   { value: 'USER', label: 'Nhân viên' },
   { value: 'DELIVERY', label: 'Đối tác giao hàng' },
 ]
+
+const METHOD_LABEL: Record<string, string> = {
+  CASH: 'Tiền mặt',
+  BANK_TRANSFER: 'Chuyển khoản',
+  CARD: 'Thẻ',
+  WALLET: 'Ví điện tử',
+  QR: 'Quét mã QR',
+}
+const fundLabel = (f: FundDto) =>
+  f.type === 'CASH' ? f.name : [f.name, f.bankName, f.accountNumber].filter(Boolean).join(' — ')
 
 interface CashForm {
   docType: 'PT' | 'PC'
@@ -185,7 +197,11 @@ function CashDocForm({
       setBusy(false)
     }
   }
-  const title = `${edit ? `Sửa ${edit.code}` : docType === 'PT' ? 'Lập phiếu thu' : 'Lập phiếu chi'}`
+  const title = edit
+    ? `Sửa phiếu ${docType === 'PT' ? 'thu' : 'chi'} ${edit.code}`
+    : docType === 'PT'
+      ? 'Lập phiếu thu'
+      : 'Lập phiếu chi'
   return (
     <Modal
       open
@@ -211,97 +227,105 @@ function CashDocForm({
       }
     >
       <ErrorBanner error={err} />
-      <SelectField
-        label="Quỹ"
-        value={f.fundId}
-        onChange={(v) => set('fundId', v)}
-        options={funds.map((x) => ({ value: x.id, label: x.name }))}
-      />
-      <SelectField
-        label={docType === 'PT' ? 'Loại thu' : 'Loại chi'}
-        value={f.voucherTypeId}
-        onChange={(v) => {
-          set('voucherTypeId', v)
-          set('businessResult', myTypes.find((t) => t.id === v)?.defaultBusinessResult ?? false)
-        }}
-        options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
-      />
-      {s.can('cashbook.fund.manage') && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <TextField
-            label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
-            value={newType}
-            onChange={setNewType}
-          />
-          <Button size="sm" disabled={!newType.trim()} onClick={() => void addType()}>
-            Thêm loại
-          </Button>
-        </div>
-      )}
-      <Field label="Số tiền">
-        <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
-      </Field>
-      <SelectField
-        label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
-        value={f.partnerType}
-        onChange={(v) => setF((x) => (x ? { ...x, partnerType: v, partnerId: '' } : x))}
-        options={PARTNER_TYPES}
-      />
-      {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
-        <Field label={f.partnerType === 'SUPPLIER' ? 'Nhà cung cấp' : 'Khách hàng'}>
-          {f.partnerId ? (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <b>{f.payerPayeeName || 'Đã chọn'}</b>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setF((x) => (x ? { ...x, partnerId: '' } : x))}
-              >
-                Đổi
-              </Button>
-            </div>
-          ) : (
-            <SearchSuggest<{ id: string; code: string; name: string; phone?: string | null }>
-              key={f.partnerType}
-              ariaLabel={f.partnerType === 'SUPPLIER' ? 'Tìm nhà cung cấp' : 'Tìm khách hàng'}
-              placeholder="Gõ mã, tên hoặc SĐT"
-              load={async (q) =>
-                (
-                  await api.get<Page<{ id: string; code: string; name: string; phone?: string | null }>>(
-                    f.partnerType === 'SUPPLIER'
-                      ? '/api/v1/partners/suppliers'
-                      : '/api/v1/partners/customers',
-                    { q, limit: '20' },
-                  )
-                ).items
-              }
-              itemKey={(x) => x.id}
-              renderItem={(x) => (
-                <>
-                  {x.code} — {x.name} {x.phone && <span className="k-muted">{x.phone}</span>}
-                </>
-              )}
-              onPick={(x) => setF((cur) => (cur ? { ...cur, partnerId: x.id, payerPayeeName: x.name } : cur))}
+      <div className="k-form-grid">
+        <SelectField
+          label="Quỹ"
+          value={f.fundId}
+          onChange={(v) => set('fundId', v)}
+          options={funds.map((x) => ({ value: x.id, label: x.name }))}
+        />
+        <SelectField
+          label={docType === 'PT' ? 'Loại thu' : 'Loại chi'}
+          value={f.voucherTypeId}
+          onChange={(v) => {
+            set('voucherTypeId', v)
+            set('businessResult', myTypes.find((t) => t.id === v)?.defaultBusinessResult ?? false)
+          }}
+          options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
+        />
+        {s.can('cashbook.fund.manage') && (
+          <div className="k-form-grid__full k-inline-add">
+            <TextField
+              label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
+              value={newType}
+              onChange={setNewType}
             />
-          )}
+            <Button size="sm" disabled={!newType.trim()} onClick={() => void addType()}>
+              Thêm loại
+            </Button>
+          </div>
+        )}
+        <Field label="Số tiền">
+          <MoneyInput aria-label="Số tiền" value={f.amount} onChange={(v) => set('amount', v)} />
         </Field>
-      )}
-      <TextField
-        label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
-        value={f.payerPayeeName}
-        onChange={(v) => set('payerPayeeName', v)}
-      />
-      <Checkbox
-        label="Hạch toán vào kết quả kinh doanh"
-        checked={f.businessResult}
-        onChange={(v) => set('businessResult', v)}
-      />
-      <TextField label="Ghi chú" value={f.note} onChange={(v) => set('note', v)} />
-      {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
-        <p className="k-muted">
-          Phiếu này không trừ công nợ. Muốn trả / thu nợ, mở đối tác và bấm "Thanh toán".
-        </p>
-      )}
+        <SelectField
+          label={docType === 'PT' ? 'Đối tượng nộp' : 'Đối tượng nhận'}
+          value={f.partnerType}
+          onChange={(v) => setF((x) => (x ? { ...x, partnerType: v, partnerId: '' } : x))}
+          options={PARTNER_TYPES}
+        />
+        {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
+          <Field label={f.partnerType === 'SUPPLIER' ? 'Nhà cung cấp' : 'Khách hàng'}>
+            {f.partnerId ? (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <b>{f.payerPayeeName || 'Đã chọn'}</b>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setF((x) => (x ? { ...x, partnerId: '' } : x))}
+                >
+                  Đổi
+                </Button>
+              </div>
+            ) : (
+              <SearchSuggest<{ id: string; code: string; name: string; phone?: string | null }>
+                key={f.partnerType}
+                ariaLabel={f.partnerType === 'SUPPLIER' ? 'Tìm nhà cung cấp' : 'Tìm khách hàng'}
+                placeholder="Gõ mã, tên hoặc SĐT"
+                load={async (q) =>
+                  (
+                    await api.get<Page<{ id: string; code: string; name: string; phone?: string | null }>>(
+                      f.partnerType === 'SUPPLIER'
+                        ? '/api/v1/partners/suppliers'
+                        : '/api/v1/partners/customers',
+                      { q, limit: '20' },
+                    )
+                  ).items
+                }
+                itemKey={(x) => x.id}
+                renderItem={(x) => (
+                  <>
+                    {x.code} — {x.name} {x.phone && <span className="k-muted">{x.phone}</span>}
+                  </>
+                )}
+                onPick={(x) =>
+                  setF((cur) => (cur ? { ...cur, partnerId: x.id, payerPayeeName: x.name } : cur))
+                }
+              />
+            )}
+          </Field>
+        )}
+        <TextField
+          label={docType === 'PT' ? 'Tên người nộp' : 'Tên người nhận'}
+          value={f.payerPayeeName}
+          onChange={(v) => set('payerPayeeName', v)}
+        />
+        <div className="k-form-grid__full">
+          <Checkbox
+            label="Hạch toán vào kết quả kinh doanh"
+            checked={f.businessResult}
+            onChange={(v) => set('businessResult', v)}
+          />
+        </div>
+        <div className="k-form-grid__full">
+          <TextField label="Ghi chú" value={f.note} onChange={(v) => set('note', v)} />
+        </div>
+        {(f.partnerType === 'SUPPLIER' || f.partnerType === 'CUSTOMER') && (
+          <p className="k-muted">
+            Phiếu này không trừ công nợ. Muốn trả / thu nợ, mở đối tác và bấm "Thanh toán".
+          </p>
+        )}
+      </div>
     </Modal>
   )
 }
@@ -424,6 +448,9 @@ function VoucherDetail({
   const [cancel, setCancel] = useState(false)
   const [edit, setEdit] = useState(false)
   const manual = voucher && (voucher.sourceDoc.type === 'PT' || voucher.sourceDoc.type === 'PC')
+  const branchName = useBranchName()
+  const users = useBranchUsers()
+  const fund = voucher ? funds.find((f) => f.id === voucher.fundId) : undefined
   const cancelKey = useMemo(() => crypto.randomUUID(), [cancel])
   useEffect(() => {
     setErr(null)
@@ -444,43 +471,39 @@ function VoucherDetail({
       onClose={onClose}
     >
       <ErrorBanner error={err} />
-      <table className="k-table">
-        <tbody>
-          <tr>
-            <th>Thời gian</th>
-            <td>{formatDateTime(v.txnTime)}</td>
-            <th>Trạng thái</th>
-            <td>
-              <StatusBadge status={doc?.status ?? v.status} />{' '}
-              {v.isReversal && <Badge tone="danger">Phiếu đảo</Badge>}
-            </td>
-          </tr>
-          <tr>
-            <th>Loại</th>
-            <td>{v.voucherTypeName}</td>
-            <th>Số tiền</th>
-            <td>{formatMoney(v.isReversal ? `-${v.amount}` : v.amount)}</td>
-          </tr>
-          <tr>
-            <th>Người nộp / nhận</th>
-            <td>{v.payerPayeeName}</td>
-            <th>Chứng từ gốc</th>
-            <td>{v.sourceDoc.code}</td>
-          </tr>
-          <tr>
-            <th>Hạch toán KQKD</th>
-            <td>{v.businessResult ? 'Có' : 'Không'}</td>
-            <th>Ghi chú</th>
-            <td>{doc?.note ?? v.note}</td>
-          </tr>
-          {doc?.cancelReason && (
-            <tr>
-              <th>Lý do hủy</th>
-              <td colSpan={3}>{doc.cancelReason}</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <InfoGrid
+        items={[
+          { label: 'Thời gian', value: formatDateTime(v.txnTime) },
+          {
+            label: 'Trạng thái',
+            value: (
+              <>
+                <StatusBadge status={doc?.status ?? v.status} />{' '}
+                {v.isReversal && <Badge tone="danger">Phiếu đảo</Badge>}
+              </>
+            ),
+          },
+          { label: 'Loại', value: v.voucherTypeName },
+          { label: 'Số tiền', value: <b>{formatMoney(v.isReversal ? `-${v.amount}` : v.amount)}</b> },
+          { label: 'Quỹ', value: fund ? fundLabel(fund) : doc?.fundName },
+          { label: 'Phương thức', value: METHOD_LABEL[v.method] ?? v.method },
+          { label: v.direction === 'IN' ? 'Người nộp' : 'Người nhận', value: v.payerPayeeName },
+          {
+            label: 'Đối tượng',
+            value: PARTNER_TYPES.find((p) => p.value === (v.partnerType ?? 'OTHER'))?.label,
+          },
+          { label: 'Chứng từ gốc', value: v.sourceDoc.code },
+          { label: 'Chi nhánh', value: branchName(v.branchId) },
+          { label: 'Người tạo', value: users.find((u) => u.id === v.createdBy)?.displayName },
+          { label: 'Hạch toán KQKD', value: v.businessResult ? 'Có' : 'Không' },
+          { label: 'Ghi chú', value: doc?.note ?? v.note, wide: true },
+          !!doc?.cancelReason && {
+            label: 'Lý do hủy',
+            value: `${doc.cancelReason}${doc.cancelledAt ? ` — ${formatDateTime(doc.cancelledAt)}` : ''}`,
+            wide: true,
+          },
+        ]}
+      />
       {doc && doc.allocations.length > 0 && (
         <>
           <h4>Phân bổ công nợ</h4>

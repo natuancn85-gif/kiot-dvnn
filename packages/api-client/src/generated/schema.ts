@@ -13013,6 +13013,9 @@ export interface operations {
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
                 date?: string;
+                /** @description CR-043: khoảng ngày cho biểu đồ / danh sách (trống = tháng này) */
+                from?: string;
+                to?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

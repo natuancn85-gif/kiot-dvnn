@@ -30,6 +30,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
+import { InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
 import { useChannelOptions } from '../../lib/filter-options'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
@@ -56,6 +57,7 @@ function ReturnDetailModal({
 }) {
   const s = useSession()
   const toast = useToast()
+  const branchName = useBranchName()
   const [d, setD] = useState<ReturnDetail | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [cancel, setCancel] = useState(false)
@@ -73,15 +75,35 @@ function ReturnDetailModal({
       <ErrorBanner error={err} />
       {d && (
         <>
-          <p>
-            {RETURN_TYPE[d.type]} · {formatDateTime(d.txnTime)} · {d.customer?.name ?? 'Khách lẻ'}
-            {d.invoice && <> · từ hóa đơn {d.invoice.code}</>}
-            {d.exchangeInvoice && <> · hóa đơn đổi {d.exchangeInvoice.code}</>}{' '}
-            <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
-              {d.status === 'COMPLETED' ? 'Đã trả' : 'Đã hủy'}
-            </Badge>
-          </p>
-          {d.cancelReason && <p className="k-muted">Lý do hủy: {d.cancelReason}</p>}
+          <InfoGrid
+            items={[
+              { label: 'Thời gian', value: formatDateTime(d.txnTime) },
+              {
+                label: 'Trạng thái',
+                value: (
+                  <Badge tone={d.status === 'COMPLETED' ? 'success' : 'danger'}>
+                    {d.status === 'COMPLETED' ? 'Đã trả' : 'Đã hủy'}
+                  </Badge>
+                ),
+              },
+              { label: 'Loại trả', value: RETURN_TYPE[d.type] ?? d.type },
+              {
+                label: 'Khách hàng',
+                value: d.customer ? `${d.customer.code} — ${d.customer.name}` : 'Khách lẻ',
+              },
+              { label: 'Hóa đơn gốc', value: d.invoice?.code },
+              { label: 'Hóa đơn đổi', value: d.exchangeInvoice?.code },
+              { label: 'Chi nhánh', value: branchName(d.branchId) },
+              { label: 'Người nhận trả', value: d.receivedByName },
+              { label: 'Người tạo', value: d.createdByName },
+              { label: 'Ghi chú', value: d.note, wide: true },
+              !!d.cancelReason && {
+                label: 'Lý do hủy',
+                value: `${d.cancelReason}${d.cancelledAt ? ` — ${formatDateTime(d.cancelledAt)}` : ''}`,
+                wide: true,
+              },
+            ]}
+          />
           <table className="k-table">
             <thead>
               <tr>
@@ -121,6 +143,18 @@ function ReturnDetailModal({
                 <td>Phí trả hàng</td>
                 <td className="k-num">{formatMoney(d.totals.returnFee)}</td>
               </tr>
+              {d.totals.discount !== '0' && (
+                <tr>
+                  <td>Giảm giá phiếu trả</td>
+                  <td className="k-num">{formatMoney(d.totals.discount)}</td>
+                </tr>
+              )}
+              {d.totals.surchargeRefund !== '0' && (
+                <tr>
+                  <td>Hoàn thu khác</td>
+                  <td className="k-num">{formatMoney(d.totals.surchargeRefund)}</td>
+                </tr>
+              )}
               <tr>
                 <td>Đã hoàn khách</td>
                 <td className="k-num">{formatMoney(d.totals.refundAmount)}</td>

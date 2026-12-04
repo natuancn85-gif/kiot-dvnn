@@ -1,4 +1,5 @@
 import { businessDate } from '@kiot/domain-core'
+import { DateRangeBox } from './date-picker'
 
 export interface DateRange {
   /** 'YYYY-MM-DD' (ngày kinh doanh, giờ Việt Nam) */
@@ -12,10 +13,23 @@ const addDays = (d: string, n: number): string => {
   return t.toISOString().slice(0, 10)
 }
 
+const weekStart = (t: string) => addDays(t, -((new Date(`${t}T00:00:00Z`).getUTCDay() + 6) % 7))
+const quarterStart = (t: string) => {
+  const m = Number.parseInt(t.slice(5, 7), 10)
+  return `${t.slice(0, 4)}-${String(m - ((m - 1) % 3)).padStart(2, '0')}-01`
+}
+
 export const DATE_PRESETS: { key: string; label: string; range: (today: string) => DateRange }[] = [
   { key: 'today', label: 'Hôm nay', range: (t) => ({ from: t, to: t }) },
   { key: 'yesterday', label: 'Hôm qua', range: (t) => ({ from: addDays(t, -1), to: addDays(t, -1) }) },
+  { key: 'week', label: 'Tuần này', range: (t) => ({ from: weekStart(t), to: t }) },
+  {
+    key: 'lastWeek',
+    label: 'Tuần trước',
+    range: (t) => ({ from: addDays(weekStart(t), -7), to: addDays(weekStart(t), -1) }),
+  },
   { key: '7d', label: '7 ngày qua', range: (t) => ({ from: addDays(t, -6), to: t }) },
+  { key: '30d', label: '30 ngày qua', range: (t) => ({ from: addDays(t, -29), to: t }) },
   { key: 'month', label: 'Tháng này', range: (t) => ({ from: t.slice(0, 8) + '01', to: t }) },
   {
     key: 'lastMonth',
@@ -26,6 +40,8 @@ export const DATE_PRESETS: { key: string; label: string; range: (today: string) 
       return { from: lastPrev.slice(0, 8) + '01', to: lastPrev }
     },
   },
+  { key: 'quarter', label: 'Quý này', range: (t) => ({ from: quarterStart(t), to: t }) },
+  { key: 'year', label: 'Năm nay', range: (t) => ({ from: `${t.slice(0, 4)}-01-01`, to: t }) },
 ]
 
 export const todayRange = (now = new Date()): DateRange => {
@@ -42,54 +58,13 @@ export function DateRangePicker({
   value,
   onChange,
   now,
+  label = 'Thời gian',
 }: {
   value: DateRange
   onChange: (r: DateRange) => void
   now?: Date
+  label?: string
 }) {
   const today = businessDate(now ?? new Date())
-  const active = DATE_PRESETS.find((p) => {
-    const r = p.range(today)
-    return r.from === value.from && r.to === value.to
-  })?.key
-  return (
-    <div className="k-field" style={{ marginBottom: 0 }}>
-      <label>Thời gian</label>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select
-          className="k-select"
-          aria-label="Chọn nhanh"
-          value={active ?? ''}
-          onChange={(e) => {
-            const p = DATE_PRESETS.find((x) => x.key === e.target.value)
-            if (p) onChange(p.range(today))
-          }}
-        >
-          <option value="">Tùy chọn</option>
-          {DATE_PRESETS.map((p) => (
-            <option key={p.key} value={p.key}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-        <input
-          className="k-input"
-          type="date"
-          aria-label="Từ ngày"
-          value={value.from}
-          max={value.to}
-          onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })}
-        />
-        <span>→</span>
-        <input
-          className="k-input"
-          type="date"
-          aria-label="Đến ngày"
-          value={value.to}
-          min={value.from}
-          onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })}
-        />
-      </div>
-    </div>
-  )
+  return <DateRangeBox value={value} onChange={onChange} presets={DATE_PRESETS} today={today} label={label} />
 }

@@ -463,8 +463,11 @@ export class PurchaseReturnsService implements OnModuleInit {
 
   async get(a: AuthContext, id: string) {
     const r = await this.pool.query(
-      `SELECT r.*, pr.code AS receipt_code, s.code AS supplier_code, s.name AS supplier_name
+      `SELECT r.*, pr.code AS receipt_code, s.code AS supplier_code, s.name AS supplier_name,
+         uc.display_name AS created_by_name, ur.display_name AS returned_by_name, w.name AS warehouse_name
        FROM purchase_returns r LEFT JOIN purchase_receipts pr ON pr.id = r.purchase_receipt_id LEFT JOIN suppliers s ON s.id = r.supplier_id
+       LEFT JOIN users uc ON uc.id = r.created_by LEFT JOIN users ur ON ur.id = r.returned_by
+       LEFT JOIN warehouses w ON w.id = r.warehouse_id
        WHERE r.id = $1`,
       [id],
     )
@@ -496,6 +499,10 @@ export class PurchaseReturnsService implements OnModuleInit {
       refundableCosts: s(x.refundable_costs),
       supplierPaid: s(x.supplier_paid),
       debtChange: s(x.debt_change),
+      branchId: x.branch_id as string,
+      warehouseName: (x.warehouse_name as string) ?? null,
+      createdByName: (x.created_by_name as string) ?? null,
+      returnedByName: (x.returned_by_name as string) ?? null,
       note: (x.note as string) ?? null,
       cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,
       cancelReason: (x.cancel_reason as string) ?? null,

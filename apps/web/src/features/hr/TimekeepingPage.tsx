@@ -13,6 +13,7 @@ import type {
   WorkShiftDto,
 } from '@kiot/api-client'
 import {
+  DateInput,
   Button,
   Checkbox,
   ConfirmDialog,
@@ -288,22 +289,10 @@ function BulkSchedule({
         <h4>Thời gian</h4>
         <div className="hr-grid3">
           <Field label="Từ ngày">
-            <input
-              type="date"
-              className="k-input"
-              aria-label="Từ ngày"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
+            <DateInput aria-label="Từ ngày" value={from} onChange={(v) => setFrom(v)} />
           </Field>
           <Field label="Đến ngày">
-            <input
-              type="date"
-              className="k-input"
-              aria-label="Đến ngày"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
+            <DateInput aria-label="Đến ngày" value={to} onChange={(v) => setTo(v)} />
           </Field>
         </div>
         <div className="hr-chips" style={{ marginTop: 8 }}>

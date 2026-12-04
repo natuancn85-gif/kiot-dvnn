@@ -13,6 +13,7 @@ import type {
   SalaryBasisDto,
 } from '@kiot/api-client'
 import {
+  DateInput,
   MultiSelect,
   Badge,
   Button,
@@ -430,12 +431,10 @@ function EmployeeForm({
           <TextField label="Điện thoại" value={f.phone ?? ''} onChange={set('phone')} />
           <TextField label="Số CMND / CCCD" value={f.idNumber ?? ''} onChange={set('idNumber')} />
           <Field label="Ngày sinh">
-            <input
-              type="date"
-              className="k-input"
+            <DateInput
               aria-label="Ngày sinh"
               value={f.birthDate ?? ''}
-              onChange={(e) => set('birthDate')(e.target.value)}
+              onChange={(v) => set('birthDate')(v)}
             />
           </Field>
           <SelectField
@@ -453,12 +452,10 @@ function EmployeeForm({
           <TextField label="Phòng ban" value={f.department ?? ''} onChange={set('department')} />
           <TextField label="Chức danh" value={f.jobTitle ?? ''} onChange={set('jobTitle')} />
           <Field label="Ngày bắt đầu làm việc">
-            <input
-              type="date"
-              className="k-input"
+            <DateInput
               aria-label="Ngày bắt đầu làm việc"
               value={f.startDate ?? ''}
-              onChange={(e) => set('startDate')(e.target.value)}
+              onChange={(v) => set('startDate')(v)}
             />
           </Field>
           <SelectField

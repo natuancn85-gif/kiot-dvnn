@@ -18,6 +18,14 @@ class DashboardQuery {
   @IsString()
   branchIds?: string
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) date?: string
+  @ApiPropertyOptional({
+    example: '2026-12-01',
+    description: 'CR-043: khoảng ngày cho biểu đồ / danh sách (trống = tháng này)',
+  })
+  @IsOptional()
+  @Matches(DAY)
+  from?: string
+  @ApiPropertyOptional({ example: '2026-12-04' }) @IsOptional() @Matches(DAY) to?: string
 }
 class EndOfDayQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) date?: string
@@ -107,7 +115,10 @@ export class ReportsController {
   @Get('dashboard')
   @BranchScope()
   async dashboard(@CurrentAuth() a: AuthContext, @Query() q: DashboardQuery) {
-    return this.reports.dashboard(await this.reports.scope(a, 'report.dashboard.view', q.branchIds), q.date)
+    return this.reports.dashboard(await this.reports.scope(a, 'report.dashboard.view', q.branchIds), q.date, {
+      from: q.from,
+      to: q.to,
+    })
   }
 
   /** Báo cáo cuối ngày (đọc bảng tổng hợp ngày): view = summary | sales | products | cash. */
