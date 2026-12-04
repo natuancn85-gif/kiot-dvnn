@@ -231,6 +231,12 @@ export class OrdersService implements OnModuleInit {
     const cur = await this.get(a, id)
     if (cur.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu đặt thuộc chi nhánh khác')
+    // CR-044 (T7): kiểm trạng thái trước tiền (sửa phiếu đã hủy từng báo "Tổng tiền mới nhỏ hơn tiền cọc").
+    if (cur.status !== 'OPEN')
+      throw new DomainError(
+        'DOC_STATUS_INVALID',
+        `Phiếu đặt ${cur.code} ${cur.status === 'CANCELLED' ? 'đã hủy' : 'đã kết thúc'} — không sửa được`,
+      )
     if ((b.customerId ?? null) !== cur.customerId)
       throw new DomainError('VALIDATION_FAILED', 'Không đổi khách của phiếu đặt — hủy và lập phiếu mới')
     const { lines, totals } = await this.price(a, `${id}:${Date.now()}`, b)

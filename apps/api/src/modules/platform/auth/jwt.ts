@@ -9,6 +9,8 @@ export interface AccessClaims {
   did?: string
   /** 'handoff' = vé chuyển phiên sang máy bán (60 giây), KHÔNG dùng làm token truy cập. */
   typ?: 'handoff'
+  /** Mã vé chuyển phiên (CR-045) — mỗi vé dùng 1 lần. */
+  jti?: string
   iat: number
   exp: number
 }

@@ -2,6 +2,8 @@
 /**
  * Bộ đếm mã danh mục đi sau mã đã có (thử 10 tài khoản 03/12/2026): dữ liệu chuyển từ KiotViet có KH014599, NCC000060, SP000389
  * nhưng bộ đếm mới ở 11 / 3 / 27 → tạo khách / NCC / hàng không gõ mã bị "trùng mã". Mã tự sinh phải nhảy qua mã đã có.
+ * CR-044 (thử 100 lần T1): app chạy bằng tài khoản chỉ có quyền app_rw (như chạy thật) — trước đây setval báo
+ * "permission denied for sequence" → HTTP 500 mà test (chạy bằng chủ CSDL) không bắt được.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bootApp, type Call, type TestApp } from './helpers'
@@ -13,7 +15,7 @@ const H = (extra: Partial<Call> = {}): Call => ({ token: admin, branch: T.ids.b1
 const q = (s: string, p: unknown[] = []) => T.t.pool.query(s, p).then((r) => r.rows)
 
 beforeAll(async () => {
-  T = await bootApp()
+  T = await bootApp({}, { asAppRole: true })
   admin = await T.token('admin')
   catId = (await T.api('POST', '/api/v1/catalog/categories', { ...H(), body: { name: 'Nhóm mã thử' } })).body
     .id
@@ -94,5 +96,28 @@ describe('Mã danh mục tự sinh không trùng mã đã có', () => {
     expect(new Set(codes).size).toBe(8)
     // mã trống ở giữa (n+2…n+199) vẫn được dùng; chỉ cần không trùng mã đã có
     for (const c of codes) expect([n + 1n, n + 200n]).not.toContain(BigInt(c.slice(2)))
+  })
+
+  it('đẩy bộ đếm sau chuyển dữ liệu (POST /admin/code-counters/sync): bộ đếm lên mã lớn nhất, không lùi; chỉ Chủ cửa hàng', async () => {
+    const n = await next('seq_code_ncc')
+    const far = n + 900n
+    await T.api('POST', '/api/v1/partners/suppliers', {
+      ...H(),
+      body: { code: `NCC${String(far).padStart(6, '0')}`, name: 'NCC chuyển dữ liệu' },
+    })
+    const r = await T.api('POST', '/api/v1/admin/code-counters/sync', H())
+    expect(r.status, JSON.stringify(r.body)).toBe(200)
+    expect(r.body.counters.find((x: any) => x.prefix === 'NCC').next).toBe(
+      `NCC${String(far + 1n).padStart(6, '0')}`,
+    )
+    expect(await next('seq_code_ncc')).toBe(far)
+    // chạy lại không lùi / không nhảy thêm
+    await T.api('POST', '/api/v1/admin/code-counters/sync', H())
+    expect(await next('seq_code_ncc')).toBe(far)
+    const m = await T.api('POST', '/api/v1/partners/suppliers', { ...H(), body: { name: 'NCC sau đẩy' } })
+    expect(m.body.code).toBe(`NCC${String(far + 1n).padStart(6, '0')}`)
+    const qly = await T.token('quanly')
+    const denied = await T.api('POST', '/api/v1/admin/code-counters/sync', { token: qly, branch: T.ids.b1 })
+    expect(denied.body.code).toBe('PERMISSION_DENIED')
   })
 })

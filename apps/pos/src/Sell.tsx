@@ -13,6 +13,7 @@ import { ApiError, type MeDto, type OrderDetailDto } from '@kiot/api-client'
 import { GENERAL_PRICE_BOOK, pickPriceBook, toD } from '@kiot/domain-core'
 import {
   Button,
+  ConfirmDialog,
   Modal,
   MoneyInput,
   PercentInput,
@@ -224,6 +225,8 @@ export function Sell({
   const [closing, setClosing] = useState<ShiftDto | null>(null)
   const needShift = !!shiftState.cur?.required && !shift
   // KV-001: hộp thoại của menu ☰.
+  // CR-045: đóng tab còn hàng → hỏi lại (bấm nhầm ✕ không mất giỏ).
+  const [askClose, setAskClose] = useState<{ id: string; title: string; n: number } | null>(null)
   const [menuDlg, setMenuDlg] = useState<'' | 'eod' | 'receipt' | 'import' | 'keys' | 'order' | 'orders'>('')
   // KV-006: thêm hàng mới ngay trên màn hình bán (tên gõ ở ô tìm).
   const [newProduct, setNewProduct] = useState<string | null>(null)
@@ -574,6 +577,8 @@ export function Sell({
   }
   const addProduct = (p: PosProduct) => {
     if (!draft) return
+    // Đang gửi hóa đơn: giỏ này sắp đóng — thêm vào sẽ mất hàng vừa quét.
+    if (busy) return toast.show('Đang lập hóa đơn trước — quét lại sau khi xong')
     const same = draft.lines.find(
       (l) => l.productId === p.id && l.unitPrice === null && !toD(l.discount || '0').gt(0) && !l.salePrice,
     )
@@ -1063,7 +1068,8 @@ export function Sell({
                 aria-label={`Đóng ${d.title}`}
                 onClick={(e) => {
                   e.stopPropagation()
-                  void closeTab(d.id)
+                  if (d.lines.length) setAskClose({ id: d.id, title: d.title, n: d.lines.length })
+                  else void closeTab(d.id)
                 }}
               >
                 ✕
@@ -1932,6 +1938,19 @@ export function Sell({
           }}
         />
       )}
+      <ConfirmDialog
+        open={!!askClose}
+        title={`Đóng ${askClose?.title ?? ''}?`}
+        message={`Hóa đơn đang có ${askClose?.n ?? 0} mặt hàng — đóng thì bỏ cả giỏ hàng này.`}
+        confirmText="Đóng hóa đơn"
+        danger
+        onClose={() => setAskClose(null)}
+        onConfirm={async () => {
+          const id = askClose?.id
+          setAskClose(null)
+          if (id) await closeTab(id)
+        }}
+      />
       <PickOrderDialog
         open={menuDlg === 'orders'}
         onClose={() => setMenuDlg('')}
@@ -1963,9 +1982,15 @@ export function Sell({
           onClose={() => setNewProduct(null)}
           onCreated={async (id) => {
             setNewProduct(null)
-            await sync()
-            const p = (await Catalog.load(branchId)).products.get(id)
-            if (p) addProduct(p)
+            // CR-045: hàng vừa tạo có thể chưa nằm trong lượt đồng bộ ngay sau đó (mốc đồng bộ = giao dịch cũ nhất còn mở)
+            // → thử lại vài lượt; vẫn chưa có thì báo, không im lặng bỏ qua.
+            for (let k = 0; k < 6; k++) {
+              await sync()
+              const p = (await Catalog.load(branchId)).products.get(id)
+              if (p) return addProduct(p)
+              await new Promise((r) => setTimeout(r, 500))
+            }
+            toast.show('Đã tạo hàng — chưa tải kịp về máy, tìm lại (F3) để thêm vào giỏ')
           }}
         />
       )}

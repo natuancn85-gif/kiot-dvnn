@@ -46,8 +46,9 @@ export function SaveOrderDialog({
   const [fundId, setFundId] = useState('')
   const [busy, setBusy] = useState(false)
   const key = useMemo(() => crypto.randomUUID(), [open])
+  // Xóa ô khi ĐÓNG hộp (không phải khi mở): đặt lại lúc mở chạy sau khi hộp đã hiện → số cọc vừa gõ nhanh bị xóa mất.
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setExpected('')
       setNote('')
       setDeposit('')

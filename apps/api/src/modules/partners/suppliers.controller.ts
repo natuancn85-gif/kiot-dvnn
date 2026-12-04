@@ -20,6 +20,7 @@ import {
   ApiConsumes,
   ApiProperty,
   ApiPropertyOptional,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger'
 import {
@@ -44,6 +45,7 @@ import {
   IsUuidStr,
   PermissionService,
   RequirePermission,
+  Trim,
   UuidPipe,
   newId,
 } from '../platform'
@@ -127,7 +129,7 @@ class LedgerQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 class GroupDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
 }
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -317,10 +319,17 @@ export class SuppliersController {
   @Delete('supplier-groups/:id')
   @RequirePermission('partners.supplier.update')
   @HttpCode(204)
-  async deleteGroup(@Param('id', UuidPipe) id: string) {
-    await withTx(this.pool, async (tx) => {
-      await tx.query(`UPDATE suppliers SET group_id = NULL WHERE group_id = $1`, [id])
-      await tx.query(`DELETE FROM supplier_groups WHERE id = $1`, [id])
-    })
+  @ApiQuery({
+    name: 'confirm',
+    required: false,
+    description:
+      'Nhóm còn NCC: phải gửi confirm=true (màn hình đã hỏi lại người dùng) — NCC thành "không nhóm"',
+  })
+  async deleteGroup(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Query('confirm') confirm?: string,
+  ) {
+    await withTx(this.pool, (tx) => this.suppliers.removeGroup(tx, a, id, confirm === 'true'))
   }
 }

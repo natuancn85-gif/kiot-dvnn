@@ -1,9 +1,11 @@
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, Inject, Post } from '@nestjs/common'
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsBoolean, IsOptional } from 'class-validator'
 import { DomainError } from '@kiot/contracts'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth } from '../auth/decorators'
+import { DB_POOL, type DbPool, withTx } from '../../../db.provider'
+import { PlatformCodes } from '../engine/providers'
 import { InvariantsService, NIGHTLY_REPLAY_SAMPLE } from './invariants.service'
 
 class RunInvariantsBody {
@@ -42,5 +44,23 @@ export class InvariantsController {
       ...(b.full ? {} : { replaySample: NIGHTLY_REPLAY_SAMPLE }),
     })
     return { run }
+  }
+}
+
+/** CR-044: đẩy bộ đếm mã danh mục (SP, CB, KH, NCC) qua mã lớn nhất đang có — công cụ chuyển dữ liệu gọi sau khi nhập. */
+@ApiTags('admin/code-counters')
+@ApiBearerAuth()
+@Controller('api/v1/admin/code-counters')
+export class CodeCountersController {
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    private readonly codes: PlatformCodes,
+  ) {}
+
+  @Post('sync')
+  @HttpCode(200)
+  async sync(@CurrentAuth() a: AuthContext) {
+    if (!a.isOwner) throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng đẩy bộ đếm mã')
+    return { counters: await withTx(this.pool, (tx) => this.codes.syncMasterCounters(tx)) }
   }
 }

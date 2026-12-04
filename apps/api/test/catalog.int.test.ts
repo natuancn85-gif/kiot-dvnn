@@ -679,6 +679,15 @@ describe('Gói 1 — ảnh hàng (hiện ở máy bán)', () => {
       body: fd2,
     })
     expect(((await bad.json()) as any).code).toBe('VALIDATION_FAILED')
+    // CR-044: khai image/png nhưng nội dung không phải ảnh → chặn (kiểm byte đầu tệp).
+    const fd3 = new FormData()
+    fd3.append('file', new Blob(['<html>không phải ảnh</html>'], { type: 'image/png' }), 'gia.png')
+    const fake = await fetch(`${T.base}/api/v1/catalog/products/${p.id}/image`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${admin}`, 'x-branch-id': T.ids.b1 },
+      body: fd3,
+    })
+    expect(((await fake.json()) as any).code).toBe('VALIDATION_FAILED')
     expect((await fetch(`${T.base}/api/v1/catalog/anh/..%2F..%2Fetc%2Fpasswd`)).status).toBe(404)
     // Liên kết https; đường dẫn khác bị từ chối; bỏ ảnh.
     const link = await T.api('PUT', `/api/v1/catalog/products/${p.id}/image`, {

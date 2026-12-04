@@ -128,6 +128,8 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 ### 1.10 `sessions`
 `id uuid PK` · `user_id uuid NN` · `device_id uuid NULL → devices` · `refresh_token_hash text NN UNIQUE` · `ip text` · `user_agent text` · `created_at` · `expires_at timestamptz NN` · `revoked_at timestamptz NULL`. Index (`user_id`).
 
+**`used_handoff_tickets`** (CR-045, migration 0025): `jti uuid PK` · `used_at timestamptz NN DEFAULT now()`. Mã vé chuyển phiên trang quản lý → máy bán đã dùng (mỗi vé 1 lần); dòng > 1 ngày xóa dần khi đổi vé.
+
 ### 1.11 `devices` — máy bán
 | Cột | Kiểu | Null | Mặc định | Ghi chú |
 |---|---|---|---|---|
@@ -726,7 +728,7 @@ Index (`fund_id`, `branch_id`, `txn_time`); (`source_doc_type`, `source_doc_id`)
 `id bigint IDENTITY PK` · `event_type text NN` · `payload jsonb NN` · `dedupe_key text NULL UNIQUE` · `created_at` · `available_at timestamptz NN DEFAULT now()` · `attempts integer NN DEFAULT 0` · `last_error text NULL` · `sent_at timestamptz NULL`. Index (`available_at`) WHERE sent_at IS NULL.
 
 ### 9.15 `processed_client_events` (12 §2.3)
-`client_uuid uuid PK` · `device_id uuid NULL` · `device_seq bigint NULL` · `actor_id uuid NN` · `command text NN` (POST/CANCEL/REPLACE/TIME_CHANGE — CR-014) · `doc_type text NN` · `doc_id uuid NULL` · `status text NN CHECK IN ('IN_PROGRESS','DONE','FAILED')` · `response jsonb NULL` · `request_hash text NN` (gửi lại cùng uuid nhưng nội dung khác → 409) · `created_at` · `processed_at timestamptz NULL`.
+`client_uuid uuid PK` · `device_id uuid NULL` · `device_seq bigint NULL` · `actor_id uuid NN` · `command text NN` (POST/CANCEL/REPLACE/TIME_CHANGE — CR-014) · `doc_type text NN` · `doc_id uuid NULL` · `status text NN CHECK IN ('IN_PROGRESS','DONE','FAILED')` · `response jsonb NULL` · `request_hash text NN` (gửi lại cùng uuid nhưng nội dung khác → 409) · `body_hash text NULL` (CR-044, migration 0024: băm thân lệnh HTTP gốc — hóa đơn so khi gửi lại cùng khóa → 409 `IDEMPOTENCY_KEY_REUSED`; NULL = bản cũ, không so) · `created_at` · `processed_at timestamptz NULL`.
 
 ### 9.16 `cost_recalc_queue` (12 §5.2 — worker ở S18)
 `id uuid PK` · `product_id uuid NN` · `branch_id uuid NN` · `from_time timestamptz NN` · `reason text NN` · `created_at` · `claimed_at timestamptz NULL` · `claimed_by text NULL`. UNIQUE (`product_id`, `branch_id`) WHERE claimed_at IS NULL. `reason`: `OFFLINE_BACKDATED` (hóa đơn offline muộn > 500 dòng), `TIME_CHANGE` (đổi giờ chứng từ > 500 dòng), `TRANSFER_PROPAGATION` (giá chuyển đổi → chi nhánh nhận). Có yêu cầu ⇒ `branch_costs.is_recalculating = true`; worker (S18) xử lý xong và không còn yêu cầu khác của cặp → `false`.
@@ -995,3 +997,6 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 5. `SAME_BRANCH_MOVE` thêm vào `step_kind` (chuyển kho cùng chi nhánh không gọi `applyStockStep` — 12 §1.4). Kiểu `StockStepKind` trong hợp đồng mục 3.2 giữ 4 giá trị; giá trị thứ 5 chỉ ở CSDL và posting-engine.
 
 Tổng: **≈ 86 bảng** GĐ1 (gồm 9 bảng tạo sẵn cho GĐ2), 21 sequence, 2 hàm trigger.
+
+### CR-044 (04/12/2026) — quyền bộ đếm mã
+- Migration `0023_quyen-bo-dem-ma.sql`: `app_rw` được `UPDATE` trên `seq_code_sp`, `seq_code_cb`, `seq_code_kh`, `seq_code_ncc` (mã tự sinh nhảy bộ đếm bằng `setval`); `infra/scripts/quyen.sql` cấp cùng quyền.

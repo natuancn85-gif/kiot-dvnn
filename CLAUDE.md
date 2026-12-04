@@ -125,6 +125,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Nhân viên (NV1 — CR-038): lương chỉ tính bằng `computePayslip` (domain-core); trả lương = phiếu chi sổ quỹ qua `CashDocsService.postCash`
   với `relatedDocType 'PAYSLIP'`, số đã trả đọc `paidByRelated` (hủy phiếu chi ở Sổ quỹ tự "còn phải trả" lại; sửa phiếu chi lương bị chặn).
   Doanh thu / hoa hồng theo `invoices.sold_by` của tài khoản liên kết nhân viên. Chấm công trong kỳ bảng lương đã chốt bị khóa.
+- Thử 200 lần (CR-045): ô tìm đối tác (khách, NCC…) dùng `textMatchSql` (`modules/platform`, không dấu, nhiều từ) — không tự viết `ILIKE`.
+  Handler / service không `throw new Error` cho lỗi người dùng gây ra — dùng `DomainError`. Hóa đơn offline: lỗi hệ thống 1 hóa đơn → bỏ
+  khỏi kết quả (máy gửi lại), không 500 cả lô.
 - Lọc nhiều điều kiện (CR-039): ô lọc danh sách chọn nhiều dùng `MultiSelect` (`@kiot/ui`, `[]` = tất cả) / `UserMultiSelect`; API nhận
   1 hoặc nhiều giá trị cách dấu phẩy — DTO `@IsUuidList()` / `@IsInList([...])`, service `idList()` + `= ANY($n)` (1 giá trị vẫn hợp lệ).
 - Phân quyền (CR-040): thêm quyền mới = khóa trong `PERMISSIONS` + nhóm ở `PERMISSION_GROUPS` (tên + mục lớn `section`) + nhãn thao tác
@@ -136,6 +139,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
+- Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`
+  (`posting-engine/src/child-docs.ts`); loại chứng từ có phiếu trả mới thêm 1 dòng ở đó. Ô số đọc từ Excel dùng `sheetNumber` (domain-core).
+  Xóa khách / NCC qua `assertPartnerDeletable` (còn nợ / có chứng từ → chặn). Tên trong DTO dùng `@Trim()`; tên trường cho câu lỗi ở
+  `fieldLabel` (`@kiot/contracts`). Test đụng quyền CSDL (bộ đếm, bảng mới) chạy bằng `bootApp(env, { asAppRole: true })` — bảng / sequence
+  mới phải cấp quyền trong migration + `infra/scripts/quyen.sql`.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

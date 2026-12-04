@@ -136,7 +136,7 @@ PriceBookDto { id; name; startAt?; endAt?; status; baseSource?; basePriceBookId?
 | GET/PUT/DELETE | `/suppliers/:id`; `POST /:id/deactivate`, `POST /:id/activate` | xóa = ẩn (tên thêm `{DEL}`, SĐT được dùng lại) | `.view` / `.update` / `.delete` | 1 |
 | GET | `/suppliers/:id/history`, `/suppliers/:id/debt` (sổ + chứng từ còn nợ) | | `partners.supplier.debt.view` | 1 |
 | POST | `/suppliers/import`, `GET /suppliers/export` | import chạy ngay, 1 giao dịch: có lỗi → `VALIDATION_FAILED` + `details.errors[{row,message}]`, không ghi dòng nào → `{ created, updated }` | `.import` / `.export` | 1 |
-| GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | | `partners.supplier.update` | 1 |
+| GET/POST/PUT/DELETE | `/api/v1/partners/supplier-groups` | DELETE còn NCC → `ENTITY_IN_USE` trừ khi `?confirm=true` (CR-044) | `partners.supplier.update` | 1 |
 | GET/POST | `/api/v1/partners/customers` | `DUPLICATE_PHONE` trong cùng chi nhánh; `?branchId=<id>|ALL` cần quyền xem chi nhánh khác; `?withDebt=true`; vòng 6 (CR-026): `sort=created` (mặc định) `|code|name`, `createdFrom/To`, `birthMonth`, `gender`, `type`, `debtFrom/To`, `netFrom/To`, trang đầu `total` + `sums`; import / export như NCC | `partners.customer.view` / `.create` | 2 |
 | GET/PUT/DELETE | `/customers/:id`; `/:id/deactivate` | | | 2 |
 | GET | `/customers/:id/history`, `/:id/debt`, `/:id/analysis` | | `partners.customer.debt.view` | 2 |
@@ -427,6 +427,7 @@ Quy tắc chung (S17):
 | GET | `/api/docs`, `/api/openapi.json` | OpenAPI (sinh `packages/api-client`) |
 | GET | `/api/v1/admin/invariants/last-run` → `{ run: InvariantRun \| null }` | kết quả lần kiểm bất biến gần nhất (Chủ cửa hàng — S18) |
 | POST | `/api/v1/admin/invariants/run` `{ full? }` → 202 `{ run }` (RUNNING) | Chủ cửa hàng bấm kiểm (chạy nền; mặc định mẫu 200 cặp hàng × chi nhánh cho bất biến 9; đang chạy dở → trả lần đó) |
+| POST | `/api/v1/admin/code-counters/sync` → `{ counters }` | đẩy bộ đếm mã SP / CB / KH / NCC lên mã số lớn nhất đang có, không lùi (Chủ cửa hàng — CR-044; công cụ chuyển dữ liệu gọi sau khi nhập) |
 | POST | `/api/v1/platform/txn-time/preview` `{ docType, docId, newTime, reason? }` → `TimeChangeInfo` | xem trước đổi thời gian (không ghi) — `platform.txn_time.change` (S18) |
 | POST | `/api/v1/platform/txn-time/change` (+ `Idempotency-Key`) cùng thân → `TimeChangeInfo` | đổi thời gian giao dịch (QĐ-02) — `platform.txn_time.change` (S18) |
 

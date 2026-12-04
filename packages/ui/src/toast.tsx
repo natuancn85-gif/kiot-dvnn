@@ -13,12 +13,14 @@ interface ToastApi {
   error(e: unknown): void
 }
 const Ctx = createContext<ToastApi | null>(null)
+/** CR-045 (thử 200 lần máy bán): bán nhanh liên tục → tối đa 3 thông báo cùng lúc, cái cũ nhất tự lui. */
+const MAX_TOASTS = 3
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([])
   const show = useCallback((text: string, tone: Tone = 'info') => {
     const id = Date.now() + Math.random()
-    setItems((x) => [...x, { id, text, tone }])
+    setItems((x) => [...x, { id, text, tone }].slice(-MAX_TOASTS))
     setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), tone === 'error' ? 6000 : 3000)
   }, [])
   const api: ToastApi = {

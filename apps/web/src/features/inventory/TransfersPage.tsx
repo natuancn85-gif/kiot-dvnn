@@ -917,7 +917,17 @@ export function TransferEditorPage() {
       <p className="k-muted">
         Giá chuyển = giá vốn chi nhánh chuyển lúc gửi (không nhập tay). Bên nhận nhận đúng SL trên phiếu.
       </p>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+        {/* CR-044 (thử 100 lần — màn hình 6): nút mờ thì nói rõ còn thiếu gì. */}
+        {!ok && (
+          <span className="k-muted" data-testid="transfer-hint">
+            {!fromWh
+              ? 'Chọn kho chuyển'
+              : !toWh
+                ? 'Chọn chi nhánh / kho nhận'
+                : 'Thêm hàng và nhập SL chuyển'}
+          </span>
+        )}
         <Button disabled={!ok || busy} onClick={() => void save(false)}>
           Lưu tạm
         </Button>

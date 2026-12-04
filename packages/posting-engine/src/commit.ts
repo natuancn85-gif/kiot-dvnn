@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { DomainError, type DocSource, type OutboxEvent } from '@kiot/contracts'
 import { D, type Decimal, applyStockStep, money, qty, toD, value4 } from '@kiot/domain-core'
+import { assertReturnParentPosted } from './child-docs'
 import { allocateOldestFirst } from './debt'
 import type { EngineProviders } from './providers'
 import type { LockedSnapshot } from './snapshot'
@@ -471,8 +472,21 @@ export async function applyAllocation(
        WHERE doc_type = $1 AND doc_id = $2 AND side = $3 AND remaining >= $4 AND partner_type = $5 AND partner_id = $6`,
       [t, id, side, a.amount.toString(), partner.type, partner.id],
     )
-    if (r.rowCount !== 1)
-      throw new DomainError('VALIDATION_FAILED', `Phân bổ công nợ vượt số còn lại của ${t} ${id}`, { side })
+    if (r.rowCount !== 1) {
+      // Báo theo mã chứng từ (HD000123) và số còn lại — không lộ id.
+      const cur = await tx.query<{ doc_code: string; remaining: string }>(
+        `SELECT doc_code, replace(to_char(remaining, 'FM999,999,999,990'), ',', '.') AS remaining FROM open_debt_items WHERE doc_type = $1 AND doc_id = $2 AND side = $3`,
+        [t, id, side],
+      )
+      const c = cur.rows[0]
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        c
+          ? `Phân bổ vượt số còn nợ của ${c.doc_code} (còn ${c.remaining}đ)`
+          : `Chứng từ phân bổ không còn nợ (${t})`,
+        { side },
+      )
+    }
   }
   await tx.query(
     `INSERT INTO debt_allocations(id, partner_type, partner_id, branch_id, credit_doc_type, credit_doc_id,
@@ -753,4 +767,7 @@ async function writeLineReturn(tx: Tx, r: PlanLineReturn, info: DocInfo, at: Dat
         lineId: r.lineId,
       },
     )
+  // CR-044: phiếu trả mới (không phải dòng đảo khi hủy) — chứng từ gốc phải còn hiệu lực SAU khi đã khóa dòng gốc
+  // (lệnh hủy gốc chạy song song đã xong trước thì chặn tại đây).
+  if (!r.reversesEntryId) await assertReturnParentPosted(tx, r.table, r.lineId)
 }

@@ -197,7 +197,7 @@ function OrderEditor({
           <Button variant="ghost" onClick={onClose}>
             Bỏ qua
           </Button>
-          <Button onClick={() => void save()} disabled={busy || !lines.length}>
+          <Button variant="primary" onClick={() => void save()} disabled={busy || !lines.length}>
             {order ? 'Lưu' : 'Lưu phiếu đặt'}
           </Button>
         </>
@@ -299,7 +299,7 @@ function OrderEditor({
       <table className="k-table">
         <thead>
           <tr>
-            <th>Mã hàng</th>
+            <th style={{ whiteSpace: 'nowrap' }}>Mã hàng</th>
             <th>Tên hàng</th>
             <th className="k-num">SL</th>
             <th className="k-num">Đơn giá</th>
@@ -314,7 +314,7 @@ function OrderEditor({
               setLines((x) => x.map((y, j) => (j === i ? { ...y, ...p } : y)))
             return (
               <tr key={l.productId}>
-                <td>{l.code}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{l.code}</td>
                 <td>
                   {l.name} <span className="k-muted">({l.unitName})</span>
                 </td>

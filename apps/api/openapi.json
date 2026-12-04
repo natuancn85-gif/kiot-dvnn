@@ -2367,6 +2367,25 @@
         ]
       }
     },
+    "/api/v1/admin/code-counters/sync": {
+      "post": {
+        "operationId": "CodeCountersController_sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin/code-counters"
+        ]
+      }
+    },
     "/api/v1/catalog/categories": {
       "get": {
         "operationId": "TaxonomyController_categories",
@@ -4838,6 +4857,15 @@
             "name": "id",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirm",
+            "required": false,
+            "in": "query",
+            "description": "Nhóm còn NCC: phải gửi confirm=true (màn hình đã hỏi lại người dùng) — NCC thành \"không nhóm\"",
             "schema": {
               "type": "string"
             }
@@ -17760,7 +17788,8 @@
             "type": "string",
             "enum": [
               "GOODS",
-              "SERVICE"
+              "SERVICE",
+              "COMBO"
             ]
           },
           "categoryId": {

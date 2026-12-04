@@ -167,7 +167,16 @@ export class PurchaseReturnsService implements OnModuleInit {
     const supplierId = rec ? rec.supplier_id : (b.supplierId ?? null)
     if (!supplierId) throw new DomainError('VALIDATION_FAILED', 'Chọn nhà cung cấp')
     const supplier = await PartnerDirectory.requireForDocument(this.pool, 'SUPPLIER', supplierId, branchId)
-    const warehouseId = b.warehouseId ?? rec?.warehouse_id
+    // CR-044 (thử 100 lần T4): trả nhanh không chọn kho → kho mặc định của chi nhánh.
+    const warehouseId =
+      b.warehouseId ??
+      rec?.warehouse_id ??
+      ((
+        await this.pool.query<{ id: string }>(
+          `SELECT id FROM warehouses WHERE branch_id = $1 AND is_default AND status = 'ACTIVE' LIMIT 1`,
+          [branchId],
+        )
+      ).rows[0]?.id as string | undefined)
     if (!warehouseId) throw new DomainError('VALIDATION_FAILED', 'Chọn kho trả')
     const wh = await this.pool.query(`SELECT branch_id, status FROM warehouses WHERE id = $1`, [warehouseId])
     if (wh.rows[0]?.branch_id !== branchId || wh.rows[0]?.status !== 'ACTIVE')

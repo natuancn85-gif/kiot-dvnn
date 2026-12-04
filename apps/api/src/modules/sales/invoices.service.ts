@@ -22,7 +22,13 @@ import {
   roundMoney,
   toD,
 } from '@kiot/domain-core'
-import { CashQuery, type PostResult, type PostingEngine, serialsOfDoc } from '@kiot/posting-engine'
+import {
+  CashQuery,
+  type PostResult,
+  type PostingEngine,
+  serialsOfDoc,
+  stableStringify,
+} from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines } from '../catalog'
@@ -817,13 +823,27 @@ export class InvoicesService implements OnModuleInit {
     return { pays, collect, paid, debt, change, cashGiven }
   }
 
-  /** Gửi lại cùng Idempotency-Key (mất mạng lúc chờ trả lời) → trả kết quả cũ, không dựng lại chứng từ (giá có thể đã đổi). */
-  private async prior(key: string): Promise<PostResult | null> {
-    const r = await this.pool.query<{ response: PostResult | null }>(
-      `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND doc_type = 'HD' AND status = 'DONE'`,
+  /**
+   * Gửi lại cùng Idempotency-Key (mất mạng lúc chờ trả lời) → trả kết quả cũ, không dựng lại chứng từ (giá có thể đã đổi).
+   * CR-044 (T7): nội dung lệnh khác lệnh gốc (băm thân lệnh) → IDEMPOTENCY_KEY_REUSED, không trả nhầm hóa đơn cũ.
+   */
+  private async prior(key: string, bodyHash: string): Promise<PostResult | null> {
+    const r = await this.pool.query<{ response: PostResult | null; body_hash: string | null }>(
+      `SELECT response, body_hash FROM processed_client_events WHERE client_uuid = $1 AND doc_type = 'HD' AND status = 'DONE'`,
       [key],
     )
-    return r.rows[0]?.response ?? null
+    const x = r.rows[0]
+    if (x?.response && x.body_hash && x.body_hash !== bodyHash)
+      throw new DomainError(
+        'IDEMPOTENCY_KEY_REUSED',
+        `Lệnh này đã lập hóa đơn ${x.response.code} với nội dung khác — kiểm tra danh sách hóa đơn trước khi lập lại`,
+        { docId: x.response.docId, code: x.response.code },
+      )
+    return x?.response ?? null
+  }
+
+  private bodyHash(b: InvoiceInput): string {
+    return createHash('sha256').update(stableStringify(b)).digest('hex')
   }
 
   private async meta(a: AuthContext, key: string) {
@@ -839,10 +859,11 @@ export class InvoicesService implements OnModuleInit {
 
   async create(a: AuthContext, key: string, b: InvoiceInput): Promise<PostResult> {
     const saleTime = this.saleTime(a, b.saleTime)
-    const done = await this.prior(key)
+    const bodyHash = this.bodyHash(b)
+    const done = await this.prior(key, bodyHash)
     if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done
     const { doc, warn } = await this.buildDoc(a, key, b)
-    const r = await this.engine.post(invoiceHandler, doc, await this.meta(a, key))
+    const r = await this.engine.post(invoiceHandler, doc, { ...(await this.meta(a, key)), bodyHash })
     const out = warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
     return saleTime ? this.applySaleTime(a, key, out, saleTime) : out
   }
@@ -900,13 +921,17 @@ export class InvoicesService implements OnModuleInit {
     const old = await this.row(oldId)
     if (old.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
-    const done = await this.prior(key)
+    const bodyHash = this.bodyHash(b)
+    const done = await this.prior(key, bodyHash)
     if (done) return done
     if (old.status !== 'COMPLETED')
       throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
     this.einvoiceGuard(old)
     const { doc, warn } = await this.buildDoc(a, key, b, old.code as string, oldId)
-    const r = await this.engine.replace(invoiceHandler, oldId, doc, await this.meta(a, key))
+    const r = await this.engine.replace(invoiceHandler, oldId, doc, {
+      ...(await this.meta(a, key)),
+      bodyHash,
+    })
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
 

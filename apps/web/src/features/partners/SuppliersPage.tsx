@@ -422,7 +422,7 @@ function SupplierDetail({
             open={confirmDel}
             danger
             title="Xóa nhà cung cấp"
-            message="Chứng từ cũ vẫn giữ, tên NCC hiện kèm {DEL}."
+            message='Chỉ xóa được NCC chưa có giao dịch và không còn nợ. NCC đã có phiếu nhập: dùng "Ngừng hoạt động".'
             onClose={() => setConfirmDel(false)}
             onConfirm={async () => {
               setConfirmDel(false)

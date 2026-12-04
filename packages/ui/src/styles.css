@@ -427,14 +427,19 @@ textarea {
   margin: 4px 0 0 18px;
   padding: 0;
 }
+/* CR-044 (thử 100 lần — màn hình 2): thông báo ở giữa phía trên, không đè nút chân hộp (Lưu / Hủy phiếu);
+   không nhận chuột → nút bên dưới vẫn bấm được trong lúc thông báo còn hiện. */
 .k-toasts {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
   z-index: 60;
+  pointer-events: none;
 }
 .k-toast {
   background: #16181d;
@@ -450,7 +455,7 @@ textarea {
 @starting-style {
   .k-toast {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: translateY(-8px) scale(0.96);
   }
 }
 .k-toast--error {
@@ -1695,5 +1700,28 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
     flex-wrap: wrap;
     border-right: 0;
     padding-right: 0;
+  }
+}
+
+/* CR-044: khung bảng mờ lúc tải lần đầu (DataTable). */
+.k-skel {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #eceef2 25%, #f6f7f9 50%, #eceef2 75%);
+  background-size: 200% 100%;
+  animation: k-skel 1.2s ease-in-out infinite;
+}
+@keyframes k-skel {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-skel {
+    animation: none;
   }
 }

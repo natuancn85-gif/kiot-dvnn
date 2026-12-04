@@ -29,6 +29,7 @@ const call = async (method: 'GET' | 'POST' | 'PUT', path: string, data?: unknown
   return body
 }
 const P: Record<string, { id: string; barcode: string }> = {}
+let supName = ''
 const sellOne = async (productId: string, qty: string, payable: string) =>
   call(
     'POST',
@@ -59,6 +60,7 @@ test.beforeAll(async () => {
     P[k] = { id: p.id, barcode }
   }
   const sup = await call('POST', '/api/v1/partners/suppliers', { name: `NCC trả E2E ${RUN}` })
+  supName = sup.name
   const wh = (await call('GET', '/api/v1/platform/warehouses')).items.find(
     (w: { isDefault: boolean }) => w.isDefault,
   ).id
@@ -135,4 +137,54 @@ test('máy bán: trả hàng + F7 đổi hàng → khách trả thêm 200.000 �
   const ret = (await call('GET', `/api/v1/sales/returns?q=${inv.code}`)).items[0]
   expect(ret.type).toBe('EXCHANGE')
   expect(ret.exchangeInvoice.code).toMatch(/^HD/)
+})
+
+test('web: trả hàng nhập NHANH (không theo phiếu nhập) — kho mặc định tự chọn, nút bật khi đủ thông tin (CR-044, T4)', async ({
+  page,
+}) => {
+  await loginWeb(page)
+  await page.goto('/purchase-returns/new')
+  await expect(page.getByTestId('pr-hint')).toHaveText('Chọn nhà cung cấp')
+  await page.getByRole('combobox', { name: 'Tìm nhà cung cấp' }).fill(supName)
+  await page
+    .getByRole('option', { name: new RegExp(supName) })
+    .first()
+    .click()
+  await expect(page.getByTestId('pr-hint')).toHaveText('Thêm hàng cần trả')
+  await page.getByRole('combobox', { name: 'Tìm hàng trả' }).fill(P.coat!.barcode)
+  await page
+    .getByRole('option', { name: new RegExp(`Áo khoác E2E ${RUN}`) })
+    .first()
+    .click()
+  const btn = page.getByRole('button', { name: 'Trả hàng nhập', exact: true })
+  await expect(btn).toBeEnabled()
+  await btn.click()
+  // Form và danh sách cùng tiêu đề "Trả hàng nhập" → chờ quay về danh sách (lưu xong mới chuyển trang).
+  await expect(page).toHaveURL(/\/purchase-returns$/)
+  const r = (await call('GET', '/api/v1/purchasing/purchase-returns?limit=5')).items[0]
+  expect(r.code).toMatch(/^THN/)
+  expect(r.supplierName ?? r.supplier?.name).toBe(supName)
+})
+
+test('máy bán: gõ SL trả rồi bấm F9 NGAY (tiền hoàn chưa tính xong) → vẫn lập phiếu, không bị nuốt phím (CR-044, T8)', async ({
+  page,
+}) => {
+  const inv = await sellOne(P.shirt!.id, '1', '300000')
+  await page.addInitScript(() => localStorage.setItem('kiot.pos.autoPrint', '0'))
+  await page.goto(POS)
+  await page.getByLabel('Tên đăng nhập').fill('thungan')
+  await page.getByLabel('Mật khẩu').fill('123456')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('combobox', { name: 'Tìm hàng' })).toBeEnabled({ timeout: 30_000 })
+  await ensureShiftOpen(page)
+  await page.getByRole('button', { name: 'Trả hàng' }).click()
+  await page.getByRole('textbox', { name: 'Tìm hóa đơn cần trả' }).fill(inv.code)
+  await expect(page.getByRole('button', { name: `Chọn ${inv.code}` })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('textbox', { name: 'SL trả dòng 1' })).toBeFocused()
+  await page.keyboard.type('1')
+  await page.keyboard.press('F9') // ngay lập tức — báo giá còn đang chờ 200 ms
+  await expect(page.getByText(/Đã lập TH\S+/)).toBeVisible()
+  const ret = (await call('GET', `/api/v1/sales/returns?q=${inv.code}`)).items[0]
+  expect(ret.code).toMatch(/^TH/)
 })

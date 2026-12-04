@@ -54,6 +54,18 @@ interface FormState {
   components: { productId: string; label: string; unitName: string; quantity: string; basePrice: string }[]
 }
 
+/**
+ * CR-044 (thử 100 lần — màn hình 5): mã vạch EAN-13 nội bộ cho hàng không có mã vạch nhà sản xuất — đầu "20" (vùng
+ * GS1 dành cho dùng trong cửa hàng, không trùng mã sản phẩm thật) + 10 số ngẫu nhiên + số kiểm tra.
+ */
+export function internalEan13(rand: () => number = Math.random): string {
+  let d = '20'
+  for (let i = 0; i < 10; i++) d += String(Math.floor(rand() * 10))
+  let sum = 0
+  for (let i = 0; i < 12; i++) sum += Number.parseInt(d[i]!, 10) * (i % 2 ? 3 : 1)
+  return d + String((10 - (sum % 10)) % 10)
+}
+
 const fromProduct = (p?: ProductDto): FormState => ({
   code: p?.code ?? '',
   barcode: p?.barcode ?? '',
@@ -61,7 +73,7 @@ const fromProduct = (p?: ProductDto): FormState => ({
   type: p?.type ?? 'GOODS',
   categoryId: p?.categoryId ?? '',
   brandId: p?.brandId ?? '',
-  unitName: p?.unitName ?? '',
+  unitName: p ? p.unitName : 'Cái', // CR-044: hàng mới gợi ý sẵn ĐVT "Cái"
   basePrice: p ? p.basePrice : '',
   vatRateSale: p?.vatRateSale ?? '',
   minQty: p?.minQty ?? '',
@@ -317,7 +329,21 @@ export function ProductForm({
             autoFocus
           />
         </div>
-        <TextField label="Mã vạch" value={f.barcode} onChange={(v) => set('barcode', v)} />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+          <div style={{ flex: 1 }}>
+            <TextField label="Mã vạch" value={f.barcode} onChange={(v) => set('barcode', v)} />
+          </div>
+          {!f.barcode && (
+            <Button
+              size="sm"
+              style={{ marginBottom: 10 }}
+              title="Tạo mã vạch EAN-13 nội bộ (đầu 20) để in tem dán hàng"
+              onClick={() => set('barcode', internalEan13())}
+            >
+              Tạo mã
+            </Button>
+          )}
+        </div>
         <TextField label="Tên hàng *" value={f.name} onChange={(v) => set('name', v)} />
         <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
           <SelectField

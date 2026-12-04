@@ -94,6 +94,28 @@ export class PlatformCodes implements CodeProvider {
     )
     return formatCode(prefix, r.rows[0]!.n)
   }
+
+  /**
+   * CR-044: đẩy bộ đếm mã danh mục (SP, CB, KH, NCC) lên mã số lớn nhất đang có — chạy sau khi chuyển dữ liệu /
+   * nhập Excel nhiều mã gõ tay, để mã tự sinh lần sau không phải dò trùng. Không bao giờ lùi bộ đếm.
+   */
+  async syncMasterCounters(tx: Tx): Promise<{ prefix: string; next: string }[]> {
+    const out: { prefix: string; next: string }[] = []
+    for (const [prefix, table] of Object.entries(MASTER_TABLES)) {
+      const seq = CODE_SEQUENCES[prefix as keyof typeof CODE_SEQUENCES]
+      const r = await tx.query<{ n: string }>(
+        `WITH m AS (SELECT COALESCE(max(substring(code FROM $2)::bigint), 0) AS mx FROM ${table} WHERE code ~ $2),
+              s AS (SELECT last_value, is_called FROM ${seq})
+         SELECT (CASE WHEN m.mx > 0 AND m.mx >= s.last_value THEN setval($1::regclass, m.mx) + 1
+                      WHEN s.is_called THEN s.last_value + 1
+                      ELSE s.last_value END)::text AS n
+           FROM m, s`,
+        [seq, `^${prefix}([0-9]{1,15})$`],
+      )
+      out.push({ prefix, next: formatCode(prefix, BigInt(r.rows[0]!.n)) })
+    }
+    return out
+  }
 }
 
 /** Bảng chứa mã danh mục theo tiền tố (mã danh mục luôn tuần tự, không theo code_rule). */

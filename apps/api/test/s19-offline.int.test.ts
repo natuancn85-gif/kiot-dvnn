@@ -4,10 +4,11 @@
  * cảnh báo bán âm kho (Mới → Đã bù tồn → Đã xử lý), hóa đơn đến muộn → tính lại giá vốn.
  */
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { computeInvoice } from '@kiot/domain-core'
 import { OutboxDispatcher } from '@kiot/posting-engine'
 import { assertInvariants } from '@kiot/test-kit'
+import { CustomersService } from '../src/modules/partners'
 import { EventBus } from '../src/modules/platform'
 import { bootApp, type Call, type TestApp } from './helpers'
 
@@ -451,6 +452,36 @@ describe('S19 — nhận hóa đơn offline', () => {
     // Khách lẻ trả thiếu (QĐ-13) → dữ liệu hỏng.
     const [c] = await send(item([{ productId: p, qty: '1', price: '50000' }], { pay: '10000' }))
     expect(c).toMatchObject({ status: 'ERROR', error: { code: 'WALKIN_DEBT_NOT_ALLOWED' } })
+    await check()
+  })
+
+  it('lỗi hệ thống ở 1 hóa đơn (tạo khách tạm lỗi) → không làm hỏng cả lô; hóa đơn đó gửi lại sau được', async () => {
+    const p = await product()
+    await receive(p, '20', '20000')
+    const svc = T.app.get(CustomersService)
+    const spy = vi
+      .spyOn(svc, 'create')
+      .mockRejectedValueOnce(new Error('permission denied for sequence seq_code_kh'))
+    const tmp = { clientUuid: randomUUID(), name: 'Khách tạm lỗi', phone: '0909555666' }
+    const i1 = item([{ productId: p, qty: '1', price: '50000' }])
+    const i2 = item([{ productId: p, qty: '1', price: '50000' }], {
+      tempCustomer: tmp,
+      customerId: tmp.clientUuid,
+    })
+    const i3 = item([{ productId: p, qty: '1', price: '50000' }])
+    const res = await send(i1, i2, i3)
+    spy.mockRestore()
+    // Hóa đơn lỗi hệ thống không có kết quả → máy giữ lại gửi sau; 2 hóa đơn còn lại được nhận.
+    expect(res.map((x: any) => [x.clientUuid, x.status])).toEqual([
+      [i1.clientUuid, 'ACCEPTED'],
+      [i3.clientUuid, 'ACCEPTED'],
+    ])
+    expect((await q(`SELECT 1 FROM customers WHERE id = $1`, [tmp.clientUuid])).length).toBe(0)
+    const [again] = await send(i2)
+    expect(again).toMatchObject({ clientUuid: i2.clientUuid, status: 'ACCEPTED' })
+    expect(
+      (await q(`SELECT customer_id FROM invoices WHERE id = $1`, [again.invoiceId]))[0].customer_id,
+    ).toBe(tmp.clientUuid)
     await check()
   })
 

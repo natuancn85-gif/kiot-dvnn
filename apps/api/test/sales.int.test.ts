@@ -703,7 +703,10 @@ describe('S11 — đồng bộ danh mục xuống máy bán (12 §6.5)', () => {
     const tombs: any[] = []
     let mark = from
     let pages = 0
-    for (let i = 0; i < 100; i++) {
+    // Chờ theo thời gian (không theo số lượt): CI chạy nhiều file test song song, giao dịch dài ở file khác (vd. lô hóa đơn
+    // offline lớn của S20) có thể giữ mốc trên hơn 10 giây.
+    const until = Date.now() + 25_000
+    while (Date.now() < until) {
       const r = await pullAll(entity, mark)
       items.push(...r.items)
       tombs.push(...r.tombs)

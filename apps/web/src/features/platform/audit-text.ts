@@ -48,6 +48,7 @@ export const ENTITIES: Record<string, string> = {
   shift: 'ca làm việc',
   stocktake: 'phiếu kiểm kho',
   supplier: 'nhà cung cấp',
+  supplier_group: 'nhóm nhà cung cấp',
   supplier_import: 'file nhà cung cấp',
   surcharge_types: 'loại thu khác',
   transfer_discrepancies: 'báo lệch chuyển hàng',
@@ -76,6 +77,7 @@ export const ENTITIES: Record<string, string> = {
 }
 
 const FIELDS: Record<string, string> = {
+  suppliersUngrouped: 'Số NCC chuyển về không nhóm',
   name: 'Tên',
   code: 'Mã',
   phone: 'Điện thoại',

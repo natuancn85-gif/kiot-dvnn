@@ -6,7 +6,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
-import { toD } from '@kiot/domain-core'
+import { sheetNumber, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import { AuditService, type AuthContext, newId } from '../platform'
 import { PriceBookUpdater } from './price-updater'
@@ -71,12 +71,8 @@ const cell = (v: ExcelJS.CellValue): string => {
   }
   return String(v).trim()
 }
-/** Số trong ô Excel: chấp nhận "25.000" (dấu nghìn VN), "0,335" (dấu phẩy thập phân) hoặc số thật. */
-const num = (s: string): string => {
-  const t = s.replace(/\s/g, '')
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return t.replace(/\./g, '')
-  return t.replace(',', '.')
-}
+/** Số trong ô Excel (CR-044): ô số thật giữ phần lẻ; ô chữ chấp nhận "25.000" (dấu nghìn VN), "0,335" (phẩy thập phân). */
+const num = (v: ExcelJS.CellValue | undefined): string => sheetNumber(v) ?? ''
 
 @Injectable()
 export class ProductImportExportService {
@@ -151,6 +147,7 @@ export class ProductImportExportService {
     ws.eachRow({ includeEmpty: false }, (r, n) => {
       if (n === 1) return
       const g = (c: (typeof IMPORT_COLUMNS)[number]) => (idx[c] ? cell(r.getCell(idx[c]!).value) : '')
+      const numOf = (c: (typeof IMPORT_COLUMNS)[number]) => (idx[c] ? num(r.getCell(idx[c]!).value) : '')
       const name = g('Tên hàng')
       if (!name && !g('Mã hàng') && !g('Giá bán')) return
       const row: Row = {
@@ -162,14 +159,14 @@ export class ProductImportExportService {
         brand: g('Thương hiệu'),
         type: /dịch vụ/i.test(g('Loại hàng')) ? 'SERVICE' : 'GOODS',
         unit: g('Đơn vị tính'),
-        price: num(g('Giá bán')),
-        vat: num(g('Thuế suất VAT (%)')),
-        minQty: num(g('Tồn ít nhất')),
-        maxQty: num(g('Tồn nhiều nhất')),
+        price: numOf('Giá bán'),
+        vat: numOf('Thuế suất VAT (%)'),
+        minQty: numOf('Tồn ít nhất'),
+        maxQty: numOf('Tồn nhiều nhất'),
         description: g('Mô tả'),
         active: !/^(0|không|ngừng)$/i.test(g('Đang kinh doanh')),
         baseCode: g('Mã hàng ĐVT cơ bản'),
-        conversion: num(g('Hệ số quy đổi')),
+        conversion: numOf('Hệ số quy đổi'),
       }
       const err = (m: string) => errors.push({ row: n, message: m })
       if (!row.name) err('Thiếu tên hàng')

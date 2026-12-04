@@ -47,6 +47,8 @@ export const ERROR_CODES = {
   // S21 (CR-016, thêm vào): bảo mật đăng nhập
   LOGIN_LOCKED: 429,
   TWO_FACTOR_SETUP_REQUIRED: 403,
+  // CR-044 (thêm vào): chứng từ gốc còn phiếu trả hiệu lực → không hủy / sửa
+  DOC_HAS_ACTIVE_RETURNS: 422,
   INTERNAL_ERROR: 500,
 } as const
 export type ErrorCode = keyof typeof ERROR_CODES

@@ -5,9 +5,10 @@
 import { Inject, Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
-import { toD } from '@kiot/domain-core'
+import { businessDate, sheetNumber, toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import { assertPartnerDeletable } from './delete-rule'
 import {
   AuditService,
   type AuthContext,
@@ -19,7 +20,25 @@ import {
   newId,
   idList,
   pageLimit,
+  textMatchSql,
 } from '../platform'
+
+/**
+ * Cột DATE: thư viện pg dựng Date lúc 0 giờ theo múi giờ MÁY CHỦ (chạy thật TZ=Asia/Ho_Chi_Minh) → đọc bằng giờ địa phương.
+ * `toISOString()` (giờ UTC) lùi 1 ngày (ngày sinh 20/05 hiện 19/05 — tìm thấy khi chạy e2e, CR-044).
+ */
+/** 'YYYY-MM-DD' là ngày có thật (31/02 → sai). */
+function isRealYmd(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!))
+  return d.toISOString().slice(0, 10) === s
+}
+
+function localYmd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
 
 export interface CustomerInput {
   code?: string
@@ -104,7 +123,7 @@ const toDto = (x: Record<string, unknown>, st: CustomerStatsView): CustomerDto =
     phone: (x.phone as string) ?? null,
     subPhone: (x.sub_phone as string) ?? null,
     email: (x.email as string) ?? null,
-    birthDate: x.birth_date ? (x.birth_date as Date).toISOString().slice(0, 10) : null,
+    birthDate: x.birth_date ? localYmd(x.birth_date as Date) : null,
     gender: (x.gender as CustomerDto['gender']) ?? null,
     type: x.type as CustomerDto['type'],
     organization: (x.organization as string) ?? null,
@@ -208,8 +227,7 @@ export class CustomersService {
     // B1: id mọi khách khớp bộ lọc theo cột của khách (thứ tự đã sắp).
     const r = await this.pool.query<{ id: string }>(
       `SELECT c.id FROM customers c WHERE c.branch_id = ANY($1::uuid[]) AND c.deleted_at IS NULL AND c.merged_into_id IS NULL
-         AND ($2::text IS NULL OR c.code ILIKE '%' || $2 || '%' OR c.name ILIKE '%' || $2 || '%' OR c.phone LIKE '%' || $2 || '%'
-              OR c.sub_phone LIKE '%' || $2 || '%')
+         AND ($2::text IS NULL OR ${textMatchSql(['c.code', 'c.name', 'c.phone', 'c.sub_phone'], '$2')})
          AND ($3::uuid[] IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = ANY($3) AND NOT m.removed))
          AND ($4::uuid[] IS NULL OR c.owner_user_id = ANY($4))
          AND ($5::text IS NULL OR $5 = 'ALL' OR c.status = $5)
@@ -332,8 +350,17 @@ export class CustomersService {
   private check(b: CustomerInput) {
     if (b.debtLimit !== undefined && b.debtLimit !== null && toD(b.debtLimit).isNegative())
       throw new DomainError('VALIDATION_FAILED', 'Hạn mức nợ không được âm')
-    if (b.birthDate && Number.isNaN(Date.parse(b.birthDate)))
-      throw new DomainError('VALIDATION_FAILED', 'Ngày sinh không hợp lệ')
+    // CR-045: tên toàn khoảng trắng → trống; ngày sinh phải là ngày có thật, không ở tương lai.
+    if (typeof b.name === 'string') {
+      b.name = b.name.trim()
+      if (!b.name) throw new DomainError('VALIDATION_FAILED', 'Tên khách hàng không được để trống')
+    }
+    if (b.birthDate) {
+      if (!isRealYmd(b.birthDate))
+        throw new DomainError('VALIDATION_FAILED', `Ngày sinh ${b.birthDate} không có thật`)
+      if (b.birthDate > businessDate(new Date()))
+        throw new DomainError('VALIDATION_FAILED', 'Ngày sinh không được sau ngày hôm nay')
+    }
   }
 
   private async setGroups(tx: DbClient, id: string, groupIds: string[]) {
@@ -485,6 +512,7 @@ export class CustomersService {
   /** Xóa = ẩn, giữ giao dịch; tên hiện "{DEL}". SĐT được giải phóng (chỉ kiểm SĐT trùng trên khách chưa xóa). */
   async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
     const c = await this.get(id, tx)
+    await assertPartnerDeletable(tx, 'CUSTOMER', id, c.code) // CR-044
     await tx.query(
       `UPDATE customers SET deleted_at = now(), status = 'INACTIVE', name = name || ' {DEL}', updated_by = $2, updated_at = now()
        WHERE id = $1`,
@@ -590,7 +618,7 @@ export class CustomersService {
       const g = (name: string) => (col(name) ? cell(r.getCell(col(name)).value) : '')
       if (!g('Tên khách hàng') && !g('Mã khách hàng')) return
       if (!g('Tên khách hàng')) errors.push({ row: n, message: 'Thiếu tên khách hàng' })
-      const limit = g('Hạn mức nợ').replace(/\./g, '')
+      const limit = (col('Hạn mức nợ') ? sheetNumber(r.getCell(col('Hạn mức nợ')).value) : null) ?? '' // CR-044
       if (limit && !/^\d+$/.test(limit)) errors.push({ row: n, message: 'Hạn mức nợ phải là số nguyên đồng' })
       const gt = g('Giới tính').toLowerCase()
       rows.push({

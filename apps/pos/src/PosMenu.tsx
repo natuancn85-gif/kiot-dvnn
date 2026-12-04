@@ -162,6 +162,7 @@ export function EndOfDayDialog({ open, onClose }: { open: boolean; onClose: () =
 interface VoucherType {
   id: string
   systemCode: string | null
+  status: string
 }
 
 /** Lập phiếu thu tại quầy: thu nợ khách (tự trừ vào nợ cũ trước) hoặc thu khác. */
@@ -199,7 +200,7 @@ export function ReceiptDialog({
     setKey(crypto.randomUUID())
     api
       .get<{ items: VoucherType[] }>('/api/v1/cashbook/voucher-types?direction=IN')
-      .then((r) => setTypes(r.items))
+      .then((r) => setTypes(r.items.filter((t) => t.status === 'ACTIVE'))) // CR-045: loại thu đã ngừng không dùng được
       .catch(setErr)
   }, [open])
   const found = q.trim() ? catalog.searchCustomers(q, 8) : []
