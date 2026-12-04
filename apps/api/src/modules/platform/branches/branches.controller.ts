@@ -196,29 +196,31 @@ export class BranchesController {
     await withTx(this.pool, (tx) => this.branches.removeWarehouse(tx, a, id))
   }
 
-  // ───────────── Máy bán ─────────────
+  // ───────────── Máy bán (kỹ thuật) ─────────────
+  // CR-040: không còn quản lý máy bán trên giao diện (quản lý theo tài khoản). Máy tự tạo khi đăng nhập màn hình
+  // bán (CR-017) — chỉ dùng cho mã hóa đơn offline. Các route dưới giữ cho công cụ / test, cần quyền sửa người dùng.
   @Get('devices')
-  @RequirePermission('platform.device.manage')
+  @RequirePermission('platform.user.update')
   async devices(@CurrentAuth() a: AuthContext, @Query() q: DeviceFilter) {
     const branchId = q.branchId ?? a.branchId!
-    await this.assertIn(a, branchId, 'platform.device.manage')
+    await this.assertIn(a, branchId, 'platform.user.update')
     return { items: await this.branches.listDevices([branchId]), nextCursor: null }
   }
 
   /** Đăng ký máy bán ở chi nhánh đang làm việc → cấp mã M… */
   @Post('devices')
-  @RequirePermission('platform.device.manage')
+  @RequirePermission('platform.user.update')
   async registerDevice(@CurrentAuth() a: AuthContext, @Body() b: RegisterDeviceDto) {
     const id = await withTx(this.pool, (tx) => this.branches.registerDevice(tx, a, a.branchId!, b.name))
     return this.branches.getDevice(id)
   }
 
   @Post('devices/:id/revoke')
-  @RequirePermission('platform.device.manage')
+  @RequirePermission('platform.user.update')
   @HttpCode(200)
   async revokeDevice(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     const d = await this.branches.getDevice(id)
-    await this.assertIn(a, d.branchId, 'platform.device.manage')
+    await this.assertIn(a, d.branchId, 'platform.user.update')
     await withTx(this.pool, (tx) => this.branches.revokeDevice(tx, a, id))
     return this.branches.getDevice(id)
   }

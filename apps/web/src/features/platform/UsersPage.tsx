@@ -16,121 +16,27 @@ import {
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
-import { PermissionTree } from './PermissionTree'
+import { type BranchRoleRow, BranchPermissionEditor } from './BranchPermissionEditor'
+import { UserSessions } from './UserSessions'
 
-interface BranchRoleRow {
-  branchId: string
-  roleId: string
-  overrides: { key: string; granted: boolean }[]
-}
 const WEEKDAYS = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
 function useRefs() {
   const [branches, setBranches] = useState<BranchDto[]>([])
   const [roles, setRoles] = useState<RoleDto[]>([])
+  const reloadRoles = async () => {
+    const r = await api.get<{ items: RoleDto[] }>('/api/v1/platform/roles')
+    setRoles(r.items)
+    return r.items
+  }
   useEffect(() => {
     void api
       .get<{ items: BranchDto[] }>('/api/v1/platform/branches')
       .then((r) => setBranches(r.items))
       .catch(() => {})
-    void api
-      .get<{ items: RoleDto[] }>('/api/v1/platform/roles')
-      .then((r) => setRoles(r.items))
-      .catch(() => {})
+    void reloadRoles().catch(() => {})
   }, [])
-  return { branches, roles }
-}
-
-/** Sửa vai trò theo chi nhánh + quyền lẻ (tick khác vai trò → lưu thành quyền lẻ). */
-function BranchRolesEditor({
-  rows,
-  onChange,
-  branches,
-  roles,
-}: {
-  rows: BranchRoleRow[]
-  onChange: (r: BranchRoleRow[]) => void
-  branches: BranchDto[]
-  roles: RoleDto[]
-}) {
-  const [permFor, setPermFor] = useState<number | null>(null)
-  const used = new Set(rows.map((r) => r.branchId))
-  const editing = permFor === null ? null : rows[permFor]
-  const role = editing ? roles.find((r) => r.id === editing.roleId) : undefined
-  const effective = new Set(role?.permissions ?? [])
-  for (const o of editing?.overrides ?? []) {
-    if (o.granted) effective.add(o.key)
-    else effective.delete(o.key)
-  }
-  return (
-    <div>
-      {rows.map((r, i) => (
-        <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <SelectField
-            label="Chi nhánh"
-            value={r.branchId}
-            onChange={(v) => onChange(rows.map((x, j) => (j === i ? { ...x, branchId: v } : x)))}
-            options={branches
-              .filter((b) => b.id === r.branchId || !used.has(b.id))
-              .map((b) => ({ value: b.id, label: `${b.code} — ${b.name}` }))}
-            placeholder="— Chọn —"
-          />
-          <SelectField
-            label="Vai trò"
-            value={r.roleId}
-            onChange={(v) => onChange(rows.map((x, j) => (j === i ? { ...x, roleId: v, overrides: [] } : x)))}
-            options={roles.map((x) => ({ value: x.id, label: x.name }))}
-            placeholder="— Chọn —"
-          />
-          <div className="k-field">
-            <Button size="sm" disabled={!r.roleId} onClick={() => setPermFor(i)}>
-              Quyền lẻ{r.overrides.length ? ` (${r.overrides.length})` : ''}
-            </Button>
-          </div>
-          <div className="k-field">
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label="Bỏ chi nhánh"
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}
-            >
-              ✕
-            </Button>
-          </div>
-        </div>
-      ))}
-      <Button size="sm" onClick={() => onChange([...rows, { branchId: '', roleId: '', overrides: [] }])}>
-        + Thêm chi nhánh
-      </Button>
-      <Modal
-        open={permFor !== null}
-        wide
-        title={`Quyền lẻ — vai trò ${role?.name ?? ''}`}
-        onClose={() => setPermFor(null)}
-        footer={
-          <Button variant="primary" onClick={() => setPermFor(null)}>
-            Xong
-          </Button>
-        }
-      >
-        <p className="k-muted">
-          Tick thêm hoặc bỏ tick so với vai trò. Chỉ phần khác vai trò được lưu thành quyền lẻ.
-        </p>
-        {editing && (
-          <PermissionTree
-            value={effective}
-            onChange={(v) => {
-              const base = new Set(role?.permissions ?? [])
-              const ov: BranchRoleRow['overrides'] = []
-              for (const k of v) if (!base.has(k)) ov.push({ key: k, granted: true })
-              for (const k of base) if (!v.has(k)) ov.push({ key: k, granted: false })
-              onChange(rows.map((x, j) => (j === permFor ? { ...x, overrides: ov } : x)))
-            }}
-          />
-        )}
-      </Modal>
-    </div>
-  )
+  return { branches, roles, reloadRoles }
 }
 
 function CreateUserModal({
@@ -143,14 +49,14 @@ function CreateUserModal({
   onDone: () => void
 }) {
   const s = useSession()
-  const { branches, roles } = useRefs()
+  const { branches, roles, reloadRoles } = useRefs()
   const [f, setF] = useState({ username: '', password: '', displayName: '', phone: '', email: '' })
   const [rows, setRows] = useState<BranchRoleRow[]>([])
   const [err, setErr] = useState<unknown>(null)
   useEffect(() => {
     if (open) {
       setF({ username: '', password: '', displayName: '', phone: '', email: '' })
-      setRows([{ branchId: s.branchId ?? '', roleId: '', overrides: [] }])
+      setRows([])
       setErr(null)
     }
   }, [open, s.branchId])
@@ -209,8 +115,18 @@ function CreateUserModal({
         <TextField label="Điện thoại" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
         <TextField label="Email" value={f.email} onChange={(v) => setF({ ...f, email: v })} />
       </div>
-      <h3>Chi nhánh làm việc & vai trò *</h3>
-      <BranchRolesEditor rows={rows} onChange={setRows} branches={branches} roles={roles} />
+      <h3>Phân quyền theo chi nhánh *</h3>
+      <p className="k-muted">
+        Chọn từng chi nhánh bên trái → chọn vai trò → tích thêm / bỏ quyền nếu cần. Chi nhánh không chọn vai
+        trò = không làm việc ở đó.
+      </p>
+      <BranchPermissionEditor
+        rows={rows}
+        onChange={setRows}
+        branches={branches}
+        roles={roles}
+        onRolesChanged={reloadRoles}
+      />
     </Modal>
   )
 }
@@ -226,9 +142,9 @@ function UserDetailModal({
 }) {
   const s = useSession()
   const toast = useToast()
-  const { branches, roles } = useRefs()
+  const { branches, roles, reloadRoles } = useRefs()
   const [u, setU] = useState<UserDetailDto | null>(null)
-  const [tab, setTab] = useState<'info' | 'roles' | 'time'>('info')
+  const [tab, setTab] = useState<'info' | 'roles' | 'time' | 'sessions'>('info')
   const [f, setF] = useState({ displayName: '', phone: '', email: '', password: '' })
   const [rows, setRows] = useState<BranchRoleRow[]>([])
   const [win, setWin] = useState<UserDetailDto['accessWindows']>([])
@@ -271,6 +187,7 @@ function UserDetailModal({
               { key: 'info', label: 'Thông tin' },
               { key: 'roles', label: 'Phân quyền' },
               { key: 'time', label: 'Khung giờ truy cập' },
+              { key: 'sessions', label: 'Thiết bị đăng nhập' },
             ]}
           />
           {tab === 'info' && (
@@ -332,7 +249,14 @@ function UserDetailModal({
                 <p className="k-muted">
                   Lưu thay đổi quyền → người dùng sẽ bị đăng xuất để áp dụng quyền mới.
                 </p>
-                <BranchRolesEditor rows={rows} onChange={setRows} branches={branches} roles={roles} />
+                <BranchPermissionEditor
+                  rows={rows}
+                  onChange={setRows}
+                  branches={branches}
+                  roles={roles}
+                  onRolesChanged={reloadRoles}
+                  disabled={!s.can('platform.user.permission')}
+                />
                 <div style={{ textAlign: 'right' }}>
                   <Button
                     variant="primary"
@@ -404,6 +328,7 @@ function UserDetailModal({
               </div>
             </div>
           )}
+          {tab === 'sessions' && <UserSessions userId={id} self={id === s.me?.user.id} />}
           <ConfirmDialog
             open={confirm !== null}
             title={
@@ -434,11 +359,21 @@ export function UsersPage() {
   const s = useSession()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
+  const [branchId, setBranchId] = useState('')
+  const [roleId, setRoleId] = useState('')
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  const { branches, roles } = useRefs()
   const page = usePage<UserDto>(
-    (cursor) => api.get<Page<UserDto>>('/api/v1/platform/users', { q, status, cursor }),
-    [q, status, s.branchId],
+    (cursor) =>
+      api.get<Page<UserDto>>('/api/v1/platform/users', {
+        q,
+        status,
+        branchId: branchId || undefined,
+        roleId: roleId || undefined,
+        cursor,
+      }),
+    [q, status, branchId, roleId, s.branchId],
   )
   return (
     <div className="k-page">
@@ -482,6 +417,34 @@ export function UsersPage() {
               <option value="ACTIVE">Đang hoạt động</option>
               <option value="INACTIVE">Ngừng hoạt động</option>
             </select>
+            {s.me?.user.isOwner && (
+              <select
+                className="k-select"
+                aria-label="Chi nhánh"
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+              >
+                <option value="">Mọi chi nhánh</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              className="k-select"
+              aria-label="Vai trò"
+              value={roleId}
+              onChange={(e) => setRoleId(e.target.value)}
+            >
+              <option value="">Mọi vai trò</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
           </>
         }
         columns={[
@@ -495,7 +458,12 @@ export function UsersPage() {
             render: (u) =>
               u.isOwner
                 ? 'Chủ cửa hàng — mọi chi nhánh'
-                : u.branchRoles.map((b) => `${b.branchName}: ${b.roleName}`).join('; '),
+                : u.branchRoles
+                    .map(
+                      (b) =>
+                        `${b.branchName}: ${b.roleName}${b.overrides.length ? ` (+${b.overrides.length} quyền riêng)` : ''}`,
+                    )
+                    .join('; '),
             exportValue: (u) =>
               u.isOwner
                 ? 'Chủ cửa hàng'

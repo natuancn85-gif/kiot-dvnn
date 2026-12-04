@@ -3,8 +3,10 @@
  * − quyền chỉ của Chủ cửa hàng. Chủ cửa hàng: mọi quyền, mọi chi nhánh (01 A1).
  */
 import { Injectable } from '@nestjs/common'
-import { OWNER_ONLY_PERMISSIONS, PERMISSIONS } from '@kiot/contracts'
+import { DomainError, OWNER_ONLY_PERMISSIONS, PERMISSIONS } from '@kiot/contracts'
 import type { Queryable } from '@kiot/posting-engine'
+import type { AuthContext } from '../auth/context'
+import { isUuid } from '../common/ids'
 
 export interface BranchAccess {
   exists: boolean
@@ -73,5 +75,42 @@ export class PermissionService {
       [branchId, key],
     )
     return r.rows.map((x) => x.id)
+  }
+
+  /**
+   * CR-040: phạm vi chi nhánh của 1 danh sách theo quyền `key` ở TỪNG chi nhánh (như Vòng 7 / CR-027).
+   * `raw` trống → chi nhánh đang làm; `all` → mọi chi nhánh có quyền (bỏ qua chỗ không có); danh sách id → chỗ nào
+   * không có quyền thì báo lỗi.
+   */
+  async branchesWith(db: Queryable, a: AuthContext, key: string, raw?: string): Promise<string[]> {
+    let ids: string[]
+    if (!raw) ids = a.branchId ? [a.branchId] : []
+    else if (raw === 'all') {
+      const r = await db.query<{ id: string }>(
+        a.isOwner
+          ? `SELECT id FROM branches ORDER BY code, id`
+          : `SELECT b.id FROM branches b JOIN user_branch_roles u ON u.branch_id = b.id AND u.user_id = $1 ORDER BY b.code, b.id`,
+        a.isOwner ? [] : [a.userId],
+      )
+      ids = r.rows.map((x) => x.id)
+    } else {
+      ids = [...new Set(raw.split(','))]
+      if (!ids.every(isUuid)) throw new DomainError('VALIDATION_FAILED', 'branchIds không hợp lệ')
+    }
+    if (a.isOwner) return ids
+    const out: string[] = []
+    for (const id of ids) {
+      const acc =
+        id === a.branchId
+          ? { member: true, permissions: a.permissions as Set<string> }
+          : await this.branchAccess(db, a.userId, id, false)
+      if (!acc.member || !acc.permissions.has(key)) {
+        if (raw === 'all') continue
+        if (!acc.member) throw new DomainError('BRANCH_SCOPE_DENIED', 'Không thuộc chi nhánh này')
+        throw new DomainError('PERMISSION_DENIED', 'Không có quyền ở chi nhánh này')
+      }
+      out.push(id)
+    }
+    return out
   }
 }

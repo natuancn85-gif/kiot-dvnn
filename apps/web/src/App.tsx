@@ -28,9 +28,6 @@ const SettingsPage = lazy(() =>
   import('./features/platform/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
 const UsersPage = lazy(() => import('./features/platform/UsersPage').then((m) => ({ default: m.UsersPage })))
-const DevicesPage = lazy(() =>
-  import('./features/platform/WarehousesPage').then((m) => ({ default: m.DevicesPage })),
-)
 const WarehousesPage = lazy(() =>
   import('./features/platform/WarehousesPage').then((m) => ({ default: m.WarehousesPage })),
 )
@@ -47,7 +44,6 @@ const PAGES: Record<string, ReactNode> = {
   '/settings/roles': <RolesPage />,
   '/settings/branches': <BranchesPage />,
   '/settings/warehouses': <WarehousesPage />,
-  '/settings/devices': <DevicesPage />,
   '/settings/print-templates': <PrintTemplatesPage />,
   '/settings/audit-logs': <AuditPage />,
   ...FEATURE_ROUTES,

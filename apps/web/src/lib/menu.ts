@@ -103,7 +103,6 @@ export const SETTINGS_MENU: MenuItem[] = [
   { label: 'Vai trò & quyền', to: '/settings/roles', perm: 'platform.role.view' },
   { label: 'Chi nhánh', to: '/settings/branches', perm: 'platform.branch.view' },
   { label: 'Kho hàng', to: '/settings/warehouses', perm: 'platform.warehouse.view' },
-  { label: 'Máy bán hàng', to: '/settings/devices', perm: 'platform.device.manage' },
   { label: 'Mẫu in', to: '/settings/print-templates', perm: 'platform.print_template.manage' },
   { label: 'Lịch sử thao tác', to: '/settings/audit-logs', perm: 'platform.audit.view' },
 ]

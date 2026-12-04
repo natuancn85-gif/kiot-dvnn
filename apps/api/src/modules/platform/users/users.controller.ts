@@ -209,4 +209,31 @@ export class UsersController {
     await withTx(this.pool, (tx) => this.users.setProductGroups(tx, a, id, b.categoryIds))
     return this.users.get(id)
   }
+
+  /** CR-040: nơi tài khoản đăng nhập (trang quản lý / màn hình bán) — thay màn hình Máy bán hàng. */
+  @Get(':id/sessions')
+  @RequirePermission('platform.user.view')
+  async sessions(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return { items: await this.users.sessions(a, id), nextCursor: null }
+  }
+
+  @Post(':id/sessions/:sid/revoke')
+  @RequirePermission('platform.user.update')
+  @HttpCode(200)
+  async revokeSession(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Param('sid', UuidPipe) sid: string,
+  ) {
+    const n = await withTx(this.pool, (tx) => this.users.revokeSessions(tx, a, id, sid))
+    return { revoked: n }
+  }
+
+  @Post(':id/sessions/revoke-all')
+  @RequirePermission('platform.user.update')
+  @HttpCode(200)
+  async revokeAllSessions(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const n = await withTx(this.pool, (tx) => this.users.revokeSessions(tx, a, id, null))
+    return { revoked: n }
+  }
 }

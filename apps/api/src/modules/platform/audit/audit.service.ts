@@ -48,7 +48,11 @@ export interface AuditLogDto {
   userId: string | null
   /** Tên hiển thị người làm (KV-073). */
   userName: string | null
+  /** Tên đăng nhập người làm (CR-040: lọc / xem theo tài khoản). */
+  username: string | null
   branchId: string | null
+  /** Tên chi nhánh (CR-040). */
+  branchName: string | null
   deviceId: string | null
   ip: string | null
   module: string
@@ -93,6 +97,8 @@ export class AuditService {
       branchIds?: string[]
       module?: string
       action?: string
+      /** CR-040: tìm theo mã, tên / tài khoản người làm, nội dung thay đổi (không dấu). */
+      q?: string
       from?: string
       to?: string
       cursor?: string
@@ -102,14 +108,16 @@ export class AuditService {
     const limit = pageLimit(f.limit)
     const cur = decodeCursor<{ id: string }>(f.cursor)
     const r = await db.query(
-      `SELECT a.id::text, a.at, a.user_id, u.display_name AS user_name, a.branch_id, a.device_id, a.ip, a.module, a.action,
+      `SELECT a.id::text, a.at, a.user_id, u.display_name AS user_name, u.username, a.branch_id, b.name AS branch_name, a.device_id, a.ip, a.module, a.action,
               a.entity_type, a.entity_id, a.entity_code, a.before, a.after
-       FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN branches b ON b.id = a.branch_id
        WHERE ($1::text[] IS NULL OR a.entity_type = ANY($1)) AND ($2::uuid IS NULL OR a.entity_id = $2)
          AND ($3::uuid[] IS NULL OR a.user_id = ANY($3)) AND ($4::uuid[] IS NULL OR a.branch_id = ANY($4))
          AND ($5::text IS NULL OR a.module = $5) AND ($6::text[] IS NULL OR a.action = ANY($6))
          AND ($7::timestamptz IS NULL OR a.at >= $7) AND ($8::timestamptz IS NULL OR a.at < $8)
          AND ($9::bigint IS NULL OR a.id < $9)
+         AND ($11::text IS NULL OR bo_dau(concat_ws(' ', a.entity_code, u.display_name, u.username, a.ip,
+               a.after::text, a.before::text)) LIKE '%' || bo_dau($11) || '%')
        ORDER BY a.id DESC LIMIT $10`,
       [
         idList(f.entityType),
@@ -122,6 +130,7 @@ export class AuditService {
         f.to ?? null,
         cur?.id ?? null,
         limit + 1,
+        f.q?.trim() ? f.q.trim() : null,
       ],
     )
     return toPage(
@@ -132,7 +141,9 @@ export class AuditService {
         at: (x.at as Date).toISOString(),
         userId: x.user_id,
         userName: x.user_name ?? null,
+        username: x.username ?? null,
         branchId: x.branch_id,
+        branchName: x.branch_name ?? null,
         deviceId: x.device_id,
         ip: x.ip,
         module: x.module,

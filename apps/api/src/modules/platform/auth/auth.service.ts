@@ -384,7 +384,7 @@ export class AuthService {
   ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
     const next = newRefresh()
     const r = await this.pool.query<{ id: string; user_id: string; device_id: string | null }>(
-      `UPDATE sessions s SET refresh_token_hash = $2
+      `UPDATE sessions s SET refresh_token_hash = $2, last_used_at = now()
        FROM users u WHERE s.refresh_token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
          AND u.id = s.user_id AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
        RETURNING s.id, s.user_id, s.device_id`,

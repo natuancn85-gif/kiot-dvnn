@@ -1,0 +1,121 @@
+/* CR-040: cây quyền theo mục lớn + phân quyền theo chi nhánh (như KiotViet). */
+.w-perm__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.w-perm__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.w-perm__section-head {
+  font-weight: 700;
+  color: var(--k-primary);
+  border-bottom: 1px solid var(--k-border);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+.w-perm__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 2px 18px;
+}
+.w-perm__group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+.w-perm__caret {
+  border: none;
+  background: none;
+  cursor: pointer;
+  width: 18px;
+  padding: 0;
+  color: var(--k-muted, #667085);
+  font: inherit;
+}
+.w-perm__count {
+  font-size: 12px;
+  color: var(--k-muted, #667085);
+}
+.w-perm__tag {
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 0 6px;
+  background: #fff4e5;
+  color: #b54708;
+}
+.w-perm__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 6px 40px;
+}
+.w-perm__item.is-diff {
+  color: #b54708;
+  font-weight: 600;
+}
+.w-bperm {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 14px;
+  min-height: 420px;
+}
+.w-bperm__branches {
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 560px;
+}
+.w-bperm__branches input {
+  width: calc(100% - 16px);
+  margin: 8px;
+}
+.w-bperm__branch {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-top: 1px solid var(--k-border);
+  background: none;
+  padding: 8px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.w-bperm__branch small {
+  color: var(--k-muted, #667085);
+}
+.w-bperm__branch.is-active {
+  background: var(--k-primary-soft);
+}
+.w-bperm__branch.is-member small {
+  color: var(--k-primary);
+}
+.w-bperm__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+.w-bperm__note {
+  background: #fff4e5;
+  color: #7a2e0e;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .w-bperm {
+    grid-template-columns: 1fr;
+  }
+}

@@ -281,8 +281,9 @@ export function OfflineIssuesPage({ errors }: { errors?: boolean }) {
             ? []
             : [{ key: 'kind', title: 'Loại', width: 130, render: (x: OfflineIssue) => KIND[x.kind] }]),
           { key: 'reasons', title: 'Lý do', render: (x) => x.reasons.join(' · ') },
-          { key: 'deviceCode', title: 'Máy', width: 70 },
-          { key: 'cashierName', title: 'Thu ngân', width: 120 },
+          { key: 'cashierName', title: 'Người bán', width: 140 },
+          // CR-040: quản lý theo tài khoản — mã máy chỉ để tra cứu kỹ thuật (ẩn mặc định).
+          { key: 'deviceCode', title: 'Mã máy', width: 70, hidden: true },
           {
             key: 'soldAt',
             title: 'Giờ trên máy',

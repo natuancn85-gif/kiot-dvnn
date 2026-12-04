@@ -301,6 +301,13 @@ export class UsersService {
     if (!left.rowCount)
       throw new DomainError('VALIDATION_FAILED', 'Người dùng phải làm việc ở ít nhất 1 chi nhánh')
     const n = await AuthService.revokeAll(tx, id)
+    // CR-040: ghi cả tên chi nhánh / vai trò để Lịch sử thao tác viết thành câu.
+    const named = await tx.query<{ branch_id: string; branch_name: string; role_name: string }>(
+      `SELECT ubr.branch_id, b.name AS branch_name, r.name AS role_name FROM user_branch_roles ubr
+       JOIN branches b ON b.id = ubr.branch_id JOIN roles r ON r.id = ubr.role_id WHERE ubr.user_id = $1`,
+      [id],
+    )
+    const nm = new Map(named.rows.map((x) => [x.branch_id, x]))
     await this.audit.write(tx, a, {
       module: 'platform',
       action: 'PERMISSION',
@@ -308,7 +315,14 @@ export class UsersService {
       entityId: id,
       entityCode: before.username,
       before: before.branchRoles,
-      after: { branchRoles: items, sessionsRevoked: n },
+      after: {
+        branchRoles: items.map((x) => ({
+          ...x,
+          branchName: nm.get(x.branchId)?.branch_name ?? null,
+          roleName: nm.get(x.branchId)?.role_name ?? null,
+        })),
+        sessionsRevoked: n,
+      },
     })
   }
 
@@ -416,4 +430,72 @@ export class UsersService {
     await AuthService.revokeAll(tx, id)
     await this.audit.write(tx, a, { module: 'platform', action: 'DELETE', entityType: 'user', entityId: id })
   }
+
+  /**
+   * CR-040 — quản lý theo tài khoản (thay màn hình Máy bán hàng): các nơi tài khoản đang / đã đăng nhập
+   * (trang quản lý hoặc màn hình bán), 30 ngày gần nhất, phiên đang mở lên đầu.
+   */
+  async sessions(a: AuthContext, userId: string): Promise<UserSessionDto[]> {
+    await this.get(userId)
+    const r = await this.pool.query(
+      `SELECT s.id, s.created_at, COALESCE(s.last_used_at, s.created_at) AS last_used_at, s.expires_at, s.revoked_at,
+              s.ip, s.user_agent, d.code AS device_code, d.name AS device_name, b.name AS branch_name
+       FROM sessions s LEFT JOIN devices d ON d.id = s.device_id LEFT JOIN branches b ON b.id = d.branch_id
+       WHERE s.user_id = $1 AND (s.revoked_at IS NULL OR s.revoked_at > now() - interval '30 days')
+         AND s.created_at > now() - interval '90 days'
+       ORDER BY (s.revoked_at IS NULL AND s.expires_at > now()) DESC, COALESCE(s.last_used_at, s.created_at) DESC
+       LIMIT 100`,
+      [userId],
+    )
+    return r.rows.map((x): UserSessionDto => ({
+      id: x.id,
+      kind: x.device_code ? 'POS' : 'WEB',
+      createdAt: (x.created_at as Date).toISOString(),
+      lastUsedAt: (x.last_used_at as Date).toISOString(),
+      active: !x.revoked_at && (x.expires_at as Date) > new Date(),
+      current: x.id === a.sessionId,
+      ip: x.ip ?? null,
+      userAgent: x.user_agent ?? null,
+      deviceName: x.device_name ?? null,
+      branchName: x.branch_name ?? null,
+    }))
+  }
+
+  /** Đăng xuất 1 phiên (sessionId) hoặc mọi phiên (null) của tài khoản — có ghi lịch sử thao tác. */
+  async revokeSessions(
+    tx: DbClient,
+    a: AuthContext,
+    userId: string,
+    sessionId: string | null,
+  ): Promise<number> {
+    if (userId !== a.userId) await this.assertCanEdit(tx, a, userId, 'platform.user.update')
+    const r = await tx.query(
+      `UPDATE sessions SET revoked_at = now()
+       WHERE user_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id = $2)`,
+      [userId, sessionId],
+    )
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'LOGOUT',
+      entityType: 'user_session',
+      entityId: userId,
+      after: { sessions: r.rowCount ?? 0, all: sessionId === null },
+    })
+    return r.rowCount ?? 0
+  }
+}
+
+export interface UserSessionDto {
+  id: string
+  /** POS = màn hình bán hàng, WEB = trang quản lý. */
+  kind: 'POS' | 'WEB'
+  createdAt: string
+  lastUsedAt: string
+  active: boolean
+  /** Phiên của chính người đang xem. */
+  current: boolean
+  ip: string | null
+  userAgent: string | null
+  deviceName: string | null
+  branchName: string | null
 }
