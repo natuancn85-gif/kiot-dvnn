@@ -34,6 +34,7 @@ import {
   IdempotencyKey,
   IfMatch,
   IsDecimalString,
+  IsUuidList,
   IsUuidStr,
   RequirePermission,
   UuidPipe,
@@ -178,8 +179,11 @@ class StocktakeListQuery {
   @Matches(/^(DRAFT|COMPLETED|CANCELLED)(,(DRAFT|COMPLETED|CANCELLED))*$/)
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() warehouseId?: string
-  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: '1 hoặc nhiều kho' }) @IsOptional() @IsUuidList() warehouseId?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -250,9 +254,18 @@ class IssueListQuery {
   @Matches(/^(DRAFT|COMPLETED|CANCELLED)(,(DRAFT|COMPLETED|CANCELLED))*$/)
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
-  @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
-  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
-  @ApiPropertyOptional({ description: 'H11: người xuất' }) @IsOptional() @IsUuidStr() handledBy?: string
+  @ApiPropertyOptional({ description: 'Lý do / loại xuất — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  categoryId?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
+  @ApiPropertyOptional({ description: 'H11: người xuất — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  handledBy?: string
   @ApiPropertyOptional() @IsOptional() @IsString() cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
@@ -367,7 +380,10 @@ class TransferListQuery {
   @IsOptional()
   @IsIn(['true', 'false'])
   discrepancy?: string
-  @ApiPropertyOptional({ description: 'H11: người tạo' }) @IsOptional() @IsUuidStr() createdBy?: string
+  @ApiPropertyOptional({ description: 'H11: người tạo — 1 hoặc nhiều' })
+  @IsOptional()
+  @IsUuidList()
+  createdBy?: string
   @ApiPropertyOptional({
     enum: ['sent', 'received'],
     description: 'H11: lọc ngày theo ngày chuyển / ngày nhận',

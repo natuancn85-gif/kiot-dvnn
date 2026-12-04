@@ -28,7 +28,7 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
-import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import { type AuthContext, POSTING_ENGINE, SettingsService, idList } from '../platform'
 import { invoiceHandler } from './invoice.handler'
 import { type InvoiceInput, InvoicesService } from './invoices.service'
 import { ShiftsService } from './shifts.service'
@@ -663,6 +663,8 @@ export class ReturnsService implements OnModuleInit {
       type?: string
       createdBy?: string
       receivedBy?: string
+      /** Lọc nhiều điều kiện: kênh bán của hóa đơn gốc (1 hoặc nhiều id cách dấu phẩy). */
+      saleChannelId?: string
       cursor?: string
       limit?: number
     },
@@ -684,8 +686,9 @@ export class ReturnsService implements OnModuleInit {
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
          AND ($9::uuid IS NULL OR r.customer_id = $9)
          AND ($10::text IS NULL OR r.type = ANY(string_to_array($10, ',')))
-         AND ($11::uuid IS NULL OR r.created_by = $11)
-         AND ($12::uuid IS NULL OR r.received_by = $12)
+         AND ($11::uuid[] IS NULL OR r.created_by = ANY($11))
+         AND ($12::uuid[] IS NULL OR r.received_by = ANY($12))
+         AND ($13::uuid[] IS NULL OR i.sale_channel_id = ANY($13))
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -698,8 +701,9 @@ export class ReturnsService implements OnModuleInit {
         limit + 1,
         q.customerId ?? null,
         q.type || null,
-        q.createdBy ?? null,
-        q.receivedBy ?? null,
+        idList(q.createdBy),
+        idList(q.receivedBy),
+        idList(q.saleChannelId),
       ],
     )
     const rows = r.rows.slice(0, limit)

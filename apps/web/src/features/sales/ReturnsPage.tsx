@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import type { FundDto, Page, PostResultDto, ProductLookupDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -30,7 +31,8 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
-import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { useChannelOptions } from '../../lib/filter-options'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import {
   type InvoiceListItem,
@@ -214,24 +216,37 @@ export function ReturnsPage() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   // H10 (KV-060): lọc trạng thái, loại trả, người tạo, người nhận trả.
-  const [status, setStatus] = useState('')
-  const [type, setType] = useState('')
-  const [createdBy, setCreatedBy] = useState('')
-  const [receivedBy, setReceivedBy] = useState('')
+  const [status, setStatus] = useState<string[]>([])
+  const [type, setType] = useState<string[]>([])
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [receivedBy, setReceivedBy] = useState<string[]>([])
   const users = useBranchUsers()
+  const channels = useChannelOptions()
+  const [channelIds, setChannelIds] = useState<string[]>([])
   const page = usePage<ReturnListItem>(
     (cursor) =>
       api.get<Page<ReturnListItem>>('/api/v1/sales/returns', {
         from: range.from,
         to: range.to,
         q,
-        ...(status ? { status } : {}),
-        ...(type ? { type } : {}),
-        ...(createdBy ? { createdBy } : {}),
-        ...(receivedBy ? { receivedBy } : {}),
+        ...(status.length ? { status: status.join(',') } : {}),
+        ...(type.length ? { type: type.join(',') } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
+        ...(receivedBy.length ? { receivedBy: receivedBy.join(',') } : {}),
+        ...(channelIds.length ? { saleChannelId: channelIds.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, q, status, type, createdBy, receivedBy, s.branchId],
+    [
+      range.from,
+      range.to,
+      q,
+      status.join(','),
+      type.join(','),
+      createdBy.join(','),
+      receivedBy.join(','),
+      channelIds.join(','),
+      s.branchId,
+    ],
   )
   return (
     <div className="k-page">
@@ -268,31 +283,31 @@ export function ReturnsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'COMPLETED', label: 'Đã trả' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Trạng thái: tất cả</option>
-              <option value="COMPLETED">Đã trả</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <select
-              className="k-select"
-              aria-label="Loại trả hàng"
+              onChange={setStatus}
+            />
+            <MultiSelect
+              label="Loại trả hàng"
+              options={Object.entries(RETURN_TYPE).map(([k, v]) => ({ value: k, label: v }))}
               value={type}
-              onChange={(e) => setType(e.target.value)}
-            >
-              <option value="">Loại: tất cả</option>
-              {Object.entries(RETURN_TYPE).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
-            <UserSelect label="Người nhận trả" users={users} value={receivedBy} onChange={setReceivedBy} />
+              onChange={setType}
+            />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserMultiSelect
+              label="Người nhận trả"
+              users={users}
+              value={receivedBy}
+              onChange={setReceivedBy}
+            />
+            {channels.length > 0 && (
+              <MultiSelect label="Kênh bán" options={channels} value={channelIds} onChange={setChannelIds} />
+            )}
           </>
         }
         columns={[

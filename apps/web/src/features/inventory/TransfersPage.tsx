@@ -9,6 +9,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Page, PostResultDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  MultiSelect,
   Badge,
   Button,
   ConfirmDialog,
@@ -35,7 +36,7 @@ import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
-import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 
 const API = '/api/v1/inventory/transfers'
@@ -413,7 +414,8 @@ export function TransfersPage() {
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
   const [dir, setDir] = useState<Dir>('all')
-  const [status, setStatus] = useState('')
+  // Lọc nhiều điều kiện: trạng thái đánh dấu nhiều (như KiotViet); trống = mọi trạng thái.
+  const [status, setStatus] = useState<string[]>([])
   const [q, setQ] = useState(params.get('q') ?? '')
   const [pending, setPending] = useState<{ incoming: number; discrepancy: number; overdue: number } | null>(
     null,
@@ -421,7 +423,7 @@ export function TransfersPage() {
   const open = params.get('open')
   // H11 (KV-062): lọc tình trạng nhận (khớp / có lệch), người tạo, ngày theo ngày chuyển / ngày nhận.
   const [match, setMatch] = useState('')
-  const [createdBy, setCreatedBy] = useState('')
+  const [createdBy, setCreatedBy] = useState<string[]>([])
   const [dateBy, setDateBy] = useState<'sent' | 'received'>('sent')
   const users = useBranchUsers()
   const page = usePage<TransferListItem>(
@@ -430,14 +432,14 @@ export function TransfersPage() {
         direction: dir,
         from: q ? undefined : range.from,
         to: q ? undefined : range.to,
-        status,
+        status: status.join(',') || undefined,
         q,
         ...(match ? { discrepancy: match } : {}),
-        ...(createdBy ? { createdBy } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
         ...(dateBy === 'received' ? { dateBy } : {}),
         cursor,
       }),
-    [range.from, range.to, dir, status, q, match, createdBy, dateBy, s.branchId],
+    [range.from, range.to, dir, status.join(','), q, match, createdBy.join(','), dateBy, s.branchId],
   )
   useEffect(() => {
     void api
@@ -506,18 +508,17 @@ export function TransfersPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'DRAFT', label: 'Phiếu tạm' },
+                { value: 'IN_TRANSIT', label: 'Đang chuyển' },
+                { value: 'RECEIVED', label: 'Đã nhận' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Mọi trạng thái</option>
-              <option value="DRAFT">Phiếu tạm</option>
-              <option value="IN_TRANSIT">Đang chuyển</option>
-              <option value="RECEIVED">Đã nhận</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
+              onChange={setStatus}
+            />
             <select
               className="k-select"
               aria-label="Tình trạng nhận hàng"
@@ -528,7 +529,7 @@ export function TransfersPage() {
               <option value="false">Khớp</option>
               <option value="true">Không khớp (có báo lệch)</option>
             </select>
-            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
           </>
         }
         columns={[

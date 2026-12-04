@@ -15,6 +15,7 @@ import type {
   VoucherDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -578,15 +579,25 @@ export function PromotionsPage() {
   const [rows, setRows] = useState<PromotionDto[]>([])
   const [err, setErr] = useState<unknown>(null)
   const [status, setStatus] = useState('ACTIVE')
+  // Lọc nhiều điều kiện (như KiotViet): hiệu lực, hình thức (chọn nhiều), tìm mã / tên.
+  const [validity, setValidity] = useState('')
+  const [kinds, setKinds] = useState<string[]>([])
+  const [q, setQ] = useState('')
   const [form, setForm] = useState<{ promo: PromotionDto | null } | null>(null)
   const load = () =>
     api
-      .get<{ items: PromotionDto[] }>('/api/v1/promotions', status ? { status } : {})
+      .get<{ items: PromotionDto[] }>('/api/v1/promotions', {
+        ...(status ? { status } : {}),
+        ...(validity ? { validity } : {}),
+        ...(kinds.length ? { kind: kinds.join(',') } : {}),
+        ...(q.trim() ? { q: q.trim() } : {}),
+      })
       .then((r) => setRows(r.items))
       .catch(setErr)
   useEffect(() => {
-    void load()
-  }, [status, s.branchId])
+    const t = setTimeout(() => void load(), 200)
+    return () => clearTimeout(t)
+  }, [status, validity, kinds.join(','), q, s.branchId])
   const now = Date.now()
   return (
     <div className="k-page">
@@ -615,6 +626,34 @@ export function PromotionsPage() {
       <ErrorBanner error={err} />
       <DataTable
         id="promotions"
+        toolbar={
+          <>
+            <input
+              className="k-input"
+              style={{ width: 220 }}
+              placeholder="Tìm mã, tên chương trình"
+              aria-label="Tìm khuyến mại"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <select
+              className="k-select"
+              aria-label="Hiệu lực"
+              value={validity}
+              onChange={(e) => setValidity(e.target.value)}
+            >
+              <option value="">Hiệu lực: tất cả</option>
+              <option value="valid">Còn hiệu lực</option>
+              <option value="expired">Hết hiệu lực</option>
+            </select>
+            <MultiSelect
+              label="Hình thức"
+              options={Object.entries(KIND_LABEL).map(([k, v]) => ({ value: k, label: v }))}
+              value={kinds}
+              onChange={setKinds}
+            />
+          </>
+        }
         rows={rows}
         rowKey={(p) => p.id}
         onRowClick={(p) => s.can('marketing.promotion.manage') && setForm({ promo: p })}

@@ -18,7 +18,7 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { PartnerDirectory } from '../partners'
-import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import { type AuthContext, POSTING_ENGINE, SettingsService, idList } from '../platform'
 import { type PurchaseReturnDoc, purchaseReturnDebtChange, purchaseReturnHandler } from './return.handler'
 
 export interface PurchaseReturnInput {
@@ -404,10 +404,10 @@ export class PurchaseReturnsService implements OnModuleInit {
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
          AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR pr.code ILIKE '%' || $5 || '%')
-         AND ($6::uuid IS NULL OR r.supplier_id = $6)
+         AND ($6::uuid[] IS NULL OR r.supplier_id = ANY($6))
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid IS NULL OR r.created_by = $9)
-         AND ($10::uuid IS NULL OR r.returned_by = $10)
+         AND ($9::uuid[] IS NULL OR r.created_by = ANY($9))
+         AND ($10::uuid[] IS NULL OR r.returned_by = ANY($10))
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -415,11 +415,11 @@ export class PurchaseReturnsService implements OnModuleInit {
         q.to ?? null,
         q.status || null,
         q.q || null,
-        q.supplierId ?? null,
+        idList(q.supplierId),
         q.cursor ?? null,
         limit + 1,
-        q.createdBy ?? null,
-        q.returnedBy ?? null,
+        idList(q.createdBy),
+        idList(q.returnedBy),
       ],
     )
     const rows = r.rows.slice(0, limit)

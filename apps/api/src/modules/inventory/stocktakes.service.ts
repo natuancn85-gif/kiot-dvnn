@@ -10,7 +10,7 @@ import { type Decimal, toD, unitCost } from '@kiot/domain-core'
 import { type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { CatalogQuery } from '../catalog'
-import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes } from '../platform'
+import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes, idList } from '../platform'
 import { detId, meta, need, prior, requireWarehouse, s } from './common'
 import { type StocktakeDoc, type StocktakeDocLine, stocktakeHandler } from './stocktake.handler'
 
@@ -709,9 +709,9 @@ export class StocktakesService implements OnModuleInit {
          AND ($5::text IS NULL OR k.code ILIKE '%' || $5 || '%' OR k.note ILIKE '%' || $5 || '%'
               OR EXISTS (SELECT 1 FROM stocktake_lines l JOIN products p ON p.id = l.product_id
                          WHERE l.stocktake_id = k.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
-         AND ($6::uuid IS NULL OR k.warehouse_id = $6)
+         AND ($6::uuid[] IS NULL OR k.warehouse_id = ANY($6))
          AND ($7::text IS NULL OR (k.txn_time, k.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid IS NULL OR k.created_by = $9)
+         AND ($9::uuid[] IS NULL OR k.created_by = ANY($9))
        ORDER BY k.txn_time DESC, k.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -719,10 +719,10 @@ export class StocktakesService implements OnModuleInit {
         q.to ?? null,
         q.status || null,
         q.q || null,
-        q.warehouseId ?? null,
+        idList(q.warehouseId),
         q.cursor ?? null,
         limit + 1,
-        q.createdBy ?? null,
+        idList(q.createdBy),
       ],
     )
     const showCost = a.permissions.has('cost.view')

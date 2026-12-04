@@ -16,6 +16,7 @@ import {
   decodeCursor,
   encodeCursor,
   newId,
+  idList,
   pageLimit,
   type Page,
 } from '../platform'
@@ -306,6 +307,8 @@ export class ProductsService {
       createdTo?: string
       /** Vòng 5 (KV-019): bán trực tiếp có / không. */
       allowsSale?: boolean
+      /** Lọc nhiều điều kiện (KV-057): vị trí (kệ) ở chi nhánh đang làm — 1 hoặc nhiều id. */
+      shelfId?: string
       /** Vòng 5 (KV-020): sắp xếp — `code` (mặc định), `name`, `price`, `created`; tiền tố `-` = giảm dần. */
       sort?: string
       /** Vòng 5 (KV-021): trả `total` (số hàng theo bộ lọc) ở trang đầu. */
@@ -325,27 +328,31 @@ export class ProductsService {
     const stockFilter = q.stock && a.branchId ? q.stock : undefined
     const where = `WHERE p.deleted_at IS NULL AND ($1::bool OR p.master_unit_id IS NULL)
            AND ($2::text IS NULL OR ${productMatchSql('p', '$2')})
-           AND ($3::uuid IS NULL OR p.category_id IN (
-                 WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = $3 UNION ALL SELECT c2.id FROM categories c2 JOIN t ON c2.parent_id = t.id)
+           AND ($3::uuid[] IS NULL OR p.category_id IN (
+                 WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = ANY($3) UNION ALL SELECT c2.id FROM categories c2 JOIN t ON c2.parent_id = t.id)
                  SELECT id FROM t))
-           AND ($4::uuid IS NULL OR p.brand_id = $4) AND ($5::text IS NULL OR p.type = $5)
+           AND ($4::uuid[] IS NULL OR p.brand_id = ANY($4)) AND ($5::text[] IS NULL OR p.type = ANY($5))
            AND ($6::text IS NULL OR $6 = 'ALL' OR p.status = $6)
-           AND ($7::uuid IS NULL OR EXISTS (SELECT 1 FROM purchase_receipt_lines rl JOIN purchase_receipts r ON r.id = rl.receipt_id
-                 WHERE r.supplier_id = $7 AND r.status = 'COMPLETED' AND rl.base_product_id = COALESCE(p.master_unit_id, p.id)))
+           AND ($7::uuid[] IS NULL OR EXISTS (SELECT 1 FROM purchase_receipt_lines rl JOIN purchase_receipts r ON r.id = rl.receipt_id
+                 WHERE r.supplier_id = ANY($7) AND r.status = 'COMPLETED' AND rl.base_product_id = COALESCE(p.master_unit_id, p.id)))
            AND ($8::date IS NULL OR (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $8)
            AND ($9::date IS NULL OR (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $9)
-           AND ($10::bool IS NULL OR p.allows_sale = $10)`
+           AND ($10::bool IS NULL OR p.allows_sale = $10)
+           AND ($11::uuid[] IS NULL OR EXISTS (SELECT 1 FROM product_shelves sh WHERE sh.shelf_id = ANY($11)
+                 AND sh.branch_id = $12 AND sh.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))))`
     const params: unknown[] = [
       q.includeUnits ?? false,
       term,
-      q.categoryId ?? null,
-      q.brandId ?? null,
-      q.type ?? null,
+      idList(q.categoryId),
+      idList(q.brandId),
+      idList(q.type),
       q.status ?? 'ACTIVE',
-      q.supplierId ?? null,
+      idList(q.supplierId),
       q.createdFrom ?? null,
       q.createdTo ?? null,
       q.allowsSale ?? null,
+      idList(q.shelfId),
+      a.branchId ?? null,
     ]
     if (term) return this.listRanked(a, q, where, params, sort.expr, desc, limit, stockFilter)
     const cmp = desc ? '<' : '>'
@@ -360,8 +367,8 @@ export class ProductsService {
       const r = await this.pool.query(
         `SELECT ${COLS}, (${sort.expr})::text AS sort_v ${FROM}
          ${where}
-           AND ($11::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($11::${sort.type}, $12::text))
-         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $13`,
+           AND ($13::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($13::${sort.type}, $14::text))
+         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $15`,
         [...params, after?.v ?? null, after?.code ?? null, limit + 1],
       )
       const page = r.rows.map(toDto)

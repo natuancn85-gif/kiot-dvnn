@@ -21,6 +21,7 @@ import {
   SettingsService,
   checkDraftVersion,
   draftUpdatedAt,
+  idList,
 } from '../platform'
 import { detId, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import {
@@ -558,7 +559,7 @@ export class TransfersService implements OnModuleInit {
               AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $3)
          AND ($4::date IS NULL OR (CASE WHEN $11::text = 'received' THEN t.received_at ELSE t.txn_time END
               AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $4)
-         AND ($10::uuid IS NULL OR t.created_by = $10)
+         AND ($10::uuid[] IS NULL OR t.created_by = ANY($10))
          AND ($5::text IS NULL OR t.status = ANY(string_to_array($5, ',')))
          AND ($6::text IS NULL OR t.code ILIKE '%' || $6 || '%' OR t.note ILIKE '%' || $6 || '%'
               OR EXISTS (SELECT 1 FROM transfer_lines l JOIN products p ON p.id = l.product_id
@@ -576,7 +577,7 @@ export class TransfersService implements OnModuleInit {
         q.discrepancy ?? null,
         q.cursor ?? null,
         limit + 1,
-        q.createdBy ?? null,
+        idList(q.createdBy),
         q.dateBy ?? 'sent',
       ],
     )

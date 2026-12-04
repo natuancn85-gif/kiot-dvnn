@@ -45,7 +45,8 @@ test('hàng hóa: số dòng / trang, thao tác hàng loạt; lịch sử thao t
   await page.getByLabel('Số dòng mỗi trang').selectOption('50')
 
   await page.goto('/settings/audit-logs')
-  await page.getByLabel('Đối tượng').selectOption('product')
+  await page.getByLabel('Tính năng').click()
+  await page.getByRole('checkbox', { name: 'Hàng hóa', exact: true }).check()
   await expect(page.getByTestId('audit-detail').first()).toContainText('Sửa hàng hóa')
   await expect(page.getByRole('columnheader', { name: 'Nhân viên' })).toBeVisible()
 })

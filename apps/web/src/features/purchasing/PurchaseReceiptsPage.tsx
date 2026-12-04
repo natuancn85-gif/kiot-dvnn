@@ -9,6 +9,7 @@ import type {
   ReceiptVersionsDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -32,6 +33,7 @@ import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { UserMultiSelect } from '../../lib/use-branch-users'
 import { CostTypesDialog } from './CostTypesDialog'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
@@ -389,14 +391,15 @@ export function PurchaseReceiptsPage() {
     from: new URLSearchParams(window.location.search).get('q') ? '2020-01-01' : today.slice(0, 8) + '01',
     to: today,
   }))
-  const [status, setStatus] = useState('DRAFT,COMPLETED')
+  // Lọc nhiều điều kiện: trạng thái đánh dấu nhiều (như KiotViet); trống = mọi trạng thái.
+  const [status, setStatus] = useState<string[]>(['DRAFT', 'COMPLETED'])
   // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   const [costTypes, setCostTypes] = useState(false)
   // Vòng 6 (KV-034): lọc người tạo, người nhập, số hóa đơn đầu vào.
-  const [createdBy, setCreatedBy] = useState('')
-  const [receivedBy, setReceivedBy] = useState('')
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [receivedBy, setReceivedBy] = useState<string[]>([])
   const [invoiceNo, setInvoiceNo] = useState('')
   const [users, setUsers] = useState<{ id: string; displayName: string }[]>([])
   useEffect(() => {
@@ -410,14 +413,23 @@ export function PurchaseReceiptsPage() {
       api.get<Page<PurchaseReceiptListItemDto>>('/api/v1/purchasing/purchase-receipts', {
         from: range.from,
         to: range.to,
-        status,
+        status: status.join(',') || undefined,
         q,
-        ...(createdBy ? { createdBy } : {}),
-        ...(receivedBy ? { receivedBy } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
+        ...(receivedBy.length ? { receivedBy: receivedBy.join(',') } : {}),
         ...(invoiceNo.trim() ? { supplierInvoiceNo: invoiceNo.trim() } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, createdBy, receivedBy, invoiceNo, s.branchId],
+    [
+      range.from,
+      range.to,
+      status.join(','),
+      q,
+      createdBy.join(','),
+      receivedBy.join(','),
+      invoiceNo,
+      s.branchId,
+    ],
   )
   const sums = page.sums
   return (
@@ -460,44 +472,18 @@ export function PurchaseReceiptsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'DRAFT', label: 'Phiếu tạm' },
+                { value: 'COMPLETED', label: 'Đã nhập hàng' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="DRAFT,COMPLETED">Phiếu tạm + đã nhập</option>
-              <option value="DRAFT">Phiếu tạm</option>
-              <option value="COMPLETED">Đã nhập hàng</option>
-              <option value="CANCELLED">Đã hủy</option>
-              <option value="DRAFT,COMPLETED,CANCELLED">Tất cả</option>
-            </select>
-            <select
-              className="k-select"
-              aria-label="Người tạo"
-              value={createdBy}
-              onChange={(e) => setCreatedBy(e.target.value)}
-            >
-              <option value="">Người tạo: tất cả</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.displayName}
-                </option>
-              ))}
-            </select>
-            <select
-              className="k-select"
-              aria-label="Người nhập"
-              value={receivedBy}
-              onChange={(e) => setReceivedBy(e.target.value)}
-            >
-              <option value="">Người nhập: tất cả</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.displayName}
-                </option>
-              ))}
-            </select>
+              onChange={setStatus}
+            />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserMultiSelect label="Người nhập" users={users} value={receivedBy} onChange={setReceivedBy} />
             <input
               className="k-input"
               style={{ width: 170 }}

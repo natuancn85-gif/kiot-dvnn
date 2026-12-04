@@ -99,6 +99,39 @@ export function IsUuidStr(vo?: ValidationOptions) {
   return Matches(UUID_RE, { message: '$property phải là UUID', ...vo })
 }
 
+/**
+ * Bộ lọc chọn nhiều (lọc nhiều điều kiện): 1 hoặc nhiều UUID cách dấu phẩy (tối đa 100). Một UUID đơn vẫn hợp lệ
+ * nên lời gọi cũ không đổi. Đọc ra mảng bằng `idList()`.
+ */
+export function IsUuidList(vo?: ValidationOptions) {
+  return Matches(UUID_LIST_RE, { message: '$property phải là UUID (nhiều giá trị cách dấu phẩy)', ...vo })
+}
+
+/** Bộ lọc chọn nhiều giá trị trong danh sách cho trước (vd. phương thức thanh toán), cách dấu phẩy. */
+export function IsInList(values: readonly string[], vo?: ValidationOptions) {
+  const one = values.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  return Matches(new RegExp(`^(${one})(,(${one})){0,${values.length - 1}}$`), {
+    message: `$property phải là một hoặc nhiều giá trị: ${values.join(', ')}`,
+    ...vo,
+  })
+}
+
+const UUID_LIST_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,99}$/i
+
+/** "a,b,c" → ['a','b','c'] (bỏ trùng, bỏ rỗng); trống → null (không lọc). Dùng làm tham số `= ANY($n)` trong SQL. */
+export function idList(v: string | null | undefined): string[] | null {
+  const xs = [
+    ...new Set(
+      (v ?? '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ]
+  return xs.length ? xs : null
+}
+
 /** Kiểm :id trên đường dẫn (UUID mọi phiên bản, kể cả v7). */
 @Injectable()
 export class UuidPipe implements PipeTransform<string, string> {

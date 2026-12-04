@@ -19,6 +19,7 @@ export * from './search'
 export * from './document'
 export * from './hotkeys'
 export * from './print'
+export * from './multi-select'
 
 /** @deprecated S02 — giữ cho trang cũ. */
 export function AppTitle({ text }: { text: string }) {

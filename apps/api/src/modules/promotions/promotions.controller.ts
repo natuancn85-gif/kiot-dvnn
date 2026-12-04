@@ -22,6 +22,7 @@ import {
   type AuthContext,
   CurrentAuth,
   IsDecimalString,
+  IsInList,
   IsUuidStr,
   RequirePermission,
   UuidPipe,
@@ -90,6 +91,16 @@ class ListQuery {
   @IsIn(['ACTIVE', 'INACTIVE'])
   status?: string
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
+  @ApiPropertyOptional({ enum: ['valid', 'expired'], description: 'Hiệu lực: còn / hết hiệu lực' })
+  @IsOptional()
+  @IsIn(['valid', 'expired'])
+  validity?: string
+  @ApiPropertyOptional({
+    description: 'Hình thức — 1 hoặc nhiều: INVOICE_DISCOUNT, INVOICE_GIFT, PRODUCT_DISCOUNT, BUY_GET',
+  })
+  @IsOptional()
+  @IsInList(['INVOICE_DISCOUNT', 'INVOICE_GIFT', 'PRODUCT_DISCOUNT', 'BUY_GET'])
+  kind?: string
 }
 class CheckQuery {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(30) code!: string

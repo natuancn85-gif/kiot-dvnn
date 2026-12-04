@@ -18,6 +18,7 @@ import {
   type DateRange,
   ErrorBanner,
   Modal,
+  MultiSelect,
   PageHeader,
   formatDateTime,
   formatMoney,
@@ -25,6 +26,7 @@ import {
   downloadText,
   errorText,
   invoicePrintData,
+  multiParam,
   toCsv,
   useToast,
 } from '@kiot/ui'
@@ -34,6 +36,7 @@ import { openPos, usePosUrl } from '../../lib/pos-link'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
+import { usePriceBookOptions } from '../../lib/filter-options'
 import { INVOICE_STATUS, type InvoiceDetail, type InvoiceListItem, METHOD } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
@@ -462,12 +465,23 @@ export function InvoicesPage() {
     from: fromLink ? '2020-01-01' : today.slice(0, 8) + '01',
     to: today,
   }))
-  const [status, setStatus] = useState(() => (fromLink ? '' : 'COMPLETED'))
+  // Lọc nhiều điều kiện (như KiotViet): trạng thái đánh dấu nhiều; trống = mọi trạng thái.
+  const [status, setStatus] = useState<string[]>(() => (fromLink ? [] : ['COMPLETED']))
   // Mở từ thẻ kho (S14): ?q=<mã chứng từ>.
   const [q, setQ] = useState(() => fromLink ?? '')
-  const [f, setF] = useState({ soldBy: '', createdBy: '', saleChannelId: '', method: '', returned: '' })
-  const setFilter = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
+  const [returned, setReturned] = useState('')
+  const [f, setF] = useState<
+    Record<'soldBy' | 'createdBy' | 'saleChannelId' | 'method' | 'priceBookId', string[]>
+  >({
+    soldBy: [],
+    createdBy: [],
+    saleChannelId: [],
+    method: [],
+    priceBookId: [],
+  })
+  const setFilter = (k: keyof typeof f, v: string[]) => setF((x) => ({ ...x, [k]: v }))
   const { sellers, channels } = useLookups(s.branchId)
+  const books = usePriceBookOptions()
   // Vòng 7 (KV-026): chọn nhiều chi nhánh; trống = chi nhánh đang làm.
   const [branchIds, setBranchIds] = useState<string[]>([])
   const multi = branchIds.length > 0 && !(branchIds.length === 1 && branchIds[0] === s.branchId)
@@ -519,13 +533,14 @@ export function InvoicesPage() {
       api.get<Page<InvoiceListItem>>('/api/v1/sales/invoices', {
         from: range.from,
         to: range.to,
-        status,
+        status: multiParam(status),
         q,
-        ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)),
+        ...(returned ? { returned } : {}),
+        ...Object.fromEntries(Object.entries(f).flatMap(([k, v]) => (v.length ? [[k, v.join(',')]] : []))),
         ...(branchIds.length ? { branchIds: branchIds.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, f, s.branchId, branchIds.join(',')],
+    [range.from, range.to, status.join(','), returned, f, q, s.branchId, branchIds.join(',')],
   )
   const sums = page.sums
   return (
@@ -566,83 +581,62 @@ export function InvoicesPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'COMPLETED', label: 'Hoàn thành' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="COMPLETED">Hoàn thành</option>
-              <option value="CANCELLED">Đã hủy</option>
-              <option value="COMPLETED,CANCELLED">Tất cả</option>
-            </select>
+              onChange={setStatus}
+            />
             <select
               className="k-select"
               aria-label="Trả hàng"
-              value={f.returned}
-              onChange={(e) => setFilter('returned', e.target.value)}
+              value={returned}
+              onChange={(e) => setReturned(e.target.value)}
             >
               <option value="">Trả hàng: tất cả</option>
               <option value="no">Không trả hàng</option>
               <option value="yes">Có trả hàng</option>
             </select>
-            <select
-              className="k-select"
-              aria-label="Phương thức thanh toán"
+            <MultiSelect
+              label="Thanh toán"
+              options={Object.entries(METHOD).map(([k, v]) => ({ value: k, label: v }))}
               value={f.method}
-              onChange={(e) => setFilter('method', e.target.value)}
-            >
-              <option value="">Thanh toán: tất cả</option>
-              {Object.entries(METHOD).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setFilter('method', v)}
+            />
             {sellers.length > 0 && (
               <>
-                <select
-                  className="k-select"
-                  aria-label="Người bán"
+                <MultiSelect
+                  label="Người bán"
+                  options={sellers.map((x) => ({ value: x.id, label: x.name }))}
                   value={f.soldBy}
-                  onChange={(e) => setFilter('soldBy', e.target.value)}
-                >
-                  <option value="">Người bán: tất cả</option>
-                  {sellers.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="k-select"
-                  aria-label="Người tạo"
+                  onChange={(v) => setFilter('soldBy', v)}
+                />
+                <MultiSelect
+                  label="Người tạo"
+                  options={sellers.map((x) => ({ value: x.id, label: x.name }))}
                   value={f.createdBy}
-                  onChange={(e) => setFilter('createdBy', e.target.value)}
-                >
-                  <option value="">Người tạo: tất cả</option>
-                  {sellers.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setFilter('createdBy', v)}
+                />
               </>
             )}
+            {books.length > 1 && (
+              <MultiSelect
+                label="Bảng giá"
+                options={books}
+                value={f.priceBookId}
+                onChange={(v) => setFilter('priceBookId', v)}
+              />
+            )}
             {channels.length > 0 && (
-              <select
-                className="k-select"
-                aria-label="Kênh bán"
+              <MultiSelect
+                label="Kênh bán"
+                options={channels.map((x) => ({ value: x.id, label: x.name }))}
                 value={f.saleChannelId}
-                onChange={(e) => setFilter('saleChannelId', e.target.value)}
-              >
-                <option value="">Kênh bán: tất cả</option>
-                {channels.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setFilter('saleChannelId', v)}
+              />
             )}
           </>
         }

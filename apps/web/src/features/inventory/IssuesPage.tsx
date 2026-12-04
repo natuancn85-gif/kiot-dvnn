@@ -8,6 +8,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import type { Page, PostResultDto, ProductLookupDto, WarehouseDto } from '@kiot/api-client'
 import { businessDate, money, toD } from '@kiot/domain-core'
 import {
+  MultiSelect,
   Button,
   ConfirmDialog,
   DataTable,
@@ -32,7 +33,7 @@ import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
-import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import type { BranchUser, IssueDetail, IssueKind, IssueListItem, NamedItem } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
@@ -246,25 +247,48 @@ export function IssueListPage({ kind }: { kind: IssueKind }) {
   const [params, setParams] = useSearchParams()
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
-  const [status, setStatus] = useState('')
+  // Lọc nhiều điều kiện như KiotViet: trạng thái, lý do / loại xuất, người tạo, người xuất (nội bộ: người nhận) — chọn nhiều.
+  const [status, setStatus] = useState<string[]>([])
+  const [catIds, setCatIds] = useState<string[]>([])
+  const [receivers, setReceivers] = useState<string[]>([])
+  const [cats, setCats] = useState<NamedItem[]>([])
+  useEffect(() => {
+    void api
+      .get<{ items: NamedItem[] }>(c.cats)
+      .then((r) => setCats(r.items))
+      .catch(() => setCats([]))
+  }, [kind])
   const [q, setQ] = useState(params.get('q') ?? '')
   const open = params.get('open')
   // H11 (KV-059): lọc người tạo, người xuất.
-  const [createdBy, setCreatedBy] = useState('')
-  const [handledBy, setHandledBy] = useState('')
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [handledBy, setHandledBy] = useState<string[]>([])
   const users = useBranchUsers()
   const page = usePage<IssueListItem>(
     (cursor) =>
       api.get<Page<IssueListItem>>(c.api, {
         from: open || params.get('q') ? undefined : range.from,
         to: open || params.get('q') ? undefined : range.to,
-        status,
+        status: status.join(',') || undefined,
         q,
-        ...(createdBy ? { createdBy } : {}),
-        ...(handledBy ? { handledBy } : {}),
+        ...(catIds.length ? { categoryId: catIds.join(',') } : {}),
+        ...(kind === 'XD' && receivers.length ? { receiverUserId: receivers.join(',') } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
+        ...(handledBy.length ? { handledBy: handledBy.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, status, q, createdBy, handledBy, s.branchId, kind],
+    [
+      range.from,
+      range.to,
+      status.join(','),
+      catIds.join(','),
+      receivers.join(','),
+      q,
+      createdBy.join(','),
+      handledBy.join(','),
+      s.branchId,
+      kind,
+    ],
   )
   const showCost = s.can('cost.view')
   return (
@@ -302,19 +326,29 @@ export function IssueListPage({ kind }: { kind: IssueKind }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'DRAFT', label: 'Phiếu tạm' },
+                { value: 'COMPLETED', label: 'Hoàn thành' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Mọi trạng thái</option>
-              <option value="DRAFT">Phiếu tạm</option>
-              <option value="COMPLETED">Hoàn thành</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
-            <UserSelect label={c.handler} users={users} value={handledBy} onChange={setHandledBy} />
+              onChange={setStatus}
+            />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserMultiSelect label={c.handler} users={users} value={handledBy} onChange={setHandledBy} />
+            {cats.length > 0 && (
+              <MultiSelect
+                label={c.catLabel}
+                options={cats.map((x) => ({ value: x.id, label: x.name }))}
+                value={catIds}
+                onChange={setCatIds}
+              />
+            )}
+            {kind === 'XD' && (
+              <UserMultiSelect label="Người nhận" users={users} value={receivers} onChange={setReceivers} />
+            )}
           </>
         }
         columns={[

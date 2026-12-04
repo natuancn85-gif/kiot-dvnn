@@ -24,6 +24,7 @@ import {
 import { api } from '../../lib/api'
 import { PrintButton } from '../../lib/print'
 import { useSession } from '../../lib/session'
+import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { METHOD, SHIFT_KIND, type ShiftDetail, type ShiftListItem } from './types'
 
@@ -203,6 +204,9 @@ export function ShiftsPage() {
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: today.slice(0, 8) + '01', to: today })
   const [status, setStatus] = useState('')
+  // Lọc theo nhân viên (chỉ hiện khi có quyền xem ca của người khác — máy chủ tự giới hạn ca của mình).
+  const [userId, setUserId] = useState('')
+  const users = useBranchUsers()
   const [open, setOpen] = useState<string | null>(null)
   const page = usePage<ShiftListItem>(
     (cursor) =>
@@ -210,9 +214,10 @@ export function ShiftsPage() {
         from: range.from,
         to: range.to,
         status: status || undefined,
+        userId: userId || undefined,
         cursor,
       }),
-    [range.from, range.to, status, s.branchId],
+    [range.from, range.to, status, userId, s.branchId],
   )
   return (
     <div className="k-page">
@@ -229,6 +234,9 @@ export function ShiftsPage() {
             { value: 'CLOSED', label: 'Đã kết ca' },
           ]}
         />
+        {s.can('sales.shift.view_others') && users.length > 1 && (
+          <UserSelect label="Nhân viên" users={users} value={userId} onChange={setUserId} />
+        )}
       </div>
       <ErrorBanner error={page.error} />
       <DataTable

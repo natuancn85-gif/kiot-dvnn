@@ -34,6 +34,7 @@ import {
   POSTING_ENGINE,
   PermissionService,
   SettingsService,
+  idList,
   isUuid,
 } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
@@ -1207,17 +1208,17 @@ export class InvoicesService implements OnModuleInit {
          AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR i.status = ANY(string_to_array($4, ',')))
          AND ($5::text IS NULL OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%' OR c.phone LIKE '%' || $5 || '%')
-         AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid IS NULL OR i.sold_by = $7)
-         AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = $8))
+         AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid[] IS NULL OR i.sold_by = ANY($7))
+         AND ($8::text[] IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = ANY($8)))
          AND ($9::text IS NULL OR i.source = $9)
          AND (NOT i.branch_id = ANY($10::uuid[]) OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($13::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
                WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $13 || '%' OR pr.name ILIKE '%' || $13 || '%')))
-         AND ($14::uuid IS NULL OR i.sale_channel_id = $14)
-         AND ($15::uuid IS NULL OR i.cashier_id = $15)
+         AND ($14::uuid[] IS NULL OR i.sale_channel_id = ANY($14))
+         AND ($15::uuid[] IS NULL OR i.cashier_id = ANY($15))
          AND ($16::text IS NULL OR ($16 = 'yes') = EXISTS (SELECT 1 FROM sales_returns sr
                WHERE sr.invoice_id = i.id AND sr.status <> 'CANCELLED'))
-         AND ($17::uuid IS NULL OR i.price_book_id = $17)`
+         AND ($17::text[] IS NULL OR COALESCE(i.price_book_id::text, 'general') = ANY($17))`
     const params: unknown[] = [
       branchIds,
       q.from ?? null,
@@ -1225,17 +1226,17 @@ export class InvoicesService implements OnModuleInit {
       q.status || null,
       q.q || null,
       q.customerId ?? null,
-      q.soldBy ?? null,
-      q.method ?? null,
+      idList(q.soldBy),
+      idList(q.method),
       q.source ?? null,
       mineOnly,
       a.userId,
       null,
       q.product?.trim() || null,
-      q.saleChannelId ?? null,
-      q.createdBy ?? null,
+      idList(q.saleChannelId),
+      idList(q.createdBy),
       q.returned ?? null,
-      q.priceBookId ?? null,
+      idList(q.priceBookId?.toLowerCase()),
     ]
     const r = await this.pool.query(
       `SELECT i.id, i.code, i.status, i.txn_time, i.customer_id, c.code AS customer_code, c.name AS customer_name,

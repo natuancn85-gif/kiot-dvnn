@@ -641,13 +641,14 @@ export const CashQuery = {
       from: string
       to: string
       direction?: 'IN' | 'OUT'
-      voucherTypeId?: string
+      /** Lọc nhiều điều kiện: loại thu chi / người tạo / đối tượng nhận 1 hoặc nhiều giá trị (mảng). */
+      voucherTypeId?: string | string[]
       q?: string
       /** Vòng 6 (KV-037): trạng thái, hạch toán KQKD, người tạo, loại đối tượng nộp / nhận. */
       status?: 'COMPLETED' | 'CANCELLED'
       businessResult?: boolean
-      createdBy?: string
-      partnerType?: string
+      createdBy?: string | string[]
+      partnerType?: string | string[]
       cursor?: string
       limit?: number
     },
@@ -657,14 +658,14 @@ export const CashQuery = {
       `${VOUCHER_SELECT}
        WHERE v.fund_id = ANY($1::uuid[]) AND ($2::uuid[] IS NULL OR v.branch_id = ANY($2))
          AND v.business_date BETWEEN $3::date AND $4::date
-         AND ($5::text IS NULL OR v.direction = $5) AND ($6::uuid IS NULL OR v.voucher_type_id = $6)
+         AND ($5::text IS NULL OR v.direction = $5) AND ($6::uuid[] IS NULL OR v.voucher_type_id = ANY($6))
          AND ($7::text IS NULL OR v.code ILIKE '%' || $7 || '%' OR v.source_doc_code ILIKE '%' || $7 || '%'
               OR v.payer_payee_name ILIKE '%' || $7 || '%' OR v.note ILIKE '%' || $7 || '%')
          AND ($8::bigint IS NULL OR v.seq < $8)
          AND ($10::text IS NULL OR v.status = $10)
          AND ($11::bool IS NULL OR v.business_result = $11)
-         AND ($12::uuid IS NULL OR v.created_by = $12)
-         AND ($13::text IS NULL OR ($13 = 'OTHER' AND v.partner_type IS NULL) OR v.partner_type = $13)
+         AND ($12::uuid[] IS NULL OR v.created_by = ANY($12))
+         AND ($13::text[] IS NULL OR ('OTHER' = ANY($13) AND v.partner_type IS NULL) OR v.partner_type = ANY($13))
        ORDER BY v.seq DESC LIMIT $9`,
       [
         q.fundIds,
@@ -672,14 +673,14 @@ export const CashQuery = {
         q.from,
         q.to,
         q.direction ?? null,
-        q.voucherTypeId ?? null,
+        asList(q.voucherTypeId),
         q.q || null,
         q.cursor ?? null,
         limit + 1,
         q.status ?? null,
         q.businessResult ?? null,
-        q.createdBy ?? null,
-        q.partnerType ?? null,
+        asList(q.createdBy),
+        asList(q.partnerType),
       ],
     )
     const rows = r.rows.slice(0, limit)
@@ -688,6 +689,12 @@ export const CashQuery = {
       nextCursor: r.rows.length > limit ? (rows[rows.length - 1]!.seq as string) : null,
     }
   },
+}
+
+/** Giá trị lọc 1 hoặc nhiều → mảng cho `= ANY($n)`; trống → null (không lọc). */
+function asList(v: string | string[] | undefined): string[] | null {
+  const xs = (Array.isArray(v) ? v : (v ?? '').split(',')).map((x) => x.trim()).filter(Boolean)
+  return xs.length ? [...new Set(xs)] : null
 }
 
 export interface CashVoucherView {

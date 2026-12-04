@@ -1,5 +1,6 @@
 /** Người dùng của chi nhánh đang làm — cho bộ lọc "Người tạo" / "Người nhận" ở các danh sách chứng từ (H10). */
 import { useEffect, useState } from 'react'
+import { MultiSelect } from '@kiot/ui'
 import { api } from './api'
 import { useSession } from './session'
 
@@ -41,5 +42,27 @@ export function UserSelect({
         </option>
       ))}
     </select>
+  )
+}
+
+/** Ô lọc người dùng chọn nhiều (lọc nhiều điều kiện như KiotViet): [] = tất cả. */
+export function UserMultiSelect({
+  label,
+  users,
+  value,
+  onChange,
+}: {
+  label: string
+  users: BranchUser[]
+  value: string[]
+  onChange: (v: string[]) => void
+}) {
+  return (
+    <MultiSelect
+      label={label}
+      options={users.map((u) => ({ value: u.id, label: u.displayName }))}
+      value={value}
+      onChange={onChange}
+    />
   )
 }

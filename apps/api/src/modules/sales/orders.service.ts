@@ -10,7 +10,7 @@ import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CustomerQuery } from '../partners'
-import { AuditService, type AuthContext, POSTING_ENGINE } from '../platform'
+import { AuditService, type AuthContext, POSTING_ENGINE, idList } from '../platform'
 import { InvoicesService, type SaleLineInput, detId, nn, s } from './invoices.service'
 import { type OrderDoc, type OrderLine, insertOrderLines, orderHandler } from './order.handler'
 
@@ -371,7 +371,19 @@ export class OrdersService implements OnModuleInit {
 
   async list(
     a: AuthContext,
-    q: { status?: string; q?: string; from?: string; to?: string; customerId?: string; limit?: number },
+    q: {
+      status?: string
+      q?: string
+      from?: string
+      to?: string
+      customerId?: string
+      /** Lọc nhiều điều kiện (như KiotViet): người tạo, người nhận đặt, kênh bán, phương thức cọc — mỗi ô 1 hoặc nhiều giá trị. */
+      createdBy?: string
+      soldBy?: string
+      saleChannelId?: string
+      method?: string
+      limit?: number
+    },
   ): Promise<OrderSummaryDto[]> {
     this.need(a, 'sales.order.view')
     const where = ['o.branch_id = $1']
@@ -397,8 +409,17 @@ export class OrdersService implements OnModuleInit {
     }
     if (conds.length) where.push(`(${conds.join(' OR ')})`)
     if (q.customerId) add('o.customer_id = ?', q.customerId)
-    if (q.from) add('o.txn_time >= ?', q.from)
-    if (q.to) add('o.txn_time < ?', q.to)
+    // Ngày theo giờ Việt Nam, "đến ngày" tính trọn ngày (như các danh sách chứng từ khác).
+    if (q.from) add(`(o.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ?::date`, q.from)
+    if (q.to) add(`(o.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= ?::date`, q.to)
+    const createdBy = idList(q.createdBy)
+    if (createdBy) add('o.created_by = ANY(?::uuid[])', createdBy)
+    const soldBy = idList(q.soldBy)
+    if (soldBy) add('o.sold_by = ANY(?::uuid[])', soldBy)
+    const channels = idList(q.saleChannelId)
+    if (channels) add('o.sale_channel_id = ANY(?::uuid[])', channels)
+    const methods = idList(q.method)
+    if (methods) add('o.deposit_method = ANY(?::text[])', methods)
     if (q.q?.trim()) {
       params.push(`%${q.q.trim()}%`)
       const n = `$${params.length}`

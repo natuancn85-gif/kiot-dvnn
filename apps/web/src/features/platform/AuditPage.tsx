@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { AuditLogDto, Page } from '@kiot/api-client'
 import {
+  multiParam,
+  MultiSelect,
   DataTable,
   DateRangePicker,
   ErrorBanner,
@@ -11,6 +13,7 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ACTIONS, ENTITIES, moTaThaoTac } from './audit-text'
 
@@ -19,17 +22,21 @@ const json = (v: unknown) => (v === null || v === undefined ? '' : JSON.stringif
 export function AuditPage() {
   const s = useSession()
   const [range, setRange] = useState(todayRange())
-  const [action, setAction] = useState('')
-  const [entityType, setEntityType] = useState('')
+  // Lọc nhiều điều kiện (như KiotViet): nhân viên, tính năng, thao tác — mỗi ô chọn nhiều.
+  const [action, setAction] = useState<string[]>([])
+  const [entityType, setEntityType] = useState<string[]>([])
+  const [userIds, setUserIds] = useState<string[]>([])
+  const users = useBranchUsers()
   const page = usePage<AuditLogDto>(
     (cursor) =>
       api.get<Page<AuditLogDto>>('/api/v1/platform/audit-logs', {
         ...rangeToIso(range),
-        action,
-        entityType,
+        action: multiParam(action),
+        entityType: multiParam(entityType),
+        userId: multiParam(userIds),
         cursor,
       }),
-    [range.from, range.to, action, entityType, s.branchId],
+    [range.from, range.to, action.join(','), entityType.join(','), userIds.join(','), s.branchId],
   )
   return (
     <div className="k-page">
@@ -46,32 +53,22 @@ export function AuditPage() {
         toolbar={
           <>
             <DateRangePicker value={range} onChange={setRange} />
-            <select
-              className="k-select"
-              aria-label="Thao tác"
-              value={action}
-              onChange={(e) => setAction(e.target.value)}
-            >
-              <option value="">Mọi thao tác</option>
-              {Object.entries(ACTIONS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            <select
-              className="k-select"
-              aria-label="Đối tượng"
+            <UserMultiSelect label="Nhân viên" users={users} value={userIds} onChange={setUserIds} />
+            <MultiSelect
+              label="Tính năng"
+              options={Object.entries(ENTITIES).map(([k, v]) => ({
+                value: k,
+                label: v[0]!.toUpperCase() + v.slice(1),
+              }))}
               value={entityType}
-              onChange={(e) => setEntityType(e.target.value)}
-            >
-              <option value="">Mọi tính năng</option>
-              {Object.entries(ENTITIES).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v[0]!.toUpperCase() + v.slice(1)}
-                </option>
-              ))}
-            </select>
+              onChange={setEntityType}
+            />
+            <MultiSelect
+              label="Thao tác"
+              options={Object.entries(ACTIONS).map(([k, v]) => ({ value: k, label: v }))}
+              value={action}
+              onChange={setAction}
+            />
           </>
         }
         columns={[

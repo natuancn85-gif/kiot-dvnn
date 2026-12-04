@@ -10,6 +10,7 @@ import type {
   VoucherTypeDto,
 } from '@kiot/api-client'
 import {
+  MultiSelect,
   Badge,
   Button,
   Card,
@@ -535,8 +536,15 @@ export function CashbookPage() {
   const [direction, setDirection] = useState('')
   const [q, setQ] = useState(() => fromLink ?? '')
   // Vòng 6 (KV-037): lọc loại thu chi, trạng thái, hạch toán KQKD, người tạo, đối tượng nộp / nhận.
-  const [vf, setVf] = useState({ typeId: '', status: '', businessResult: '', createdBy: '', partnerType: '' })
+  const [vf, setVf] = useState({ status: '', businessResult: '' })
   const setV = (k: keyof typeof vf, v: string) => setVf((o) => ({ ...o, [k]: v }))
+  // Lọc nhiều điều kiện: loại thu chi, người tạo, người nộp / nhận chọn nhiều giá trị.
+  const [mf, setMf] = useState<Record<'typeId' | 'createdBy' | 'partnerType', string[]>>({
+    typeId: [],
+    createdBy: [],
+    partnerType: [],
+  })
+  const setM = (k: keyof typeof mf, v: string[]) => setMf((o) => ({ ...o, [k]: v }))
   const [users, setUsers] = useState<{ id: string; displayName: string }[]>([])
   const [funds, setFunds] = useState<FundDto[]>([])
   const [types, setTypes] = useState<VoucherTypeDto[]>([])
@@ -572,9 +580,10 @@ export function CashbookPage() {
         direction,
         q,
         ...Object.fromEntries(Object.entries(vf).filter(([, v]) => v !== '')),
+        ...Object.fromEntries(Object.entries(mf).flatMap(([k, v]) => (v.length ? [[k, v.join(',')]] : []))),
         cursor,
       }),
-    [fundId, range.from, range.to, direction, q, JSON.stringify(vf), s.branchId],
+    [fundId, range.from, range.to, direction, q, JSON.stringify(vf), JSON.stringify(mf), s.branchId],
   )
   useEffect(() => {
     void api
@@ -669,21 +678,14 @@ export function CashbookPage() {
               <option value="IN">Phiếu thu</option>
               <option value="OUT">Phiếu chi</option>
             </select>
-            <select
-              className="k-select"
-              aria-label="Loại thu chi"
-              value={vf.typeId}
-              onChange={(e) => setV('typeId', e.target.value)}
-            >
-              <option value="">Loại thu chi: tất cả</option>
-              {types
+            <MultiSelect
+              label="Loại thu chi"
+              options={types
                 .filter((t) => !direction || t.direction === direction)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.direction === 'IN' ? 'Thu' : 'Chi'}: {t.name}
-                  </option>
-                ))}
-            </select>
+                .map((t) => ({ value: t.id, label: `${t.direction === 'IN' ? 'Thu' : 'Chi'}: ${t.name}` }))}
+              value={mf.typeId}
+              onChange={(v) => setM('typeId', v)}
+            />
             <select
               className="k-select"
               aria-label="Trạng thái phiếu"
@@ -704,32 +706,18 @@ export function CashbookPage() {
               <option value="true">Có hạch toán</option>
               <option value="false">Không hạch toán</option>
             </select>
-            <select
-              className="k-select"
-              aria-label="Người tạo"
-              value={vf.createdBy}
-              onChange={(e) => setV('createdBy', e.target.value)}
-            >
-              <option value="">Người tạo: tất cả</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.displayName}
-                </option>
-              ))}
-            </select>
-            <select
-              className="k-select"
-              aria-label="Đối tượng nộp / nhận"
-              value={vf.partnerType}
-              onChange={(e) => setV('partnerType', e.target.value)}
-            >
-              <option value="">Người nộp / nhận: tất cả</option>
-              {PARTNER_TYPES.map((x) => (
-                <option key={x.value} value={x.value}>
-                  {x.label}
-                </option>
-              ))}
-            </select>
+            <MultiSelect
+              label="Người tạo"
+              options={users.map((u) => ({ value: u.id, label: u.displayName }))}
+              value={mf.createdBy}
+              onChange={(v) => setM('createdBy', v)}
+            />
+            <MultiSelect
+              label="Người nộp / nhận"
+              options={PARTNER_TYPES}
+              value={mf.partnerType}
+              onChange={(v) => setM('partnerType', v)}
+            />
           </>
         }
         columns={[

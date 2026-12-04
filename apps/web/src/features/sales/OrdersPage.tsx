@@ -21,6 +21,7 @@ import {
   ErrorBanner,
   Modal,
   MoneyInput,
+  MultiSelect,
   PageHeader,
   PriceInput,
   QtyInput,
@@ -34,8 +35,12 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { useChannelOptions, useSellerOptions } from '../../lib/filter-options'
 import { useSession } from '../../lib/session'
 import { METHOD } from './types'
+
+/** Phương thức nhận tiền cọc (khớp API đặt hàng). */
+const DEPOSIT_METHODS = ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] as const
 
 const STATE: Record<string, { label: string; tone: 'success' | 'danger' | 'warning' | 'info' }> = {
   OPEN: { label: 'Phiếu đặt', tone: 'info' },
@@ -672,6 +677,24 @@ export function OrdersPage() {
   const [statuses, setStatuses] = useState<string[]>(() => (fromLink ? [] : ['OPEN_ONLY', 'DELIVERING']))
   const status = statuses.join(',')
   const [q, setQ] = useState(() => fromLink ?? '')
+  // Lọc nhiều điều kiện như KiotViet: thời gian (trống = mọi lúc), người tạo, người nhận đặt, kênh bán, phương thức cọc.
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [soldBy, setSoldBy] = useState<string[]>([])
+  const [channelIds, setChannelIds] = useState<string[]>([])
+  const [methods, setMethods] = useState<string[]>([])
+  const sellers = useSellerOptions()
+  const channels = useChannelOptions()
+  const extra = {
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
+    ...(soldBy.length ? { soldBy: soldBy.join(',') } : {}),
+    ...(channelIds.length ? { saleChannelId: channelIds.join(',') } : {}),
+    ...(methods.length ? { method: methods.join(',') } : {}),
+  }
+  const extraKey = JSON.stringify(extra)
   const [rows, setRows] = useState<OrderSummaryDto[]>([])
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<unknown>(null)
@@ -685,6 +708,7 @@ export function OrdersPage() {
         await api.get<OrderSummaryDto[]>('/api/v1/sales/orders', {
           ...(status ? { status } : {}),
           ...(q.trim() ? { q: q.trim() } : {}),
+          ...extra,
         }),
       )
     } catch (e) {
@@ -696,7 +720,7 @@ export function OrdersPage() {
   useEffect(() => {
     const t = setTimeout(() => void reload(), 250)
     return () => clearTimeout(t)
-  }, [status, q, s.branchId])
+  }, [status, q, extraKey, s.branchId])
   return (
     <div className="k-page">
       <PageHeader
@@ -712,7 +736,7 @@ export function OrdersPage() {
         rowKey={(r) => r.id}
         onRowClick={(r) => setOpen(r.id)}
         toolbar={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <details className="k-branch-multi" data-testid="order-statuses">
               <summary className="k-select" aria-label="Trạng thái">
                 {statuses.length === 0 || statuses.length === ORDER_STATES.length
@@ -737,6 +761,40 @@ export function OrdersPage() {
               placeholder="Mã phiếu, tên / SĐT khách"
               value={q}
               onChange={setQ}
+            />
+            <input
+              className="k-input"
+              type="date"
+              aria-label="Đặt từ ngày"
+              title="Đặt từ ngày (trống = mọi lúc)"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+            <span className="k-muted">→</span>
+            <input
+              className="k-input"
+              type="date"
+              aria-label="Đặt đến ngày"
+              title="Đặt đến ngày"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => setTo(e.target.value)}
+            />
+            {sellers.length > 0 && (
+              <>
+                <MultiSelect label="Người tạo" options={sellers} value={createdBy} onChange={setCreatedBy} />
+                <MultiSelect label="Người nhận đặt" options={sellers} value={soldBy} onChange={setSoldBy} />
+              </>
+            )}
+            {channels.length > 0 && (
+              <MultiSelect label="Kênh bán" options={channels} value={channelIds} onChange={setChannelIds} />
+            )}
+            <MultiSelect
+              label="Thanh toán cọc"
+              options={DEPOSIT_METHODS.map((k) => ({ value: k, label: METHOD[k] ?? k }))}
+              value={methods}
+              onChange={setMethods}
             />
           </div>
         }

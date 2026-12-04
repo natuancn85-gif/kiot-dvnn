@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import type { FundDto, Page, PostResultDto, ProductLookupDto, SupplierDto } from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  MultiSelect,
   Badge,
   Button,
   Checkbox,
@@ -32,7 +33,7 @@ import { PrintButton } from '../../lib/print'
 import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
 import { useBranchSetting } from '../../lib/use-branch-setting'
-import { UserSelect, useBranchUsers } from '../../lib/use-branch-users'
+import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
 
@@ -236,9 +237,9 @@ export function PurchaseReturnsPage() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [open, setOpen] = useState<string | null>(null)
   // H10 (KV-061): lọc trạng thái, người tạo, người trả.
-  const [status, setStatus] = useState('')
-  const [createdBy, setCreatedBy] = useState('')
-  const [returnedBy, setReturnedBy] = useState('')
+  const [status, setStatus] = useState<string[]>([])
+  const [createdBy, setCreatedBy] = useState<string[]>([])
+  const [returnedBy, setReturnedBy] = useState<string[]>([])
   const users = useBranchUsers()
   const page = usePage<PrListItem>(
     (cursor) =>
@@ -246,12 +247,12 @@ export function PurchaseReturnsPage() {
         from: range.from,
         to: range.to,
         q,
-        ...(status ? { status } : {}),
-        ...(createdBy ? { createdBy } : {}),
-        ...(returnedBy ? { returnedBy } : {}),
+        ...(status.length ? { status: status.join(',') } : {}),
+        ...(createdBy.length ? { createdBy: createdBy.join(',') } : {}),
+        ...(returnedBy.length ? { returnedBy: returnedBy.join(',') } : {}),
         cursor,
       }),
-    [range.from, range.to, q, status, createdBy, returnedBy, s.branchId],
+    [range.from, range.to, q, status.join(','), createdBy.join(','), returnedBy.join(','), s.branchId],
   )
   return (
     <div className="k-page">
@@ -288,18 +289,17 @@ export function PurchaseReturnsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
-            <select
-              className="k-select"
-              aria-label="Trạng thái"
+            <MultiSelect
+              label="Trạng thái"
+              options={[
+                { value: 'COMPLETED', label: 'Đã trả hàng' },
+                { value: 'CANCELLED', label: 'Đã hủy' },
+              ]}
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Trạng thái: tất cả</option>
-              <option value="COMPLETED">Đã trả hàng</option>
-              <option value="CANCELLED">Đã hủy</option>
-            </select>
-            <UserSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
-            <UserSelect label="Người trả" users={users} value={returnedBy} onChange={setReturnedBy} />
+              onChange={setStatus}
+            />
+            <UserMultiSelect label="Người tạo" users={users} value={createdBy} onChange={setCreatedBy} />
+            <UserMultiSelect label="Người trả" users={users} value={returnedBy} onChange={setReturnedBy} />
           </>
         }
         columns={[
