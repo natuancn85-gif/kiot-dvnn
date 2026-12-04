@@ -364,6 +364,9 @@ export class ReturnsService implements OnModuleInit {
       }
     } else {
       // Trả nhanh: giá trả nhập tay, nhập lại theo giá vốn hiện tại; thuế theo thiết lập hiện hành (giá trả đã gồm thuế).
+      // Rà bảo mật vòng 3 (CR-047): trả không theo hóa đơn = rút tiền két không cần chứng từ bán → quyền riêng; giá trả cao
+      // hơn giá bán chung cần quyền sửa giá bán (trước đây nhập giá bao nhiêu cũng hoàn bấy nhiêu tiền mặt).
+      this.need(a, 'sales.return.without_invoice')
       const products = await CatalogQuery.getProductsForDocument(
         this.pool,
         b.lines.map((x) => x.productId ?? ''),
@@ -377,6 +380,13 @@ export class ReturnsService implements OnModuleInit {
         const q = qty(x.qty)
         if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng trả phải > 0`)
         const price = toD(nn(x.unitPrice) ?? p.basePrice)
+        if (price.isNegative())
+          throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá trả không được âm`)
+        if (price.gt(p.basePrice) && !a.isOwner && !a.permissions.has('sales.price.edit'))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `Dòng ${i + 1}: giá trả ${price.toString()} cao hơn giá bán ${toD(p.basePrice).toString()} — cần quyền sửa giá bán`,
+          )
         const gross = money(q.times(price))
         const rate = taxMode === 'NONE' ? toD(0) : p.vatRateSale !== null ? toD(p.vatRateSale) : vatDefault
         const t = splitTax(gross, rate, taxMode === 'NONE' ? 'NONE' : 'INCLUSIVE')

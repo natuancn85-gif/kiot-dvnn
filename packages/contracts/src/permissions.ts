@@ -51,6 +51,8 @@ export const PERMISSIONS = [
   /** KV-003 (chủ dự án chọn 02/12): sửa ngày giờ hóa đơn ngay lúc bán — gán được cho vai trò. */
   'sales.invoice.change_time',
   ...expand('sales.return', ['view', 'create', 'update', 'cancel']),
+  /** Rà bảo mật vòng 3 (CR-047): trả hàng không theo hóa đơn (trả nhanh, hoàn tiền mặt) — tách khỏi trả theo hóa đơn. */
+  'sales.return.without_invoice',
   // Gói 5 (CR-023): đặt hàng khách + tiền cọc.
   ...expand('sales.order', ['view', 'create', 'update', 'cancel']),
   'sales.price.edit',
@@ -197,6 +199,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'sales.price.edit': 'Sửa giá bán',
   'sales.discount.limit': 'Giảm giá',
   'sales.price_book.change': 'Đổi bảng giá',
+  'sales.return.without_invoice': 'Trả hàng không theo hóa đơn',
   'sales.seller.change': 'Đổi người bán',
   'sales.other_staff.view': 'Xem giao dịch của nhân viên khác',
   'sales.settings.manage': 'Thay đổi thiết lập',

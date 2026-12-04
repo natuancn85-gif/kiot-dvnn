@@ -22,6 +22,17 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
     to: '/reports/negative-stock',
     tone: 'warning',
   }),
+  // CR-047: hóa đơn offline có dấu hiệu gian lận (sửa giá / giảm giá vượt quyền, bảng giá không được dùng, thu ngân lạ).
+  'offline.risky': (d) => ({
+    title: `Hóa đơn offline ${str(d.code)} cần xem ngay`,
+    detail: Array.isArray(d.reasons)
+      ? (d.reasons as unknown[]).map(str).filter(Boolean).join('; ')
+      : undefined,
+    to: str(d.code)
+      ? `/reports/offline-review?q=${encodeURIComponent(str(d.code))}`
+      : '/reports/offline-review',
+    tone: 'warning',
+  }),
   'transfer.sent': (d, c) => ({
     title: `Phiếu chuyển hàng ${str(d.code)} đang chờ nhận`,
     detail: str(d.fromBranchId) ? `Từ ${c.branchName(d.fromBranchId)}` : undefined,

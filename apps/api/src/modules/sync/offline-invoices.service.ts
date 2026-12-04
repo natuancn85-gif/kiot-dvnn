@@ -17,6 +17,7 @@ import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { CustomersService, normPhone } from '../partners'
 import {
   type AuthContext,
+  NotificationService,
   POSTING_ENGINE,
   type Page,
   decodeCursor,
@@ -32,6 +33,14 @@ export const CLOCK_TOLERANCE_MS = 15 * 60_000
 /** Đồng hồ máy bị chỉnh: giờ máy trôi khác đồng hồ đơn điệu quá ngưỡng này. */
 export const CLOCK_JUMP_MS = 5 * 60_000
 /** Rà bảo mật 04/12/2026: giờ bán cũ hơn mức này (máy mất mạng lâu bất thường / lùi ngày) → "cần xem", ghi giờ nhận. */
+/** Lý do "cần xem" có thể là gian lận → báo ngay (CR-047). */
+export const RISKY_REVIEW = new Set([
+  'PRICE_EDIT_NO_PERMISSION',
+  'DISCOUNT_OVER_LIMIT',
+  'PRICE_BOOK_NOT_ALLOWED',
+  'CASHIER_UNVERIFIED',
+  'CASHIER_NOT_MEMBER',
+])
 export const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
 export interface OfflineResultItem {
@@ -85,6 +94,7 @@ export class OfflineInvoicesService {
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
     private readonly builder: OfflineInvoiceBuilder,
     private readonly customers: CustomersService,
+    private readonly notify: NotificationService,
   ) {}
 
   private async device(a: AuthContext): Promise<Device> {
@@ -252,6 +262,25 @@ export class OfflineInvoicesService {
         )
       })
       await this.touchDevice(dev.id, it.deviceSeq, it.clockOffsetMs ?? null)
+      // Rà bảo mật vòng 3 (CR-047): máy chủ không chặn được hóa đơn offline (QĐ-03) → lý do có thể là gian lận (sửa giá / giảm giá
+      // vượt quyền, bảng giá không được dùng, thu ngân lạ) thì báo NGAY cho Chủ cửa hàng + người xử lý hóa đơn offline của chi nhánh.
+      const risky = review.filter((x) => RISKY_REVIEW.has(x.code))
+      if (risky.length) {
+        const owners = (
+          await this.pool.query<{ id: string }>(
+            `SELECT id FROM users WHERE is_owner AND deleted_at IS NULL AND status = 'ACTIVE'`,
+          )
+        ).rows.map((x) => x.id)
+        await this.notify
+          .send(this.pool, {
+            template: 'offline.risky',
+            branchId: dev.branch_id,
+            permission: 'sync.offline_issue.manage',
+            userIds: owners,
+            data: { code: r.code, invoiceId: r.docId, reasons: risky.map((x) => x.message) },
+          })
+          .catch((e: unknown) => this.log.error('Không gửi được thông báo hóa đơn offline', e as Error))
+      }
       const all = [
         ...r.warnings.map((w) => ({ code: w.code, message: w.message })),
         ...review,

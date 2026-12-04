@@ -493,10 +493,13 @@ export function Sell({
     : undefined
   const bookId = useMemo(() => {
     if (!catalog || !draft) return GENERAL_PRICE_BOOK
+    // CR-047: không có quyền đổi bảng giá → chỉ bảng giá tự chọn (máy chủ cũng chỉ nhận bảng này), bỏ qua lựa chọn cũ —
+    // trừ hóa đơn từ phiếu đặt / sửa hóa đơn (giữ bảng giá của phiếu gốc, máy chủ cho phép).
+    const canBook = me.user.isOwner || perms.has('sales.price_book.change') || !!draft.order || !!draft.edit
     return pickPriceBook(
       {
-        manualId: draft.priceBookId,
-        lastUsedId: lastBook,
+        manualId: canBook ? draft.priceBookId : null,
+        lastUsedId: canBook ? lastBook : null,
         branchId,
         userId: me.user.id,
         customerGroupIds: customer?.groupIds ?? [],
@@ -504,7 +507,7 @@ export function Sell({
       },
       catalog.priceBooks,
     )
-  }, [catalog, draft, lastBook, branchId, me.user.id, customer, now])
+  }, [catalog, draft, lastBook, branchId, me.user.id, me.user.isOwner, perms, customer, now])
   const multiRows = draft ? multi[draft.id] : undefined
   const quickPay = (draft && quick[draft.id]) || { method: 'CASH' as const }
   const cashPayment = multiRows
@@ -1998,6 +2001,7 @@ export function Sell({
         <ReturnScreen
           catalog={catalog}
           online={online}
+          canQuick={me.user.isOwner || perms.has('sales.return.without_invoice')}
           onClose={() => setReturnOpen(false)}
           onDone={(code) => {
             setReturnOpen(false)
