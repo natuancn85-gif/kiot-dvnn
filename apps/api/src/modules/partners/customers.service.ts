@@ -5,9 +5,10 @@
 import { Inject, Injectable } from '@nestjs/common'
 import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
-import { toD } from '@kiot/domain-core'
+import { sheetNumber, toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import { assertPartnerDeletable } from './delete-rule'
 import {
   AuditService,
   type AuthContext,
@@ -20,6 +21,15 @@ import {
   idList,
   pageLimit,
 } from '../platform'
+
+/**
+ * Cột DATE: thư viện pg dựng Date lúc 0 giờ theo múi giờ MÁY CHỦ (chạy thật TZ=Asia/Ho_Chi_Minh) → đọc bằng giờ địa phương.
+ * `toISOString()` (giờ UTC) lùi 1 ngày (ngày sinh 20/05 hiện 19/05 — tìm thấy khi chạy e2e, CR-044).
+ */
+function localYmd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
 
 export interface CustomerInput {
   code?: string
@@ -104,7 +114,7 @@ const toDto = (x: Record<string, unknown>, st: CustomerStatsView): CustomerDto =
     phone: (x.phone as string) ?? null,
     subPhone: (x.sub_phone as string) ?? null,
     email: (x.email as string) ?? null,
-    birthDate: x.birth_date ? (x.birth_date as Date).toISOString().slice(0, 10) : null,
+    birthDate: x.birth_date ? localYmd(x.birth_date as Date) : null,
     gender: (x.gender as CustomerDto['gender']) ?? null,
     type: x.type as CustomerDto['type'],
     organization: (x.organization as string) ?? null,
@@ -485,6 +495,7 @@ export class CustomersService {
   /** Xóa = ẩn, giữ giao dịch; tên hiện "{DEL}". SĐT được giải phóng (chỉ kiểm SĐT trùng trên khách chưa xóa). */
   async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
     const c = await this.get(id, tx)
+    await assertPartnerDeletable(tx, 'CUSTOMER', id, c.code) // CR-044
     await tx.query(
       `UPDATE customers SET deleted_at = now(), status = 'INACTIVE', name = name || ' {DEL}', updated_by = $2, updated_at = now()
        WHERE id = $1`,
@@ -590,7 +601,7 @@ export class CustomersService {
       const g = (name: string) => (col(name) ? cell(r.getCell(col(name)).value) : '')
       if (!g('Tên khách hàng') && !g('Mã khách hàng')) return
       if (!g('Tên khách hàng')) errors.push({ row: n, message: 'Thiếu tên khách hàng' })
-      const limit = g('Hạn mức nợ').replace(/\./g, '')
+      const limit = (col('Hạn mức nợ') ? sheetNumber(r.getCell(col('Hạn mức nợ')).value) : null) ?? '' // CR-044
       if (limit && !/^\d+$/.test(limit)) errors.push({ row: n, message: 'Hạn mức nợ phải là số nguyên đồng' })
       const gt = g('Giới tính').toLowerCase()
       rows.push({

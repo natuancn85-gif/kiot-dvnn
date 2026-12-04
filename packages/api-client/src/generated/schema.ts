@@ -772,6 +772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/code-counters/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CodeCountersController_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/categories": {
         parameters: {
             query?: never;
@@ -4522,7 +4538,7 @@ export interface components {
             barcode?: string | null;
             name: string;
             /** @enum {string} */
-            type?: "GOODS" | "SERVICE";
+            type?: "GOODS" | "SERVICE" | "COMBO";
             categoryId: string;
             brandId?: string | null;
             /** @description Hàng cùng loại (biến thể) */
@@ -7024,6 +7040,23 @@ export interface operations {
             };
         };
     };
+    CodeCountersController_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TaxonomyController_categories: {
         parameters: {
             query?: never;
@@ -8325,7 +8358,10 @@ export interface operations {
     };
     SuppliersController_deleteGroup: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Nhóm còn NCC: phải gửi confirm=true (màn hình đã hỏi lại người dùng) — NCC thành "không nhóm" */
+                confirm?: string;
+            };
             header: {
                 /** @description Chi nhánh đang làm việc */
                 "X-Branch-Id": string;

@@ -10,3 +10,5 @@ BEGIN
   END LOOP;
 END $$;
 REVOKE DELETE ON stock_movements, partner_ledger, cash_vouchers, point_ledger FROM app_rw;
+-- CR-044: mã danh mục tự sinh nhảy bộ đếm qua mã đã có (setval) → cần UPDATE trên 4 bộ đếm mã danh mục.
+GRANT UPDATE ON SEQUENCE seq_code_sp, seq_code_cb, seq_code_kh, seq_code_ncc TO app_rw;

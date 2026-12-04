@@ -376,6 +376,11 @@ export interface PostMeta {
   txnTime?: Date
   /** S16 (CR-012): bắt buộc có ca đang mở (máy bán + thiết lập shift_required). */
   requireShift?: boolean
+  /**
+   * CR-044: băm nội dung lệnh gốc (thân HTTP) — lưu vào processed_client_events.body_hash để tầng API so khi gửi lại
+   * cùng khóa (chứng từ được dựng lại có thể khác do giá đổi nên request_hash không dùng được).
+   */
+  bodyHash?: string
 }
 export interface CancelMeta {
   clientUuid: string

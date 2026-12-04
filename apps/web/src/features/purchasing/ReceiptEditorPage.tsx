@@ -751,50 +751,78 @@ export function ReceiptEditorPage() {
               />
             )}
           </SumRow>
-          {costs.map((c) => (
-            <SumRow
-              key={c.costTypeId}
-              label={
-                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <input
-                    type="checkbox"
-                    checked={c.on}
-                    onChange={(e) =>
-                      setCosts((cs) =>
-                        cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, on: e.target.checked } : x)),
-                      )
-                    }
-                  />
-                  {c.name} {c.kind === 'OTHER' && <span className="k-muted">(bên khác)</span>}
-                </label>
-              }
-            >
-              {c.on &&
-                (c.mode === 'PCT' ? (
-                  <PercentInput
-                    style={{ width: '100%' }}
-                    aria-label={`${c.name} %`}
-                    value={c.value}
-                    onChange={(v) =>
-                      setCosts((cs) =>
-                        cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, value: v } : x)),
-                      )
-                    }
-                  />
-                ) : (
-                  <MoneyInput
-                    style={{ width: '100%' }}
-                    aria-label={c.name}
-                    value={c.value}
-                    onChange={(v) =>
-                      setCosts((cs) =>
-                        cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, value: v } : x)),
-                      )
-                    }
-                  />
-                ))}
+          {/* CR-044 (thử 100 lần — màn hình 3): chỉ hiện chi phí đang dùng; loại khác chọn ở 1 ô "+ Thêm chi phí nhập"
+              → nhiều loại chi phí không đẩy "Cần trả NCC" / nút Hoàn thành xuống dưới. */}
+          {costs.some((c) => !c.on) && (
+            <SumRow label="Chi phí nhập hàng">
+              <select
+                className="k-select"
+                aria-label="Thêm chi phí nhập"
+                style={{ width: '100%' }}
+                value=""
+                onChange={(e) => {
+                  const id = e.target.value
+                  if (id) setCosts((cs) => cs.map((x) => (x.costTypeId === id ? { ...x, on: true } : x)))
+                }}
+              >
+                <option value="">+ Thêm chi phí nhập…</option>
+                {costs
+                  .filter((c) => !c.on)
+                  .map((c) => (
+                    <option key={c.costTypeId} value={c.costTypeId}>
+                      {c.name}
+                      {c.kind === 'OTHER' ? ' (bên khác)' : ''}
+                    </option>
+                  ))}
+              </select>
             </SumRow>
-          ))}
+          )}
+          {costs
+            .filter((c) => c.on)
+            .map((c) => (
+              <SumRow
+                key={c.costTypeId}
+                label={
+                  <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={c.on}
+                      onChange={(e) =>
+                        setCosts((cs) =>
+                          cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, on: e.target.checked } : x)),
+                        )
+                      }
+                    />
+                    {c.name} {c.kind === 'OTHER' && <span className="k-muted">(bên khác)</span>}
+                  </label>
+                }
+              >
+                {c.on &&
+                  (c.mode === 'PCT' ? (
+                    <PercentInput
+                      style={{ width: '100%' }}
+                      aria-label={`${c.name} %`}
+                      value={c.value}
+                      onChange={(v) =>
+                        setCosts((cs) =>
+                          cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, value: v } : x)),
+                        )
+                      }
+                    />
+                  ) : (
+                    <MoneyInput
+                      style={{ width: '100%' }}
+                      aria-label={c.name}
+                      value={c.value}
+                      onChange={(v) =>
+                        setCosts((cs) =>
+                          cs.map((x) => (x.costTypeId === c.costTypeId ? { ...x, value: v } : x)),
+                        )
+                      }
+                    />
+                  ))}
+              </SumRow>
+            ))}
           <SumRow label={<b>Cần trả NCC</b>} testId="total-payable">
             <b>{formatMoney(t?.totalPayable ?? '0')}</b>
           </SumRow>

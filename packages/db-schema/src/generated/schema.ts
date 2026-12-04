@@ -3064,6 +3064,7 @@ export const processedClientEvents = pgTable("processed_client_events", {
 	requestHash: text("request_hash").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	processedAt: timestamp("processed_at", { withTimezone: true, mode: 'string' }),
+	bodyHash: text("body_hash"),
 }, (table) => [
 	foreignKey({
 			columns: [table.deviceId],

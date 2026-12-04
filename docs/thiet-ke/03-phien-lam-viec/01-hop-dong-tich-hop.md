@@ -163,7 +163,7 @@ engine.changeTxnTime(docType, docId, newTime: Date, meta: TimeChangeMeta): Promi
 engine.previewTxnTime(docType, docId, newTime: Date, actorId): Promise<TimeChangeInfo>         // CR-014: chạy thử rồi ROLLBACK
 type TimeChangeMeta = { clientUuid; actorId; reason? }
 type TimeChangeInfo = { docType; docId; code; oldTime; newTime; rows /* dòng sổ kho cần tính lại */; background; changedDocs: { docType; docId; code }[]; propagatedBranches: string[] }
-type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */; requireShift? /* CR-012: máy bán bắt buộc có ca */ }
+type PostMeta = { clientUuid; actorId; branchId; deviceId?; deviceSeq?; source; txnTime? /* chỉ 'offline' */; requireShift? /* CR-012: máy bán bắt buộc có ca */; bodyHash? /* CR-044: băm thân lệnh HTTP → processed_client_events.body_hash, tầng API so khi gửi lại cùng khóa */ }
 // CR-012: sau khi khóa, bộ ghi sổ hỏi ShiftProvider ca của chứng từ → saveDocument nhận `shiftId`, phiếu thu/chi ghi `cash_vouchers.shift_id`;
 // hủy: phiếu đảo thuộc ca đang mở của NGƯỜI HỦY (không bắt buộc có ca).
 type CancelMeta = { clientUuid; actorId; reason /* bắt buộc */; cancelLinkedVouchers: boolean; deviceId? }
@@ -226,6 +226,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 ### 4.5 Outbox, bất biến, hàng đợi tính lại
 - `OutboxDispatcher({ pool, sink }).runOnce()/start()` đọc bản ghi đã commit (`FOR UPDATE SKIP LOCKED`), lỗi → thử lại giãn cách; `BullMqOutboxSink(queue)` (jobId = `outbox-<id>`). Bên nhận dùng `eventId`/`dedupeKey` để chịu nhận trùng.
 - `defaultInvariants()` = bất biến 1, 3, 4, 4b (chỉ số mua của khách = Σ `customer_sale_entries` — CR-008), 5, 7 (phần tổng hợp ngày), 9; `@kiot/test-kit` thêm 4a, 5a, 6 (hóa đơn), 6a (hóa đơn ↔ sổ), 7b (doanh thu chi nhánh = Σ theo hàng), 7c (số hóa đơn / doanh thu / trả hàng theo ngày ở `posted_doc_metrics` = đếm lại từ chứng từ: +1 ngày lập, −1 ngày hủy — CR-013), 10 (combo), 12 (giá trị dòng + tổng phiếu kiểm kho / xuất hủy / xuất dùng nội bộ = sổ kho — CR-010); bộ ghi sổ thêm 11 (đã trả trên dòng gốc — CR-009); module đăng ký thêm qua `InvariantRegistry.register()`. Test gọi `assertInvariants(pool)` từ `@kiot/test-kit`.
+- CR-044: `defaultInvariants` thêm **11b** (phiếu trả còn hiệu lực trỏ chứng từ gốc đã hủy; SL đã trả phiếu nhập > SL nhập) và **4c** (`partner_ledger.balance_after` của phiếu điều chỉnh công nợ = `debt_adjustments.new_debt`). Hủy / sửa chứng từ gốc còn phiếu trả chưa hủy → bộ ghi sổ ném `DOC_HAS_ACTIVE_RETURNS` (sau khóa sổ, khóa dòng gốc FOR UPDATE); phiếu trả ghi vào dòng của chứng từ gốc đã hủy → `DOC_STATUS_INVALID`. Loại chứng từ có phiếu trả mới: thêm vào `RETURN_PARENTS` (`posting-engine/src/child-docs.ts`).
 - `enqueueCostRecalc(tx, { productId, branchId, fromTime, reason })` — gộp vào yêu cầu chưa nhận, giữ `from_time` nhỏ nhất.
 - CR-014: `defaultInvariants({ replaySample? })` thêm **9b** — bước dẫn xuất (dòng đảo, nhận chuyển) và chỉ số giá vốn của chứng từ (`cogs`, `return_cogs`, `disposal_value`, `internal_issue_value`, thừa − thiếu kiểm kho) = Σ sổ kho (dòng đảo tính bằng − dòng gốc); 9 / 9b bỏ qua cặp (hàng, chi nhánh) đang chờ tính lại. Bản lấy mẫu chạy hằng đêm ở API (`invariant_runs`).
 
@@ -268,6 +269,7 @@ StockQuery.nonZeroCount(db, warehouseId) → number            // CR-002: số h
 | `LOGIN_LOCKED` (429), `TWO_FACTOR_SETUP_REQUIRED` (403) | S21: sai mật khẩu nhiều lần — tạm khóa; Chủ cửa hàng phải bật 2FA trước |
 | `IDEMPOTENCY_KEY_REUSED` | Cùng `Idempotency-Key` nhưng nội dung khác (so `request_hash`) |
 | `DOC_STATUS_INVALID` | Thao tác không hợp với trạng thái chứng từ |
+| `DOC_HAS_ACTIVE_RETURNS` (422) | CR-044: hủy / sửa hóa đơn / phiếu nhập còn phiếu trả chưa hủy (`details.returnCodes`) |
 | `PERIOD_LOCKED` | Ngày chứng từ trước ngày khóa sổ |
 | `CANCEL_NOT_ALLOWED_AGE` | Quá tuổi chứng từ so với quyền hủy |
 | `EINVOICE_ISSUED`, `EINVOICE_PROCESSING` | Chứng từ đã/đang phát hành HĐĐT (12 §4.1) |
@@ -351,6 +353,7 @@ Gửi **sau khi commit**; bên nhận phải chịu được nhận trùng.
 ## 12. Lịch sử thay đổi
 | Bản | Ngày | Thay đổi |
 |---|---|---|
+| 17 | 04/12/2026 | CR-044: mục 4.2 `PostMeta.bodyHash`; mục 4.5 bất biến 11b, 4c + chặn hủy / sửa chứng từ gốc còn phiếu trả; mục 6 mã lỗi `DOC_HAS_ACTIVE_RETURNS` |
 | 16 | 01/12/2026 | S19: mục 2 luồng hóa đơn offline giữa sync / sales / partners / inventory (CR-015) |
 | 15 | 01/12/2026 | S18: mục 4.2 `changeTxnTime` / `previewTxnTime`, hóa đơn offline muộn tính lại ngay ≤ 500 dòng, bộ tính lại + `registerRecalcRule`, `CostRecalcWorker`; `DocumentHandler.onTimeChanged`; mục 4.5 bất biến 9b (CR-014) |
 | 14 | 01/12/2026 | S17: mục 4.5 bất biến 7c (CR-013) |

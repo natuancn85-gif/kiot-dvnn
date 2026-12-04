@@ -4,7 +4,14 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import type { FundDto, Page, PostResultDto, ProductLookupDto, SupplierDto } from '@kiot/api-client'
+import type {
+  FundDto,
+  Page,
+  PostResultDto,
+  ProductLookupDto,
+  SupplierDto,
+  WarehouseDto,
+} from '@kiot/api-client'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
   MultiSelect,
@@ -22,6 +29,7 @@ import {
   PriceInput,
   QtyInput,
   SearchSuggest,
+  SelectField,
   formatDateTime,
   formatMoney,
   formatQty,
@@ -424,8 +432,19 @@ export function PurchaseReturnEditorPage() {
   const [pv, setPv] = useState<PrPreview | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const [warehouses, setWarehouses] = useState<WarehouseDto[]>([])
+  const [whId, setWhId] = useState('')
   const key = useMemo(() => crypto.randomUUID(), [])
   useEffect(() => {
+    // CR-044 (T4): trả nhanh có ô "Kho trả", mặc định kho chính của chi nhánh.
+    void api
+      .get<{ items: WarehouseDto[] }>('/api/v1/platform/warehouses')
+      .then((r) => {
+        const ws = r.items.filter((w) => w.status === 'ACTIVE')
+        setWarehouses(ws)
+        setWhId(ws.find((w) => w.isDefault)?.id ?? ws[0]?.id ?? '')
+      })
+      .catch(() => {})
     void api
       .get<{ items: FundDto[] }>('/api/v1/cashbook/funds')
       .then((r) => {
@@ -461,7 +480,7 @@ export function PurchaseReturnEditorPage() {
     () => ({
       purchaseReceiptId: ret?.receipt.id ?? null,
       supplierId: ret ? null : (supplier?.id ?? null),
-      warehouseId: ret?.receipt.warehouseId ?? null,
+      warehouseId: ret ? ret.receipt.warehouseId : whId || null,
       lines: lines
         .filter((l) => toD(l.qty || '0').gt(0))
         .map((l) =>
@@ -482,7 +501,7 @@ export function PurchaseReturnEditorPage() {
       refundableCosts: costs || null,
       supplierPaid: paid && toD(paid).gt(0) ? { amount: paid, fundId } : null,
     }),
-    [ret, supplier, lines, costs, paid, fundId],
+    [ret, supplier, whId, lines, costs, paid, fundId],
   )
   useEffect(() => {
     setPv(null)
@@ -498,16 +517,7 @@ export function PurchaseReturnEditorPage() {
     setBusy(true)
     setErr(null)
     try {
-      const wh =
-        body.warehouseId ??
-        (
-          await api.get<{ items: { id: string; isDefault: boolean }[] }>('/api/v1/platform/warehouses')
-        ).items.find((w) => w.isDefault)?.id
-      const r = await api.command<PostResultDto>(
-        '/api/v1/purchasing/purchase-returns',
-        { ...body, warehouseId: wh },
-        key,
-      )
+      const r = await api.command<PostResultDto>('/api/v1/purchasing/purchase-returns', body, key)
       toast.success(`Đã lập phiếu ${r.code}`)
       nav('/purchase-returns')
     } catch (e) {
@@ -560,6 +570,16 @@ export function PurchaseReturnEditorPage() {
               />
             )}
           </div>
+          {warehouses.length > 1 && (
+            <div style={{ width: 220 }}>
+              <SelectField
+                label="Kho trả"
+                value={whId}
+                onChange={setWhId}
+                options={warehouses.map((w) => ({ value: w.id, label: w.name }))}
+              />
+            </div>
+          )}
           <div style={{ width: 320 }}>
             <SearchSuggest<ProductLookupDto>
               ariaLabel="Tìm hàng trả"
@@ -697,6 +717,17 @@ export function PurchaseReturnEditorPage() {
         <Button variant="primary" disabled={busy || !pv} onClick={() => void submit()}>
           Trả hàng nhập
         </Button>
+        {!pv && (
+          <span data-testid="pr-hint" style={{ textAlign: 'right', color: 'var(--k-muted)', fontSize: 13 }}>
+            {!ret && !supplier
+              ? 'Chọn nhà cung cấp'
+              : !lines.length
+                ? 'Thêm hàng cần trả'
+                : !body.lines.length
+                  ? 'Nhập SL trả'
+                  : 'Đang tính tiền trả…'}
+          </span>
+        )}
       </div>
     </div>
   )

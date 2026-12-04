@@ -627,7 +627,7 @@ function CustomerDetail({
             open={confirmDel}
             danger
             title="Xóa khách hàng"
-            message="Giao dịch cũ vẫn giữ, tên khách hiện kèm {DEL}."
+            message='Chỉ xóa được khách chưa có giao dịch và không còn nợ. Khách đã mua hàng: dùng "Ngừng hoạt động".'
             onClose={() => setConfirmDel(false)}
             onConfirm={async () => {
               setConfirmDel(false)

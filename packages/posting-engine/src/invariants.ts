@@ -2,7 +2,8 @@
  * Kiểm thử bất biến (12 §8) — chạy hằng đêm và sau mỗi bộ test tích hợp.
  * Sai lệch → trả danh sách cho quản trị; KHÔNG tự sửa.
  * Có sẵn: 1 (tồn), 3 (giá trị kho), 4 (công nợ), 5 (quỹ), 7 (phần tổng hợp ngày), 9 (chạy lại applyStockStep),
- * 9b (S18: giá trị bước dẫn xuất + chỉ số giá vốn của chứng từ khớp sổ kho — bảo đảm bộ tính lại không bỏ sót).
+ * 9b (S18: giá trị bước dẫn xuất + chỉ số giá vốn của chứng từ khớp sổ kho — bảo đảm bộ tính lại không bỏ sót),
+ * 11b, 4c (CR-044: phiếu trả trỏ chứng từ gốc còn hiệu lực, SL trả ≤ SL gốc; nợ sau điều chỉnh = số nợ mới).
  * Module sau đăng ký thêm (2 lô, 6 hóa đơn, 8 serial, 10 combo…) qua InvariantRegistry.register().
  */
 import {
@@ -201,6 +202,56 @@ export const invariant11LineReturns: InvariantCheck = {
       )),
     ]
   },
+}
+
+/**
+ * CR-044 (thử 100 lần T2/T3): sổ vẫn cân nhưng nghiệp vụ sai — chứng từ gốc đã hủy mà phiếu trả vẫn hiệu lực
+ * (hủy gốc đã đảo đủ SL → phần đã trả bị cộng / trừ 2 lần), hoặc SL đã trả vượt SL gốc.
+ */
+export const invariant11bReturnParents: InvariantCheck = {
+  id: '11b',
+  name: 'Phiếu trả còn hiệu lực chỉ trỏ chứng từ gốc còn hiệu lực; SL đã trả ≤ SL gốc',
+  async run(db) {
+    const parent = (table: string, col: string, docType: string) =>
+      rows(
+        db,
+        '11b',
+        `${docType} đã hủy nhưng còn phiếu trả hiệu lực`,
+        `SELECT DISTINCT g.code AS goc, pd.doc_type AS loai_tra, pd.code AS phieu_tra
+         FROM line_return_entries e
+         JOIN posted_documents pd ON pd.doc_type = e.doc_type AND pd.doc_id = e.doc_id AND pd.status = 'POSTED'
+         JOIN ${table} l ON l.id = e.target_line_id
+         JOIN posted_documents g ON g.doc_type = '${docType}' AND g.doc_id = l.${col} AND g.status = 'CANCELLED'
+         WHERE e.target_table = '${table}' AND e.reverses_entry_id IS NULL`,
+      )
+    return [
+      ...(await parent('invoice_lines', 'invoice_id', 'HD')),
+      ...(await parent('purchase_receipt_lines', 'receipt_id', 'PN')),
+      // invoice_lines: CSDL đã có CHECK (qty_returned <= qty).
+      ...(await rows(
+        db,
+        '11b',
+        'purchase_receipt_lines: SL đã trả vượt SL nhập',
+        `SELECT id, qty::text, qty_returned::text FROM purchase_receipt_lines WHERE qty > 0 AND qty_returned > qty`,
+      )),
+    ]
+  },
+}
+
+/** CR-044 (lỗi L1): nợ ngay sau phiếu điều chỉnh công nợ = "nợ sau điều chỉnh" ghi trên phiếu. */
+export const invariant4cDebtAdjustment: InvariantCheck = {
+  id: '4c',
+  name: 'Nợ sau phiếu điều chỉnh công nợ = số nợ mới trên phiếu',
+  run: (db) =>
+    rows(
+      db,
+      '4c',
+      'Nợ sau phiếu điều chỉnh ≠ số nợ mới',
+      `SELECT d.code, d.partner_type, d.partner_id, d.new_debt::text, l.balance_after::text
+       FROM debt_adjustments d
+       JOIN partner_ledger l ON l.doc_type = 'DCN' AND l.doc_id = d.id AND l.reverses_entry_id IS NULL
+       WHERE l.balance_after <> d.new_debt`,
+    ),
 }
 
 export const invariant5Fund: InvariantCheck = {
@@ -466,6 +517,8 @@ export const defaultInvariants = (opts: { replaySample?: number } = {}): Invaria
     .register(invariant4bCustomerSales)
     .register(invariant5Fund)
     .register(invariant11LineReturns)
+    .register(invariant11bReturnParents)
+    .register(invariant4cDebtAdjustment)
     .register(invariant7Daily)
     .register(invariant9Replay({ ...(opts.replaySample ? { sample: opts.replaySample } : {}) }))
     .register(invariant9bDerived)

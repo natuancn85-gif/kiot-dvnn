@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { DomainError, type DocSource, type OutboxEvent } from '@kiot/contracts'
 import { D, type Decimal, applyStockStep, money, qty, toD, value4 } from '@kiot/domain-core'
+import { assertReturnParentPosted } from './child-docs'
 import { allocateOldestFirst } from './debt'
 import type { EngineProviders } from './providers'
 import type { LockedSnapshot } from './snapshot'
@@ -753,4 +754,7 @@ async function writeLineReturn(tx: Tx, r: PlanLineReturn, info: DocInfo, at: Dat
         lineId: r.lineId,
       },
     )
+  // CR-044: phiếu trả mới (không phải dòng đảo khi hủy) — chứng từ gốc phải còn hiệu lực SAU khi đã khóa dòng gốc
+  // (lệnh hủy gốc chạy song song đã xong trước thì chặn tại đây).
+  if (!r.reversesEntryId) await assertReturnParentPosted(tx, r.table, r.lineId)
 }

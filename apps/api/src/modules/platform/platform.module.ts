@@ -9,7 +9,7 @@ import { BranchHooks } from './branches/branch-hooks'
 import { BranchesController } from './branches/branches.controller'
 import { BranchesService } from './branches/branches.service'
 import { ErrorFilter } from './common/error.filter'
-import { InvariantsController } from './cost/invariants.controller'
+import { CodeCountersController, InvariantsController } from './cost/invariants.controller'
 import { InvariantsService } from './cost/invariants.service'
 import { RecalcRuntime } from './cost/recalc-runtime'
 import { TxnTimeController } from './cost/txn-time.controller'
@@ -46,6 +46,7 @@ import { UsersService } from './users/users.service'
     PrintTemplatesController,
     TxnTimeController,
     InvariantsController,
+    CodeCountersController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AccessGuard },

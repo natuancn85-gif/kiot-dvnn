@@ -2,6 +2,7 @@
 /** Dựng app thật trên CSDL test đã seed (admin / quanly / thungan — mật khẩu 123456). */
 import type { INestApplication } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { PostingEngine } from '@kiot/posting-engine'
 import { createTestDb, type TestDb } from '@kiot/test-kit'
 import { seed, DEMO_PASSWORD } from '@kiot/db-schema/seed'
@@ -35,10 +36,32 @@ export interface TestApp {
   close(): Promise<void>
 }
 
-export async function bootApp(env: Record<string, string> = {}): Promise<TestApp> {
+/**
+ * `asAppRole` (CR-044): app kết nối bằng 1 tài khoản đăng nhập CHỈ có quyền `app_rw` — như khi chạy thật (kiot_app),
+ * không phải chủ CSDL — để bắt lỗi thiếu quyền (vd. setval bộ đếm mã — thử 100 lần T1). Đặt `TEST_AS_APP_ROLE=1` để
+ * mọi file test chạy theo cách này.
+ */
+export async function bootApp(
+  env: Record<string, string> = {},
+  opts: { asAppRole?: boolean } = {},
+): Promise<TestApp> {
   const t = await createTestDb()
   await seed(t.url)
-  process.env.DATABASE_URL = t.url
+  let dropRole: (() => Promise<void>) | undefined
+  if (opts.asAppRole ?? process.env.TEST_AS_APP_ROLE === '1') {
+    const role = 'kiot_app_test_' + randomUUID().replaceAll('-', '').slice(0, 10)
+    const pass = randomUUID()
+    await t.pool.query(`CREATE ROLE ${role} LOGIN PASSWORD '${pass}' IN ROLE app_rw`)
+    // Như triển khai thật: sau migrate chạy infra/scripts/quyen.sql (tooling/van-hanh/sau-migrate.ts).
+    await t.pool.query(readFileSync(new URL('../../../infra/scripts/quyen.sql', import.meta.url), 'utf8'))
+    const u = new URL(t.url)
+    u.username = role
+    u.password = pass
+    process.env.DATABASE_URL = u.toString()
+    dropRole = async () => {
+      await t.pool.query(`DROP ROLE IF EXISTS ${role}`).catch(() => {})
+    }
+  } else process.env.DATABASE_URL = t.url
   process.env.DB_POOL_MAX = '15'
   for (const [k, v] of Object.entries(env)) process.env[k] = v
   const { createApp } = await import('../src/bootstrap')
@@ -77,6 +100,7 @@ export async function bootApp(env: Record<string, string> = {}): Promise<TestApp
     ids: { b1, b2, admin: users.admin, manager: users.quanly, cashier: users.thungan, roles },
     async close() {
       await app.close()
+      await dropRole?.()
       await t.drop()
     },
   }
