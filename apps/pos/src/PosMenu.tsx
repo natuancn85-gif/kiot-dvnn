@@ -104,9 +104,12 @@ export function EndOfDayDialog({ open, onClose }: { open: boolean; onClose: () =
   const [data, setData] = useState<EndOfDay | null>(null)
   const [err, setErr] = useState<unknown>(null)
   useEffect(() => {
-    if (!open) return
-    setErr(null)
-    setData(null)
+    // Xóa số cũ khi ĐÓNG hộp: xóa lúc mở thì hộp hiện số lần trước một thoáng rồi trống trơn trong lúc tải.
+    if (!open) {
+      setErr(null)
+      setData(null)
+      return
+    }
     api.get<EndOfDay>(`/api/v1/reports/end-of-day?date=${date}`).then(setData).catch(setErr)
   }, [open, date])
   const row = (label: string, v: string, money = true) => (
