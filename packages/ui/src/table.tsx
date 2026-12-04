@@ -233,6 +233,19 @@ export function DataTable<T>(p: DataTableProps<T>) {
                 ))}
               </tr>
             )}
+            {/* CR-044 (thử 100 lần — màn hình 7): lần tải đầu hiện khung bảng mờ thay vì nền trống + vòng xoay. */}
+            {p.loading &&
+              p.rows.length === 0 &&
+              Array.from({ length: 6 }, (_, i) => (
+                <tr key={`skel-${i}`} className="k-row--skel" aria-hidden="true">
+                  {p.selectable && <td />}
+                  {visible.map((c) => (
+                    <td key={c.key}>
+                      <span className="k-skel" />
+                    </td>
+                  ))}
+                </tr>
+              ))}
             {shown.map((r) => {
               const k = p.rowKey(r)
               return (

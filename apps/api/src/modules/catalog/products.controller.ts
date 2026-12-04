@@ -63,6 +63,15 @@ import { ProductsService } from './products.service'
 const anhDir = () => resolve(process.env.ANH_DIR ?? join(process.cwd(), 'data', 'anh'))
 const IMG_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 const IMG_NAME = /^[0-9a-f-]{36}\.(jpg|png|webp)$/
+/** CR-044: loại ảnh theo NỘI DUNG tệp (byte đầu), không tin loại trình duyệt khai. */
+export function sniffImage(b: Buffer): 'jpg' | 'png' | 'webp' | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg'
+  if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'png'
+  if (b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP')
+    return 'webp'
+  return null
+}
 class ImageUrlBody {
   @ApiProperty({ type: String, nullable: true, description: 'https://… hoặc trống để bỏ ảnh' })
   @IsOptional()
@@ -99,7 +108,7 @@ class ProductDtoIn {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
     string | null
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
-  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE'] })
+  @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE', 'COMBO'] })
   @IsOptional()
   @IsIn(['GOODS', 'SERVICE', 'COMBO'])
   type?: 'GOODS' | 'SERVICE' | 'COMBO'
@@ -398,8 +407,9 @@ export class ProductsController {
     @UploadedFile() file: { buffer: Buffer; mimetype: string } | undefined,
   ) {
     if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn ảnh')
-    const ext = IMG_EXT[file.mimetype]
-    if (!ext) throw new DomainError('VALIDATION_FAILED', 'Chỉ nhận ảnh JPG, PNG hoặc WebP')
+    const ext = IMG_EXT[file.mimetype] && sniffImage(file.buffer)
+    if (!ext)
+      throw new DomainError('VALIDATION_FAILED', 'Chỉ nhận ảnh JPG, PNG hoặc WebP (tệp không phải ảnh)')
     const name = `${randomUUID()}.${ext}`
     await mkdir(anhDir(), { recursive: true })
     await writeFile(join(anhDir(), name), file.buffer)
