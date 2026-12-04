@@ -34,10 +34,12 @@ import {
 } from '@kiot/ui'
 import { businessDate } from '@kiot/domain-core'
 import { api } from '../../lib/api'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { PrintButton, usePrint } from '../../lib/print'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { DOC_NAMES } from '../reports/types'
+import { BranchTransferSendDialog, BranchTransfersDialog } from './BranchTransfers'
 import { FundsDialog } from './FundsDialog'
 
 const PARTNER_TYPES = [
@@ -94,7 +96,9 @@ function CashDocForm({
       t.direction === dir &&
       t.status === 'ACTIVE' &&
       t.systemCode !== 'FUND_TRANSFER' &&
-      t.systemCode !== 'FUND_TRANSFER_IN',
+      t.systemCode !== 'FUND_TRANSFER_IN' &&
+      t.systemCode !== 'FUND_BRANCH_OUT' &&
+      t.systemCode !== 'FUND_BRANCH_IN',
   )
   useEffect(() => {
     if (!open) return
@@ -453,6 +457,9 @@ function VoucherDetail({
           </ul>
         </>
       )}
+      {doc?.relatedDocType === 'FUND_BRANCH_TRANSFER' && (
+        <p className="k-muted">Phiếu của chuyển tiền chi nhánh — xem / hủy ở nút "Phiếu chuyển tiền".</p>
+      )}
       {!manual && !v.isReversal && (
         <p className="k-muted">Phiếu tự động từ {v.sourceDoc.code} — hủy chứng từ gốc để hủy phiếu này.</p>
       )}
@@ -469,15 +476,19 @@ function VoucherDetail({
             })
           }
         />
-        {doc && doc.status !== 'CANCELLED' && s.can('cashbook.voucher.cancel') && (
-          <Button variant="danger" onClick={() => setCancel(true)}>
-            Hủy phiếu
-          </Button>
-        )}
+        {doc &&
+          doc.status !== 'CANCELLED' &&
+          s.can('cashbook.voucher.cancel') &&
+          doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' && (
+            <Button variant="danger" onClick={() => setCancel(true)}>
+              Hủy phiếu
+            </Button>
+          )}
         {doc &&
           doc.status !== 'CANCELLED' &&
           s.can('cashbook.voucher.update') &&
           doc.relatedDocType !== 'FUND_TRANSFER' &&
+          doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' &&
           doc.allocationMode === 'NONE' && (
             <Button variant="primary" onClick={() => setEdit(true)}>
               Sửa
@@ -533,6 +544,16 @@ export function CashbookPage() {
     to: today,
   })
   const [fundId, setFundId] = useState('')
+  // CR-041 (như KiotViet): Quỹ tiền = Tiền mặt / Ngân hàng / Ví / Tổng quỹ; chọn tài khoản khi là ngân hàng / ví.
+  const [fundType, setFundType] = useState(fromLink ? '' : 'CASH')
+  const scope = useBranchScope()
+  const [scopeFunds, setScopeFunds] = useState<FundDto[]>([])
+  const [sendOpen, setSendOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('chuyen') === '1',
+  )
+  const [pendingIn, setPendingIn] = useState(0)
+  const [newFund, setNewFund] = useState(false)
   const [direction, setDirection] = useState('')
   const [q, setQ] = useState(() => fromLink ?? '')
   // Vòng 6 (KV-037): lọc loại thu chi, trạng thái, hạch toán KQKD, người tạo, đối tượng nộp / nhận.
@@ -559,20 +580,39 @@ export function CashbookPage() {
     setTypes((await api.get<{ items: VoucherTypeDto[] }>('/api/v1/cashbook/voucher-types')).items)
     return fs
   }
+  const loadPending = () =>
+    void api
+      .get<{ pendingIn: number }>('/api/v1/cashbook/branch-transfers', { direction: 'IN', status: 'SENT' })
+      .then((r) => setPendingIn(r.pendingIn))
+      .catch(() => setPendingIn(0))
   useEffect(() => {
     setFundId('')
     // KV-037: mặc định mở quỹ tiền mặt (như thu ngân xem két), vẫn chọn được "Tổng quỹ".
-    void loadMeta()
-      .then((fs) =>
-        setFundId(fromLink ? '' : (fs.find((f) => f.type === 'CASH' && f.status === 'ACTIVE')?.id ?? '')),
-      )
-      .catch((e) => toast.error(e))
+    void loadMeta().catch((e) => toast.error(e))
+    loadPending()
     void api
       .get<{ items: { id: string; displayName: string }[] }>('/api/v1/inventory/branch-users')
       .then((r) => setUsers(r.items))
       .catch(() => setUsers([]))
   }, [s.branchId])
-  const filter = { fundIds: fundId, from: range.from, to: range.to }
+  // Quỹ của phạm vi chi nhánh đang lọc (để chọn tài khoản / hiện tên quỹ ở chi nhánh khác).
+  useEffect(() => {
+    if (!scope.param) {
+      setScopeFunds(funds)
+      return
+    }
+    void api
+      .get<{ items: FundDto[] }>('/api/v1/cashbook/funds', { branchIds: scope.param })
+      .then((r) => setScopeFunds(r.items))
+      .catch(() => setScopeFunds(funds))
+  }, [scope.key, funds])
+  const filter = {
+    fundIds: fundId,
+    fundType,
+    from: range.from,
+    to: range.to,
+    ...(scope.param ? { branchIds: scope.param } : {}),
+  }
   const page = usePage<CashVoucherDto>(
     (cursor) =>
       api.get<Page<CashVoucherDto>>('/api/v1/cashbook/vouchers', {
@@ -583,17 +623,35 @@ export function CashbookPage() {
         ...Object.fromEntries(Object.entries(mf).flatMap(([k, v]) => (v.length ? [[k, v.join(',')]] : []))),
         cursor,
       }),
-    [fundId, range.from, range.to, direction, q, JSON.stringify(vf), JSON.stringify(mf), s.branchId],
+    [
+      fundId,
+      fundType,
+      scope.key,
+      range.from,
+      range.to,
+      direction,
+      q,
+      JSON.stringify(vf),
+      JSON.stringify(mf),
+      s.branchId,
+    ],
   )
   useEffect(() => {
     void api
       .get<CashSummaryDto>('/api/v1/cashbook/summary', filter)
       .then(setSummary)
       .catch(() => setSummary(null))
-  }, [fundId, range.from, range.to, s.branchId, page.rows.length])
+  }, [fundId, fundType, scope.key, range.from, range.to, s.branchId, page.rows.length])
   const active = funds.filter((f) => f.status === 'ACTIVE')
-  const reload = () => void page.reload()
-  const fundName = (id: string) => funds.find((f) => f.id === id)?.name ?? ''
+  const reload = () => {
+    void page.reload()
+    loadPending()
+  }
+  const fundName = (id: string) =>
+    scopeFunds.find((f) => f.id === id)?.name ?? funds.find((f) => f.id === id)?.name ?? ''
+  const branchName = (id: string) => s.me?.branches.find((b) => b.id === id)?.name ?? ''
+  const multiBranch = scope.ids.length > 1 || (scope.ids.length === 1 && scope.ids[0] !== s.branchId)
+  const accounts = scopeFunds.filter((f) => f.type === fundType)
   return (
     <div className="k-page">
       <PageHeader
@@ -605,6 +663,14 @@ export function CashbookPage() {
             )}
             {s.can('cashbook.payment.create') && active.length > 1 && (
               <Button onClick={() => setTransfer(true)}>Chuyển quỹ</Button>
+            )}
+            {(s.me?.branches.length ?? 0) > 0 && (
+              <Button onClick={() => setListOpen(true)} data-testid="branch-transfers-open">
+                Phiếu chuyển tiền{pendingIn > 0 ? ` (${pendingIn} chờ nhận)` : ''}
+              </Button>
+            )}
+            {s.can('cashbook.payment.create') && (
+              <Button onClick={() => setSendOpen(true)}>Chuyển tiền chi nhánh</Button>
             )}
             {s.can('cashbook.receipt.create') && (
               <Button variant="primary" onClick={() => setForm('PT')}>
@@ -625,12 +691,39 @@ export function CashbookPage() {
       >
         <DateRangePicker value={range} onChange={setRange} />
         <SelectField
-          label="Quỹ"
-          value={fundId}
-          onChange={setFundId}
+          label="Quỹ tiền"
+          value={fundType}
+          onChange={(v) => {
+            setFundType(v)
+            setFundId('')
+          }}
           placeholder="Tổng quỹ"
-          options={funds.map((f) => ({ value: f.id, label: f.name }))}
+          options={[
+            { value: 'CASH', label: 'Tiền mặt' },
+            { value: 'BANK', label: 'Ngân hàng' },
+            { value: 'WALLET', label: 'Ví điện tử' },
+          ]}
         />
+        {(fundType === 'BANK' || fundType === 'WALLET') && (
+          <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end' }}>
+            <SelectField
+              label="Tài khoản"
+              value={fundId}
+              onChange={setFundId}
+              placeholder="Tất cả tài khoản"
+              options={accounts.map((f) => ({
+                value: f.id,
+                label: [f.name, f.accountNumber].filter(Boolean).join(' — '),
+              }))}
+            />
+            {s.can('cashbook.fund.manage') && (
+              <Button size="sm" onClick={() => setNewFund(true)}>
+                + Thêm
+              </Button>
+            )}
+          </div>
+        )}
+        <BranchPicker value={scope.ids} onChange={scope.setIds} testId="cash-branch-picker" />
       </div>
       {summary && (
         <div className="k-sum-cards">
@@ -729,6 +822,17 @@ export function CashbookPage() {
             render: (v) => formatDateTime(v.txnTime),
             exportValue: (v) => v.txnTime,
           },
+          ...(multiBranch
+            ? [
+                {
+                  key: 'branch',
+                  title: 'Chi nhánh',
+                  width: 140,
+                  render: (v: CashVoucherDto) => branchName(v.branchId),
+                  exportValue: (v: CashVoucherDto) => branchName(v.branchId),
+                },
+              ]
+            : []),
           { key: 'voucherTypeName', title: 'Loại thu chi' },
           { key: 'payerPayeeName', title: 'Người nộp / nhận' },
           {
@@ -791,6 +895,28 @@ export function CashbookPage() {
         types={types}
         onClose={() => setOpen(null)}
         onChanged={reload}
+      />
+      <BranchTransferSendDialog
+        open={sendOpen}
+        funds={active}
+        onClose={() => setSendOpen(false)}
+        onSaved={(t) => {
+          setSendOpen(false)
+          toast.success(`Đã lập ${t.code}: chờ ${t.toBranchName} nhận`)
+          reload()
+        }}
+      />
+      <BranchTransfersDialog open={listOpen} onClose={() => setListOpen(false)} onChanged={reload} />
+      <FundsDialog
+        open={newFund}
+        startNew
+        funds={funds}
+        types={types}
+        onClose={() => setNewFund(false)}
+        onChanged={() => {
+          setNewFund(false)
+          void loadMeta()
+        }}
       />
       <FundsDialog
         open={manage}

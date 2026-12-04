@@ -42,6 +42,8 @@ export const STATUS_LABEL: Record<
   COMPLETED: { label: 'Hoàn thành', tone: 'success' },
   CANCELLED: { label: 'Đã hủy', tone: 'danger' },
   IN_TRANSIT: { label: 'Đang chuyển', tone: 'info' },
+  // CR-041: chuyển tiền giữa chi nhánh đang chờ chi nhánh nhận.
+  SENT: { label: 'Đang chuyển', tone: 'info' },
   RECEIVED: { label: 'Đã nhận', tone: 'success' },
   PROCESSING: { label: 'Đang xử lý', tone: 'info' },
   // 12/2026: đủ mọi trạng thái trong CSDL — không bao giờ hiện mã tiếng Anh.

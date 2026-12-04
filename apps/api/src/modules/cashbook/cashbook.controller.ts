@@ -27,9 +27,11 @@ import {
   IsUuidList,
   IsUuidStr,
   PermissionService,
+  isUuid,
   RequirePermission,
   UuidPipe,
 } from '../platform'
+import { BranchTransfersService } from './branch-transfers.service'
 import { CashDocsService } from './cash-docs.service'
 import { FundsService } from './funds.service'
 
@@ -145,6 +147,25 @@ class FundDtoIn {
   @MaxLength(200)
   accountName?: string | null
   @ApiProperty({ type: [String] }) @IsArray() @IsUuidStr({ each: true }) branchIds!: string[]
+  @ApiPropertyOptional({
+    description: 'Phạm vi "Toàn hệ thống" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allBranches?: boolean
+  @ApiPropertyOptional({
+    description: 'Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng',
+  })
+  @IsOptional()
+  @IsBoolean()
+  restrictUsers?: boolean
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUuidStr({ each: true })
+  userIds?: string[]
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
 }
 class FundUpdateDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
@@ -167,6 +188,54 @@ class FundUpdateDto {
   branchIds?: string[]
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
     'ACTIVE' | 'INACTIVE'
+  @ApiPropertyOptional({
+    description: 'Phạm vi "Toàn hệ thống" (CR-041): mọi chi nhánh, kể cả chi nhánh tạo sau',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allBranches?: boolean
+  @ApiPropertyOptional({
+    description: 'Phân quyền tài khoản (CR-041): chỉ người trong userIds (và chủ cửa hàng) thấy / dùng',
+  })
+  @IsOptional()
+  @IsBoolean()
+  restrictUsers?: boolean
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUuidStr({ each: true })
+  userIds?: string[]
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
+    string | null
+}
+class BranchTransferDtoIn {
+  @ApiProperty({ description: 'Quỹ gửi (tiền mặt / tài khoản dùng ở chi nhánh đang làm)' })
+  @IsUuidStr()
+  fromFundId!: string
+  @ApiProperty({ description: 'Chi nhánh nhận — tiền vào tiền mặt chi nhánh này khi bấm Nhận' })
+  @IsUuidStr()
+  toBranchId!: string
+  @ApiProperty({ example: '5000000' }) @IsDecimalString(MONEY) amount!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
+    string | null
+}
+class BranchTransferQuery {
+  @ApiPropertyOptional({
+    enum: ['IN', 'OUT'],
+    description: 'IN = chuyển đến, OUT = chuyển đi; trống = cả hai',
+  })
+  @IsOptional()
+  @IsIn(['IN', 'OUT'])
+  direction?: 'IN' | 'OUT'
+  @ApiPropertyOptional({ description: 'SENT / RECEIVED / CANCELLED — 1 hoặc nhiều, cách dấu phẩy' })
+  @IsOptional()
+  @IsInList(['SENT', 'RECEIVED', 'CANCELLED'])
+  status?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) q?: string
+  @ApiPropertyOptional({ description: 'Chi nhánh: trống = đang làm, `all`, hoặc id cách dấu phẩy' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
 }
 class TypeDtoIn {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
@@ -220,8 +289,30 @@ class VoucherQuery {
   @IsOptional()
   @IsUuidStr()
   branchId?: string
+  @ApiPropertyOptional({
+    description:
+      'CR-041: lọc nhiều chi nhánh — `all` hoặc id cách dấu phẩy (xét quyền xem sổ quỹ từng chi nhánh)',
+  })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({
+    enum: ['CASH', 'BANK', 'WALLET'],
+    description: 'CR-041: loại quỹ (Tiền mặt / Ngân hàng / Ví)',
+  })
+  @IsOptional()
+  @IsIn(['CASH', 'BANK', 'WALLET'])
+  fundType?: 'CASH' | 'BANK' | 'WALLET'
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d+$/) cursor?: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
+}
+class FundListQuery {
+  @ApiPropertyOptional({
+    description: 'CR-041: quỹ dùng ở các chi nhánh này (`all` / id cách dấu phẩy); trống = đang làm',
+  })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
 }
 class TypeQuery {
   @ApiPropertyOptional({ enum: ['IN', 'OUT'] }) @IsOptional() @IsIn(['IN', 'OUT']) direction?: 'IN' | 'OUT'
@@ -235,30 +326,48 @@ export class CashbookController {
     private readonly funds: FundsService,
     private readonly docs: CashDocsService,
     private readonly perms: PermissionService,
+    private readonly transfers: BranchTransfersService,
     @Inject(DB_POOL) private readonly pool: DbPool,
   ) {}
 
   // ───────────── Quỹ ─────────────
   @Get('funds')
   @RequirePermission('cashbook.fund.view')
-  async listFunds(@CurrentAuth() a: AuthContext) {
+  async listFunds(@CurrentAuth() a: AuthContext, @Query() q: FundListQuery) {
+    const branchIds = q.branchIds ? await this.branchScope(a, q.branchIds) : [a.branchId!]
     return {
-      items: await this.funds.list(a.branchId!, a.permissions.has('cashbook.fund.manage')),
+      items: await this.funds.list(branchIds, a.permissions.has('cashbook.fund.manage'), a),
       nextCursor: null,
     }
   }
 
-  @Post('funds')
+  /** CR-041: người chọn được khi phân quyền tài khoản ngân hàng / ví. */
+  @Get('funds/user-options')
   @RequirePermission('cashbook.fund.manage')
-  async createFund(@CurrentAuth() a: AuthContext, @Body() b: FundDtoIn) {
-    for (const br of b.branchIds)
-      if (!a.isOwner && br !== a.branchId) {
+  async fundUserOptions() {
+    return { items: await this.funds.userOptions(), nextCursor: null }
+  }
+
+  /** Kiểm người lập / sửa tài khoản có quyền quản lý quỹ ở mọi chi nhánh áp dụng ("Toàn hệ thống" = mọi chi nhánh). */
+  private async assertManageBranches(a: AuthContext, branchIds: string[], allBranches?: boolean) {
+    if (a.isOwner) return
+    const ids = allBranches
+      ? (await this.pool.query<{ id: string }>(`SELECT id FROM branches`)).rows.map((x) => x.id)
+      : branchIds
+    for (const br of ids)
+      if (br !== a.branchId) {
         const acc = await this.perms.branchAccess(this.pool, a.userId, br, false)
         if (!acc.permissions.has('cashbook.fund.manage'))
           throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không quản lý quỹ ở chi nhánh này', {
             branchId: br,
           })
       }
+  }
+
+  @Post('funds')
+  @RequirePermission('cashbook.fund.manage')
+  async createFund(@CurrentAuth() a: AuthContext, @Body() b: FundDtoIn) {
+    await this.assertManageBranches(a, b.branchIds, b.allBranches)
     return this.funds.get(await this.funds.create(a, b))
   }
 
@@ -272,6 +381,7 @@ export class CashbookController {
     const f = await this.funds.get(id)
     if (!a.isOwner && !f.branchIds.includes(a.branchId!))
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Quỹ không thuộc chi nhánh này')
+    if (b.branchIds || b.allBranches) await this.assertManageBranches(a, b.branchIds ?? [], b.allBranches)
     await this.funds.update(a, id, b)
     return this.funds.get(id)
   }
@@ -299,18 +409,57 @@ export class CashbookController {
     return this.summary(a, { ...q, fundIds: id, fundId: undefined })
   }
 
+  /**
+   * Phạm vi sổ quỹ: chi nhánh (1 — `branchId`, hoặc nhiều — `branchIds`, CR-041: xét quyền xem sổ quỹ từng chi nhánh;
+   * `all` bỏ qua chi nhánh không có quyền), quỹ dùng ở các chi nhánh đó mà người này được phân quyền, lọc loại quỹ.
+   */
   private async scope(a: AuthContext, q: VoucherQuery) {
-    const branchId = q.branchId ?? a.branchId!
-    if (branchId !== a.branchId && !a.isOwner) {
-      const acc = await this.perms.branchAccess(this.pool, a.userId, branchId, false)
-      if (!acc.permissions.has('cashbook.fund.view'))
-        throw new DomainError('BRANCH_SCOPE_DENIED', 'Không xem được sổ quỹ chi nhánh này', { branchId })
-    }
-    const usable = (await this.funds.list(branchId, true)).map((f) => f.id)
+    const branchIds = await this.branchScope(a, q.branchIds, q.branchId)
+    const visible = (await this.funds.list(branchIds, true, a)).filter(
+      (f) => !q.fundType || f.type === q.fundType,
+    )
+    const usable = visible.map((f) => f.id)
     const wanted = q.fundIds ?? q.fundId
     const fundIds = wanted ? wanted.split(',').filter((x) => usable.includes(x)) : usable
     const today = businessDate(new Date())
-    return { fundIds, branchIds: [branchId], from: q.from ?? today.slice(0, 8) + '01', to: q.to ?? today }
+    return { fundIds, branchIds, from: q.from ?? today.slice(0, 8) + '01', to: q.to ?? today }
+  }
+
+  private async branchScope(a: AuthContext, raw?: string, single?: string): Promise<string[]> {
+    if (!raw) {
+      const branchId = single ?? a.branchId!
+      if (branchId !== a.branchId && !(await this.transfers.viewableBranches(a, [branchId])).length)
+        throw new DomainError('BRANCH_SCOPE_DENIED', 'Không xem được sổ quỹ chi nhánh này', { branchId })
+      return [branchId]
+    }
+    let ids: string[]
+    if (raw === 'all')
+      ids = (
+        await this.pool.query<{ id: string }>(
+          a.isOwner
+            ? `SELECT id FROM branches ORDER BY code`
+            : `SELECT b.id FROM branches b JOIN user_branch_roles u ON u.branch_id = b.id AND u.user_id = $1 ORDER BY b.code`,
+          a.isOwner ? [] : [a.userId],
+        )
+      ).rows.map((x) => x.id)
+    else {
+      ids = [
+        ...new Set(
+          raw
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean),
+        ),
+      ]
+      if (!ids.every(isUuid)) throw new DomainError('VALIDATION_FAILED', 'branchIds không hợp lệ')
+    }
+    const ok = await this.transfers.viewableBranches(a, ids)
+    if (raw !== 'all' && ok.length !== ids.length)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Không xem được sổ quỹ chi nhánh này', {
+        branchId: ids.find((x) => !ok.includes(x)),
+      })
+    if (!ok.length) throw new DomainError('BRANCH_SCOPE_DENIED', 'Không xem được sổ quỹ chi nhánh nào')
+    return ok
   }
 
   /** Sổ quỹ: mọi phiếu thu / chi (tự động + tay + phiếu đảo). */
@@ -339,6 +488,75 @@ export class CashbookController {
       })),
       nextCursor: page.nextCursor,
     }
+  }
+
+  // ───────────── Chuyển tiền giữa chi nhánh (CR-041) ─────────────
+  @Get('branch-transfers')
+  @RequirePermission('cashbook.fund.view')
+  async listBranchTransfers(@CurrentAuth() a: AuthContext, @Query() q: BranchTransferQuery) {
+    const branchIds = await this.branchScope(a, q.branchIds)
+    return {
+      items: await this.transfers.list({
+        branchIds,
+        direction: q.direction,
+        status: q.status?.split(',') as ('SENT' | 'RECEIVED' | 'CANCELLED')[] | undefined,
+        q: q.q,
+      }),
+      pendingIn: await this.transfers.pendingCount(a.branchId!),
+      nextCursor: null,
+    }
+  }
+
+  /** Chi nhánh nhận được tiền (mọi chi nhánh đang hoạt động trừ chi nhánh đang làm). */
+  @Get('branch-transfers/branches')
+  @RequirePermission('cashbook.payment.create')
+  async transferBranches(@CurrentAuth() a: AuthContext) {
+    const r = await this.pool.query<{ id: string; code: string; name: string }>(
+      `SELECT id, code, name FROM branches WHERE status = 'ACTIVE' AND id <> $1 ORDER BY code`,
+      [a.branchId],
+    )
+    return { items: r.rows, nextCursor: null }
+  }
+
+  @Get('branch-transfers/:id')
+  @RequirePermission('cashbook.fund.view')
+  async getBranchTransfer(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const t = await this.transfers.get(id)
+    if (!(await this.transfers.viewableBranches(a, [t.fromBranchId, t.toBranchId])).length)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    return t
+  }
+
+  /** Gửi tiền sang chi nhánh khác: phiếu chi ở quỹ gửi; chi nhánh nhận bấm Nhận → phiếu thu vào tiền mặt. */
+  @Post('branch-transfers')
+  @RequirePermission('cashbook.payment.create')
+  @ApiIdempotency()
+  sendBranchTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Body() b: BranchTransferDtoIn,
+  ) {
+    return this.transfers.send(a, key, b)
+  }
+
+  @Post('branch-transfers/:id/receive')
+  @RequirePermission('cashbook.receipt.create')
+  @HttpCode(200)
+  receiveBranchTransfer(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.transfers.receive(a, id)
+  }
+
+  @Post('branch-transfers/:id/cancel')
+  @RequirePermission('cashbook.voucher.cancel')
+  @HttpCode(200)
+  @ApiIdempotency()
+  cancelBranchTransfer(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CancelDto,
+  ) {
+    return this.transfers.cancel(a, key, id, b.reason)
   }
 
   // ───────────── Loại thu / chi ─────────────
