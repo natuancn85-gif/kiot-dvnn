@@ -389,7 +389,7 @@ còn lại tạo khách mới id = `tempCustomer.clientUuid`. Ghi nợ offline �
 | GET | `/api/v1/reports/dashboard?branchIds&date` | `report.dashboard.view` |
 | GET | `/api/v1/reports/end-of-day?date&branchId&userId&view=summary|sales|products|cash` | `report.end_of_day.view` |
 | GET | `/api/v1/reports/cancelled-docs?from&to&branchId&docType&cursor&limit` | `report.cancelled.view` |
-| GET | `/api/v1/reports/sales?from&to&branchIds&groupBy=day|branch|product|staff|channel` | `report.sales.view` (Gói 6 — CR-024: `staff` = nhân viên bán, `channel` = kênh bán — đọc chứng từ, cùng quy tắc hủy) |
+| GET | `/api/v1/reports/sales?from&to&branchIds&groupBy=day|branch|product|staff|channel` | `report.sales.view` (Gói 6 — CR-024: `staff` = nhân viên bán; phiếu trả trừ vào người bán hóa đơn gốc (không có hóa đơn gốc → người nhận trả), cùng quy tắc với bảng lương — 04/12, `channel` = kênh bán — đọc chứng từ, cùng quy tắc hủy) |
 | GET | `/api/v1/reports/profit?from&to&branchIds&groupBy` (mặc định `product`) | `report.profit.view` (S17 thêm — cùng số liệu `sales`) |
 | GET | `/api/v1/reports/stock-movement?from&to&branchIds&q&categoryId` (xuất nhập tồn theo hàng: tồn đầu, nhập, xuất, tồn cuối, `byType` theo loại chứng từ; giá trị khi `showCost`) | `report.inventory.view` (Gói 6 — CR-024, đọc `stock_movements`) |
 

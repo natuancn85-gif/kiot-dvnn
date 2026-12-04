@@ -817,7 +817,7 @@ export class ReportsService {
     const inv = by === 'staff' ? 'i.sold_by::text' : `COALESCE(i.sale_channel_id::text, '')`
     const ret =
       by === 'staff'
-        ? 'COALESCE(r.received_by, r.created_by)::text'
+        ? 'COALESCE(oi.sold_by, r.received_by, r.created_by)::text' // trả hàng trừ vào người bán hóa đơn gốc (như bảng lương)
         : `COALESCE(oi.sale_channel_id::text, '')`
     const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v FROM sales_return_lines GROUP BY 1)`
     const cogs = sc.cost

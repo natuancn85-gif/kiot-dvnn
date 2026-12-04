@@ -64,7 +64,7 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
       return r.body.docId as string
     }
     const i1 = await sell('3')
-    await sell('2', { soldBy: T.ids.manager, saleChannelId: channel })
+    const i2 = await sell('2', { soldBy: T.ids.manager, saleChannelId: channel })
     const i3 = await sell('1')
     expect((await cmd('POST', `${INV}/${i3}/cancel`, { reason: 'thử' })).status).toBe(200)
     const d = (await T.api('GET', `${INV}/${i1}`, H())).body
@@ -74,6 +74,14 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
       refunds: [{ method: 'CASH', amount: '20000' }],
     })
     expect(ret.status, JSON.stringify(ret.body)).toBe(201)
+    // Admin nhận trả 1 hộp của hóa đơn quản lý bán → trừ vào quản lý (người bán gốc), như bảng lương.
+    const d2 = (await T.api('GET', `${INV}/${i2}`, H())).body
+    const ret2 = await cmd('POST', '/api/v1/sales/returns', {
+      invoiceId: i2,
+      lines: [{ invoiceLineId: d2.lines[0].id, qty: '1' }],
+      refunds: [{ method: 'CASH', amount: '20000' }],
+    })
+    expect(ret2.status, JSON.stringify(ret2.body)).toBe(201)
     await assertInvariants(T.t.pool)
 
     const day = (await T.api('GET', `${R}/sales?groupBy=day`, H())).body
@@ -85,9 +93,16 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
       expect(sum(ch.items, k), k).toBe(sum(day.items, k))
     }
     const mgr = staff.items.find((x: any) => x.key === T.ids.manager)
-    expect(mgr).toMatchObject({ label: 'Quản lý CN1', revenue: '40000', invoiceCount: '1' })
+    expect(mgr).toMatchObject({
+      label: 'Quản lý CN1',
+      revenue: '40000',
+      returnValue: '20000',
+      netRevenue: '20000',
+      invoiceCount: '1',
+      returnCount: '1',
+    })
     const zalo = ch.items.find((x: any) => x.key === channel)
-    expect(zalo).toMatchObject({ label: 'Zalo BC6', netRevenue: '40000', cogs: '24000' })
+    expect(zalo).toMatchObject({ label: 'Zalo BC6', netRevenue: '20000', cogs: '12000' })
     const ad = staff.items.find((x: any) => x.key === T.ids.admin)
     // admin: 3 + 1 (đã hủy → âm cùng ngày) bán, trả 1 → doanh thu thuần 60.000 + 20.000 − 20.000 − 20.000.
     expect(ad).toMatchObject({
@@ -104,12 +119,12 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
     )[0].v
     expect(row).toMatchObject({
       openingQty: '0',
-      inQty: '11',
+      inQty: '12',
       outQty: '5',
       closingQty: new D(onHand).toString(),
     })
-    expect(row.byType).toMatchObject({ PN: '10', HD: '-5', TH: '1' })
-    expect(row.closingValue).toBe('72000')
+    expect(row.byType).toMatchObject({ PN: '10', HD: '-5', TH: '2' })
+    expect(row.closingValue).toBe('84000')
   })
 
   it('không có quyền giá vốn → bỏ giá trị; khoảng ngày sai → 400', async () => {
