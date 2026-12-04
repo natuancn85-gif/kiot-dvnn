@@ -1479,17 +1479,107 @@ button.w-bell {
 ::view-transition-new(root) {
   animation: none;
 }
+/* Trang cũ: tan dần lên trên, mờ đi. Trang mới: chồng lên ngay sau, từ dưới trồi lên, nét dần.
+   Hai lớp gối lên nhau ~180ms nên không có khoảnh khắc trống. */
+::view-transition-group(w-main) {
+  animation-duration: 620ms;
+}
 ::view-transition-old(w-main) {
-  animation: w-out 200ms var(--k-ease-out) both;
+  animation: w-out 300ms var(--k-ease-in-out) both;
+  transform-origin: 50% 0;
 }
 ::view-transition-new(w-main) {
-  animation: none;
+  animation: w-vt-in 620ms var(--k-ease-out) 120ms both;
+  transform-origin: 50% 0;
+}
+@keyframes w-vt-in {
+  from {
+    opacity: 0;
+    filter: blur(14px) saturate(130%);
+    transform: translateY(18px) scale(1.012);
+  }
+}
+/* Tiêu đề trang: chữ cũ hòa vào chữ mới tại chỗ */
+.w-main .k-page__title {
+  view-transition-name: w-title;
+}
+::view-transition-group(w-title) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--k-ease-in-out);
+}
+::view-transition-old(w-title) {
+  animation: w-title-out 220ms ease both;
+}
+::view-transition-new(w-title) {
+  animation: w-title-in 420ms var(--k-ease-out) 90ms both;
+}
+@keyframes w-title-out {
+  to {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(-6px);
+  }
+}
+@keyframes w-title-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(8px);
+  }
+}
+/* Nền của mục đang chọn trên menu dọc trượt từ mục cũ sang mục mới */
+.w-rail .w-nav__btn.active {
+  view-transition-name: w-rail-active;
+}
+::view-transition-group(w-rail-active) {
+  animation-duration: 480ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-old(w-rail-active),
+::view-transition-new(w-rail-active) {
+  animation-duration: 480ms;
+}
+/* Vệt sáng chạy ngang mép dưới thanh trên khi đổi trang */
+.w-route {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.w-route::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, #8fb0ff 35%, var(--k-primary) 55%, transparent 100%);
+  transform: translateX(-100%);
+  opacity: 0;
+  animation: w-route 900ms var(--k-ease-in-out) 40ms;
+}
+@keyframes w-route {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
 }
 @keyframes w-out {
   to {
     opacity: 0;
-    filter: blur(8px);
-    transform: scale(0.99);
+    filter: blur(10px);
+    transform: translateY(-10px) scale(0.985);
   }
 }
 
@@ -1557,7 +1647,14 @@ button.w-bell {
   .k-chart__line--dash {
     opacity: 1;
   }
-  ::view-transition-old(w-main) {
+  ::view-transition-old(w-main),
+  ::view-transition-new(w-main),
+  ::view-transition-old(w-title),
+  ::view-transition-new(w-title),
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+  .w-route::after {
     animation: none;
   }
 }

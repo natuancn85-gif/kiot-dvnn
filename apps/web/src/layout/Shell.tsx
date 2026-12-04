@@ -327,6 +327,8 @@ export function Shell() {
       </aside>
       <div className="w-body">
         <header className="w-top">
+          {/* Vệt sáng chạy ngang mép dưới thanh trên mỗi lần đổi trang (key đổi → chạy lại) */}
+          <span key={loc.pathname} className="w-route" aria-hidden="true" />
           <div className="w-crumb">
             <span className="w-crumb__home">Cửa hàng</span>
             {crumb.map((c, i) => (
