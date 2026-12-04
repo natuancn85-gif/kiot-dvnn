@@ -83,6 +83,9 @@ export interface RoleDto {
 export interface PermissionGroup {
   group: string
   label: string
+  /** Mục lớn của cây quyền (CR-040): system, catalog, transaction… */
+  section: string
+  sectionLabel: string
   permissions: { key: string; label: string; ownerOnly: boolean }[]
 }
 export interface BranchDto {
@@ -128,7 +131,11 @@ export interface AuditLogDto {
   at: string
   userId: string | null
   userName: string | null
+  /** CR-040 */
+  username: string | null
   branchId: string | null
+  /** CR-040 */
+  branchName: string | null
   deviceId: string | null
   ip: string | null
   module: string

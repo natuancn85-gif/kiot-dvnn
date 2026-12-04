@@ -21,7 +21,7 @@ test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', as
   await dlg.getByLabel('Tên đăng nhập *').fill('thungan_e2e')
   await dlg.getByLabel('Mật khẩu *').fill('123456')
   await dlg.getByLabel('Vai trò').selectOption({ label: 'Thu ngân' })
-  await dlg.getByRole('button', { name: 'Lưu' }).click()
+  await dlg.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(dlg).toBeHidden()
   await expect(page.getByRole('cell', { name: 'thungan_e2e' })).toBeVisible()
 

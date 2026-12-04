@@ -54,6 +54,7 @@ export const ENTITIES: Record<string, string> = {
   transfers: 'phiếu chuyển hàng',
   user: 'người dùng',
   user_access_window: 'giờ được đăng nhập',
+  user_session: 'thiết bị đăng nhập',
   user_product_group: 'nhóm hàng được bán',
   voucher: 'voucher',
   voucher_campaign: 'đợt phát hành voucher',
@@ -158,11 +159,48 @@ export interface AuditRow {
   after: unknown
 }
 
+interface BranchRoleAudit {
+  branchId: string
+  branchName?: string | null
+  roleName?: string | null
+  overrides?: { key: string; granted: boolean }[]
+}
+
+/** CR-040: "CN A: Thu ngân (+2 / −1 quyền riêng); CN B: bỏ" — so trước / sau theo chi nhánh. */
+export function moTaPhanQuyen(before: unknown, after: unknown): string {
+  const truoc = (Array.isArray(before) ? before : []) as BranchRoleAudit[]
+  const sau = (laObj(after) && Array.isArray(after.branchRoles) ? after.branchRoles : []) as BranchRoleAudit[]
+  const ten = (x: BranchRoleAudit) =>
+    x.branchName ?? truoc.find((y) => y.branchId === x.branchId)?.branchName ?? 'chi nhánh'
+  const out: string[] = []
+  for (const x of sau) {
+    const ov = x.overrides ?? []
+    const cong = ov.filter((o) => o.granted).length
+    const tru = ov.length - cong
+    const rieng = ov.length
+      ? ` (${[cong ? `+${cong}` : '', tru ? `−${tru}` : ''].filter(Boolean).join(' / ')} quyền riêng)`
+      : ''
+    out.push(`${ten(x)}: ${x.roleName ?? 'vai trò'}${rieng}`)
+  }
+  for (const x of truoc) if (!sau.some((y) => y.branchId === x.branchId)) out.push(`${ten(x)}: bỏ`)
+  return out.join('; ')
+}
+
 /** Câu mô tả 1 dòng lịch sử thao tác. */
 export function moTaThaoTac(r: AuditRow): string {
   const act = ACTIONS[r.action] ?? r.action
   const ent = ENTITIES[r.entityType] ?? r.entityType
+  if (r.action === 'LOGOUT' && r.entityType === 'user_session' && laObj(r.after)) {
+    const n = Number(r.after.sessions ?? 0)
+    return r.after.all
+      ? `Đăng xuất người dùng khỏi mọi thiết bị (${n})`
+      : 'Đăng xuất người dùng khỏi 1 thiết bị'
+  }
   if (r.action === 'LOGIN' || r.action === 'LOGIN_FAILED' || r.action === 'LOGOUT') return act
+  if (r.action === 'PERMISSION' && r.entityType === 'user') {
+    const ct = moTaPhanQuyen(r.before, r.after)
+    return `Phân quyền người dùng ${r.entityCode ?? ''}${ct ? `: ${ct}` : ''}`
+  }
   const ten =
     (laObj(r.after) && typeof r.after.name === 'string' && r.after.name) ||
     (laObj(r.before) && typeof r.before.name === 'string' && r.before.name) ||

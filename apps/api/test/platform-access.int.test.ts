@@ -18,7 +18,7 @@ const PROBES: { method: string; path: string; perm: string; body?: unknown }[] =
   { method: 'GET', path: '/api/v1/platform/permissions', perm: 'platform.role.view' },
   { method: 'GET', path: '/api/v1/platform/branches', perm: 'platform.branch.view' },
   { method: 'GET', path: '/api/v1/platform/warehouses', perm: 'platform.warehouse.view' },
-  { method: 'GET', path: '/api/v1/platform/devices', perm: 'platform.device.manage' },
+  { method: 'GET', path: '/api/v1/platform/devices', perm: 'platform.user.update' },
   { method: 'GET', path: '/api/v1/platform/audit-logs', perm: 'platform.audit.view' },
   { method: 'PUT', path: '/api/v1/platform/settings', perm: 'platform.settings.update', body: [] },
 ]

@@ -68,9 +68,27 @@ export function RolesPage() {
         </div>
         <div className="k-card">
           <ErrorBanner error={err} />
-          <TextField label="Tên vai trò" value={name} onChange={setName} disabled={!canEdit} />
+          <TextField label="Tên vai trò (chức danh)" value={name} onChange={setName} disabled={!canEdit} />
+          {cur && (
+            <p className="k-muted">
+              {cur.userCount} người đang dùng vai trò này. Đổi quyền ở đây áp dụng cho tất cả họ; muốn chỉnh
+              riêng 1 người ở 1 chi nhánh thì vào Người dùng → Phân quyền.
+            </p>
+          )}
           <PermissionTree value={perms} onChange={setPerms} disabled={!canEdit} />
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
+            {cur && s.can('platform.role.create') && (
+              <Button
+                onClick={() => {
+                  const perms0 = new Set(perms)
+                  choose(null)
+                  setName(`${cur.name} (bản sao)`)
+                  setPerms(perms0)
+                }}
+              >
+                Sao chép
+              </Button>
+            )}
             {cur && !cur.isSystem && s.can('platform.role.delete') && (
               <Button variant="danger" onClick={() => setDel(true)}>
                 Xóa

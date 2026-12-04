@@ -4,6 +4,7 @@ import {
   type SelectHTMLAttributes,
   useEffect,
   useId,
+  useRef,
   useState,
 } from 'react'
 import { formatDecimal, parseDecimalText } from './format'
@@ -91,14 +92,24 @@ export function Checkbox({
   checked,
   onChange,
   disabled,
+  indeterminate,
+  title,
 }: {
   label: ReactNode
   checked: boolean
   onChange: (v: boolean) => void
   disabled?: boolean
+  /** Ô "chọn một phần" (gạch ngang) — vd. nhóm quyền có vài quyền được chọn (CR-040). */
+  indeterminate?: boolean
+  title?: string
 }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = !!indeterminate && !checked
+  }, [indeterminate, checked])
   return (
     <label
+      title={title}
       style={{
         display: 'inline-flex',
         gap: 6,
@@ -107,9 +118,11 @@ export function Checkbox({
       }}
     >
       <input
+        ref={ref}
         type="checkbox"
         checked={checked}
         disabled={disabled}
+        aria-checked={indeterminate && !checked ? 'mixed' : checked}
         onChange={(e) => onChange(e.target.checked)}
       />
       {label}

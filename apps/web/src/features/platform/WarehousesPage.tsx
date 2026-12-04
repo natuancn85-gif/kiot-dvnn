@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { DeviceDto, WarehouseDto } from '@kiot/api-client'
+import type { WarehouseDto } from '@kiot/api-client'
 import {
   Badge,
   Button,
@@ -11,8 +11,6 @@ import {
   PageHeader,
   StatusBadge,
   TextField,
-  formatDateTime,
-  useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
@@ -186,106 +184,6 @@ export function WarehousesPage() {
           }
         }}
       />
-    </div>
-  )
-}
-
-export function DevicesPage() {
-  const s = useSession()
-  const toast = useToast()
-  const [rows, setRows] = useState<DeviceDto[]>([])
-  const [name, setName] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [err, setErr] = useState<unknown>(null)
-  const load = () =>
-    api
-      .get<{ items: DeviceDto[] }>('/api/v1/platform/devices')
-      .then((r) => setRows(r.items))
-      .catch(setErr)
-  useEffect(() => {
-    void load()
-  }, [s.branchId])
-  return (
-    <div className="k-page">
-      <PageHeader
-        title="Máy bán hàng"
-        actions={
-          <Button
-            variant="primary"
-            onClick={() => {
-              setName('')
-              setAdding(true)
-            }}
-          >
-            + Đăng ký máy
-          </Button>
-        }
-      />
-      <p className="k-muted">
-        Mã máy dùng trong mã hóa đơn bán khi mất mạng (HDO-&lt;mã máy&gt;-&lt;số&gt;). Nhập mã máy khi đăng
-        nhập màn hình bán hàng.
-      </p>
-      <ErrorBanner error={err} />
-      <DataTable
-        id="devices"
-        rows={rows}
-        rowKey={(d) => d.id}
-        columns={[
-          { key: 'code', title: 'Mã máy' },
-          { key: 'name', title: 'Tên máy' },
-          { key: 'lastSeenAt', title: 'Lần cuối', render: (d) => formatDateTime(d.lastSeenAt) },
-          { key: 'status', title: 'Trạng thái', render: (d) => <StatusBadge status={d.status} /> },
-          {
-            key: 'act',
-            title: '',
-            render: (d) =>
-              d.status === 'ACTIVE' && (
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={async () => {
-                    try {
-                      await api.post(`/api/v1/platform/devices/${d.id}/revoke`)
-                      await load()
-                    } catch (e) {
-                      setErr(e)
-                    }
-                  }}
-                >
-                  Thu hồi
-                </Button>
-              ),
-          },
-        ]}
-      />
-      <Modal
-        open={adding}
-        title="Đăng ký máy bán"
-        onClose={() => setAdding(false)}
-        footer={
-          <>
-            <Button onClick={() => setAdding(false)}>Bỏ qua</Button>
-            <Button
-              variant="primary"
-              disabled={!name.trim()}
-              onClick={async () => {
-                try {
-                  const d = await api.post<DeviceDto>('/api/v1/platform/devices', { name })
-                  toast.success(`Đã cấp mã máy ${d.code}`)
-                  setAdding(false)
-                  await load()
-                } catch (e) {
-                  setErr(e)
-                }
-              }}
-            >
-              Đăng ký
-            </Button>
-          </>
-        }
-      >
-        <TextField label="Tên máy (vd. Quầy 1)" value={name} onChange={setName} autoFocus />
-      </Modal>
     </div>
   )
 }

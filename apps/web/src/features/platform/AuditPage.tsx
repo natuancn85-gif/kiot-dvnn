@@ -12,7 +12,7 @@ import {
   todayRange,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
-import { useSession } from '../../lib/session'
+import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ACTIONS, ENTITIES, moTaThaoTac } from './audit-text'
@@ -20,13 +20,15 @@ import { ACTIONS, ENTITIES, moTaThaoTac } from './audit-text'
 const json = (v: unknown) => (v === null || v === undefined ? '' : JSON.stringify(v, null, 1))
 
 export function AuditPage() {
-  const s = useSession()
   const [range, setRange] = useState(todayRange())
   // Lọc nhiều điều kiện (như KiotViet): nhân viên, tính năng, thao tác — mỗi ô chọn nhiều.
   const [action, setAction] = useState<string[]>([])
   const [entityType, setEntityType] = useState<string[]>([])
   const [userIds, setUserIds] = useState<string[]>([])
   const users = useBranchUsers()
+  // CR-040: lọc theo chi nhánh (nhiều chi nhánh, xét quyền từng nơi) + tìm theo mã / tài khoản / nội dung.
+  const scope = useBranchScope()
+  const [q, setQ] = useState('')
   const page = usePage<AuditLogDto>(
     (cursor) =>
       api.get<Page<AuditLogDto>>('/api/v1/platform/audit-logs', {
@@ -34,9 +36,11 @@ export function AuditPage() {
         action: multiParam(action),
         entityType: multiParam(entityType),
         userId: multiParam(userIds),
+        branchIds: scope.param,
+        q: q.trim() || undefined,
         cursor,
       }),
-    [range.from, range.to, action.join(','), entityType.join(','), userIds.join(','), s.branchId],
+    [range.from, range.to, action.join(','), entityType.join(','), userIds.join(','), scope.key, q],
   )
   return (
     <div className="k-page">
@@ -52,7 +56,16 @@ export function AuditPage() {
         onLoadMore={page.loadMore}
         toolbar={
           <>
+            <input
+              className="k-input"
+              placeholder="Tìm mã, tài khoản, nội dung"
+              aria-label="Tìm lịch sử thao tác"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              style={{ width: 220 }}
+            />
             <DateRangePicker value={range} onChange={setRange} />
+            <BranchPicker value={scope.ids} onChange={scope.setIds} />
             <UserMultiSelect label="Nhân viên" users={users} value={userIds} onChange={setUserIds} />
             <MultiSelect
               label="Tính năng"
@@ -83,6 +96,19 @@ export function AuditPage() {
             title: 'Nhân viên',
             render: (r) => r.userName ?? '',
             exportValue: (r) => r.userName ?? '',
+          },
+          {
+            key: 'username',
+            title: 'Tài khoản',
+            hidden: true,
+            render: (r) => r.username ?? '',
+            exportValue: (r) => r.username ?? '',
+          },
+          {
+            key: 'branchName',
+            title: 'Chi nhánh',
+            render: (r) => r.branchName ?? '',
+            exportValue: (r) => r.branchName ?? '',
           },
           {
             key: 'entityType',
