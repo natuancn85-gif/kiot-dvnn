@@ -53,8 +53,8 @@
   border-radius: 999px;
   cursor: pointer;
   transition:
-    background 0.2s var(--k-ease),
-    border-color 0.2s var(--k-ease);
+    background-color var(--k-dur-fast) ease,
+    border-color var(--k-dur-fast) ease;
 }
 .hr-chip.is-on {
   background: var(--k-primary-soft);
@@ -141,17 +141,20 @@
   color: var(--k-text);
   cursor: pointer;
   transition:
-    transform 0.15s var(--k-ease),
-    box-shadow 0.15s var(--k-ease),
-    border-color 0.15s var(--k-ease);
+    transform var(--k-dur-press) var(--k-ease-out),
+    background-color var(--k-dur-fast) ease,
+    border-color var(--k-dur-fast) ease;
   text-align: left;
   font: inherit;
   font-size: 12.5px;
 }
-.hr-shift:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--k-shadow-sm);
-  border-color: var(--k-primary);
+@media (hover: hover) and (pointer: fine) {
+  .hr-shift:hover {
+    border-color: var(--k-primary);
+  }
+}
+.hr-shift:active {
+  transform: scale(0.97);
 }
 .hr-shift.is-worked {
   background: var(--k-primary-soft);
@@ -185,6 +188,12 @@
 .hr-week td:hover .hr-add,
 .hr-add:focus-visible {
   opacity: 1;
+}
+/* Máy cảm ứng không rê chuột được: nút thêm luôn hiện */
+@media (hover: none) {
+  .hr-add {
+    opacity: 1;
+  }
 }
 .hr-legend {
   display: flex;

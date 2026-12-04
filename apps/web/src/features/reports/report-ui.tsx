@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
+import { CountUp } from '../../lib/CountUp'
 import { flattenCategories, loadCategories } from '../catalog/shared'
 
 export interface SumCard {
@@ -26,7 +27,9 @@ export function SumCards({ items, testId }: { items: SumCard[]; testId?: string 
             className={`k-report-sum k-report-sum--${neg && x.tone === 'good' ? 'bad' : (x.tone ?? 'primary')}`}
           >
             <span className="k-report-sum__label">{x.label}</span>
-            <b className="k-report-sum__value">{x.raw ? x.value : formatMoney(x.value)}</b>
+            <b className="k-report-sum__value">
+              <CountUp text={x.raw ? x.value : formatMoney(x.value)} />
+            </b>
             {x.sub && <span className="k-report-sum__sub">{x.sub}</span>}
           </div>
         )

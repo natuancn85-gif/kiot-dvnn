@@ -22,25 +22,19 @@ export function LoginPage() {
       <section className="w-hero" aria-hidden="true">
         <div className="w-hero__eyebrow">
           <span>
-            <Store size={13} />
+            <Store size={18} />
           </span>
-          Bán hàng &amp; quản lý kho cho cả chuỗi
+          Quản lý cửa hàng
         </div>
         <h2>
-          Quản lý cửa hàng <em>nhẹ nhàng</em>, nắm rõ <em>từng con số</em>.
+          Bán hàng và quản lý kho cho <em>chuỗi tạp hóa</em>.
         </h2>
-        <p>Bán hàng, kho, công nợ và sổ quỹ của mọi chi nhánh — gọn trong một màn hình, rõ ràng từng đồng.</p>
+        <p>
+          Hóa đơn, tồn kho, công nợ và sổ quỹ của mọi chi nhánh nằm chung một chỗ, khớp nhau đến từng đồng.
+        </p>
         <div className="w-hero__cards">
           <div className="w-hero__card">
-            <small>Doanh thu trong tuần</small>
-            <div className="w-hero__bars">
-              {[42, 58, 50, 72, 100, 66, 80].map((h, i) => (
-                <i key={i} style={{ height: `${h}%` }} />
-              ))}
-            </div>
-          </div>
-          <div className="w-hero__card">
-            <small>Luôn khớp sổ</small>
+            <small>Mỗi hóa đơn tự cập nhật</small>
             <ul className="w-hero__list">
               <li>
                 <Check size={14} /> Tồn kho

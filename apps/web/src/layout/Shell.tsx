@@ -1,9 +1,20 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
 import {
   BarChart3,
   Bell as BellIcon,
   BookOpen,
   ChevronDown,
+  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   ClipboardList,
   Landmark,
   LayoutDashboard,
@@ -23,7 +34,7 @@ import type { NotificationDto, Page } from '@kiot/api-client'
 import { Spinner, formatDateTime } from '@kiot/ui'
 import { showNotification, useOpenNotification } from '../features/platform/NotificationsPage'
 import { api } from '../lib/api'
-import { SETTINGS_MENU, visibleMenu } from '../lib/menu'
+import { type MenuGroup, type MenuItem, SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
 import { guessPosUrl, openPos, usePosUrl } from '../lib/pos-link'
 import './shell.css'
@@ -151,15 +162,78 @@ const NAV_ICONS: Record<string, ComponentType<{ size?: number }>> = {
 }
 function NavIcon({ label }: { label: string }) {
   const I = NAV_ICONS[label]
-  return I ? <I size={16} /> : null
+  return I ? <I size={19} /> : null
 }
 
-/** Khung màn hình quản lý: thanh trên (menu theo quyền, chi nhánh, Bán hàng, thông báo, tài khoản). */
+/** Tên trang hiện tại cho dải "Cửa hàng › nhóm › trang" ở thanh trên. */
+function useCrumb(menu: MenuGroup[], settings: MenuItem[]): string[] {
+  const { pathname } = useLocation()
+  if (pathname === '/') return ['Tổng quan']
+  let best: { len: number; crumb: string[] } = { len: 0, crumb: [] }
+  const consider = (to: string, crumb: string[]) => {
+    if ((pathname === to || pathname.startsWith(`${to}/`)) && to.length > best.len)
+      best = { len: to.length, crumb }
+  }
+  for (const g of menu) {
+    if (g.to) consider(g.to, [g.label])
+    for (const i of g.items ?? []) consider(i.to, i.label === g.label ? [g.label] : [g.label, i.label])
+  }
+  for (const i of settings) consider(i.to, ['Thiết lập', i.label])
+  if (pathname === '/account') return ['Tài khoản']
+  if (pathname === '/notifications') return ['Thông báo']
+  return best.crumb
+}
+
+const DAY_NAMES = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
+/** Ngày giờ ở thanh trên (đổi mỗi 30 giây). */
+function Clock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  const two = (n: number) => String(n).padStart(2, '0')
+  return (
+    <span className="w-clock">
+      <i aria-hidden="true" />
+      {DAY_NAMES[now.getDay()]}, {two(now.getDate())}/{two(now.getMonth() + 1)}
+      <b>
+        {two(now.getHours())}:{two(now.getMinutes())}
+      </b>
+    </span>
+  )
+}
+
+/**
+ * Khung màn hình quản lý (12/2026 — theo clip mẫu của chủ dự án): thanh menu dọc nổi bên trái (bấm / rê vào nhóm →
+ * bảng mục mở sang phải), thanh trên dạng viên thuốc (đường dẫn trang, ngày giờ, Bán hàng, chi nhánh, thông báo,
+ * tài khoản). Chuyển trang: nội dung cũ mờ đi, nội dung mới hiện dần (xem shell.css).
+ */
 export function Shell() {
   const s = useSession()
   const loc = useLocation()
   const nav = useNavigate()
   const posUrl = usePosUrl()
+  const menu = s.me ? visibleMenu(s.can) : []
+  const settings = s.me ? SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm)) : []
+  const crumb = useCrumb(menu, settings)
+  // Menu dọc 2 cỡ: thu nhỏ (chỉ biểu tượng) / mở rộng (biểu tượng + chữ). Nhớ theo máy.
+  const [wide, setWide] = useState(() => localStorage.getItem('k.rail.wide') === '1')
+  const toggleWide = () =>
+    setWide((w) => {
+      localStorage.setItem('k.rail.wide', w ? '0' : '1')
+      return !w
+    })
+  /** Bấm mục chính → vào trang đầu của nhóm; bỏ focus để bảng mục con không bị ghim lại. */
+  const goGroup = (e: ReactMouseEvent<HTMLButtonElement>, to: string | undefined) => {
+    e.currentTarget.blur()
+    if (to) void nav(to, { viewTransition: true })
+  }
+  // Bấm 1 mục trong bảng menu xong: bỏ focus để bảng đóng lại (bảng mở theo :focus-within).
+  useEffect(() => {
+    const a = document.activeElement
+    if (a instanceof HTMLElement && a.closest('.w-rail, .w-account')) a.blur()
+  }, [loc.pathname])
   if (s.loading)
     return (
       <div className="k-empty">
@@ -171,122 +245,166 @@ export function Shell() {
     return <Navigate to="/choose-branch" replace />
   // S21: Chủ cửa hàng phải bật xác thực 2 lớp trước (máy chủ chặn mọi việc khác)
   if (s.me.twoFactorRequired && loc.pathname !== '/account') return <Navigate to="/account" replace />
-  const menu = visibleMenu(s.can)
-  const settings = SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm))
+  const inGroup = (items: MenuItem[]) =>
+    items.some((i) => loc.pathname === i.to || loc.pathname.startsWith(`${i.to}/`))
   return (
-    <div>
-      <header className="w-top">
-        <Link to="/" className="w-brand">
-          <span className="w-brand__logo">
-            <Store size={18} />
-          </span>
-          <span className="w-brand__text">Quản lý cửa hàng</span>
+    <div className={wide ? 'w-app w-app--wide' : 'w-app'}>
+      <a className="k-skip" href="#noi-dung">
+        Bỏ qua đến nội dung
+      </a>
+      <aside className="w-rail">
+        <Link to="/" className="w-rail__logo" aria-label="Quản lý cửa hàng — Tổng quan" viewTransition>
+          <Store size={20} />
+          <span className="w-rail__brand">Quản lý cửa hàng</span>
         </Link>
         <nav className="w-nav" aria-label="Menu chính">
           {menu.map((g) =>
             g.items ? (
               <div key={g.label} className="w-nav__group">
-                <button className="w-nav__btn">
+                <button
+                  className={`w-nav__btn${inGroup(g.items) ? ' active' : ''}`}
+                  aria-label={g.label}
+                  aria-haspopup="true"
+                  onClick={(e) => goGroup(e, g.items![0]?.to)}
+                >
                   <NavIcon label={g.label} />
-                  {g.label}
-                  <ChevronDown size={14} className="w-caret" />
+                  <span className="w-nav__label">{g.label}</span>
                 </button>
                 <div className="w-nav__drop">
+                  <div className="w-nav__drop-title">{g.label}</div>
                   {g.items.map((i) => (
-                    <NavLink key={i.to} to={i.to}>
+                    <NavLink key={i.to} to={i.to} viewTransition>
                       {i.label}
                     </NavLink>
                   ))}
                 </div>
               </div>
             ) : (
-              <NavLink key={g.label} to={g.to!} end className="w-nav__btn">
-                <NavIcon label={g.label} />
-                {g.label}
-              </NavLink>
+              <div key={g.label} className="w-nav__group">
+                <NavLink to={g.to!} end className="w-nav__btn" aria-label={g.label} viewTransition>
+                  <NavIcon label={g.label} />
+                  <span className="w-nav__label">{g.label}</span>
+                </NavLink>
+                <span className="w-nav__tip" aria-hidden="true">
+                  {g.label}
+                </span>
+              </div>
             ),
           )}
         </nav>
-        <div className="w-right">
-          {s.can('sales.invoice.create') && (
-            <a
-              className="w-sell"
-              href={posUrl}
-              onClick={(e) => {
-                e.preventDefault()
-                void openPos(posUrl, s.branchId!)
-              }}
+        {settings.length > 0 && (
+          <div className="w-nav__group w-rail__foot">
+            <button
+              className={`w-nav__btn${inGroup(settings) ? ' active' : ''}`}
+              aria-label="Thiết lập"
+              aria-haspopup="true"
+              onClick={(e) => goGroup(e, settings[0]?.to)}
             >
-              <ShoppingCart size={16} />
-              Bán hàng
-            </a>
-          )}
-          <select
-            className="w-branch"
-            aria-label="Chi nhánh đang làm việc"
-            value={s.branchId}
-            onChange={(e) => void s.switchBranch(e.target.value)}
-          >
-            {s.me.branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code} — {b.name}
-                {b.status === 'INACTIVE' ? ' (ngừng)' : ''}
-              </option>
-            ))}
-          </select>
-          <Bell />
-          {settings.length > 0 && (
-            <div className="w-nav__group" style={{ height: 48 }}>
-              <button className="w-nav__btn" aria-label="Thiết lập">
-                <Settings size={16} />
-                <span className="w-hide-md">Thiết lập</span>
-              </button>
-              <div className="w-nav__drop" style={{ right: 0, left: 'auto' }}>
-                {settings.map((i) => (
-                  <NavLink key={i.to} to={i.to}>
-                    {i.label}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="w-nav__group" style={{ height: 48 }}>
-            <button className="w-nav__btn" aria-label="Tài khoản">
-              <span className="w-avatar">
-                <UserRound size={14} />
-              </span>
-              <span className="w-hide-md">{s.me.user.displayName}</span>
-              <ChevronDown size={14} className="w-caret" />
+              <Settings size={18} />
+              <span className="w-nav__label">Thiết lập</span>
             </button>
-            <div className="w-nav__drop" style={{ right: 0, left: 'auto' }}>
-              <Link to="/account">
-                <UserRound size={15} /> Tài khoản
-              </Link>
-              <a
-                href="/login"
-                onClick={async (e) => {
-                  e.preventDefault()
-                  await s.logout()
-                  nav('/login')
-                }}
-              >
-                <LogOut size={15} /> Đăng xuất
-              </a>
+            <div className="w-nav__drop w-nav__drop--up">
+              <div className="w-nav__drop-title">Thiết lập</div>
+              {settings.map((i) => (
+                <NavLink key={i.to} to={i.to} viewTransition>
+                  {i.label}
+                </NavLink>
+              ))}
             </div>
           </div>
-        </div>
-      </header>
-      <main className="w-main">
-        <Suspense
-          fallback={
-            <div className="k-empty">
-              <Spinner />
-            </div>
-          }
+        )}
+        <button
+          type="button"
+          className={`w-nav__btn w-rail__size${settings.length > 0 ? '' : ' w-rail__foot'}`}
+          onClick={toggleWide}
+          aria-pressed={wide}
+          aria-label={wide ? 'Thu nhỏ menu' : 'Mở rộng menu'}
+          title={wide ? 'Thu nhỏ menu' : 'Mở rộng menu (hiện chữ)'}
         >
-          <Outlet />
-        </Suspense>
-      </main>
+          {wide ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          <span className="w-nav__label">Thu nhỏ menu</span>
+        </button>
+      </aside>
+      <div className="w-body">
+        <header className="w-top">
+          {/* Vệt sáng chạy ngang mép dưới thanh trên mỗi lần đổi trang (key đổi → chạy lại) */}
+          <span key={loc.pathname} className="w-route" aria-hidden="true" />
+          <div className="w-crumb">
+            <span className="w-crumb__home">Cửa hàng</span>
+            {crumb.map((c, i) => (
+              <span key={c + i} className={i === crumb.length - 1 ? 'w-crumb__here' : undefined}>
+                <ChevronRight size={13} aria-hidden="true" />
+                {c}
+              </span>
+            ))}
+          </div>
+          <Clock />
+          <div className="w-right">
+            {s.can('sales.invoice.create') && (
+              <a
+                className="w-sell"
+                href={posUrl}
+                onClick={(e) => {
+                  e.preventDefault()
+                  void openPos(posUrl, s.branchId!)
+                }}
+              >
+                <ShoppingCart size={16} />
+                Bán hàng
+              </a>
+            )}
+            <select
+              className="w-branch"
+              aria-label="Chi nhánh đang làm việc"
+              value={s.branchId}
+              onChange={(e) => void s.switchBranch(e.target.value)}
+            >
+              {s.me.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} — {b.name}
+                  {b.status === 'INACTIVE' ? ' (ngừng)' : ''}
+                </option>
+              ))}
+            </select>
+            <Bell />
+            <div className="w-nav__group w-account">
+              <button className="w-nav__btn" aria-label="Tài khoản">
+                <span className="w-avatar">
+                  {s.me.user.displayName.trim().charAt(0).toUpperCase() || <UserRound size={14} />}
+                </span>
+                <span className="w-hide-md">{s.me.user.displayName}</span>
+                <ChevronDown size={14} className="w-caret" />
+              </button>
+              <div className="w-nav__drop w-nav__drop--right">
+                <Link to="/account" viewTransition>
+                  <UserRound size={15} /> Tài khoản
+                </Link>
+                <a
+                  href="/login"
+                  onClick={async (e) => {
+                    e.preventDefault()
+                    await s.logout()
+                    nav('/login')
+                  }}
+                >
+                  <LogOut size={15} /> Đăng xuất
+                </a>
+              </div>
+            </div>
+          </div>
+        </header>
+        <main className="w-main" id="noi-dung" tabIndex={-1}>
+          <Suspense
+            fallback={
+              <div className="k-empty">
+                <Spinner />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
     </div>
   )
 }

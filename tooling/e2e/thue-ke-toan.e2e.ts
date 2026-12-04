@@ -71,7 +71,10 @@ test('Thuế & Kế toán: thiết lập, sổ sách, tờ khai, hóa đơn đi�
   await page.getByLabel('Mật khẩu').fill('123456')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await pickBranch(page, /CN1/)
-  await expect(page.getByText('Thuế & Kế toán').first()).toBeVisible()
+  // Menu dọc chỉ hiện biểu tượng; tên nhóm là nhãn của nút.
+  await expect(
+    page.getByRole('navigation', { name: 'Menu chính' }).getByRole('button', { name: 'Thuế & Kế toán' }),
+  ).toBeVisible()
 
   await page.goto('/accounting/tax-settings')
   await expect(page.getByRole('heading', { name: /Thiết lập thuế/ })).toBeVisible()
