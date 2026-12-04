@@ -98,18 +98,17 @@ export function matches(
       case 'age':
         if (!c.birth_date) return false
         v = String(
-          today.getUTCFullYear() -
-            c.birth_date.getUTCFullYear() -
-            (today.getUTCMonth() < c.birth_date.getUTCMonth() ||
-            (today.getUTCMonth() === c.birth_date.getUTCMonth() &&
-              today.getUTCDate() < c.birth_date.getUTCDate())
+          today.getFullYear() -
+            c.birth_date.getFullYear() -
+            (today.getMonth() < c.birth_date.getMonth() ||
+            (today.getMonth() === c.birth_date.getMonth() && today.getDate() < c.birth_date.getDate())
               ? 1
               : 0),
         )
         break
       case 'birthMonth':
         if (!c.birth_date) return false
-        v = String(c.birth_date.getUTCMonth() + 1)
+        v = String(c.birth_date.getMonth() + 1)
         break
       case 'gender':
         v = c.gender

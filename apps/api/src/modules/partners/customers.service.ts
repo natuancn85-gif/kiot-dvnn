@@ -22,6 +22,15 @@ import {
   pageLimit,
 } from '../platform'
 
+/**
+ * Cột DATE: thư viện pg dựng Date lúc 0 giờ theo múi giờ MÁY CHỦ (chạy thật TZ=Asia/Ho_Chi_Minh) → đọc bằng giờ địa phương.
+ * `toISOString()` (giờ UTC) lùi 1 ngày (ngày sinh 20/05 hiện 19/05 — tìm thấy khi chạy e2e, CR-044).
+ */
+function localYmd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 export interface CustomerInput {
   code?: string
   name: string
@@ -105,7 +114,7 @@ const toDto = (x: Record<string, unknown>, st: CustomerStatsView): CustomerDto =
     phone: (x.phone as string) ?? null,
     subPhone: (x.sub_phone as string) ?? null,
     email: (x.email as string) ?? null,
-    birthDate: x.birth_date ? (x.birth_date as Date).toISOString().slice(0, 10) : null,
+    birthDate: x.birth_date ? localYmd(x.birth_date as Date) : null,
     gender: (x.gender as CustomerDto['gender']) ?? null,
     type: x.type as CustomerDto['type'],
     organization: (x.organization as string) ?? null,

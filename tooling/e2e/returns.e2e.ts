@@ -159,7 +159,8 @@ test('web: trả hàng nhập NHANH (không theo phiếu nhập) — kho mặc �
   const btn = page.getByRole('button', { name: 'Trả hàng nhập', exact: true })
   await expect(btn).toBeEnabled()
   await btn.click()
-  await expect(page.getByRole('heading', { name: 'Trả hàng nhập' })).toBeVisible()
+  // Form và danh sách cùng tiêu đề "Trả hàng nhập" → chờ quay về danh sách (lưu xong mới chuyển trang).
+  await expect(page).toHaveURL(/\/purchase-returns$/)
   const r = (await call('GET', '/api/v1/purchasing/purchase-returns?limit=5')).items[0]
   expect(r.code).toMatch(/^THN/)
   expect(r.supplierName ?? r.supplier?.name).toBe(supName)
