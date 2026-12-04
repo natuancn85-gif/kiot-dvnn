@@ -250,7 +250,7 @@ export class PayrollService {
          SELECT rl.product_id, -rl.refund_pre_tax, -rl.qty
            FROM sales_returns r JOIN sales_return_lines rl ON rl.sales_return_id = r.id
            LEFT JOIN invoices i ON i.id = r.invoice_id
-          WHERE COALESCE(i.sold_by, r.created_by) = $1 AND r.status = 'COMPLETED'
+          WHERE COALESCE(i.sold_by, r.received_by, r.created_by) = $1 AND r.status = 'COMPLETED'
             AND (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN $2 AND $3
        )
        SELECT product_id, SUM(revenue)::text AS revenue, SUM(qty)::text AS qty FROM x GROUP BY product_id`,
