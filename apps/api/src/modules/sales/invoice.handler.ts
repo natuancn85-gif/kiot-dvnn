@@ -510,11 +510,26 @@ async function applyOrder(tx: Tx, d: SaleDoc, invoiceId: string) {
     )
   const per = new Map<string, Decimal>()
   for (const l of d.lines) per.set(l.productId, (per.get(l.productId) ?? new D(0)).plus(l.qty))
-  for (const [productId, q] of per)
-    await tx.query(
-      `UPDATE order_lines SET delivered_qty = delivered_qty + $3 WHERE order_id = $1 AND product_id = $2`,
+  for (const [productId, q] of per) {
+    // Chặn giao vượt số còn lại (chủ dự án 04/12 — CR-045); hàng không có trong phiếu đặt vẫn bán kèm được.
+    const up = await tx.query(
+      `UPDATE order_lines SET delivered_qty = delivered_qty + $3
+       WHERE order_id = $1 AND product_id = $2 AND delivered_qty + $3 <= qty`,
       [d.orderId, productId, q.toString()],
     )
+    if (up.rowCount) continue
+    const left = await tx.query<{ name: string; left: string }>(
+      `SELECT p.name, trim_scale(GREATEST(l.qty - l.delivered_qty, 0))::text AS left
+       FROM order_lines l JOIN products p ON p.id = l.product_id WHERE l.order_id = $1 AND l.product_id = $2`,
+      [d.orderId, productId],
+    )
+    const x = left.rows[0]
+    if (x)
+      throw new DomainError(
+        'DOC_STATUS_INVALID',
+        `${x.name}: phiếu đặt chỉ còn giao thêm tối đa ${x.left} — giao ${q.toString()} là vượt số đặt`,
+      )
+  }
   await tx.query(
     `UPDATE orders SET status = 'COMPLETED', completed_at = now(), updated_at = now()
      WHERE id = $1 AND status = 'OPEN' AND deposit_used = deposit

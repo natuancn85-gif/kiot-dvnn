@@ -92,7 +92,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   lúc bán (`invoice_line_components`). Máy bán: tồn combo = `catalog.available()`, trừ tồn đệm theo `catalog.stockParts()`.
 - Đặt hàng (từ Gói 5 — CR-023): phiếu đặt `DH` ghi sổ chỉ phần quỹ (phiếu thu cọc `ORDER_DEPOSIT`); hủy = đảo phiếu thu tại ngày hủy, chặn khi đã giao.
   Hóa đơn có `orderId` trừ cọc bằng thanh toán `DEPOSIT` (`fund_id` NULL) và cộng `order_lines.delivered_qty` bằng UPDATE có điều kiện trong `saveDocument`;
-  hủy / sửa hóa đơn trả lại trong `onCancelled`. Khách lẻ không đặt cọc. Bất biến 14.
+  hủy / sửa hóa đơn trả lại trong `onCancelled`. Khách lẻ không đặt cọc. Bất biến 14. Giao vượt số còn lại của phiếu đặt → chặn (CR-045).
 - Vòng 5 (CR-025): người bán / kênh bán / ghi chú hóa đơn sửa bằng `PUT /sales/invoices/:id/info` (không ghi sổ, có audit) — mọi thay đổi tiền /
   hàng vẫn qua `replace`. Máy bán mở hóa đơn từ trang quản lý bằng `sua=` / `chep=` trong địa chỉ (`open-request.ts`); sửa thì tiền đã trả chuyển
   sang bằng `carriedPayments`. Danh sách lớn: `total` / `sums` ở trang đầu, `DataTable` có `sums`, `total`, `onSort`.

@@ -352,7 +352,8 @@ Thanh toán `{ method: 'VOUCHER', amount: '0', voucherCode }`: trừ `min(mệnh
 
 - `POST /sales/invoices` (+ `/replace`, `/quote`) nhận `orderId`: cùng khách với phiếu đặt; thanh toán `DEPOSIT` (không qua quỹ) = min(cọc còn lại, cần trả),
   hóa đơn giao nốt phiếu đặt dùng hết cọc (thừa → ghi có cho khách); cộng SL đã giao; giao đủ + hết cọc → phiếu đặt `COMPLETED`.
-  Hủy / sửa hóa đơn trả lại cọc + SL cho phiếu đặt (mở lại). Phiếu đặt đã kết thúc / hủy → `DOC_STATUS_INVALID`.
+  Hủy / sửa hóa đơn trả lại cọc + SL cho phiếu đặt (mở lại). Phiếu đặt đã kết thúc / hủy, hoặc giao vượt SL còn lại của 1 hàng
+  trong phiếu đặt (CR-045) → `DOC_STATUS_INVALID`; hàng ngoài phiếu đặt vẫn bán kèm được.
 
 ## 8. `sync` — Lát 2 (danh mục) · Lát 3 (hóa đơn offline) (S11, S19)
 

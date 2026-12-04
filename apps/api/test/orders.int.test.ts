@@ -272,4 +272,48 @@ describe('Gói 5 — đặt hàng + tiền cọc', () => {
     expect(f.body.status).toBe('COMPLETED')
     await check()
   })
+
+  it('chặn giao vượt số còn lại của phiếu đặt (đặt 4, giao 3 rồi giao 2 → chặn); hàng ngoài phiếu đặt vẫn bán kèm được', async () => {
+    const r = await cmd('POST', O, { lines: [{ productId: A.id, qty: '4' }] })
+    expect(r.status, JSON.stringify(r.body)).toBe(201)
+    const id = r.body.docId
+    const over = await cmd('POST', INV, {
+      orderId: id,
+      lines: [{ productId: A.id, qty: '11' }],
+      payments: [{ method: 'CASH', amount: '550000' }],
+    })
+    expect(over.status, JSON.stringify(over.body)).toBe(422)
+    expect(over.body.message).toMatch(/Nước mắm đặt.*giao thêm tối đa 4/)
+    const ok = await cmd('POST', INV, {
+      orderId: id,
+      lines: [
+        { productId: A.id, qty: '3' },
+        { productId: B.id, qty: '1' },
+      ],
+      payments: [{ method: 'CASH', amount: '190000' }],
+    })
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201)
+    // 2 dòng cùng hàng cộng dồn: 1 + 1 > còn 1
+    const split = await cmd('POST', INV, {
+      orderId: id,
+      lines: [
+        { productId: A.id, qty: '1' },
+        { productId: A.id, qty: '1' },
+      ],
+      payments: [{ method: 'CASH', amount: '100000' }],
+    })
+    expect(split.status, JSON.stringify(split.body)).toBe(422)
+    expect(split.body.message).toMatch(/giao thêm tối đa 1/)
+    const line = await q(`SELECT delivered_qty::text FROM order_lines WHERE order_id = $1`, [id])
+    expect(line).toEqual([{ delivered_qty: '3.0000' }])
+    // sửa hóa đơn đã giao 3 thành 4 (phần của bản cũ được trả lại) → hợp lệ, phiếu đặt hoàn thành
+    const rep = await cmd('POST', `${INV}/${ok.body.docId}/replace`, {
+      orderId: id,
+      lines: [{ productId: A.id, qty: '4' }],
+      payments: [{ method: 'CASH', amount: '200000' }],
+    })
+    expect(rep.status, JSON.stringify(rep.body)).toBe(200)
+    expect((await T.api('GET', `${O}/${id}`, H())).body.status).toBe('COMPLETED')
+    await check()
+  })
 })
