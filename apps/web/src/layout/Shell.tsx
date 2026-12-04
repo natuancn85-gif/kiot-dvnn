@@ -175,6 +175,9 @@ export function Shell() {
   const settings = SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm))
   return (
     <div>
+      <a className="k-skip" href="#noi-dung">
+        Bỏ qua đến nội dung
+      </a>
       <header className="w-top">
         <Link to="/" className="w-brand">
           <span className="w-brand__logo">
@@ -276,7 +279,7 @@ export function Shell() {
           </div>
         </div>
       </header>
-      <main className="w-main">
+      <main className="w-main" id="noi-dung" tabIndex={-1}>
         <Suspense
           fallback={
             <div className="k-empty">

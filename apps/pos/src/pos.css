@@ -4,8 +4,8 @@
   grid-template-rows: 54px 1fr 30px;
 }
 .p-top {
-  background: linear-gradient(180deg, #2449c2 0%, var(--k-primary) 100%);
-  box-shadow: 0 2px 8px rgba(30, 58, 138, 0.2);
+  background: var(--k-primary);
+  box-shadow: 0 1px 0 rgba(30, 58, 138, 0.3);
   z-index: 5;
   color: #fff;
   display: flex;

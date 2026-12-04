@@ -27,7 +27,23 @@
     0 28px 48px rgba(30, 64, 175, 0.06);
   --k-shadow-lg:
     0 2px 4px rgba(22, 24, 29, 0.04), 0 12px 24px rgba(22, 24, 29, 0.08), 0 32px 64px rgba(22, 24, 29, 0.1);
-  --k-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Chuyển động (skill "chuyển động và hoàn thiện"): một bộ easing + thang thời lượng cho cả app */
+  --k-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --k-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --k-ease: var(--k-ease-out);
+  --k-dur-press: 140ms;
+  --k-dur-fast: 160ms;
+  --k-dur-pop: 200ms;
+  --k-dur-modal: 240ms;
+  /* Khoảng cách theo thang 4px */
+  --k-space-1: 4px;
+  --k-space-2: 8px;
+  --k-space-3: 12px;
+  --k-space-4: 16px;
+  --k-space-5: 24px;
+  --k-space-6: 32px;
+  --k-space-7: 48px;
+  --k-focus: 0 0 0 3px var(--k-primary-ring);
   --k-font:
     'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
   --k-font-serif: 'Lora', Georgia, 'Times New Roman', serif;
@@ -47,6 +63,32 @@ body {
 }
 ::selection {
   background: var(--k-primary-ring);
+}
+input,
+textarea {
+  caret-color: var(--k-primary);
+}
+/* Viền focus rõ cho mọi thứ bấm được bằng bàn phím */
+:where(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--k-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* Bỏ qua đến nội dung (bàn phím) */
+.k-skip {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: var(--k-radius);
+  background: var(--k-primary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.k-skip:focus {
+  top: 12px;
 }
 .k-btn {
   display: inline-flex;
@@ -325,7 +367,7 @@ body {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
-  animation: k-fade 0.15s ease-out;
+  animation: k-fade var(--k-dur-pop) var(--k-ease-out);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -335,7 +377,7 @@ body {
 .k-modal {
   background: var(--k-surface);
   border-radius: 12px;
-  animation: k-pop 0.18s ease-out;
+  animation: k-pop var(--k-dur-modal) var(--k-ease-out);
   width: min(560px, 94vw);
   max-height: 84vh;
   overflow: auto;
@@ -400,8 +442,16 @@ body {
   padding: 11px 16px;
   border-radius: var(--k-radius);
   min-width: 260px;
-  animation: k-pop 0.18s ease-out;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  transition:
+    opacity var(--k-dur-pop) var(--k-ease-out),
+    transform var(--k-dur-pop) var(--k-ease-out);
+}
+@starting-style {
+  .k-toast {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
 }
 .k-toast--error {
   background: var(--k-danger);
@@ -422,6 +472,7 @@ body {
   border: 1px solid var(--k-border);
   border-radius: var(--k-radius);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  transform-origin: top left;
   max-height: 320px;
   overflow: auto;
   margin: 2px 0 0;
@@ -506,7 +557,7 @@ body {
 @keyframes k-pop {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.98);
+    transform: translateY(4px) scale(0.96);
   }
 }
 .k-kbd {
@@ -586,7 +637,6 @@ body {
 .k-stat {
   background: var(--k-surface);
   border: 1px solid var(--k-border);
-  border-left: 3px solid var(--k-primary);
   border-radius: var(--k-radius);
   padding: 12px 14px;
   box-shadow: var(--k-shadow);
@@ -676,38 +726,30 @@ body {
 /* ───────────── Thiết kế lại 12/2026: chất liệu + chuyển động vi mô ───────────── */
 .k-btn {
   border-radius: 9px;
+  /* Nút: đổi nền khi rê chuột, thu nhỏ nhẹ khi nhấn — không nhấc, không nảy */
   transition:
-    background-color 0.18s var(--k-ease),
-    border-color 0.18s var(--k-ease),
-    color 0.18s var(--k-ease),
-    box-shadow 0.18s var(--k-ease),
-    transform 0.18s var(--k-ease);
-}
-.k-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow:
-    0 2px 4px rgba(22, 24, 29, 0.05),
-    0 6px 14px rgba(22, 24, 29, 0.07);
+    background-color var(--k-dur-fast) ease,
+    border-color var(--k-dur-fast) ease,
+    color var(--k-dur-fast) ease,
+    box-shadow var(--k-dur-fast) ease,
+    transform var(--k-dur-press) var(--k-ease-out);
 }
 .k-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
-  box-shadow: var(--k-shadow-sm);
+  transform: scale(0.97);
+}
+.k-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--k-focus);
 }
 .k-btn--primary {
-  background: linear-gradient(180deg, #2449c2 0%, var(--k-primary) 100%);
-  box-shadow:
-    0 1px 2px rgba(30, 64, 175, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  background: var(--k-primary);
+  box-shadow: 0 1px 2px rgba(30, 64, 175, 0.24);
 }
-.k-btn--primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #2a51d0 0%, var(--k-primary-dark) 100%);
-  box-shadow:
-    0 2px 4px rgba(30, 64, 175, 0.22),
-    0 8px 18px rgba(30, 64, 175, 0.24);
+.k-btn--primary:focus-visible {
+  box-shadow: var(--k-focus);
 }
 .k-btn--ghost:hover:not(:disabled) {
   box-shadow: none;
-  transform: none;
 }
 .k-input,
 .k-select,
@@ -716,13 +758,6 @@ body {
 }
 .k-card {
   border-color: var(--k-border-soft);
-  transition:
-    box-shadow 0.25s var(--k-ease),
-    border-color 0.25s var(--k-ease),
-    transform 0.25s var(--k-ease);
-}
-.k-card:hover {
-  border-color: var(--k-primary-ring);
 }
 .k-table-wrap {
   border-color: var(--k-border-soft);
@@ -748,11 +783,12 @@ body {
   border-radius: 0 0 var(--k-radius-lg) var(--k-radius-lg);
 }
 .k-modal-back {
-  background: rgba(22, 24, 29, 0.38);
-  backdrop-filter: blur(3px);
+  background: rgba(22, 24, 29, 0.42);
 }
 .k-menu-pop,
 .k-suggest__list {
+  animation: k-pop var(--k-dur-pop) var(--k-ease-out);
+  transform-origin: top left;
   border-color: var(--k-border-soft);
   box-shadow: var(--k-shadow-lg);
   border-radius: 12px;
@@ -762,15 +798,6 @@ body {
   border-color: var(--k-border-soft);
   border-radius: 14px;
   padding: 16px 18px;
-  transition:
-    box-shadow 0.25s var(--k-ease),
-    border-color 0.25s var(--k-ease),
-    transform 0.25s var(--k-ease);
-}
-.k-stat:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--k-shadow-hover);
-  border-color: var(--k-primary-ring);
 }
 .k-stat__value {
   font-size: 26px;
@@ -786,6 +813,7 @@ body {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -794,8 +822,8 @@ body {
   --k-head-bg: #e9eefb;
   --k-head-text: #1e3a8a;
   --k-head-line: #cfdaf5;
-  --k-sum-bg: #fbf6ea;
-  --k-sum-line: #efe2c4;
+  --k-sum-bg: #f1f0eb;
+  --k-sum-line: #e2dfd6;
 }
 
 /* Tiêu đề bảng tô nền xanh nhạt */
@@ -875,13 +903,9 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   background: var(--k-surface);
   color: #4a4d55;
   transition:
-    background-color 0.18s var(--k-ease),
-    color 0.18s var(--k-ease),
-    border-color 0.18s var(--k-ease);
-}
-.k-tab:hover {
-  border-color: var(--k-primary);
-  color: var(--k-primary);
+    background-color var(--k-dur-fast) ease,
+    color var(--k-dur-fast) ease,
+    border-color var(--k-dur-fast) ease;
 }
 .k-tab--active,
 .k-tab--active:hover {
@@ -889,7 +913,7 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   border-color: var(--k-primary);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(30, 64, 175, 0.25);
+  box-shadow: 0 1px 2px rgba(30, 64, 175, 0.24);
 }
 
 /* Nhãn, thẻ nhỏ */
@@ -917,24 +941,13 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   vertical-align: 1px;
 }
 
-/* Thẻ: tiêu đề có vạch nhấn */
+/* Thẻ: tiêu đề phân cấp bằng cỡ + độ đậm, không vạch màu trang trí */
 .k-card__title,
 .k-card > h3:first-child {
   font-weight: 600;
-  margin-bottom: 10px;
-  padding-left: 10px;
-  position: relative;
-}
-.k-card__title::before,
-.k-card > h3:first-child::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 3px;
-  bottom: 3px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--k-primary);
+  margin-bottom: 12px;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 /* Thẻ tổng (sổ quỹ): màu theo nghĩa của số */
@@ -946,8 +959,7 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
 }
 .k-sum-cards > .k-card {
   --sum: var(--k-text);
-  border-top: 3px solid var(--sum);
-  padding: 14px 18px 16px;
+  padding: 16px 20px 18px;
 }
 .k-sum-cards > .k-card .k-card__title {
   padding-left: 0;
@@ -955,9 +967,6 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   font-size: 13px;
   font-weight: 500;
   color: var(--k-muted);
-}
-.k-sum-cards > .k-card .k-card__title::before {
-  display: none;
 }
 .k-sum-cards > .k-card b {
   font-size: 24px;
@@ -977,7 +986,6 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
 }
 .k-sum-cards > .k-card:nth-child(4) {
   --sum: var(--k-success);
-  background: linear-gradient(180deg, #f1faf5 0%, var(--k-surface) 70%);
 }
 @media (max-width: 900px) {
   .k-sum-cards {
@@ -987,23 +995,20 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
 
 /* Phiếu mở ra (hộp thoại): đầu phiếu có dải màu, nhãn rõ, khối tổng nổi bật */
 .k-modal__head {
-  position: relative;
-  padding-left: 26px;
-  background: linear-gradient(180deg, var(--k-primary-soft) 0%, #f8faff 100%);
-  border-bottom-color: var(--k-head-line);
+  padding: 18px 24px 16px;
+  background: var(--k-surface);
+  border-bottom-color: var(--k-border-soft);
   border-radius: var(--k-radius-lg) var(--k-radius-lg) 0 0;
-  color: var(--k-primary-dark);
-  letter-spacing: -0.01em;
+  color: var(--k-text);
+  font-size: 18px;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
-.k-modal__head::before {
-  content: '';
-  position: absolute;
-  left: 14px;
-  top: 17px;
-  bottom: 17px;
-  width: 4px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #3b63dd, var(--k-primary));
+.k-modal__body {
+  padding: 20px 24px;
+}
+.k-modal__foot {
+  padding: 14px 24px;
 }
 .k-modal .k-field > label,
 .k-doc .k-field > label {
@@ -1012,12 +1017,15 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
 }
 .k-modal__body h4,
 .k-doc h4 {
-  margin: 18px 0 8px;
-  font-size: 14px;
-  color: var(--k-primary-dark);
-  padding-left: 10px;
-  border-left: 3px solid var(--k-primary);
-  line-height: 1.3;
+  margin: 24px 0 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--k-text);
+  line-height: 1.35;
+}
+.k-modal__body h4:first-child,
+.k-doc h4:first-child {
+  margin-top: 0;
 }
 .k-modal__body fieldset,
 .k-doc fieldset {
@@ -1079,9 +1087,6 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   font-size: 16px;
   font-variant-numeric: tabular-nums;
 }
-.k-doc__side > .k-card:first-child {
-  border-top: 3px solid var(--k-primary);
-}
 .k-doc__actions {
   padding-top: 4px;
 }
@@ -1119,10 +1124,48 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
   color: var(--k-primary);
   font-variant-numeric: tabular-nums;
 }
-.k-doc-grid > .k-card {
-  border-top: 3px solid var(--k-primary);
-}
 .k-table tbody tr.k-row--click > td:first-child:has(> input[type='checkbox']) + td {
   color: var(--k-primary);
   font-weight: 500;
+}
+
+/* ───────────── Tinh chỉnh 12/2026 theo skill "thiết kế web có gu" + "chuyển động và hoàn thiện" ─────────────
+   Chỉ một màu nhấn (xanh lam), không dải màu/vạch màu trang trí, rê chuột chỉ trên máy có chuột, nhấn có phản hồi. */
+@media (hover: hover) and (pointer: fine) {
+  .k-btn--primary:hover:not(:disabled) {
+    background: var(--k-primary-dark);
+    border-color: var(--k-primary-dark);
+  }
+  .k-tab:hover {
+    border-color: var(--k-primary);
+    color: var(--k-primary);
+  }
+}
+.k-tab:active {
+  transform: scale(0.97);
+}
+.k-tab {
+  transition:
+    background-color var(--k-dur-fast) ease,
+    color var(--k-dur-fast) ease,
+    border-color var(--k-dur-fast) ease,
+    transform var(--k-dur-press) var(--k-ease-out);
+}
+.k-page__title {
+  text-wrap: balance;
+}
+.k-empty {
+  text-wrap: pretty;
+}
+.k-input:focus-visible,
+.k-select:focus-visible,
+.k-textarea:focus-visible {
+  outline: none;
+}
+.k-input:disabled,
+.k-select:disabled,
+.k-textarea:disabled {
+  background: var(--k-bg-soft);
+  color: var(--k-muted);
+  cursor: not-allowed;
 }

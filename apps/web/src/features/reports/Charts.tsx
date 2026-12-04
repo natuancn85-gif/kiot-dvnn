@@ -8,7 +8,8 @@ import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
 
 /** Bảng màu phân loại (thứ tự cố định — màu theo vị trí phần, không theo hạng). */
-export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#6a4ce2']
+// Bảng màu nhóm (thứ tự cố định, không tím) — đã chạy bộ kiểm màu của skill dataviz: đạt cả 6 điều kiện với màu kề nhau.
+export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#a35c2b']
 export const OTHER = '#a8a29e'
 
 const num = (v: string | undefined) => toD(v ?? '0').toNumber()
