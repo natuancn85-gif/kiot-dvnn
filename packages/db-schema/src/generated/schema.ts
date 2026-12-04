@@ -875,6 +875,9 @@ export const cashFunds = pgTable("cash_funds", {
 	qrNotifyRegistered: boolean("qr_notify_registered").default(false).notNull(),
 	status: text().default('ACTIVE').notNull(),
 	txid: xid8("txid").notNull(),
+	allBranches: boolean("all_branches").default(false).notNull(),
+	restrictUsers: boolean("restrict_users").default(false).notNull(),
+	note: text(),
 }, (table) => [
 	uniqueIndex("cash_funds_cash_branch_uq").using("btree", table.branchId.asc().nullsLast().op("uuid_ops")).where(sql`(type = 'CASH'::text)`),
 	index("cash_funds_txid_idx").using("btree", table.txid.asc().nullsLast().op("xid8_ops")),
@@ -3964,6 +3967,76 @@ export const payslips = pgTable("payslips", {
 	check("payslips_check", sql`total = (((((((base_salary + overtime_pay) + bonus) + commission) + allowance) + extra_bonus) - deduction) - extra_deduction)`),
 ]);
 
+export const fundBranchTransfers = pgTable("fund_branch_transfers", {
+	id: uuid().primaryKey().notNull(),
+	code: text().notNull(),
+	fromBranchId: uuid("from_branch_id").notNull(),
+	toBranchId: uuid("to_branch_id").notNull(),
+	fromFundId: uuid("from_fund_id").notNull(),
+	toFundId: uuid("to_fund_id"),
+	amount: numeric({ precision: 18, scale:  2 }).notNull(),
+	status: text().notNull(),
+	note: text(),
+	sendDocId: uuid("send_doc_id").notNull(),
+	receiveDocId: uuid("receive_doc_id").notNull(),
+	sentBy: uuid("sent_by").notNull(),
+	sentAt: timestamp("sent_at", { withTimezone: true, mode: 'string' }).notNull(),
+	receivedBy: uuid("received_by"),
+	receivedAt: timestamp("received_at", { withTimezone: true, mode: 'string' }),
+	cancelledBy: uuid("cancelled_by"),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelReason: text("cancel_reason"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("fund_branch_transfers_from_idx").using("btree", table.fromBranchId.asc().nullsLast().op("timestamptz_ops"), table.sentAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("fund_branch_transfers_to_idx").using("btree", table.toBranchId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("text_ops"), table.sentAt.desc().nullsFirst().op("text_ops")),
+	foreignKey({
+			columns: [table.fromBranchId],
+			foreignColumns: [branches.id],
+			name: "fund_branch_transfers_from_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.toBranchId],
+			foreignColumns: [branches.id],
+			name: "fund_branch_transfers_to_branch_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.fromFundId],
+			foreignColumns: [cashFunds.id],
+			name: "fund_branch_transfers_from_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.toFundId],
+			foreignColumns: [cashFunds.id],
+			name: "fund_branch_transfers_to_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.sendDocId],
+			foreignColumns: [cashDocs.id],
+			name: "fund_branch_transfers_send_doc_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.sentBy],
+			foreignColumns: [users.id],
+			name: "fund_branch_transfers_sent_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.receivedBy],
+			foreignColumns: [users.id],
+			name: "fund_branch_transfers_received_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.cancelledBy],
+			foreignColumns: [users.id],
+			name: "fund_branch_transfers_cancelled_by_fkey"
+		}),
+	unique("fund_branch_transfers_code_key").on(table.code),
+	check("fund_branch_transfers_amount_check", sql`(amount > (0)::numeric) AND (amount = trunc(amount))`),
+	check("fund_branch_transfers_status_check", sql`status = ANY (ARRAY['SENT'::text, 'RECEIVED'::text, 'CANCELLED'::text])`),
+	check("fund_branch_transfers_check", sql`from_branch_id <> to_branch_id`),
+]);
+
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	userId: uuid("user_id").notNull(),
 	categoryId: uuid("category_id").notNull(),
@@ -4084,6 +4157,25 @@ export const shiftCashCounts = pgTable("shift_cash_counts", {
 		}),
 	primaryKey({ columns: [table.shiftId, table.denomination], name: "shift_cash_counts_pkey"}),
 	check("shift_cash_counts_count_check", sql`count >= 0`),
+]);
+
+export const cashFundUsers = pgTable("cash_fund_users", {
+	fundId: uuid("fund_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("cash_fund_users_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.fundId],
+			foreignColumns: [cashFunds.id],
+			name: "cash_fund_users_fund_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "cash_fund_users_user_id_fkey"
+		}),
+	primaryKey({ columns: [table.fundId, table.userId], name: "cash_fund_users_pkey"}),
 ]);
 
 export const userBranchRoles = pgTable("user_branch_roles", {

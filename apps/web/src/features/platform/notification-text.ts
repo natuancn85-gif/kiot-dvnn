@@ -28,6 +28,13 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
     to: str(d.transferId) ? `/transfers?open=${str(d.transferId)}` : '/transfers',
     tone: 'info',
   }),
+  // CR-041: chi nhánh khác chuyển tiền đến — bấm mở Sổ quỹ, danh sách chờ nhận.
+  'fund_transfer.sent': (d, c) => ({
+    title: `Phiếu chuyển tiền ${str(d.code)} đang chờ nhận`,
+    detail: str(d.fromBranchId) ? `Từ ${str(d.fromBranchName) || c.branchName(d.fromBranchId)}` : undefined,
+    to: '/cashbook?chuyen=1',
+    tone: 'info',
+  }),
   'transfer.discrepancy_reported': (d) => ({
     title: `Phiếu chuyển hàng ${str(d.code)} bị báo lệch`,
     detail: str(d.note) || undefined,

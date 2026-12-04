@@ -48,6 +48,9 @@ export interface CashDocInput {
   relatedDocId?: string | null
 }
 
+/** related_doc_type của phiếu chi gửi / phiếu thu nhận trong chuyển tiền giữa chi nhánh (CR-041). */
+export const BRANCH_TRANSFER_DOC = 'FUND_BRANCH_TRANSFER'
+
 const HANDLERS = { PT: cashDocHandler('PT'), PC: cashDocHandler('PC') }
 const TABLE_OF: Record<string, string> = {
   PT: 'cash_docs',
@@ -82,7 +85,7 @@ export class CashDocsService implements OnModuleInit {
   private async buildCashDoc(a: AuthContext, clientUuid: string, b: CashDocInput): Promise<CashDoc> {
     const branchId = a.branchId!
     this.need(a, b.docType === 'PT' ? 'cashbook.receipt.create' : 'cashbook.payment.create')
-    const fund = await this.funds.assertUsable(this.pool, b.fundId, branchId)
+    const fund = await this.funds.assertUsable(this.pool, b.fundId, branchId, a)
     const type = await this.funds.voucherType(b.voucherTypeId)
     if (type.status !== 'ACTIVE') throw new DomainError('VALIDATION_FAILED', `Loại ${type.name} đã ngừng`)
     if (type.direction !== (b.docType === 'PT' ? 'IN' : 'OUT'))
@@ -169,6 +172,11 @@ export class CashDocsService implements OnModuleInit {
       throw new DomainError('VALIDATION_FAILED', 'Phiếu chuyển quỹ: hủy rồi lập phiếu mới')
     if (old.relatedDocType === 'PAYSLIP')
       throw new DomainError('VALIDATION_FAILED', 'Phiếu chi lương: hủy rồi thanh toán lại ở Bảng lương')
+    if (old.relatedDocType === BRANCH_TRANSFER_DOC)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'Phiếu chuyển tiền chi nhánh: hủy ở mục "Chuyển tiền chi nhánh"',
+      )
     const doc = await this.buildCashDoc(a, clientUuid, b)
     return this.engine.replace(HANDLERS[doc.docType], oldId, doc, this.meta(a, clientUuid))
   }
@@ -181,8 +189,8 @@ export class CashDocsService implements OnModuleInit {
   ) {
     this.need(a, 'cashbook.payment.create')
     const branchId = a.branchId!
-    const from = await this.funds.assertUsable(this.pool, b.fromFundId, branchId)
-    const to = await this.funds.assertUsable(this.pool, b.toFundId, branchId)
+    const from = await this.funds.assertUsable(this.pool, b.fromFundId, branchId, a)
+    const to = await this.funds.assertUsable(this.pool, b.toFundId, branchId, a)
     const outType = await this.funds.systemType(this.pool, 'FUND_TRANSFER', 'Chuyển quỹ nội bộ', 'OUT')
     const inType = await this.funds.systemType(this.pool, 'FUND_TRANSFER_IN', 'Nhận chuyển quỹ nội bộ', 'IN')
     const doc: CashDoc = {
@@ -279,11 +287,21 @@ export class CashDocsService implements OnModuleInit {
     docType: 'PT' | 'PC' | 'CKTT' | 'DCN',
     id: string,
     reason: string,
+    /** Gọi từ chuyển tiền chi nhánh (CR-041) — được hủy phiếu thuộc phiếu chuyển. */
+    internal = false,
   ) {
     const row = (
-      await this.pool.query(`SELECT branch_id, partner_type FROM ${TABLE_OF[docType]} WHERE id = $1`, [id])
+      await this.pool.query(
+        `SELECT branch_id, partner_type${docType === 'PT' || docType === 'PC' ? ', related_doc_type' : ''} FROM ${TABLE_OF[docType]} WHERE id = $1`,
+        [id],
+      )
     ).rows[0]
     if (!row) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu')
+    if (!internal && row.related_doc_type === BRANCH_TRANSFER_DOC)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'Phiếu thuộc chuyển tiền chi nhánh — hủy ở mục "Chuyển tiền chi nhánh" của Sổ quỹ',
+      )
     if (docType === 'PT' || docType === 'PC') this.need(a, 'cashbook.voucher.cancel')
     else
       this.need(

@@ -19,6 +19,12 @@ export interface FundDto {
   accountName: string | null
   status: 'ACTIVE' | 'INACTIVE'
   branchIds: string[]
+  /** CR-041: phạm vi "Toàn hệ thống" — mọi chi nhánh, kể cả chi nhánh tạo sau. */
+  allBranches: boolean
+  /** CR-041: chỉ người trong `userIds` (và chủ cửa hàng) thấy / dùng tài khoản. */
+  restrictUsers: boolean
+  userIds: string[]
+  note: string | null
 }
 export interface FundInput {
   type: 'BANK' | 'WALLET'
@@ -28,6 +34,16 @@ export interface FundInput {
   accountName?: string | null
   branchIds: string[]
   status?: 'ACTIVE' | 'INACTIVE'
+  allBranches?: boolean
+  restrictUsers?: boolean
+  userIds?: string[]
+  note?: string | null
+}
+
+/** Người đang xem tài khoản (để xét phân quyền từng tài khoản — CR-041). */
+export interface FundViewer {
+  userId: string
+  isOwner: boolean
 }
 export interface VoucherTypeDto {
   id: string
@@ -38,7 +54,11 @@ export interface VoucherTypeDto {
   status: 'ACTIVE' | 'INACTIVE'
 }
 
-const FUND_SELECT = `SELECT f.*, COALESCE((SELECT json_agg(b.branch_id) FROM cash_fund_branches b WHERE b.fund_id = f.id), '[]'::json) AS branch_ids FROM cash_funds f`
+const FUND_SELECT = `SELECT f.*, COALESCE((SELECT json_agg(b.branch_id) FROM cash_fund_branches b WHERE b.fund_id = f.id), '[]'::json) AS branch_ids,
+  COALESCE((SELECT json_agg(u.user_id) FROM cash_fund_users u WHERE u.fund_id = f.id), '[]'::json) AS user_ids FROM cash_funds f`
+/** Điều kiện SQL "người $n thấy tài khoản f" (chủ cửa hàng truyền NULL → thấy hết). */
+const VISIBLE_SQL = (n: number) =>
+  `($${n}::uuid IS NULL OR NOT f.restrict_users OR EXISTS (SELECT 1 FROM cash_fund_users u WHERE u.fund_id = f.id AND u.user_id = $${n}))`
 const toFund = (x: Record<string, unknown>): FundDto => ({
   id: x.id as string,
   type: x.type as FundType,
@@ -49,7 +69,15 @@ const toFund = (x: Record<string, unknown>): FundDto => ({
   accountName: (x.account_name as string) ?? null,
   status: x.status as FundDto['status'],
   branchIds: x.type === 'CASH' ? [x.branch_id as string] : (x.branch_ids as string[]),
+  allBranches: x.type !== 'CASH' && !!x.all_branches,
+  restrictUsers: x.type !== 'CASH' && !!x.restrict_users,
+  userIds: (x.user_ids as string[] | undefined) ?? [],
+  note: (x.note as string) ?? null,
 })
+
+/** Người này có thấy / dùng được tài khoản không (tiền mặt: luôn — quyền theo chi nhánh lo). */
+export const fundVisibleTo = (f: FundDto, v: FundViewer | null | undefined): boolean =>
+  !v || v.isOwner || !f.restrictUsers || f.userIds.includes(v.userId)
 const toType = (x: Record<string, unknown>): VoucherTypeDto => ({
   id: x.id as string,
   name: x.name as string,
@@ -90,6 +118,12 @@ export class FundsService implements OnModuleInit, FundResolver {
   onModuleInit(): void {
     this.hooks.onCreated('cashbook.cash-fund', async (tx, b, actorId) => {
       await ensureCashFund(tx, b.id, b.name, actorId)
+      // CR-041: tài khoản "Toàn hệ thống" tự dùng được ở chi nhánh mới.
+      await tx.query(
+        `INSERT INTO cash_fund_branches(fund_id, branch_id) SELECT id, $1 FROM cash_funds WHERE all_branches AND type <> 'CASH'
+         ON CONFLICT DO NOTHING`,
+        [b.id],
+      )
     })
   }
 
@@ -115,10 +149,12 @@ export class FundsService implements OnModuleInit, FundResolver {
   }
 
   /** Quỹ dùng được ở chi nhánh: tiền mặt của chính chi nhánh, hoặc TK ngân hàng / ví gắn với chi nhánh. Trả loại quỹ. */
-  async assertUsable(db: Queryable, fundId: string, branchId: string): Promise<FundDto> {
+  async assertUsable(db: Queryable, fundId: string, branchId: string, viewer?: FundViewer): Promise<FundDto> {
     const r = await db.query(`${FUND_SELECT} WHERE f.id = $1`, [fundId])
     const f = r.rows[0] ? toFund(r.rows[0]) : null
     if (!f) throw new DomainError('NOT_FOUND', 'Không tìm thấy quỹ')
+    if (!fundVisibleTo(f, viewer))
+      throw new DomainError('PERMISSION_DENIED', `Bạn không được phân quyền dùng tài khoản ${f.name}`)
     if (f.status !== 'ACTIVE') throw new DomainError('VALIDATION_FAILED', `Quỹ ${f.name} đã ngừng`)
     if (!f.branchIds.includes(branchId))
       throw new DomainError('BRANCH_SCOPE_DENIED', `Quỹ ${f.name} không dùng ở chi nhánh này`)
@@ -126,15 +162,50 @@ export class FundsService implements OnModuleInit, FundResolver {
   }
 
   // ───────────── Quỹ ─────────────
-  async list(branchId: string | null, includeInactive = false): Promise<FundDto[]> {
+  /**
+   * Quỹ dùng ở chi nhánh (`branchId`; mảng = ở bất kỳ chi nhánh nào trong đó; null = mọi quỹ).
+   * `viewer` có → bỏ tài khoản bị phân quyền mà người này không có tên (CR-041).
+   */
+  async list(
+    branchId: string | string[] | null,
+    includeInactive = false,
+    viewer?: FundViewer,
+  ): Promise<FundDto[]> {
+    const ids = branchId === null ? null : Array.isArray(branchId) ? branchId : [branchId]
     const r = await this.pool.query(
       `${FUND_SELECT}
-       WHERE ($1::uuid IS NULL OR f.branch_id = $1 OR EXISTS (SELECT 1 FROM cash_fund_branches b WHERE b.fund_id = f.id AND b.branch_id = $1))
-         AND ($2::bool OR f.status = 'ACTIVE')
+       WHERE ($1::uuid[] IS NULL OR f.branch_id = ANY($1) OR EXISTS (SELECT 1 FROM cash_fund_branches b WHERE b.fund_id = f.id AND b.branch_id = ANY($1)))
+         AND ($2::bool OR f.status = 'ACTIVE') AND ${VISIBLE_SQL(3)}
        ORDER BY CASE f.type WHEN 'CASH' THEN 0 WHEN 'BANK' THEN 1 ELSE 2 END, f.name`,
-      [branchId, includeInactive],
+      [ids, includeInactive, viewer && !viewer.isOwner ? viewer.userId : null],
     )
     return r.rows.map(toFund)
+  }
+
+  /** Mọi chi nhánh đang hoạt động (tài khoản "Toàn hệ thống"). */
+  private async allBranchIds(db: Queryable): Promise<string[]> {
+    return (await db.query<{ id: string }>(`SELECT id FROM branches`)).rows.map((x) => x.id)
+  }
+
+  private async setUsers(tx: DbClient, id: string, userIds: string[]) {
+    await tx.query(`DELETE FROM cash_fund_users WHERE fund_id = $1 AND NOT (user_id = ANY($2::uuid[]))`, [
+      id,
+      userIds,
+    ])
+    if (userIds.length)
+      await tx.query(
+        `INSERT INTO cash_fund_users(fund_id, user_id) SELECT $1, u FROM unnest($2::uuid[]) u
+         WHERE EXISTS (SELECT 1 FROM users WHERE id = u) ON CONFLICT DO NOTHING`,
+        [id, userIds],
+      )
+  }
+
+  /** Người có thể chọn khi phân quyền tài khoản: tài khoản đang hoạt động (chỉ tên). */
+  async userOptions(): Promise<{ id: string; displayName: string; username: string }[]> {
+    const r = await this.pool.query<{ id: string; display_name: string; username: string }>(
+      `SELECT id, display_name, username FROM users WHERE status = 'ACTIVE' ORDER BY display_name, username`,
+    )
+    return r.rows.map((x) => ({ id: x.id, displayName: x.display_name, username: x.username }))
   }
 
   async get(id: string, db: Queryable = this.pool): Promise<FundDto> {
@@ -156,12 +227,13 @@ export class FundsService implements OnModuleInit, FundResolver {
   }
 
   async create(a: AuthContext, b: FundInput): Promise<string> {
-    if (!b.branchIds.length)
+    if (!b.allBranches && !b.branchIds.length)
       throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 chi nhánh dùng tài khoản')
     const id = newId()
     await withTx(this.pool, async (tx) => {
       await tx.query(
-        `INSERT INTO cash_funds(id, type, name, bank_name, account_number, account_name, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$7)`,
+        `INSERT INTO cash_funds(id, type, name, bank_name, account_number, account_name, all_branches, restrict_users, note, created_by, updated_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)`,
         [
           id,
           b.type,
@@ -169,10 +241,15 @@ export class FundsService implements OnModuleInit, FundResolver {
           b.bankName ?? null,
           b.accountNumber ?? null,
           b.accountName ?? null,
+          !!b.allBranches,
+          !!b.restrictUsers,
+          b.note?.trim() || null,
           a.userId,
         ],
       )
-      await this.setBranches(tx, id, b.branchIds)
+      await this.setBranches(tx, id, b.allBranches ? await this.allBranchIds(tx) : b.branchIds)
+      // Người lập luôn có tên trong tài khoản bị giới hạn (không tự khóa mình ra ngoài).
+      if (b.restrictUsers) await this.setUsers(tx, id, [...new Set([...(b.userIds ?? []), a.userId])])
       await this.audit.write(tx, a, {
         module: 'cashbook',
         action: 'CREATE',
@@ -188,8 +265,14 @@ export class FundsService implements OnModuleInit, FundResolver {
   async update(a: AuthContext, id: string, b: Partial<FundInput> & { name: string }): Promise<void> {
     await withTx(this.pool, async (tx) => {
       const f = await this.get(id, tx)
+      if (!fundVisibleTo(f, a))
+        throw new DomainError('PERMISSION_DENIED', `Bạn không được phân quyền tài khoản ${f.name}`)
+      const isCash = f.type === 'CASH'
+      const allBranches = isCash ? false : (b.allBranches ?? f.allBranches)
+      const restrict = isCash ? false : (b.restrictUsers ?? f.restrictUsers)
       await tx.query(
-        `UPDATE cash_funds SET name = $2, bank_name = $3, account_number = $4, account_name = $5, status = $6, updated_by = $7, updated_at = now() WHERE id = $1`,
+        `UPDATE cash_funds SET name = $2, bank_name = $3, account_number = $4, account_name = $5, status = $6, updated_by = $7,
+           all_branches = $8, restrict_users = $9, note = $10, updated_at = now() WHERE id = $1`,
         [
           id,
           b.name.trim(),
@@ -198,12 +281,20 @@ export class FundsService implements OnModuleInit, FundResolver {
           b.accountName === undefined ? f.accountName : b.accountName,
           b.status ?? f.status,
           a.userId,
+          allBranches,
+          restrict,
+          b.note === undefined ? f.note : b.note?.trim() || null,
         ],
       )
-      if (f.type !== 'CASH' && b.branchIds) {
+      if (!isCash && allBranches) await this.setBranches(tx, id, await this.allBranchIds(tx))
+      else if (!isCash && b.branchIds) {
         if (!b.branchIds.length)
           throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 chi nhánh dùng tài khoản')
         await this.setBranches(tx, id, b.branchIds)
+      }
+      if (!isCash && restrict && (b.userIds || !f.restrictUsers)) {
+        const keep = a.isOwner ? [] : [a.userId]
+        await this.setUsers(tx, id, [...new Set([...(b.userIds ?? f.userIds), ...keep])])
       }
       await this.audit.write(tx, a, {
         module: 'cashbook',
