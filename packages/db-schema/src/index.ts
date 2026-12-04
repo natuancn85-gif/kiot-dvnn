@@ -10,6 +10,7 @@ export {
   userAccessWindows,
   devices,
   sessions,
+  usedHandoffTickets,
   settings,
   notifications,
   printTemplates,

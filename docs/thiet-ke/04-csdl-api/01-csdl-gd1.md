@@ -128,6 +128,8 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 ### 1.10 `sessions`
 `id uuid PK` · `user_id uuid NN` · `device_id uuid NULL → devices` · `refresh_token_hash text NN UNIQUE` · `ip text` · `user_agent text` · `created_at` · `expires_at timestamptz NN` · `revoked_at timestamptz NULL`. Index (`user_id`).
 
+**`used_handoff_tickets`** (CR-045, migration 0025): `jti uuid PK` · `used_at timestamptz NN DEFAULT now()`. Mã vé chuyển phiên trang quản lý → máy bán đã dùng (mỗi vé 1 lần); dòng > 1 ngày xóa dần khi đổi vé.
+
 ### 1.11 `devices` — máy bán
 | Cột | Kiểu | Null | Mặc định | Ghi chú |
 |---|---|---|---|---|

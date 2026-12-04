@@ -226,9 +226,30 @@ export class FundsService implements OnModuleInit, FundResolver {
       )
   }
 
+  /** CR-045: tên không trống, không trùng (không phân biệt hoa thường) trong cùng loại. */
+  private async assertName(
+    db: DbClient | DbPool,
+    what: string,
+    sql: string,
+    params: unknown[],
+    name: string | undefined | null,
+  ): Promise<void> {
+    if (name === undefined || name === null) return
+    if (!name.trim()) throw new DomainError('VALIDATION_FAILED', `Tên ${what} không được để trống`)
+    const r = await db.query(sql, [name.trim(), ...params])
+    if (r.rowCount) throw new DomainError('DUPLICATE_VALUE', `Đã có ${what} tên "${name.trim()}"`)
+  }
+
   async create(a: AuthContext, b: FundInput): Promise<string> {
     if (!b.allBranches && !b.branchIds.length)
       throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 chi nhánh dùng tài khoản')
+    await this.assertName(
+      this.pool,
+      'tài khoản',
+      `SELECT 1 FROM cash_funds WHERE type <> 'CASH' AND lower(name) = lower($1)`,
+      [],
+      b.name,
+    )
     const id = newId()
     await withTx(this.pool, async (tx) => {
       await tx.query(
@@ -268,6 +289,14 @@ export class FundsService implements OnModuleInit, FundResolver {
       if (!fundVisibleTo(f, a))
         throw new DomainError('PERMISSION_DENIED', `Bạn không được phân quyền tài khoản ${f.name}`)
       const isCash = f.type === 'CASH'
+      if (!isCash)
+        await this.assertName(
+          tx,
+          'tài khoản',
+          `SELECT 1 FROM cash_funds WHERE type <> 'CASH' AND lower(name) = lower($1) AND id <> $2`,
+          [id],
+          b.name,
+        )
       const allBranches = isCash ? false : (b.allBranches ?? f.allBranches)
       const restrict = isCash ? false : (b.restrictUsers ?? f.restrictUsers)
       await tx.query(
@@ -343,6 +372,13 @@ export class FundsService implements OnModuleInit, FundResolver {
     a: AuthContext,
     b: { name: string; direction: 'IN' | 'OUT'; defaultBusinessResult?: boolean },
   ): Promise<string> {
+    await this.assertName(
+      this.pool,
+      `loại ${b.direction === 'IN' ? 'thu' : 'chi'}`,
+      `SELECT 1 FROM cash_voucher_types WHERE direction = $2 AND lower(name) = lower($1)`,
+      [b.direction],
+      b.name,
+    )
     const id = newId()
     await this.pool.query(
       `INSERT INTO cash_voucher_types(id, name, direction, default_business_result, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$5)`,
@@ -359,6 +395,13 @@ export class FundsService implements OnModuleInit, FundResolver {
     const t = await this.voucherType(id)
     if (t.systemCode && b.status === 'INACTIVE')
       throw new DomainError('VALIDATION_FAILED', 'Không ngừng loại thu/chi của hệ thống')
+    await this.assertName(
+      this.pool,
+      `loại ${t.direction === 'IN' ? 'thu' : 'chi'}`,
+      `SELECT 1 FROM cash_voucher_types WHERE direction = $2 AND lower(name) = lower($1) AND id <> $3`,
+      [t.direction, id],
+      b.name,
+    )
     await this.pool.query(
       `UPDATE cash_voucher_types SET name = COALESCE($2, name), default_business_result = COALESCE($3, default_business_result),
          status = COALESCE($4, status), updated_by = $5, updated_at = now() WHERE id = $1`,

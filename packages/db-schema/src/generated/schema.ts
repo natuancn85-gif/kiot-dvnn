@@ -4039,6 +4039,11 @@ export const fundBranchTransfers = pgTable("fund_branch_transfers", {
 	check("fund_branch_transfers_check", sql`from_branch_id <> to_branch_id`),
 ]);
 
+export const usedHandoffTickets = pgTable("used_handoff_tickets", {
+	jti: uuid().primaryKey().notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+});
+
 export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	userId: uuid("user_id").notNull(),
 	categoryId: uuid("category_id").notNull(),

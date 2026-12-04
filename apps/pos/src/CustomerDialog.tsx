@@ -147,12 +147,13 @@ export function CustomerDialog({
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  // Xóa ô khi ĐÓNG hộp: xóa lúc mở chạy sau khi hộp đã hiện → số điện thoại gõ / quét nhanh ngay sau F4 bị mất.
   useEffect(() => {
-    if (open) {
+    if (open) setTimeout(() => input.current?.focus(), 0)
+    else {
       setQ('')
       setEditing(null)
       setErr(null)
-      setTimeout(() => input.current?.focus(), 0)
     }
   }, [open])
   const list = useMemo(() => catalog.searchCustomers(q), [catalog, q])

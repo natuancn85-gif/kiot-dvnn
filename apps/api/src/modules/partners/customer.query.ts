@@ -5,6 +5,7 @@
 import { DomainError } from '@kiot/contracts'
 import { type Money, money, toD } from '@kiot/domain-core'
 import { PartnerQuery, type Queryable } from '@kiot/posting-engine'
+import { textMatchSql } from '../platform'
 
 export interface CustomerForSale {
   id: string
@@ -86,7 +87,7 @@ export const CustomerQuery = {
     return load(
       db,
       `c.branch_id = $1 AND c.status = 'ACTIVE' AND (c.phone = $2 OR c.sub_phone = $2 OR lower(c.code) = lower($2)
-         OR c.name ILIKE '%' || $2 || '%' OR c.phone LIKE '%' || $2 || '%' OR c.code ILIKE '%' || $2 || '%')
+         OR ${textMatchSql(['c.code', 'c.name', 'c.phone', 'c.sub_phone'], '$2')})
        ORDER BY (c.phone = $2 OR lower(c.code) = lower($2)) DESC, c.name`,
       [branchId, t],
       Math.min(limit, 50),

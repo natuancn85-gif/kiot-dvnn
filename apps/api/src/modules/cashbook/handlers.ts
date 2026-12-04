@@ -66,14 +66,21 @@ export function debtSign(d: Pick<CashDoc, 'docType' | 'partnerType' | 'allocatio
 
 function staticChecks(amount: string, allocations: AllocationInput[], mode: AllocationMode, sign: number) {
   const a = toD(amount)
-  if (!a.gt(0) || !a.isInteger()) throw new Error('Số tiền phải là số nguyên đồng > 0')
+  if (!a.gt(0) || !a.isInteger())
+    throw new DomainError('VALIDATION_FAILED', 'Số tiền phải là số nguyên đồng, lớn hơn 0')
   if (mode !== 'MANUAL' && allocations.length)
-    throw new Error('Chỉ chọn phiếu phân bổ khi phân bổ "chọn từng phiếu"')
+    throw new DomainError('VALIDATION_FAILED', 'Chỉ chọn phiếu phân bổ khi phân bổ "chọn từng phiếu"')
   if (mode === 'MANUAL') {
-    if (sign >= 0) throw new Error('Chỉ phân bổ được khi phiếu làm giảm công nợ (trả nợ NCC / thu nợ khách)')
+    if (sign >= 0)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'Chỉ phân bổ được khi phiếu làm giảm công nợ (trả nợ NCC / thu nợ khách)',
+      )
     const sum = allocations.reduce((s, x) => s.plus(x.amount), new D(0))
-    if (sum.gt(a)) throw new Error('Tổng phân bổ vượt số tiền phiếu')
-    if (allocations.some((x) => !toD(x.amount).gt(0))) throw new Error('Số tiền phân bổ phải > 0')
+    if (sum.gt(a))
+      throw new DomainError('VALIDATION_FAILED', 'Tổng tiền phân bổ cho các hóa đơn vượt số tiền phiếu')
+    if (allocations.some((x) => !toD(x.amount).gt(0)))
+      throw new DomainError('VALIDATION_FAILED', 'Số tiền phân bổ phải > 0')
   }
 }
 
@@ -137,7 +144,7 @@ export function cashDocHandler(docType: 'PT' | 'PC'): DocumentHandler<CashDoc> {
       if (d.docType !== docType) throw new Error('Sai loại phiếu')
       staticChecks(d.amount, d.allocations, d.allocationMode, debtSign(d))
       if (d.transfer && (d.docType !== 'PC' || d.transfer.toFundId === d.fundId))
-        throw new Error('Chuyển quỹ: chọn 2 quỹ khác nhau')
+        throw new DomainError('VALIDATION_FAILED', 'Chuyển quỹ: quỹ nhận phải khác quỹ chuyển')
     },
     lockKeys(d) {
       const sign = debtSign(d)
@@ -253,7 +260,21 @@ export const paymentDiscountHandler: DocumentHandler<PaymentDiscountDoc> = {
     pushAllocations(plan, pk, 'CKTT', d.id, d.allocations)
     return plan
   },
-  checkConstraints: () => [],
+  // CR-045: chiết khấu thanh toán không vượt số đối tác đang nợ (kiểm sau khóa số dư đối tác).
+  checkConstraints(d, _plan, snap): Violation[] {
+    const debt = snap.partner(d.partnerType, d.partnerId).debt
+    if (toD(d.amount).gt(debt))
+      return [
+        {
+          code: 'VALIDATION_FAILED',
+          message: debt.gt(0)
+            ? `Chiết khấu ${toD(d.amount).toString()}đ vượt số đang nợ ${debt.toString()}đ`
+            : 'Đối tác không còn nợ — không chiết khấu thanh toán được',
+          details: { debt: debt.toString() },
+        },
+      ]
+    return []
+  },
   async saveDocument(tx, d, a) {
     await tx.query(
       `INSERT INTO payment_discounts(${HEAD_COLS}, partner_type, partner_id, amount, allocation_mode) VALUES (${HEAD_VALS},$12,$13,$14,$15)`,
@@ -278,7 +299,8 @@ export const debtAdjustmentHandler: DocumentHandler<DebtAdjustmentDoc> = {
   replaceCodePolicy: 'SUFFIX',
   presetId: (d) => d.id,
   validateStatic(d, ctx) {
-    if (!toD(d.newDebt).isInteger()) throw new Error('Số nợ phải là số nguyên đồng')
+    if (!toD(d.newDebt).isInteger())
+      throw new DomainError('VALIDATION_FAILED', 'Số nợ phải là số nguyên đồng')
     if (d.debtSince && d.debtSince > businessDate(ctx.now))
       throw new DomainError('VALIDATION_FAILED', '"Nợ từ ngày" không được sau ngày hôm nay')
   },
