@@ -94,7 +94,8 @@ body {
   transform: scale(0.92);
 }
 .w-rail .w-nav__group:hover > .w-nav__btn,
-.w-rail .w-nav__group:focus-within > .w-nav__btn {
+.w-rail .w-nav__group:has(:focus-visible) > .w-nav__btn,
+.w-rail__size:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
 }
@@ -178,10 +179,11 @@ body {
   pointer-events: none;
   box-shadow: 0 8px 20px rgba(20, 28, 61, 0.25);
 }
+/* Mở khi rê chuột, hoặc khi dùng bàn phím (Tab) — bấm chuột không ghim bảng lại */
 .w-nav__group:hover > .w-nav__drop,
-.w-nav__group:focus-within > .w-nav__drop,
+.w-nav__group:has(:focus-visible) > .w-nav__drop,
 .w-nav__group:hover > .w-nav__tip,
-.w-nav__group:focus-within > .w-nav__tip {
+.w-nav__group:has(:focus-visible) > .w-nav__tip {
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -424,7 +426,7 @@ body {
   transition: transform var(--k-dur-pop) var(--k-ease-out);
 }
 .w-account:hover .w-caret,
-.w-account:focus-within .w-caret {
+.w-account:has(:focus-visible) .w-caret {
   transform: rotate(180deg);
 }
 @media (max-width: 1280px) {
@@ -1558,4 +1560,79 @@ button.w-bell {
   ::view-transition-old(w-main) {
     animation: none;
   }
+}
+
+/* Chỉ một bảng mục con mở tại một lúc: đang rê chuột trên menu thì bảng của nhóm khác đóng ngay */
+.w-rail:hover .w-nav__group:not(:hover) > :is(.w-nav__drop, .w-nav__tip) {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+/* ───────────── Menu dọc 2 cỡ: thu nhỏ (biểu tượng) / mở rộng (biểu tượng + chữ) ───────────── */
+.w-app {
+  transition: grid-template-columns 240ms var(--k-ease-out);
+}
+.w-app--wide {
+  --w-rail-w: 204px;
+}
+.w-nav__label,
+.w-rail__brand {
+  display: none;
+}
+.w-rail__size {
+  margin-top: 6px;
+}
+.w-rail__foot.w-rail__size {
+  margin-top: auto;
+}
+.w-app--wide .w-rail {
+  align-items: stretch;
+  padding: 14px 12px;
+}
+.w-app--wide .w-nav {
+  align-items: stretch;
+}
+.w-app--wide .w-rail__logo {
+  width: auto;
+  text-decoration: none;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 11px;
+}
+.w-app--wide .w-rail__brand {
+  display: inline;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.w-app--wide .w-rail .w-nav__btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.w-app--wide .w-rail .w-nav__btn.active {
+  font-weight: 600;
+}
+.w-app--wide .w-nav__label {
+  display: inline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: w-fade-in 220ms ease 60ms backwards;
+}
+.w-app--wide .w-nav__group {
+  display: block;
+}
+.w-app--wide .w-nav__tip {
+  display: none;
+}
+.w-app--wide .w-nav__drop {
+  left: calc(100% + 24px);
 }

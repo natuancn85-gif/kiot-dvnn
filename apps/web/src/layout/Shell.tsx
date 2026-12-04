@@ -1,10 +1,20 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
 import {
   BarChart3,
   Bell as BellIcon,
   BookOpen,
   ChevronDown,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   ClipboardList,
   Landmark,
   LayoutDashboard,
@@ -207,6 +217,18 @@ export function Shell() {
   const menu = s.me ? visibleMenu(s.can) : []
   const settings = s.me ? SETTINGS_MENU.filter((i) => !i.perm || s.can(i.perm)) : []
   const crumb = useCrumb(menu, settings)
+  // Menu dọc 2 cỡ: thu nhỏ (chỉ biểu tượng) / mở rộng (biểu tượng + chữ). Nhớ theo máy.
+  const [wide, setWide] = useState(() => localStorage.getItem('k.rail.wide') === '1')
+  const toggleWide = () =>
+    setWide((w) => {
+      localStorage.setItem('k.rail.wide', w ? '0' : '1')
+      return !w
+    })
+  /** Bấm mục chính → vào trang đầu của nhóm; bỏ focus để bảng mục con không bị ghim lại. */
+  const goGroup = (e: ReactMouseEvent<HTMLButtonElement>, to: string | undefined) => {
+    e.currentTarget.blur()
+    if (to) void nav(to, { viewTransition: true })
+  }
   // Bấm 1 mục trong bảng menu xong: bỏ focus để bảng đóng lại (bảng mở theo :focus-within).
   useEffect(() => {
     const a = document.activeElement
@@ -226,13 +248,14 @@ export function Shell() {
   const inGroup = (items: MenuItem[]) =>
     items.some((i) => loc.pathname === i.to || loc.pathname.startsWith(`${i.to}/`))
   return (
-    <div className="w-app">
+    <div className={wide ? 'w-app w-app--wide' : 'w-app'}>
       <a className="k-skip" href="#noi-dung">
         Bỏ qua đến nội dung
       </a>
       <aside className="w-rail">
         <Link to="/" className="w-rail__logo" aria-label="Quản lý cửa hàng — Tổng quan" viewTransition>
           <Store size={20} />
+          <span className="w-rail__brand">Quản lý cửa hàng</span>
         </Link>
         <nav className="w-nav" aria-label="Menu chính">
           {menu.map((g) =>
@@ -242,8 +265,10 @@ export function Shell() {
                   className={`w-nav__btn${inGroup(g.items) ? ' active' : ''}`}
                   aria-label={g.label}
                   aria-haspopup="true"
+                  onClick={(e) => goGroup(e, g.items![0]?.to)}
                 >
                   <NavIcon label={g.label} />
+                  <span className="w-nav__label">{g.label}</span>
                 </button>
                 <div className="w-nav__drop">
                   <div className="w-nav__drop-title">{g.label}</div>
@@ -258,6 +283,7 @@ export function Shell() {
               <div key={g.label} className="w-nav__group">
                 <NavLink to={g.to!} end className="w-nav__btn" aria-label={g.label} viewTransition>
                   <NavIcon label={g.label} />
+                  <span className="w-nav__label">{g.label}</span>
                 </NavLink>
                 <span className="w-nav__tip" aria-hidden="true">
                   {g.label}
@@ -272,8 +298,10 @@ export function Shell() {
               className={`w-nav__btn${inGroup(settings) ? ' active' : ''}`}
               aria-label="Thiết lập"
               aria-haspopup="true"
+              onClick={(e) => goGroup(e, settings[0]?.to)}
             >
               <Settings size={18} />
+              <span className="w-nav__label">Thiết lập</span>
             </button>
             <div className="w-nav__drop w-nav__drop--up">
               <div className="w-nav__drop-title">Thiết lập</div>
@@ -285,6 +313,17 @@ export function Shell() {
             </div>
           </div>
         )}
+        <button
+          type="button"
+          className={`w-nav__btn w-rail__size${settings.length > 0 ? '' : ' w-rail__foot'}`}
+          onClick={toggleWide}
+          aria-pressed={wide}
+          aria-label={wide ? 'Thu nhỏ menu' : 'Mở rộng menu'}
+          title={wide ? 'Thu nhỏ menu' : 'Mở rộng menu (hiện chữ)'}
+        >
+          {wide ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+          <span className="w-nav__label">Thu nhỏ menu</span>
+        </button>
       </aside>
       <div className="w-body">
         <header className="w-top">
