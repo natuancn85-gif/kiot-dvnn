@@ -126,7 +126,8 @@ export class UsersController {
 
   @Get(':id')
   @RequirePermission('platform.user.view')
-  get(@Param('id', UuidPipe) id: string) {
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await this.users.assertCanView(a, id)
     return this.users.get(id)
   }
 

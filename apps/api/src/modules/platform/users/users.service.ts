@@ -93,6 +93,27 @@ export class UsersService {
     return out
   }
 
+  /**
+   * Rà bảo mật vòng 2 (05/12/2026): xem chi tiết / nơi đăng nhập của 1 người dùng — như danh sách: chỉ người cùng chi nhánh mà
+   * mình có quyền xem người dùng (chính mình luôn xem được). Nơi đăng nhập (IP, máy) của Chủ cửa hàng chỉ Chủ cửa hàng xem.
+   */
+  async assertCanView(a: AuthContext, userId: string, opts: { sessions?: boolean } = {}): Promise<void> {
+    if (a.isOwner || userId === a.userId) return
+    const t = (await this.pool.query(`SELECT is_owner, deleted_at FROM users WHERE id = $1`, [userId]))
+      .rows[0]
+    if (!t || t.deleted_at) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+    if (t.is_owner && opts.sessions)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng xem được nơi đăng nhập của Chủ cửa hàng')
+    const managed = (await this.managedBranches(this.pool, a, 'platform.user.view'))!
+    const tb = await this.pool.query<{ branch_id: string }>(
+      `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
+      [userId],
+    )
+    if (!tb.rows.some((x) => managed.has(x.branch_id)))
+      // Không nói người dùng có tồn tại hay không (không dò được tài khoản chi nhánh khác).
+      throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+  }
+
   private async assertCanEdit(tx: DbClient, a: AuthContext, userId: string, perm: PermissionKey) {
     const t = (await tx.query(`SELECT is_owner, deleted_at FROM users WHERE id = $1`, [userId])).rows[0]
     if (!t || t.deleted_at) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
@@ -223,6 +244,13 @@ export class UsersService {
     id: string,
     b: { displayName?: string; phone?: string | null; email?: string | null; password?: string },
   ): Promise<void> {
+    // Rà bảo mật vòng 2: đổi mật khẩu của CHÍNH mình phải qua "Đổi mật khẩu" (nhập mật khẩu cũ) — ai mượn được máy đang
+    // đăng nhập không chiếm được tài khoản.
+    if (b.password && id === a.userId)
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Đổi mật khẩu của chính mình ở Tài khoản → Đổi mật khẩu (cần nhập mật khẩu cũ)',
+      )
     await this.assertCanEdit(tx, a, id, 'platform.user.update')
     const before = await this.get(id)
     await tx.query(
@@ -409,6 +437,7 @@ export class UsersService {
     srcId: string,
     b: { username: string; password: string; displayName: string },
   ): Promise<string> {
+    await this.assertCanView(a, srcId)
     const src = await this.get(srcId)
     if (src.isOwner) throw new DomainError('VALIDATION_FAILED', 'Không sao chép tài khoản Chủ cửa hàng')
     const id = await this.create(tx, a, {
@@ -470,6 +499,7 @@ export class UsersService {
    * (trang quản lý hoặc màn hình bán), 30 ngày gần nhất, phiên đang mở lên đầu.
    */
   async sessions(a: AuthContext, userId: string): Promise<UserSessionDto[]> {
+    await this.assertCanView(a, userId, { sessions: true })
     await this.get(userId)
     const r = await this.pool.query(
       `SELECT s.id, s.created_at, COALESCE(s.last_used_at, s.created_at) AS last_used_at, s.expires_at, s.revoked_at,

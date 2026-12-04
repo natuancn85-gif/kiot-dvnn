@@ -97,8 +97,8 @@ trong giờ bán (7h–22h); hóa đơn offline lỗi; sao lưu lỗi / trễ; �
 1. Mua tên miền (vd. ở Cloudflare Registrar, ~250 nghìn/năm) hoặc chuyển DNS tên miền sẵn có về Cloudflare (gói Free).
 2. Cloudflare › Zero Trust › Networks › Tunnels › **Create tunnel** (Cloudflared) → đặt tên `kiot-chinh` → chép **token** (chuỗi dài sau `--token`).
 3. Trong tunnel › Public hostnames, thêm:
-   - `quanly.<tên miền>` → Service `http://web:80`
-   - `banhang.<tên miền>` → Service `http://web:81`
+   - `quanly.<tên miền>` → Service `http://web:8180`
+   - `banhang.<tên miền>` → Service `http://web:8181`
 4. Điền `CF_TUNNEL_TOKEN=<token>` và `COMPOSE_PROFILES=cloudflare` trong `infra/.env.chinh` → `bash infra/scripts/trien-khai.sh chinh`
    → `bash infra/scripts/ghi-dia-chi-ban-hang.sh chinh https://banhang.<tên miền>` (nút "Bán hàng" trên trang quản lý mở đúng địa chỉ).
 5. Máy bán ở chi nhánh mở `https://banhang.<tên miền>` → "Cài đặt app" (PWA). Môi trường thử: tạo tunnel thứ 2 (`thu-quanly…`, `thu-banhang…`)

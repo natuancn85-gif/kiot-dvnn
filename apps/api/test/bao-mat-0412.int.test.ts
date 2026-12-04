@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { deflateRawSync } from 'node:zlib'
+import ExcelJS from 'exceljs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { computeInvoice } from '@kiot/domain-core'
 import { assertXlsxSafe } from '../src/modules/platform'
@@ -394,6 +395,50 @@ describe('Tạm khóa đăng nhập theo nơi đăng nhập (IP)', () => {
   })
 })
 
+describe('Vòng 2 — xem người dùng, tự đổi mật khẩu, khóa đăng nhập', () => {
+  it('quản lý CN1 không xem được người chỉ làm ở CN2 / nơi đăng nhập của Chủ cửa hàng; không tự đặt mật khẩu không cần mật khẩu cũ', async () => {
+    const only2 = await mkUser([{ branchId: T.ids.b2, roleId: T.ids.roles['Thu ngân']! }])
+    const in1 = await mkUser([{ branchId: T.ids.b1, roleId: T.ids.roles['Thu ngân']! }])
+    expect((await T.api('GET', `/api/v1/platform/users/${only2.id}`, M())).status).toBe(404)
+    expect((await T.api('GET', `/api/v1/platform/users/${only2.id}/sessions`, M())).status).toBe(404)
+    expect(
+      (
+        await T.api('POST', `/api/v1/platform/users/${only2.id}/copy`, {
+          ...M(),
+          body: { username: `bmc${randomUUID().slice(0, 4)}`, password: PW, displayName: 'Chép' },
+        })
+      ).status,
+    ).toBe(404)
+    ok(await T.api('GET', `/api/v1/platform/users/${in1.id}`, M()), 200)
+    ok(await T.api('GET', `/api/v1/platform/users/${only2.id}`, A()), 200)
+    expect((await T.api('GET', `/api/v1/platform/users/${T.ids.admin}/sessions`, M())).status).toBe(403)
+    const self = await T.api('PUT', `/api/v1/platform/users/${T.ids.manager}`, {
+      ...M(),
+      body: { password: 'mat-khau-moi-1' },
+    })
+    expect(self.status).toBe(403)
+    expect((await T.login('quanly')).status).toBe(200)
+  })
+
+  const at = (ip: string, u: string, p = 'sai-mat-khau') =>
+    T.api('POST', '/api/v1/auth/login', {
+      body: { username: u, password: p },
+      headers: { 'cf-connecting-ip': ip },
+    })
+  it('người lạ gõ sai 20 lần từ nhiều nơi: nơi quen vẫn vào, nơi lạ bị khóa', async () => {
+    const u = await mkUser([{ branchId: T.ids.b1, roleId: T.ids.roles['Thu ngân']! }])
+    expect((await at('203.0.113.80', u.username, PW)).status).toBe(200)
+    for (let i = 0; i < 20; i++) expect((await at(`198.51.100.${10 + (i % 5)}`, u.username)).status).toBe(401)
+    expect((await at('203.0.113.99', u.username, PW)).body.code).toBe('LOGIN_LOCKED')
+    expect((await at('203.0.113.80', u.username, PW)).status).toBe(200)
+  })
+  it('IP nội bộ (cả cửa hàng chung 1 địa chỉ): không khóa mọi tài khoản theo IP', async () => {
+    const v = await mkUser([{ branchId: T.ids.b1, roleId: T.ids.roles['Thu ngân']! }])
+    for (let i = 0; i < 30; i++) await at('192.168.1.20', `khong-co-noi-bo-${i % 10}`)
+    expect((await at('192.168.1.20', v.username, PW)).status).toBe(200)
+  })
+})
+
 describe('Sổ quỹ — tài khoản bị phân quyền', () => {
   it('người không có tên trong tài khoản: không xem, không hủy phiếu của tài khoản đó', async () => {
     const bank = ok(
@@ -435,9 +480,10 @@ describe('Sổ quỹ — tài khoản bị phân quyền', () => {
 })
 
 describe('File Excel "bom nén"', () => {
-  /** ZIP tối giản 1 mục: khai dung lượng giải nén `size`. */
-  const zip = (size: number, entries = 1) => {
-    const data = deflateRawSync(Buffer.from('x'))
+  /** ZIP tối giản: mỗi mục chứa `content`, khai dung lượng giải nén `size` (mặc định = đúng). */
+  const zip = (size: number | null, entries = 1, content = Buffer.from('x')) => {
+    const data = deflateRawSync(content)
+    size ??= content.length
     const locals: Buffer[] = []
     const cens: Buffer[] = []
     let off = 0
@@ -472,6 +518,18 @@ describe('File Excel "bom nén"', () => {
   it('khai giải nén > 200 MB → chặn; tệp không phải ZIP → báo sai định dạng; tệp nhỏ → qua', () => {
     expect(() => assertXlsxSafe(zip(150 * 1024 * 1024, 2))).toThrow(/quá lớn/)
     expect(() => assertXlsxSafe(Buffer.from('không phải excel'))).toThrow(/định dạng/)
-    expect(() => assertXlsxSafe(zip(1000, 3))).not.toThrow()
+    expect(() => assertXlsxSafe(zip(null, 3, Buffer.alloc(1000, 'a')))).not.toThrow()
+  })
+  it('khai gian kích thước nhỏ nhưng giải ra lớn → chặn, không giải hết', () => {
+    // 50 MB số 0 nén còn ~50 KB; khai 1 KB.
+    expect(() => assertXlsxSafe(zip(1024, 1, Buffer.alloc(50 * 1024 * 1024)))).toThrow(/quá lớn/)
+    expect(() => assertXlsxSafe(zip(1024, 1, Buffer.alloc(100)))).toThrow(/định dạng/)
+  })
+  it('file Excel thật (ExcelJS) vẫn qua', async () => {
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('Hàng')
+    for (let i = 0; i < 500; i++) ws.addRow([`SP${i}`, `Hàng ${i}`, 1000 + i])
+    const buf = Buffer.from(await wb.xlsx.writeBuffer())
+    expect(() => assertXlsxSafe(buf)).not.toThrow()
   })
 })

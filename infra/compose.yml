@@ -213,14 +213,14 @@ services:
     restart: unless-stopped
     profiles: [thu-nhanh]
     logging: *log
-    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:80']
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:8180']
     depends_on: [web]
   duong-ham-ban-hang:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
     profiles: [thu-nhanh]
     logging: *log
-    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:81']
+    command: ['tunnel', '--no-autoupdate', '--url', 'http://web:8181']
     depends_on: [web]
 
 volumes:

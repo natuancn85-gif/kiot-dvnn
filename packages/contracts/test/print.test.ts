@@ -89,6 +89,28 @@ describe('sanitizeTemplateHtml (rà bảo mật 04/12/2026)', () => {
     expect(out).toContain('<div>A</div>')
     expect(out).toContain('<a>b</a>')
   })
+  it('vòng 2: kiểu viết liền, mã hóa ký tự, ">" trong nháy, svg animate', async () => {
+    const { sanitizeTemplateHtml } = await import('../src')
+    const cases = [
+      '<img/onerror=alert(1) src=x>',
+      '<svg/onload=alert(1)>',
+      '<a href="java&#115;cript:alert(1)">x</a>',
+      '<a href="java&#x09;script:alert(1)">x</a>',
+      '<a href="javascript&colon;alert(1)">x</a>',
+      '<img alt=">" onerror=alert(1)>',
+      '<div style="background:url(java&#x73;cript:x)">d</div>',
+      '<a href="data:text/html,<b>x</b>">x</a>',
+      '<svg><animate attributeName="href" values="javascript:alert(1)"/></svg>',
+    ]
+    for (const c of cases) {
+      const out = sanitizeTemplateHtml(c)
+      expect(out, c).not.toMatch(/\son|\/on|java|data:text|attributename/i)
+    }
+    expect(sanitizeTemplateHtml('<img alt=">" onerror=alert(1)>')).toBe('<img alt=">">')
+    expect(sanitizeTemplateHtml('<img src="data:image/png;base64,AA">')).toBe(
+      '<img src="data:image/png;base64,AA">',
+    )
+  })
   it('mẫu gốc giữ nguyên', async () => {
     const { sanitizeTemplateHtml } = await import('../src')
     for (const t of BUILTIN_TEMPLATES) expect(sanitizeTemplateHtml(t.html)).toBe(t.html)

@@ -20,6 +20,19 @@ export const LOCK_FAILS = 5
 export const LOCK_FAILS_USER = 20
 export const LOCK_FAILS_IP = 30
 export const LOCK_MINUTES = 15
+/** Nơi (IP) đã đăng nhập đúng trong số ngày này = "nơi quen" — không bị khóa theo ngưỡng "mọi nơi". */
+export const KNOWN_IP_DAYS = 30
+
+/** IP nội bộ / loopback / Docker (không phải địa chỉ Internet thật). */
+export function isPrivateIp(ip: string): boolean {
+  const v = ip.toLowerCase().replace(/^::ffff:/, '')
+  return (
+    /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(v) ||
+    v === '::1' ||
+    /^f[cd][0-9a-f]{2}:/.test(v) ||
+    v.startsWith('fe80:')
+  )
+}
 export const REFRESH_TTL_DAYS = 30
 /** Vé chuyển phiên trang quản lý → bán hàng sống 60 giây. */
 export const HANDOFF_TTL_SEC = 60
@@ -79,13 +92,25 @@ export class AuthService {
       )
       return r.rows[0]?.at
     }
-    const hits = ip
-      ? [
-          await nth(`lower(f.entity_code) = lower($3) AND f.ip = $4`, [username, ip], LOCK_FAILS),
-          await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS_USER),
-          await nth(`f.ip = $3`, [ip], LOCK_FAILS_IP),
-        ]
-      : [await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS)]
+    let hits: (Date | undefined)[]
+    if (!ip) hits = [await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS)]
+    else {
+      // Rà bảo mật vòng 2 (05/12/2026): nơi tài khoản đã đăng nhập đúng trong KNOWN_IP_DAYS ngày → không bị khóa theo "mọi nơi"
+      // (người lạ cố gõ sai không khóa được Chủ cửa hàng ở cửa hàng); IP nội bộ / Docker (cả cửa hàng chung 1 địa chỉ) không khóa
+      // theo "mọi tài khoản" (1 người gõ sai không khóa cả quầy).
+      const known = !!(
+        await this.pool.query(
+          `SELECT 1 FROM audit_logs WHERE action = 'LOGIN' AND lower(entity_code) = lower($1) AND ip = $2
+             AND at > now() - make_interval(days => $3) LIMIT 1`,
+          [username, ip, KNOWN_IP_DAYS],
+        )
+      ).rowCount
+      hits = [
+        await nth(`lower(f.entity_code) = lower($3) AND f.ip = $4`, [username, ip], LOCK_FAILS),
+        known ? undefined : await nth(`lower(f.entity_code) = lower($3)`, [username], LOCK_FAILS_USER),
+        isPrivateIp(ip) ? undefined : await nth(`f.ip = $3`, [ip], LOCK_FAILS_IP),
+      ]
+    }
     const at = hits.filter((x): x is Date => !!x).sort((x, y) => y.getTime() - x.getTime())[0]
     if (!at) return
     // số phút còn khóa, làm tròn lên (số nguyên nhỏ — dùng phép chia nguyên)
