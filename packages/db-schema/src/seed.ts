@@ -7,7 +7,7 @@ import { hash } from '@node-rs/argon2'
 import pg from 'pg'
 import { v7 as uuid } from 'uuid'
 import { fileURLToPath } from 'node:url'
-import { PERMISSIONS, formatCode } from '@kiot/contracts'
+import { PERMISSIONS, PERMISSION_GRANTS_FROM, formatCode } from '@kiot/contracts'
 
 export const DEMO_PASSWORD = '123456'
 
@@ -84,10 +84,6 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       'report.end_of_day.cash',
       'report.end_of_day.products',
       'report.end_of_day.summary',
-      'sales.stock.view',
-      'sales.return.reprint',
-      'partners.customer.phone',
-      'partners.points.view',
       'cashbook.fund.view',
     ]
     const roles = [
@@ -104,6 +100,9 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       },
     ]
     for (const r of roles) {
+      // CR-050: quyền tách từ quyền đang có (xem SĐT ← xem khách, xem tồn ← xem hàng…) — như migration 0028.
+      for (const [to, from] of Object.entries(PERMISSION_GRANTS_FROM))
+        if (from?.every((k) => r.perms.includes(k)) && !r.perms.includes(to)) r.perms.push(to)
       await q(`INSERT INTO roles(id, name, is_system) VALUES ($1,$2,true)`, [r.id, r.name])
       for (const p of r.perms)
         await q(`INSERT INTO role_permissions(role_id, permission_key) VALUES ($1,$2)`, [r.id, p])
