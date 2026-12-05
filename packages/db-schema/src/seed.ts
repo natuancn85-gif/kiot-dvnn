@@ -195,6 +195,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       transfer_overdue_days: 3,
       shift_diff_threshold: 50000,
       period_lock_monthly: true,
+      // Dữ liệu demo / test: không bắt buộc SĐT khi tạo khách (mặc định thật bắt buộc SĐT — chủ dự án 05/12).
+      customer_required_fields: [],
     }
     for (const [k, v] of Object.entries(settings))
       await q(`INSERT INTO settings(id, scope, key, value) VALUES ($1,'SYSTEM',$2,$3)`, [

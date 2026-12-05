@@ -224,7 +224,7 @@ export function CustomerForm({
             onChange={set('code')}
           />
           <TextField label="Tên khách hàng *" value={f.name} onChange={set('name')} />
-          <TextField label="Điện thoại" value={f.phone} onChange={set('phone')} disabled={phoneLocked} />
+          <TextField label="Điện thoại *" value={f.phone} onChange={set('phone')} disabled={phoneLocked} />
           <TextField label="SĐT phụ" value={f.subPhone} onChange={set('subPhone')} disabled={phoneLocked} />
           <TextField label="Ngày sinh" type="date" value={f.birthDate} onChange={set('birthDate')} />
           <SelectField

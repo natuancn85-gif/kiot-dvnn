@@ -936,7 +936,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `loyalty_point_value` | SYSTEM | 1000 | giá trị 1 điểm (đồng) |
 | `loyalty_redeem_min_points` | SYSTEM | 0 | số điểm tối thiểu mỗi lần đổi |
 | `txn_time_locked_doc_types` | SYSTEM | `[]` | CR-050: loại chứng từ (HD, TH, PN, THN, XH, XD) không đổi được thời gian giao dịch — kể cả Chủ cửa hàng |
-| `customer_required_fields` | SYSTEM | `[]` | CR-050: trường bắt buộc khi tạo khách (phone, email, gender, birthDate, address, group); không áp cho nhập file / khách offline |
+| `customer_required_fields` | SYSTEM | `["phone"]` | CR-050: trường bắt buộc khi tạo khách (phone, email, gender, birthDate, address, group); không áp cho nhập file / khách offline |
 | **Không có khóa**: bán âm kho online, ghi nợ khách lẻ, đổi thời gian giao dịch, chặn hủy HĐĐT, khách/NCC dùng chung, phương pháp giá vốn — đều là quy tắc cố định (QĐ-01, 02, 03, 09, 11, 13). | | | |
 
 ---

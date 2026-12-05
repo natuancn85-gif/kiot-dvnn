@@ -83,8 +83,8 @@ export const SETTING_DEFS = {
   loyalty_redeem_min_points: int('SYSTEM', 0, 0),
   /** CR-050 bước 5 (như KiotViet): loại chứng từ KHÔNG cho đổi thời gian giao dịch — kể cả Chủ cửa hàng. */
   txn_time_locked_doc_types: setOf('SYSTEM', [], TXN_TIME_DOC_TYPES),
-  /** CR-050 bước 5: trường bắt buộc khi tạo khách hàng (tên luôn bắt buộc). */
-  customer_required_fields: setOf('SYSTEM', [], CUSTOMER_REQUIRED_FIELDS),
+  /** CR-050 bước 5: trường bắt buộc khi tạo khách hàng (tên luôn bắt buộc; chủ dự án 05/12: mặc định bắt buộc cả SĐT). */
+  customer_required_fields: setOf('SYSTEM', ['phone'], CUSTOMER_REQUIRED_FIELDS),
 } as const satisfies Record<string, SettingDef>
 
 export type SettingKey = keyof typeof SETTING_DEFS
