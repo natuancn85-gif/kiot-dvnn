@@ -1970,7 +1970,7 @@
             "name": "template",
             "required": false,
             "in": "query",
-            "description": "Chỉ 1 loại thông báo (vd. doc.cancelled — CR-051)",
+            "description": "Chỉ 1 loại thông báo (vd. doc.cancelled — CR-054)",
             "schema": {
               "type": "string"
             }
