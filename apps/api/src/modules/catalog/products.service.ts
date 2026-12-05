@@ -22,6 +22,7 @@ import {
 } from '../platform'
 import { CatalogQuery } from './catalog.query'
 import { PriceBookUpdater } from './price-updater'
+import { allowedCategoryIds } from './product-group-scope'
 import { productMatchSql, productRankSql } from './search-sql'
 
 export interface UnitInput {
@@ -339,7 +340,8 @@ export class ProductsService {
            AND ($9::date IS NULL OR (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $9)
            AND ($10::bool IS NULL OR p.allows_sale = $10)
            AND ($11::uuid[] IS NULL OR EXISTS (SELECT 1 FROM product_shelves sh WHERE sh.shelf_id = ANY($11)
-                 AND sh.branch_id = $12 AND sh.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))))`
+                 AND sh.branch_id = $12 AND sh.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))))
+           AND ($13::uuid[] IS NULL OR p.category_id = ANY($13))`
     const params: unknown[] = [
       q.includeUnits ?? false,
       term,
@@ -353,6 +355,7 @@ export class ProductsService {
       q.allowsSale ?? null,
       idList(q.shelfId),
       a.branchId ?? null,
+      await allowedCategoryIds(this.pool, a), // CR-050: nhóm hàng được xem (tab Phân quyền khác)
     ]
     if (term) return this.listRanked(a, q, where, params, sort.expr, desc, limit, stockFilter)
     const cmp = desc ? '<' : '>'
@@ -367,8 +370,8 @@ export class ProductsService {
       const r = await this.pool.query(
         `SELECT ${COLS}, (${sort.expr})::text AS sort_v ${FROM}
          ${where}
-           AND ($13::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($13::${sort.type}, $14::text))
-         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $15`,
+           AND ($14::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($14::${sort.type}, $15::text))
+         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $16`,
         [...params, after?.v ?? null, after?.code ?? null, limit + 1],
       )
       const page = r.rows.map(toDto)

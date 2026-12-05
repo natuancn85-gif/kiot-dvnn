@@ -134,6 +134,14 @@ export class OfflineInvoiceBuilder {
       bookId !== GENERAL_PRICE_BOOK
         ? await PriceQuery.getPrices(this.pool, bookId, [...products.keys()])
         : new Map<string, ReturnType<typeof toD>>()
+    // Rà bảo mật vòng 3 (CR-047): bảng giá không áp dụng / không có quyền đổi bảng giá → "cần xem".
+    const bookProblem = await this.invoices.priceBookProblem(
+      { isOwner: u.rows[0].is_owner, permissions: acc.permissions, branchId, userId: o.cashierId },
+      b.customerId ?? null,
+      null,
+      bookId,
+    )
+    if (bookProblem) flag('PRICE_BOOK_NOT_ALLOWED', bookProblem)
     const curTax = await this.invoices.taxMode()
     if (curTax !== b.taxMode) flag('TAX_MODE_CHANGED', 'Thiết lập thuế đã đổi trong lúc máy offline')
     const maxRatio = toD((await this.settings.get<number>('max_discount_ratio')) ?? 100)

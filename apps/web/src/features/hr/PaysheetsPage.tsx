@@ -412,7 +412,7 @@ function SheetDetail({
     void load()
   }, [id])
   if (!id) return null
-  const manage = s.can('hr.paysheet.manage')
+  const manage = s.can('hr.paysheet.update')
   const act = async (path: string, ok: string) => {
     try {
       await api.post(`/api/v1/hr/paysheets/${id}/${path}`, {})
@@ -432,7 +432,7 @@ function SheetDetail({
       footer={
         d && (
           <>
-            {manage && d.status !== 'CANCELLED' && (
+            {s.can('hr.paysheet.delete') && d.status !== 'CANCELLED' && (
               <Button variant="danger" onClick={() => setConfirm('cancel')}>
                 Hủy bảng
               </Button>
@@ -442,7 +442,7 @@ function SheetDetail({
                 Tải lại
               </Button>
             )}
-            {manage && d.status === 'DRAFT' && (
+            {s.can('hr.paysheet.lock') && d.status === 'DRAFT' && (
               <Button variant="primary" onClick={() => setConfirm('lock')}>
                 Chốt lương
               </Button>
@@ -616,7 +616,7 @@ export function PaysheetsPage() {
       <PageHeader
         title="Bảng lương"
         actions={
-          s.can('hr.paysheet.manage') && (
+          s.can('hr.paysheet.create') && (
             <Button variant="primary" onClick={() => setCreate(true)}>
               + Bảng lương
             </Button>

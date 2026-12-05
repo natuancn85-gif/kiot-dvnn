@@ -199,7 +199,7 @@ function Detail({
                 <tr key={l.id}>
                   <td>{l.productCode}</td>
                   <td>
-                    {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.productName} {l.unitName && <span className="k-muted">({l.unitName})</span>}
                     {l.serials?.length ? (
                       <div className="k-muted" data-serials style={{ fontSize: 12 }}>
                         Serial/IMEI: {l.serials.join(', ')}
@@ -271,7 +271,7 @@ function Detail({
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
             <PrintButton docType="CH" data={(shop) => transferPrintData(shop, d)} />
-            {d.direction === 'out' && s.can('inventory.transfer.create') && (
+            {d.direction === 'out' && s.can('inventory.transfer.copy') && (
               <Button
                 onClick={() =>
                   void act(async () => {

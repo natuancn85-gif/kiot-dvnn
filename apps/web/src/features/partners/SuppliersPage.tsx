@@ -75,6 +75,7 @@ export function SupplierForm({
   onClose: () => void
   onSaved: (s: SupplierDto) => void
 }) {
+  const phoneLocked = !!supplier && !useSession().can('partners.supplier.phone') // CR-050
   const [f, setF] = useState<Form>(EMPTY)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -107,7 +108,7 @@ export function SupplierForm({
     const body = {
       code: f.code.trim() || undefined,
       name: f.name.trim(),
-      phone: nul(f.phone),
+      phone: phoneLocked ? undefined : nul(f.phone), // CR-050
       email: nul(f.email),
       address: nul(f.address),
       area: nul(f.area),
@@ -149,7 +150,7 @@ export function SupplierForm({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
         <TextField label="Mã NCC" placeholder="Tự sinh nếu bỏ trống" value={f.code} onChange={set('code')} />
         <TextField label="Tên NCC *" value={f.name} onChange={set('name')} />
-        <TextField label="Điện thoại" value={f.phone} onChange={set('phone')} />
+        <TextField label="Điện thoại" value={f.phone} onChange={set('phone')} disabled={phoneLocked} />
         <TextField label="Email" value={f.email} onChange={set('email')} />
         <TextField label="Địa chỉ" value={f.address} onChange={set('address')} />
         <TextField label="Khu vực" value={f.area} onChange={set('area')} />

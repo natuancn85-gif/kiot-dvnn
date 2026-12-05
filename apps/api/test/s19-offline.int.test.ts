@@ -135,6 +135,8 @@ const item = (
 /** Máy bán mới (số thứ tự riêng) — kịch bản giờ bán không lẫn với hóa đơn của máy khác. */
 const newDevice = async (name: string) => {
   dev = ok(await T.api('POST', '/api/v1/platform/devices', { ...A(), body: { name } }))
+  // Rà bảo mật 04/12/2026: giờ bán trước lúc máy được đăng ký → nghi sai giờ. Kịch bản ở đây bán "từ hôm trước" → máy có từ trước.
+  await q(`UPDATE devices SET created_at = now() - interval '6 days' WHERE id = $1`, [dev.id])
   pos = ok(await T.login('thungan', undefined, { deviceCode: dev.code }), 200).accessToken
   seq = 0
 }

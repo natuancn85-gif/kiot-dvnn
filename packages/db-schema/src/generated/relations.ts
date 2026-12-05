@@ -1,6 +1,6 @@
 // TỰ SINH — KHÔNG SỬA TAY.
 import { relations } from "drizzle-orm/relations";
-import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakes, stocktakeLines, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, taxProfiles, taxCategoryGroups, taxDeclarations, einvoiceAccounts, einvoiceDocuments, commissionTables, commissionTableItems, employees, workShifts, workSchedules, attendances, paysheets, payslips, fundBranchTransfers, userProductGroupScopes, purchaseCostTypeBranches, employeeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, cashFundUsers, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
+import { users, branches, warehouses, roles, userAccessWindows, devices, sessions, settings, notifications, printTemplates, categories, shelves, products, brands, productBarcodes, productAttributes, productImages, productFormulas, priceBooks, priceBookScopes, priceHistory, productLots, productSerials, customers, customerGroups, supplierGroups, suppliers, cashFunds, cashVoucherTypes, saleChannels, shifts, cashDocs, cashDocAllocations, paymentDiscounts, purchaseCostTypes, purchaseReceiptCosts, purchaseReceipts, debtAdjustments, purchaseReceiptLines, purchaseReceiptVersions, purchaseReturns, purchaseReturnLines, surchargeTypes, invoices, orders, promotions, invoiceLines, invoicePayments, vouchers, invoiceLineComponents, invoiceSurcharges, salesReturns, salesReturnLines, salesReturnLineComponents, stocktakes, stocktakeLines, salesReturnSurcharges, disposalReasons, disposals, internalIssueTypes, internalIssues, transfers, disposalLines, internalIssueLines, transferDiscrepancies, negativeStockAlerts, syncSessions, offlineInvoiceIssues, transferLines, lotBalances, debtAllocations, stockMovements, partnerLedger, customerStats, supplierStats, cashVouchers, costRecalcQueue, processedClientEvents, pointLedger, postedDocMetrics, customerSaleEntries, lineReturnEntries, invariantRuns, voucherCampaigns, docLineSerials, orderLines, taxProfiles, taxCategoryGroups, taxDeclarations, einvoiceAccounts, einvoiceDocuments, commissionTables, commissionTableItems, employees, workShifts, workSchedules, attendances, paysheets, payslips, fundBranchTransfers, userCustomerStaffScopes, userProductGroupScopes, purchaseCostTypeBranches, employeeBranches, rolePermissions, productShelves, cashFundBranches, shiftCashCounts, cashFundUsers, userBranchRoles, productBranchStatus, priceBookItems, userDevicePrefs, shiftTotals, deviceSyncCursors, userPermissionOverrides, fundDaily, dailyBranchMetrics, customerGroupMembers, stockBalances, branchCosts, openDebtItems, postedDocuments, dailyProductStats } from "./schema";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	user_createdBy: one(users, {
@@ -2760,5 +2760,18 @@ export const dailyProductStatsRelations = relations(dailyProductStats, ({one}) =
 	product: one(products, {
 		fields: [dailyProductStats.productId],
 		references: [products.id]
+	}),
+}));
+
+export const userCustomerStaffScopesRelations = relations(userCustomerStaffScopes, ({one}) => ({
+	user_targetUserId: one(users, {
+		fields: [userCustomerStaffScopes.targetUserId],
+		references: [users.id],
+		relationName: "userCustomerStaffScopes_targetUserId_users_id"
+	}),
+	user_userId: one(users, {
+		fields: [userCustomerStaffScopes.userId],
+		references: [users.id],
+		relationName: "userCustomerStaffScopes_userId_users_id"
 	}),
 }));

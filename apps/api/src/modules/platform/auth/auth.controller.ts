@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/comm
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsNotEmpty, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator'
 import { AuthService } from './auth.service'
-import { type ApiRequest, type AuthContext, header } from './context'
+import { type ApiRequest, type AuthContext, clientIp, header } from './context'
 import { AllowWithout2fa, CurrentAuth, Public, owner2faRequired } from './decorators'
 import { DB_POOL, type DbPool } from '../../../db.provider'
 
@@ -20,7 +20,7 @@ class RefreshDto {
 }
 class ChangePasswordDto {
   @ApiProperty() @IsString() @IsNotEmpty() currentPassword!: string
-  @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) newPassword!: string
+  @ApiProperty() @IsString() @MinLength(8) @MaxLength(200) newPassword!: string
 }
 class PosSessionDto {
   @ApiProperty({ description: 'Mã cài đặt do máy bán tự sinh (uuid), lưu trên trình duyệt' })
@@ -56,7 +56,7 @@ export class AuthController {
   @Post('api/v1/auth/login')
   @HttpCode(200)
   login(@Body() b: LoginDto, @Req() req: ApiRequest) {
-    return this.auth.login(b, { ip: req.ip, userAgent: header(req, 'user-agent') })
+    return this.auth.login(b, { ip: clientIp(req), userAgent: header(req, 'user-agent') })
   }
 
   @Public()
@@ -85,7 +85,7 @@ export class AuthController {
     return this.auth.posSession(
       { installId: b.installId, branchId: b.branchId, deviceName: b.deviceName },
       a,
-      { ip: req.ip, userAgent: header(req, 'user-agent') },
+      { ip: clientIp(req), userAgent: header(req, 'user-agent') },
     )
   }
 
@@ -94,7 +94,7 @@ export class AuthController {
   @Post('api/v1/auth/handoff/exchange')
   @HttpCode(200)
   exchange(@Body() b: HandoffExchangeDto, @Req() req: ApiRequest) {
-    return this.auth.posSession(b, null, { ip: req.ip, userAgent: header(req, 'user-agent') })
+    return this.auth.posSession(b, null, { ip: clientIp(req), userAgent: header(req, 'user-agent') })
   }
 
   @ApiBearerAuth()

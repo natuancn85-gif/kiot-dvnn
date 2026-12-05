@@ -3,7 +3,7 @@
  * Người không phải Chủ cửa hàng chỉ quản lý được người dùng ở chi nhánh mình có quyền, và không đụng tới Chủ cửa hàng.
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { DomainError, type PermissionKey } from '@kiot/contracts'
+import { DomainError, isPermissionKey, type PermissionKey } from '@kiot/contracts'
 import { DB_POOL, type DbClient, type DbPool } from '../../../db.provider'
 import { AuditService } from '../audit/audit.service'
 import { AuthService } from '../auth/auth.service'
@@ -40,6 +40,8 @@ export interface UserDto {
 export interface UserDetailDto extends UserDto {
   accessWindows: { weekday: number; startTime: string; endTime: string }[]
   productGroupIds: string[]
+  /** Tab Phân quyền khác: nhân viên có khách mà người này được xem (trống = Tất cả). */
+  customerStaffIds: string[]
 }
 
 const USER_SELECT = `
@@ -63,7 +65,11 @@ const toDto = (x: Record<string, unknown>): UserDto => ({
   status: x.status as string,
   isOwner: x.is_owner as boolean,
   twoFactorEnabled: x.tfa as boolean,
-  branchRoles: x.branch_roles as BranchRoleDto[],
+  // CR-050: khóa quyền cũ (đã tách) còn trong CSDL không trả ra, để màn hình lưu lại không bị báo "Quyền không tồn tại".
+  branchRoles: (x.branch_roles as BranchRoleDto[]).map((b) => ({
+    ...b,
+    overrides: b.overrides.filter((o) => isPermissionKey(o.key)),
+  })),
 })
 
 @Injectable()
@@ -93,19 +99,52 @@ export class UsersService {
     return out
   }
 
+  /**
+   * Rà bảo mật vòng 2 (05/12/2026): xem chi tiết / nơi đăng nhập của 1 người dùng — như danh sách: chỉ người cùng chi nhánh mà
+   * mình có quyền xem người dùng (chính mình luôn xem được). Nơi đăng nhập (IP, máy) của Chủ cửa hàng chỉ Chủ cửa hàng xem.
+   */
+  async assertCanView(a: AuthContext, userId: string, opts: { sessions?: boolean } = {}): Promise<void> {
+    if (a.isOwner || userId === a.userId) return
+    const t = (await this.pool.query(`SELECT is_owner, deleted_at FROM users WHERE id = $1`, [userId]))
+      .rows[0]
+    if (!t || t.deleted_at) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+    if (t.is_owner && opts.sessions)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng xem được nơi đăng nhập của Chủ cửa hàng')
+    const managed = (await this.managedBranches(this.pool, a, 'platform.user.view'))!
+    const tb = await this.pool.query<{ branch_id: string }>(
+      `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
+      [userId],
+    )
+    if (!tb.rows.some((x) => managed.has(x.branch_id)))
+      // Không nói người dùng có tồn tại hay không (không dò được tài khoản chi nhánh khác).
+      throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
+  }
+
   private async assertCanEdit(tx: DbClient, a: AuthContext, userId: string, perm: PermissionKey) {
     const t = (await tx.query(`SELECT is_owner, deleted_at FROM users WHERE id = $1`, [userId])).rows[0]
     if (!t || t.deleted_at) throw new DomainError('NOT_FOUND', 'Không tìm thấy người dùng')
     if (a.isOwner) return t
     if (t.is_owner)
       throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng sửa được tài khoản Chủ cửa hàng')
+    if (userId === a.userId && perm === 'platform.user.permission')
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Không tự phân quyền cho chính mình — nhờ Chủ cửa hàng hoặc quản lý khác',
+      )
     const managed = (await this.managedBranches(tx, a, perm))!
     const tb = await tx.query<{ branch_id: string }>(
       `SELECT branch_id FROM user_branch_roles WHERE user_id = $1`,
       [userId],
     )
-    if (tb.rows.length && !tb.rows.some((x) => managed.has(x.branch_id)))
-      throw new DomainError('BRANCH_SCOPE_DENIED', 'Người dùng này không thuộc chi nhánh bạn quản lý')
+    // Rà bảo mật 04/12/2026: phải quản lý MỌI chi nhánh của người bị sửa — quản lý 1 chi nhánh không được đặt lại mật khẩu /
+    // đổi quyền của người làm thêm ở chi nhánh khác (rồi đăng nhập bằng tài khoản đó). Người chưa thuộc chi nhánh nào: chỉ Chủ cửa hàng.
+    if (!tb.rows.length)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng sửa người dùng chưa thuộc chi nhánh nào')
+    if (!tb.rows.every((x) => managed.has(x.branch_id)))
+      throw new DomainError(
+        'BRANCH_SCOPE_DENIED',
+        'Người dùng này còn làm ở chi nhánh bạn không quản lý — nhờ Chủ cửa hàng sửa',
+      )
     return t
   }
 
@@ -152,10 +191,15 @@ export class UsersService {
       `SELECT category_id FROM user_product_group_scopes WHERE user_id = $1 ORDER BY category_id`,
       [id],
     )
+    const cs = await this.pool.query<{ t: string }>(
+      `SELECT target_user_id AS t FROM user_customer_staff_scopes WHERE user_id = $1 ORDER BY target_user_id`,
+      [id],
+    )
     return {
       ...toDto(r.rows[0]),
       accessWindows: w.rows.map((x) => ({ weekday: x.weekday, startTime: x.s, endTime: x.e })),
       productGroupIds: g.rows.map((x) => x.category_id),
+      customerStaffIds: cs.rows.map((x) => x.t),
     }
   }
 
@@ -211,6 +255,13 @@ export class UsersService {
     id: string,
     b: { displayName?: string; phone?: string | null; email?: string | null; password?: string },
   ): Promise<void> {
+    // Rà bảo mật vòng 2: đổi mật khẩu của CHÍNH mình phải qua "Đổi mật khẩu" (nhập mật khẩu cũ) — ai mượn được máy đang
+    // đăng nhập không chiếm được tài khoản.
+    if (b.password && id === a.userId)
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Đổi mật khẩu của chính mình ở Tài khoản → Đổi mật khẩu (cần nhập mật khẩu cũ)',
+      )
     await this.assertCanEdit(tx, a, id, 'platform.user.update')
     const before = await this.get(id)
     await tx.query(
@@ -263,6 +314,8 @@ export class UsersService {
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền phân quyền ở chi nhánh này', {
         branchIds: outside.map((x) => x.branchId),
       })
+    // Rà bảo mật 04/12/2026: không phải Chủ cửa hàng → chỉ cấp được quyền mình đang có ở chi nhánh đó (vai trò lẫn quyền lẻ).
+    if (managed) await this.assertGrantable(tx, a, items)
     if (!isNew) {
       const keep = managed ? [...managed] : null
       // Bỏ dòng của chi nhánh được quản lý mà không còn trong danh sách.
@@ -287,6 +340,26 @@ export class UsersService {
         await tx.query(
           `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,$3,$4)`,
           [userId, it.branchId, o.key, o.granted],
+        )
+    }
+  }
+
+  private async assertGrantable(tx: DbClient, a: AuthContext, items: BranchRoleInput[]) {
+    for (const it of items) {
+      const mine = (await this.perms.branchAccess(tx, a.userId, it.branchId, false)).permissions
+      const rolePerms = (
+        await tx.query<{ k: string }>(`SELECT permission_key AS k FROM role_permissions WHERE role_id = $1`, [
+          it.roleId,
+        ])
+      ).rows.map((x) => x.k)
+      const extra = [...rolePerms, ...(it.overrides ?? []).filter((o) => o.granted).map((o) => o.key)].filter(
+        (k) => isPermissionKey(k) && !mine.has(k),
+      )
+      if (extra.length)
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Không cấp được quyền mà chính bạn không có ở chi nhánh này — nhờ Chủ cửa hàng',
+          { branchId: it.branchId, keys: [...new Set(extra)] },
         )
     }
   }
@@ -369,12 +442,41 @@ export class UsersService {
     })
   }
 
+  async setCustomerStaff(tx: DbClient, a: AuthContext, id: string, userIds: string[]): Promise<void> {
+    await this.assertCanEdit(tx, a, id, 'platform.user.permission')
+    const before = (await this.get(id)).customerStaffIds
+    const ids = [...new Set(userIds)].filter((x) => x !== id)
+    if (ids.length) {
+      const ok = await tx.query(
+        `SELECT count(*)::int AS n FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+        [ids],
+      )
+      if (ok.rows[0].n !== ids.length)
+        throw new DomainError('VALIDATION_FAILED', 'Có nhân viên không tồn tại')
+    }
+    await tx.query(`DELETE FROM user_customer_staff_scopes WHERE user_id = $1`, [id])
+    if (ids.length)
+      await tx.query(
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
+        [id, ids],
+      )
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'PERMISSION',
+      entityType: 'user_customer_staff',
+      entityId: id,
+      before,
+      after: ids,
+    })
+  }
+
   async copy(
     tx: DbClient,
     a: AuthContext,
     srcId: string,
     b: { username: string; password: string; displayName: string },
   ): Promise<string> {
+    await this.assertCanView(a, srcId)
     const src = await this.get(srcId)
     if (src.isOwner) throw new DomainError('VALIDATION_FAILED', 'Không sao chép tài khoản Chủ cửa hàng')
     const id = await this.create(tx, a, {
@@ -394,6 +496,11 @@ export class UsersService {
       await tx.query(
         `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[])`,
         [id, src.productGroupIds],
+      )
+    if (src.customerStaffIds.length)
+      await tx.query(
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
+        [id, src.customerStaffIds],
       )
     return id
   }
@@ -436,6 +543,7 @@ export class UsersService {
    * (trang quản lý hoặc màn hình bán), 30 ngày gần nhất, phiên đang mở lên đầu.
    */
   async sessions(a: AuthContext, userId: string): Promise<UserSessionDto[]> {
+    await this.assertCanView(a, userId, { sessions: true })
     await this.get(userId)
     const r = await this.pool.query(
       `SELECT s.id, s.created_at, COALESCE(s.last_used_at, s.created_at) AS last_used_at, s.expires_at, s.revoked_at,

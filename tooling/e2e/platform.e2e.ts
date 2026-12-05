@@ -19,7 +19,7 @@ test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', as
   const dlg = page.getByRole('dialog', { name: 'Thêm người dùng' })
   await dlg.getByLabel('Tên hiển thị *').fill('Thu ngân E2E')
   await dlg.getByLabel('Tên đăng nhập *').fill('thungan_e2e')
-  await dlg.getByLabel('Mật khẩu *').fill('123456')
+  await dlg.getByLabel('Mật khẩu *').fill('mat-khau-8')
   await dlg.getByLabel('Vai trò').selectOption({ label: 'Thu ngân' })
   await dlg.getByRole('button', { name: 'Lưu', exact: true }).click()
   await expect(dlg).toBeHidden()
@@ -30,7 +30,7 @@ test('quản trị tạo thu ngân; thu ngân chỉ thấy menu của mình', as
   await page.getByRole('link', { name: 'Đăng xuất' }).click()
   await expect(page).toHaveURL(/\/login/)
   await page.getByLabel('Tên đăng nhập').fill('thungan_e2e')
-  await page.getByLabel('Mật khẩu').fill('123456')
+  await page.getByLabel('Mật khẩu').fill('mat-khau-8')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
 
   // 1 chi nhánh → vào thẳng; menu: có Đơn hàng (Hóa đơn), không có Thiết lập, không có Sổ quỹ chi.

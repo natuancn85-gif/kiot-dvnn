@@ -11,6 +11,8 @@ import type { AuthContext } from '../auth/context'
 import { ApiIdempotency, CurrentAuth, IdempotencyKey, RequirePermission } from '../auth/decorators'
 import { IsUuidStr } from '../common/validation'
 import { POSTING_ENGINE } from '../engine/engine.provider'
+import { SettingsService } from '../settings/settings.service'
+import { assertTxnTimeChangeable } from '../settings/txn-time-lock'
 
 class TxnTimeBody {
   @ApiProperty({ enum: TIME_CHANGE_DOC_TYPES }) @IsIn(TIME_CHANGE_DOC_TYPES) docType!: string
@@ -46,12 +48,16 @@ const parseTime = (s: string): Date => {
 @ApiBearerAuth()
 @Controller('api/v1/platform/txn-time')
 export class TxnTimeController {
-  constructor(@Inject(POSTING_ENGINE) private readonly engine: PostingEngine) {}
+  constructor(
+    @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
+    private readonly settings: SettingsService,
+  ) {}
 
   @Post('preview')
   @RequirePermission('platform.txn_time.change')
   @HttpCode(200)
   async preview(@CurrentAuth() a: AuthContext, @Body() b: TxnTimeBody): Promise<TimeChangeInfoDto> {
+    await assertTxnTimeChangeable(this.settings, b.docType)
     return this.engine.previewTxnTime(b.docType, b.docId, parseTime(b.newTime), a.userId)
   }
 
@@ -64,6 +70,7 @@ export class TxnTimeController {
     @IdempotencyKey() key: string,
     @Body() b: TxnTimeBody,
   ): Promise<TimeChangeInfoDto> {
+    await assertTxnTimeChangeable(this.settings, b.docType)
     const r = await this.engine.changeTxnTime(b.docType, b.docId, parseTime(b.newTime), {
       clientUuid: key,
       actorId: a.userId,

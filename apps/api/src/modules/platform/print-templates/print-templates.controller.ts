@@ -6,13 +6,20 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator'
-import { DomainError, PAPER_SIZES, PRINT_DOC_TYPES, builtinTemplate as builtinOf } from '@kiot/contracts'
+import {
+  DomainError,
+  PAPER_SIZES,
+  PRINT_DOC_TYPES,
+  builtinTemplate as builtinOf,
+  sanitizeTemplateHtml,
+} from '@kiot/contracts'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../../db.provider'
 import { AuditService } from '../audit/audit.service'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth, RequirePermission } from '../auth/decorators'
 import { newId } from '../common/ids'
 import { IsUuidStr, UuidPipe } from '../common/validation'
+import { PermissionService } from '../permissions/permission.service'
 
 const PAPER = PAPER_SIZES
 export const MAX_TEMPLATES_PER_TYPE = 5
@@ -72,7 +79,34 @@ export class PrintTemplatesController {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
+
+  /**
+   * Rà bảo mật 04/12/2026: mẫu dùng chung (branchId null) chỉ Chủ cửa hàng tạo / sửa; mẫu chi nhánh cần quyền quản lý mẫu in
+   * ở CHÍNH chi nhánh đó (không chỉ ở chi nhánh đang làm).
+   */
+  private async assertManage(a: AuthContext, branchId: string | null) {
+    if (a.isOwner) return
+    if (!branchId)
+      throw new DomainError('PERMISSION_DENIED', 'Chỉ Chủ cửa hàng tạo / sửa mẫu in dùng chung mọi chi nhánh')
+    const acc =
+      branchId === a.branchId
+        ? { member: true, permissions: a.permissions }
+        : await this.perms.branchAccess(this.pool, a.userId, branchId, false)
+    if (!acc.member || !acc.permissions.has('platform.print_template.update'))
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền sửa mẫu in của chi nhánh này', {
+        branchId,
+      })
+  }
+
+  /** Xem mẫu của chi nhánh khác chi nhánh đang làm → phải thuộc chi nhánh đó. */
+  private async assertView(a: AuthContext, branchId: string | null) {
+    if (a.isOwner || !branchId || branchId === a.branchId) return
+    const acc = await this.perms.branchAccess(this.pool, a.userId, branchId, false)
+    if (!acc.member)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không làm việc ở chi nhánh này', { branchId })
+  }
 
   private async get(db: DbPool | DbClient, id: string) {
     const r = await db.query(`SELECT * FROM print_templates WHERE id = $1`, [id])
@@ -92,6 +126,7 @@ export class PrintTemplatesController {
   @Get()
   async list(@CurrentAuth() a: AuthContext, @Query() q: TemplateQuery) {
     const branchId = q.branchId ?? a.branchId ?? null
+    await this.assertView(a, branchId)
     const r = await this.pool.query(
       `SELECT * FROM print_templates WHERE ($1::text IS NULL OR doc_type = $1)
          AND (branch_id IS NULL OR branch_id = $2) ORDER BY doc_type, branch_id NULLS FIRST, name`,
@@ -108,6 +143,7 @@ export class PrintTemplatesController {
   async resolve(@CurrentAuth() a: AuthContext, @Query() q: ResolveQuery) {
     if (q.templateId) {
       const t = await this.get(this.pool, q.templateId)
+      await this.assertView(a, t.branchId)
       if (t.docType !== q.docType)
         throw new DomainError('VALIDATION_FAILED', 'Mẫu không thuộc loại chứng từ này')
       return t
@@ -132,13 +168,16 @@ export class PrintTemplatesController {
   }
 
   @Get(':id')
-  getOne(@Param('id', UuidPipe) id: string) {
-    return this.get(this.pool, id)
+  async getOne(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const t = await this.get(this.pool, id)
+    await this.assertView(a, t.branchId)
+    return t
   }
 
   @Post()
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   async create(@CurrentAuth() a: AuthContext, @Body() b: TemplateDto) {
+    await this.assertManage(a, b.branchId ?? null)
     const id = newId()
     await withTx(this.pool, async (tx) => {
       const n = await tx.query<{ n: number }>(
@@ -158,7 +197,7 @@ export class PrintTemplatesController {
           b.docType,
           b.name,
           b.paperSize,
-          b.html ?? builtinTemplate(b.docType, b.paperSize),
+          b.html !== undefined ? sanitizeTemplateHtml(b.html) : builtinTemplate(b.docType, b.paperSize),
           false,
           b.branchId ?? null,
           a.userId,
@@ -180,7 +219,7 @@ export class PrintTemplatesController {
   }
 
   @Put(':id')
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   async update(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -188,11 +227,19 @@ export class PrintTemplatesController {
   ) {
     await withTx(this.pool, async (tx) => {
       const t = await this.get(tx, id)
+      await this.assertManage(a, t.branchId)
       if (b.isDefault) await this.clearDefault(tx, t.docType, t.branchId, id)
       await tx.query(
         `UPDATE print_templates SET name = COALESCE($2, name), paper_size = COALESCE($3, paper_size), html = COALESCE($4, html),
            is_default = COALESCE($5, is_default), updated_by = $6, updated_at = now() WHERE id = $1`,
-        [id, b.name ?? null, b.paperSize ?? null, b.html ?? null, b.isDefault ?? null, a.userId],
+        [
+          id,
+          b.name ?? null,
+          b.paperSize ?? null,
+          b.html !== undefined ? sanitizeTemplateHtml(b.html) : null,
+          b.isDefault ?? null,
+          a.userId,
+        ],
       )
       await this.audit.write(tx, a, {
         module: 'platform',
@@ -209,11 +256,12 @@ export class PrintTemplatesController {
 
   /** Đặt lại về mẫu gốc. */
   @Post(':id/reset')
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   @HttpCode(200)
   async reset(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await withTx(this.pool, async (tx) => {
       const t = await this.get(tx, id)
+      await this.assertManage(a, t.branchId)
       await tx.query(
         `UPDATE print_templates SET html = $2, updated_by = $3, updated_at = now() WHERE id = $1`,
         [id, builtinTemplate(t.docType, t.paperSize), a.userId],

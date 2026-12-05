@@ -226,12 +226,15 @@ export function ProductDetailDialog({
   catalog,
   price,
   online,
+  showStock = true,
   onClose,
 }: {
   product: PosProduct | null
   catalog: Catalog
   price: string
   online: boolean
+  /** CR-050: quyền "Bán hàng · Xem tồn kho". */
+  showStock?: boolean
   onClose: () => void
 }) {
   const [rows, setRows] = useState<StockRow[] | null>(null)
@@ -310,7 +313,7 @@ export function ProductDetailDialog({
               <span>{formatMoney(p.basePrice)}</span>
             </div>
           )}
-          {p.type === 'GOODS' && (
+          {p.type === 'GOODS' && showStock && (
             <>
               <h4>Tồn kho{unit ? ` (${unit})` : ''}</h4>
               {rows === null ? (

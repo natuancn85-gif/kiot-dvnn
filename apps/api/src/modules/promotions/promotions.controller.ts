@@ -157,13 +157,13 @@ export class PromotionsController {
   }
 
   @Post('voucher-campaigns')
-  @RequirePermission('marketing.voucher.manage')
+  @RequirePermission('marketing.voucher.create')
   createCampaign(@CurrentAuth() a: AuthContext, @Body() b: CampaignIn) {
     return this.svc.saveCampaign(a, b)
   }
 
   @Put('voucher-campaigns/:id')
-  @RequirePermission('marketing.voucher.manage')
+  @RequirePermission('marketing.voucher.update')
   updateCampaign(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: CampaignIn) {
     return this.svc.saveCampaign(a, b, id)
   }
@@ -175,14 +175,14 @@ export class PromotionsController {
   }
 
   @Post('voucher-campaigns/:id/vouchers')
-  @RequirePermission('marketing.voucher.manage')
+  @RequirePermission('marketing.voucher.issue')
   async issue(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: IssueIn) {
     return { items: await this.svc.issue(a, id, b), nextCursor: null }
   }
 
   @Post('vouchers/:id/cancel')
   @HttpCode(204)
-  @RequirePermission('marketing.voucher.manage')
+  @RequirePermission('marketing.voucher.delete')
   async cancelVoucher(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.svc.cancelVoucher(a, id)
   }
@@ -194,13 +194,13 @@ export class PromotionsController {
   }
 
   @Post()
-  @RequirePermission('marketing.promotion.manage')
+  @RequirePermission('marketing.promotion.create')
   create(@CurrentAuth() a: AuthContext, @Body() b: PromotionIn) {
     return this.svc.create(a, b)
   }
 
   @Put(':id')
-  @RequirePermission('marketing.promotion.manage')
+  @RequirePermission('marketing.promotion.update')
   update(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: PromotionIn) {
     return this.svc.update(a, id, b)
   }

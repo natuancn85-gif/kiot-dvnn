@@ -8,6 +8,8 @@ export type SettingKind =
   | { type: 'boolean' }
   | { type: 'integer'; min?: number; max?: number }
   | { type: 'enum'; values: readonly string[] }
+  /** CR-050 bước 5: chọn nhiều — giá trị là mảng chuỗi (con của `values`, không trùng). */
+  | { type: 'set'; values: readonly string[] }
 
 export interface SettingDef {
   scope: SettingScope
@@ -30,6 +32,17 @@ const oneOf = (scope: SettingScope, d: string, values: readonly string[]): Setti
   default: d,
   kind: { type: 'enum', values },
 })
+
+const setOf = (scope: SettingScope, d: readonly string[], values: readonly string[]): SettingDef => ({
+  scope,
+  default: d,
+  kind: { type: 'set', values },
+})
+
+/** Loại chứng từ đổi được thời gian giao dịch (khớp TIME_CHANGE_DOC_TYPES của posting-engine). */
+export const TXN_TIME_DOC_TYPES = ['HD', 'TH', 'PN', 'THN', 'XH', 'XD'] as const
+/** Trường thông tin khách có thể đặt là bắt buộc khi tạo (như KiotViet). */
+export const CUSTOMER_REQUIRED_FIELDS = ['phone', 'email', 'gender', 'birthDate', 'address', 'group'] as const
 
 export const SETTING_DEFS = {
   code_rule: oneOf('SYSTEM', 'SEQUENTIAL', ['SEQUENTIAL', 'TIME', 'RANDOM']),
@@ -68,6 +81,10 @@ export const SETTING_DEFS = {
   loyalty_redeem_enabled: bool('SYSTEM', false),
   loyalty_point_value: int('SYSTEM', 1000, 1),
   loyalty_redeem_min_points: int('SYSTEM', 0, 0),
+  /** CR-050 bước 5 (như KiotViet): loại chứng từ KHÔNG cho đổi thời gian giao dịch — kể cả Chủ cửa hàng. */
+  txn_time_locked_doc_types: setOf('SYSTEM', [], TXN_TIME_DOC_TYPES),
+  /** CR-050 bước 5: trường bắt buộc khi tạo khách hàng (tên luôn bắt buộc; chủ dự án 05/12: mặc định bắt buộc cả SĐT). */
+  customer_required_fields: setOf('SYSTEM', ['phone'], CUSTOMER_REQUIRED_FIELDS),
 } as const satisfies Record<string, SettingDef>
 
 export type SettingKey = keyof typeof SETTING_DEFS
@@ -89,5 +106,11 @@ export function validateSettingValue(key: SettingKey, value: unknown): string | 
       return typeof value === 'string' && k.values.includes(value)
         ? undefined
         : `${key}: chỉ nhận ${k.values.join(', ')}`
+    case 'set':
+      return Array.isArray(value) &&
+        value.every((x) => typeof x === 'string' && k.values.includes(x)) &&
+        new Set(value).size === value.length
+        ? undefined
+        : `${key}: danh sách chỉ gồm ${k.values.join(', ')}`
   }
 }

@@ -1,0 +1,149 @@
+/* Thiết lập cửa hàng (CR-050 bước 5 — bố cục như KiotViet). Kích thước theo rem (1rem = 14px). */
+.w-set__layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1.143rem;
+  align-items: start;
+}
+.w-set__nav {
+  position: sticky;
+  top: 0.857rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.143rem;
+  padding: 0.571rem;
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+}
+.w-set__nav .k-input {
+  margin-bottom: 0.429rem;
+}
+.w-set__nav-item {
+  text-align: left;
+  padding: 0.571rem 0.714rem;
+  border: 0;
+  border-radius: 0.571rem;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.w-set__nav-item.is-active {
+  background: var(--k-primary-soft);
+  color: var(--k-primary);
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .w-set__nav-item:not(.is-active):hover {
+    background: var(--k-primary-soft);
+  }
+}
+.w-set__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.857rem;
+}
+.w-set__section {
+  background: var(--k-surface);
+  border: 1px solid var(--k-border);
+  border-radius: var(--k-radius);
+  padding: 0.286rem 1.143rem;
+  scroll-margin-top: 0.857rem;
+}
+.w-set__section h2 {
+  font-size: 1.143rem;
+  margin: 0.857rem 0 0.286rem;
+}
+.w-set__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.714rem;
+  padding: 0.857rem 0;
+  border-top: 1px solid var(--k-border);
+}
+.w-set__section h2 + .w-set__row {
+  border-top: 0;
+}
+.w-set__text {
+  min-width: 0;
+}
+.w-set__label {
+  font-weight: 500;
+}
+.w-set__hint {
+  color: var(--k-muted);
+  font-size: 0.929rem;
+  margin-top: 0.143rem;
+  max-width: 42rem;
+}
+.w-set__tag {
+  margin-left: 0.571rem;
+  padding: 0.071rem 0.5rem;
+  border-radius: 999px;
+  background: var(--k-primary-soft);
+  color: var(--k-primary);
+  font-size: 0.857rem;
+  font-weight: 500;
+}
+.w-set__control {
+  flex: none;
+  min-width: 3rem;
+  display: flex;
+  justify-content: flex-end;
+}
+.w-set__control .k-field {
+  margin: 0;
+  min-width: 13rem;
+}
+.w-set__set {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(9rem, auto));
+  gap: 0.429rem 1.143rem;
+}
+.w-set__switch {
+  width: 2.857rem;
+  height: 1.571rem;
+  padding: 0.143rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--k-border);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.w-set__switch span {
+  display: block;
+  width: 1.286rem;
+  height: 1.286rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 150ms ease;
+}
+.w-set__switch.is-on {
+  background: var(--k-primary);
+}
+.w-set__switch.is-on span {
+  transform: translateX(1.286rem);
+}
+.w-set__switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.w-set__link {
+  color: var(--k-primary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.w-set__note {
+  margin: 0.286rem 0 1.143rem;
+}
+@media (max-width: 900px) {
+  .w-set__layout {
+    grid-template-columns: 1fr;
+  }
+  .w-set__nav {
+    position: static;
+  }
+}

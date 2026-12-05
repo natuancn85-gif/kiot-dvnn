@@ -14,7 +14,7 @@ import {
   toD,
 } from '@kiot/domain-core'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, newId } from '../platform'
+import { AuditService, type AuthContext, PermissionService, newId } from '../platform'
 import { checkDate, type Db, iso, moneyStr, nextCode } from './common'
 
 export interface SalarySetupInput {
@@ -185,6 +185,7 @@ export class EmployeesService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
 
   async list(
@@ -225,9 +226,30 @@ export class EmployeesService {
     const br = await tx.query(`SELECT id FROM branches WHERE id = ANY($1::uuid[])`, [branchIds])
     if (br.rowCount !== branchIds.length)
       throw new DomainError('VALIDATION_FAILED', 'Có chi nhánh không tồn tại')
+    // CR-049: chỉ xếp nhân viên vào chi nhánh mình có quyền quản lý nhân viên; sửa / xóa thì phải quản lý mọi chi nhánh của họ.
+    const old = id ? await this.get(id, tx) : null
+    await this.perms.assertBranchScope(
+      tx,
+      a,
+      id ? 'hr.employee.update' : 'hr.employee.create',
+      branchIds,
+      ...(old ? [[...new Set([...old.branchIds, old.payBranchId])]] : []),
+    )
     if (b.userId) {
       const u = await tx.query(`SELECT 1 FROM users WHERE id = $1`, [b.userId])
       if (!u.rowCount) throw new DomainError('VALIDATION_FAILED', 'Tài khoản đăng nhập không tồn tại')
+      // Doanh thu / hoa hồng tính theo tài khoản liên kết → tài khoản phải làm ở chi nhánh của nhân viên (không gắn tài khoản chi nhánh khác).
+      if (!a.isOwner && b.userId !== old?.userId) {
+        const m = await tx.query(
+          `SELECT 1 FROM user_branch_roles WHERE user_id = $1 AND branch_id = ANY($2::uuid[]) LIMIT 1`,
+          [b.userId, branchIds],
+        )
+        if (!m.rowCount)
+          throw new DomainError(
+            'BRANCH_SCOPE_DENIED',
+            'Tài khoản đăng nhập không làm ở chi nhánh của nhân viên',
+          )
+      }
       const used = await tx.query<{ name: string }>(
         `SELECT name FROM employees WHERE user_id = $1 AND deleted_at IS NULL AND id IS DISTINCT FROM $2`,
         [b.userId, id],
@@ -365,6 +387,9 @@ export class EmployeesService {
   /** Xóa = ẩn khỏi danh sách (giữ lịch sử chấm công / phiếu lương); gỡ liên kết tài khoản. Còn nợ lương thì chặn. */
   async remove(a: AuthContext, id: string, owed: string): Promise<void> {
     const before = await this.requireAtBranch(id, a.branchId!)
+    await this.perms.assertBranchScope(this.pool, a, 'hr.employee.delete', [
+      ...new Set([...before.branchIds, before.payBranchId]),
+    ])
     if (owed !== '0')
       throw new DomainError(
         'ENTITY_IN_USE',

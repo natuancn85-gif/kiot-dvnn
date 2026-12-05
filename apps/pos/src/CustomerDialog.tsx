@@ -283,7 +283,7 @@ export function CustomerDialog({
               name="customerName"
             />
             <TextField
-              label="Điện thoại"
+              label="Điện thoại *"
               value={f.phone}
               onChange={set('phone')}
               inputMode="tel"

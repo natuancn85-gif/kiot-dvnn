@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { RoleDto } from '@kiot/api-client'
-import { Badge, Button, ConfirmDialog, ErrorBanner, PageHeader, TextField, useToast } from '@kiot/ui'
+import { Badge, Button, ConfirmDialog, ErrorBanner, PageHeader, Tabs, TextField, useToast } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { PermissionTree } from './PermissionTree'
@@ -11,6 +11,7 @@ export function RolesPage() {
   const [roles, setRoles] = useState<RoleDto[]>([])
   const [cur, setCur] = useState<RoleDto | null>(null)
   const [name, setName] = useState('')
+  const [tab, setTab] = useState<'main' | 'other'>('main')
   const [perms, setPerms] = useState<Set<string>>(new Set())
   const [err, setErr] = useState<unknown>(null)
   const [del, setDel] = useState(false)
@@ -75,7 +76,15 @@ export function RolesPage() {
               riêng 1 người ở 1 chi nhánh thì vào Người dùng → Phân quyền.
             </p>
           )}
-          <PermissionTree value={perms} onChange={setPerms} disabled={!canEdit} />
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: 'main', label: 'Phân quyền' },
+              { key: 'other', label: 'Phân quyền khác' },
+            ]}
+          />
+          <PermissionTree tab={tab} value={perms} onChange={setPerms} disabled={!canEdit} />
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
             {cur && s.can('platform.role.create') && (
               <Button

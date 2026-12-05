@@ -124,6 +124,10 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 
 ### 1.9 `user_product_group_scopes`
 `user_id uuid NN` · `category_id uuid NN → categories`. PK (`user_id`, `category_id`).
+CR-050: chỉ áp dụng khi bật `product_group_scope_enabled`; không có dòng = Tất cả nhóm hàng; có dòng → danh sách hàng / tìm nhanh / chi tiết hàng chỉ hàng thuộc các nhóm này (gồm nhóm con).
+
+**`user_customer_staff_scopes`** (CR-050, migration 0029): `user_id uuid NN → users` · `target_user_id uuid NN → users`. PK (`user_id`, `target_user_id`).
+Khi bật `owner_manager_mode`: người có `partners.customer.other_staff` thấy khách do những người này phụ trách (không có dòng = Tất cả).
 
 ### 1.10 `sessions`
 `id uuid PK` · `user_id uuid NN` · `device_id uuid NULL → devices` · `refresh_token_hash text NN UNIQUE` · `ip text` · `user_agent text` · `created_at` · `expires_at timestamptz NN` · `revoked_at timestamptz NULL`. Index (`user_id`).
@@ -147,7 +151,7 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 Khối DM · `scope text NN CHECK IN ('SYSTEM','BRANCH')` · `branch_id uuid NULL` · `key text NN` · `value jsonb NN` · `txid`. UNIQUE NULLS NOT DISTINCT (`scope`, `branch_id`, `key`). CHECK (`scope`='SYSTEM') = (`branch_id` IS NULL). Danh sách khóa + giá trị mặc định: mục 14.
 
 ### 1.13 `audit_logs` — phân vùng theo tháng (`PARTITION BY RANGE (at)`)
-`id bigint GENERATED ALWAYS AS IDENTITY` · `at timestamptz NN DEFAULT now()` · `user_id uuid NULL` · `branch_id uuid NULL` · `device_id uuid NULL` · `ip text` · `module text NN` · `action text NN` (CREATE/UPDATE/CANCEL/DELETE/LOGIN/EXPORT/PRINT/…) · `entity_type text NN` · `entity_id uuid NULL` · `entity_code text NULL` · `before jsonb NULL` · `after jsonb NULL`. PK (`id`, `at`). Index (`entity_type`, `entity_id`), (`branch_id`, `at`); S21 (0008): (lower(`entity_code`), `at`) WHERE `action` IN ('LOGIN','LOGIN_FAILED','LOGIN_RESET') — đếm sai mật khẩu để tạm khóa. Không ai UPDATE/DELETE (REVOKE trên role ứng dụng). Role ứng dụng chạy thật: `kiot_app` (IN ROLE `app_rw`, `pg_monitor` — S21).
+`id bigint GENERATED ALWAYS AS IDENTITY` · `at timestamptz NN DEFAULT now()` · `user_id uuid NULL` · `branch_id uuid NULL` · `device_id uuid NULL` · `ip text` · `module text NN` · `action text NN` (CREATE/UPDATE/CANCEL/DELETE/LOGIN/EXPORT/PRINT/…) · `entity_type text NN` · `entity_id uuid NULL` · `entity_code text NULL` · `before jsonb NULL` · `after jsonb NULL`. PK (`id`, `at`). Index (`entity_type`, `entity_id`), (`branch_id`, `at`); S21 (0008): (lower(`entity_code`), `at`) WHERE `action` IN ('LOGIN','LOGIN_FAILED','LOGIN_RESET') — đếm sai mật khẩu để tạm khóa. CR-046 (0026): (`ip`, `at`) WHERE `action` = 'LOGIN_FAILED' — tạm khóa theo nơi đăng nhập. Không ai UPDATE/DELETE (REVOKE trên role ứng dụng). Role ứng dụng chạy thật: `kiot_app` (IN ROLE `app_rw`, `pg_monitor` — S21).
 
 ### 1.14 `notifications`
 `id uuid PK` · `user_id uuid NN` · `branch_id uuid NULL` · `template text NN` · `data jsonb NN` · `created_at` · `read_at timestamptz NULL`. Index (`user_id`, `read_at`, `created_at` DESC).
@@ -931,6 +935,8 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `loyalty_redeem_enabled` | SYSTEM | false | cho thanh toán bằng điểm (phương thức POINTS) |
 | `loyalty_point_value` | SYSTEM | 1000 | giá trị 1 điểm (đồng) |
 | `loyalty_redeem_min_points` | SYSTEM | 0 | số điểm tối thiểu mỗi lần đổi |
+| `txn_time_locked_doc_types` | SYSTEM | `[]` | CR-050: loại chứng từ (HD, TH, PN, THN, XH, XD) không đổi được thời gian giao dịch — kể cả Chủ cửa hàng |
+| `customer_required_fields` | SYSTEM | `["phone"]` | CR-050: trường bắt buộc khi tạo khách (phone, email, gender, birthDate, address, group); không áp cho nhập file / khách offline |
 | **Không có khóa**: bán âm kho online, ghi nợ khách lẻ, đổi thời gian giao dịch, chặn hủy HĐĐT, khách/NCC dùng chung, phương pháp giá vốn — đều là quy tắc cố định (QĐ-01, 02, 03, 09, 11, 13). | | | |
 
 ---

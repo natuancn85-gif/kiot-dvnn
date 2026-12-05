@@ -7,7 +7,7 @@ interface Session {
   me: MeDto | null
   loading: boolean
   branchId: string | null
-  /** Có quyền ở chi nhánh đang chọn (chủ cửa hàng: luôn có). */
+  /** Có quyền ở chi nhánh đang chọn (chủ cửa hàng: luôn có). `a|b` = có 1 trong các quyền (CR-050). */
   can(perm: string): boolean
   login(b: { username: string; password: string; otp?: string }): Promise<LoginResult>
   logout(): Promise<void>
@@ -51,7 +51,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     me,
     loading,
     branchId,
-    can: (p) => !!me && (me.user.isOwner || me.permissions.includes(p)),
+    can: (p) => !!me && (me.user.isOwner || p.split('|').some((k) => me.permissions.includes(k))),
     async login(b) {
       const r = await api.login(b)
       await reload()

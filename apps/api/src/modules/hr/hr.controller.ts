@@ -25,8 +25,9 @@ import {
   RequirePermission,
   UuidPipe,
 } from '../platform'
+import { DomainError } from '@kiot/contracts'
 import { CommissionService } from './commission.service'
-import { EmployeesService } from './employees.service'
+import { type EmployeeDto, EmployeesService, normalizeSalary } from './employees.service'
 import { PayrollService } from './payroll.service'
 import { TimekeepingService } from './timekeeping.service'
 
@@ -231,6 +232,15 @@ class PayIn {
   @ApiProperty({ type: [PayItemIn] }) @IsArray() @ArrayMaxSize(500) items!: PayItemIn[]
 }
 
+/** CR-050 (KiotViet · Nhân viên): "Chỉ xem thông tin của mình", "Xem / Sửa thiết lập lương". */
+const ownOnly = (a: AuthContext) => !a.isOwner && a.permissions.has('hr.employee.own_only')
+const canEditSalary = (a: AuthContext) => a.isOwner || a.permissions.has('hr.employee.salary_edit')
+function hideSalary(a: AuthContext, e: EmployeeDto): EmployeeDto {
+  if (a.isOwner || (a.permissions.has('hr.employee.salary_view') && (!ownOnly(a) || e.userId === a.userId)))
+    return e
+  return { ...e, salary: { ...normalizeSalary(null), commissionTableId: null, commissionTableName: null } }
+}
+
 @ApiTags('hr')
 @ApiBearerAuth()
 @Controller('api/v1/hr')
@@ -246,33 +256,44 @@ export class HrController {
   @Get('employees')
   @RequirePermission('hr.employee.view')
   async listEmployees(@CurrentAuth() a: AuthContext, @Query() q: EmployeeListQuery) {
+    const items = await this.employees.list(a.branchId!, { ...q, payBranch: q.branchBy === 'pay' })
     return {
-      items: await this.employees.list(a.branchId!, { ...q, payBranch: q.branchBy === 'pay' }),
+      items: items.map((e) => hideSalary(a, e)),
       nextCursor: null,
     }
   }
 
   @Get('employees/:id')
   @RequirePermission('hr.employee.view')
-  getEmployee(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.employees.requireAtBranch(id, a.branchId!)
+  async getEmployee(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const e = await this.employees.requireAtBranch(id, a.branchId!)
+    return hideSalary(a, e)
   }
 
   @Post('employees')
-  @RequirePermission('hr.employee.manage')
-  createEmployee(@CurrentAuth() a: AuthContext, @Body() b: EmployeeIn) {
-    return this.employees.create(a, b)
+  @RequirePermission('hr.employee.create')
+  async createEmployee(@CurrentAuth() a: AuthContext, @Body() b: EmployeeIn) {
+    // CR-050: không có quyền "Sửa thiết lập lương" → nhân viên mới chưa có thiết lập lương.
+    return hideSalary(a, await this.employees.create(a, canEditSalary(a) ? b : { ...b, salary: null }))
   }
 
   @Put('employees/:id')
-  @RequirePermission('hr.employee.manage')
-  updateEmployee(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: EmployeeIn) {
-    return this.employees.update(a, id, b)
+  @RequirePermission('hr.employee.update')
+  async updateEmployee(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: EmployeeIn,
+  ) {
+    // CR-050: không có quyền "Sửa thiết lập lương" → giữ nguyên thiết lập lương cũ.
+    const input = canEditSalary(a)
+      ? b
+      : { ...b, salary: (await this.employees.requireAtBranch(id, a.branchId!)).salary }
+    return hideSalary(a, await this.employees.update(a, id, input))
   }
 
   @Delete('employees/:id')
   @HttpCode(204)
-  @RequirePermission('hr.employee.manage')
+  @RequirePermission('hr.employee.delete')
   async removeEmployee(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.employees.requireAtBranch(id, a.branchId!)
     const { owed } = await this.payroll.employeeSlips(id)
@@ -283,7 +304,9 @@ export class HrController {
   @Get('employees/:id/payslips')
   @RequirePermission('hr.paysheet.view')
   async employeePayslips(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    await this.employees.requireAtBranch(id, a.branchId!)
+    const e = await this.employees.requireAtBranch(id, a.branchId!)
+    if (ownOnly(a) && e.userId !== a.userId)
+      throw new DomainError('PERMISSION_DENIED', 'Bạn chỉ được xem phiếu lương của mình')
     return this.payroll.employeeSlips(id)
   }
 
@@ -295,20 +318,20 @@ export class HrController {
   }
 
   @Post('shifts')
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.create')
   createShift(@CurrentAuth() a: AuthContext, @Body() b: ShiftIn) {
     return this.time.createShift(a, b)
   }
 
   @Put('shifts/:id')
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.update')
   updateShift(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: ShiftIn) {
     return this.time.updateShift(a, id, b)
   }
 
   @Delete('shifts/:id')
   @HttpCode(204)
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.delete')
   async removeShift(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.time.removeShift(a, id)
   }
@@ -317,18 +340,20 @@ export class HrController {
   @Get('schedules')
   @RequirePermission('hr.timekeeping.view')
   async schedules(@CurrentAuth() a: AuthContext, @Query() q: RangeQuery) {
-    return { items: await this.time.schedules(a.branchId!, q), nextCursor: null }
+    const items = await this.time.schedules(a.branchId!, q)
+    const mine = await this.mine(a)
+    return { items: mine ? items.filter((x) => mine.has(x.employeeId)) : items, nextCursor: null }
   }
 
   @Post('schedules')
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.create')
   addSchedules(@CurrentAuth() a: AuthContext, @Body() b: ScheduleIn) {
     return this.time.addSchedules(a, b)
   }
 
   @Post('schedules/remove')
   @HttpCode(200)
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.delete')
   removeSchedules(@CurrentAuth() a: AuthContext, @Body() b: IdsIn) {
     return this.time.removeSchedules(a, b.ids)
   }
@@ -337,25 +362,27 @@ export class HrController {
   @Get('attendances')
   @RequirePermission('hr.timekeeping.view')
   async attendances(@CurrentAuth() a: AuthContext, @Query() q: RangeQuery) {
-    return { items: await this.time.attendances(a.branchId!, q), nextCursor: null }
+    const items = await this.time.attendances(a.branchId!, q)
+    const mine = await this.mine(a)
+    return { items: mine ? items.filter((x) => mine.has(x.employeeId)) : items, nextCursor: null }
   }
 
   @Put('attendances')
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.update')
   saveAttendance(@CurrentAuth() a: AuthContext, @Body() b: AttendanceIn) {
     return this.time.saveAttendance(a, b)
   }
 
   @Post('attendances/bulk')
   @HttpCode(200)
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.create')
   saveMany(@CurrentAuth() a: AuthContext, @Body() b: AttendanceManyIn) {
     return this.time.saveMany(a, b.items)
   }
 
   @Delete('attendances/:id')
   @HttpCode(204)
-  @RequirePermission('hr.timekeeping.manage')
+  @RequirePermission('hr.timekeeping.delete')
   async removeAttendance(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.time.removeAttendance(a, id)
   }
@@ -369,18 +396,18 @@ export class HrController {
 
   @Get('commission-tables/:id')
   @RequirePermission('hr.commission.view')
-  commissionTable(@Param('id', UuidPipe) id: string) {
-    return this.commission.get(id)
+  commissionTable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.commission.getAt(a, id)
   }
 
   @Post('commission-tables')
-  @RequirePermission('hr.commission.manage')
+  @RequirePermission('hr.commission.create')
   createCommission(@CurrentAuth() a: AuthContext, @Body() b: CommissionTableIn) {
     return this.commission.create(a, b)
   }
 
   @Put('commission-tables/:id')
-  @RequirePermission('hr.commission.manage')
+  @RequirePermission('hr.commission.update')
   updateCommission(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -391,7 +418,7 @@ export class HrController {
 
   @Delete('commission-tables/:id')
   @HttpCode(204)
-  @RequirePermission('hr.commission.manage')
+  @RequirePermission('hr.commission.delete')
   async removeCommission(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.commission.remove(a, id)
   }
@@ -405,33 +432,42 @@ export class HrController {
 
   @Get('paysheets/:id')
   @RequirePermission('hr.paysheet.view')
-  paysheet(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.payroll.get(id, a.branchId!)
+  async paysheet(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const d = await this.payroll.get(id, a.branchId!)
+    const mine = await this.mine(a)
+    return mine ? { ...d, payslips: d.payslips.filter((p) => mine.has(p.employeeId)) } : d
+  }
+
+  /** CR-050 "Không được xem chấm công, lương của nhân viên khác": id hồ sơ nhân viên của chính mình; null = xem hết. */
+  private async mine(a: AuthContext): Promise<Set<string> | null> {
+    if (!ownOnly(a)) return null
+    const all = await this.employees.list(a.branchId!)
+    return new Set(all.filter((e) => e.userId === a.userId).map((e) => e.id))
   }
 
   @Post('paysheets')
-  @RequirePermission('hr.paysheet.manage')
+  @RequirePermission('hr.paysheet.create')
   createPaysheet(@CurrentAuth() a: AuthContext, @Body() b: PaysheetIn) {
     return this.payroll.create(a, b)
   }
 
   @Post('paysheets/:id/recalc')
   @HttpCode(200)
-  @RequirePermission('hr.paysheet.manage')
+  @RequirePermission('hr.paysheet.update')
   recalc(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     return this.payroll.recalc(a, id)
   }
 
   @Post('paysheets/:id/lock')
   @HttpCode(200)
-  @RequirePermission('hr.paysheet.manage')
+  @RequirePermission('hr.paysheet.lock')
   lock(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     return this.payroll.lock(a, id)
   }
 
   @Post('paysheets/:id/cancel')
   @HttpCode(204)
-  @RequirePermission('hr.paysheet.manage')
+  @RequirePermission('hr.paysheet.delete')
   async cancel(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.payroll.cancel(a, id)
   }
@@ -451,7 +487,7 @@ export class HrController {
   }
 
   @Put('payslips/:id')
-  @RequirePermission('hr.paysheet.manage')
+  @RequirePermission('hr.paysheet.update')
   updatePayslip(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: PayslipIn) {
     return this.payroll.updateSlip(a, id, b)
   }

@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { type Promotion, type PromotionKind, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, idList, newId } from '../platform'
+import { AuditService, type AuthContext, PermissionService, idList, newId } from '../platform'
 import { toPromotion } from './promotion.query'
 import { normalizeRules } from './rules'
 
@@ -74,7 +74,13 @@ export class PromotionsService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
+
+  /** CR-048: chỉ tạo / sửa trong các chi nhánh mình có quyền (toàn chuỗi → cần quyền ở mọi chi nhánh). */
+  private scope(a: AuthContext, key: string, ...scopes: (readonly string[] | null | undefined)[]) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
+  }
 
   // ───────────── Khuyến mại ─────────────
   /**
@@ -136,6 +142,7 @@ export class PromotionsService {
 
   async create(a: AuthContext, b: PromotionInput): Promise<PromotionDto> {
     const id = newId()
+    await this.scope(a, 'marketing.promotion.create', b.branchIds)
     await withTx(this.pool, async (tx) => {
       const c = await this.check(tx, b)
       await tx.query(`SELECT pg_advisory_xact_lock(hashtext('promotion-code'))`)
@@ -176,6 +183,7 @@ export class PromotionsService {
     const before = await this.get(id)
     if (b.kind !== before.kind)
       throw new DomainError('VALIDATION_FAILED', 'Không đổi được loại khuyến mại — tạo chương trình mới')
+    await this.scope(a, 'marketing.promotion.update', before.branchIds, b.branchIds)
     await withTx(this.pool, async (tx) => {
       const c = await this.check(tx, b)
       await tx.query(
@@ -249,6 +257,12 @@ export class PromotionsService {
     if (start && end && start > end)
       throw new DomainError('VALIDATION_FAILED', 'Ngày kết thúc phải sau ngày bắt đầu')
     const cid = id ?? newId()
+    await this.scope(
+      a,
+      id ? 'marketing.voucher.update' : 'marketing.voucher.create',
+      ...(id ? [(await this.campaign(id)).branchIds] : []),
+      b.branchIds,
+    )
     await withTx(this.pool, async (tx) => {
       if (id) {
         const used = await tx.query(
@@ -318,7 +332,8 @@ export class PromotionsService {
     campaignId: string,
     b: { count?: number; codes?: string[] },
   ): Promise<VoucherDto[]> {
-    await this.campaign(campaignId)
+    const camp = await this.campaign(campaignId)
+    await this.scope(a, 'marketing.voucher.issue', camp.branchIds)
     const want = b.codes?.map((c) => c.trim().toUpperCase()).filter(Boolean) ?? []
     const n = want.length || b.count || 0
     if (n < 1 || n > 1000) throw new DomainError('VALIDATION_FAILED', 'Phát hành 1 – 1.000 mã mỗi lần')
@@ -383,6 +398,14 @@ export class PromotionsService {
   }
 
   async cancelVoucher(a: AuthContext, id: string) {
+    const c = (
+      await this.pool.query<{ branch_ids: string[] | null }>(
+        `SELECT c.branch_ids FROM vouchers v JOIN voucher_campaigns c ON c.id = v.campaign_id WHERE v.id = $1`,
+        [id],
+      )
+    ).rows[0]
+    if (!c) throw new DomainError('NOT_FOUND', 'Không tìm thấy voucher')
+    await this.scope(a, 'marketing.voucher.delete', c.branch_ids)
     const r = await this.pool.query(
       `UPDATE vouchers SET status = 'CANCELLED' WHERE id = $1 AND status = 'ISSUED' RETURNING code, campaign_id`,
       [id],

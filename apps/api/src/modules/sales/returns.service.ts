@@ -28,7 +28,14 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
-import { type AuthContext, POSTING_ENGINE, SettingsService, idList } from '../platform'
+import {
+  assertOwnDoc,
+  type AuthContext,
+  POSTING_ENGINE,
+  SettingsService,
+  idList,
+  seesOtherStaff,
+} from '../platform'
 import { invoiceHandler } from './invoice.handler'
 import { type InvoiceInput, InvoicesService } from './invoices.service'
 import { ShiftsService } from './shifts.service'
@@ -364,6 +371,9 @@ export class ReturnsService implements OnModuleInit {
       }
     } else {
       // Trả nhanh: giá trả nhập tay, nhập lại theo giá vốn hiện tại; thuế theo thiết lập hiện hành (giá trả đã gồm thuế).
+      // Rà bảo mật vòng 3 (CR-047): trả không theo hóa đơn = rút tiền két không cần chứng từ bán → quyền riêng; giá trả cao
+      // hơn giá bán chung cần quyền sửa giá bán (trước đây nhập giá bao nhiêu cũng hoàn bấy nhiêu tiền mặt).
+      this.need(a, 'sales.return.without_invoice')
       const products = await CatalogQuery.getProductsForDocument(
         this.pool,
         b.lines.map((x) => x.productId ?? ''),
@@ -377,6 +387,13 @@ export class ReturnsService implements OnModuleInit {
         const q = qty(x.qty)
         if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng trả phải > 0`)
         const price = toD(nn(x.unitPrice) ?? p.basePrice)
+        if (price.isNegative())
+          throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá trả không được âm`)
+        if (price.gt(p.basePrice) && !a.isOwner && !a.permissions.has('sales.price.edit'))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `Dòng ${i + 1}: giá trả ${price.toString()} cao hơn giá bán ${toD(p.basePrice).toString()} — cần quyền sửa giá bán`,
+          )
         const gross = money(q.times(price))
         const rate = taxMode === 'NONE' ? toD(0) : p.vatRateSale !== null ? toD(p.vatRateSale) : vatDefault
         const t = splitTax(gross, rate, taxMode === 'NONE' ? 'NONE' : 'INCLUSIVE')
@@ -637,10 +654,14 @@ export class ReturnsService implements OnModuleInit {
   /** Hủy phiếu trả (QĐ-11 = B): nhập lại → trừ kho lại (chặn nếu tồn không đủ), đảo công nợ / phiếu chi tại lúc hủy. */
   async cancel(a: AuthContext, key: string, id: string, reason: string, cancelLinkedVouchers = true) {
     this.need(a, 'sales.return.cancel')
-    const r = await this.pool.query(`SELECT branch_id, status FROM sales_returns WHERE id = $1`, [id])
+    const r = await this.pool.query(
+      `SELECT branch_id, status, created_by, received_by FROM sales_returns WHERE id = $1`,
+      [id],
+    )
     if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả')
     if (r.rows[0].branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu trả thuộc chi nhánh khác')
+    assertOwnDoc(a, [r.rows[0].created_by, r.rows[0].received_by], 'phiếu trả')
     return this.engine.cancel('TH', id, {
       clientUuid: key,
       actorId: a.userId,
@@ -689,6 +710,7 @@ export class ReturnsService implements OnModuleInit {
          AND ($11::uuid[] IS NULL OR r.created_by = ANY($11))
          AND ($12::uuid[] IS NULL OR r.received_by = ANY($12))
          AND ($13::uuid[] IS NULL OR i.sale_channel_id = ANY($13))
+         AND ($14::uuid IS NULL OR r.created_by = $14 OR r.received_by = $14)
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
         a.branchId,
@@ -704,6 +726,7 @@ export class ReturnsService implements OnModuleInit {
         idList(q.createdBy),
         idList(q.receivedBy),
         idList(q.saleChannelId),
+        seesOtherStaff(a) ? null : a.userId, // CR-050: chỉ phiếu của mình
       ],
     )
     const rows = r.rows.slice(0, limit)

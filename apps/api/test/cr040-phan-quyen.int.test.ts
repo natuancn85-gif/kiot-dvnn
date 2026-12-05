@@ -20,13 +20,17 @@ describe('CR-040 phân quyền theo chi nhánh', () => {
     const r = await T.api('GET', '/api/v1/platform/permissions', A())
     expect(r.status).toBe(200)
     const sections = [...new Set(r.body.map((g: any) => g.sectionLabel))]
-    expect(sections.slice(0, 3)).toEqual(['Hệ thống', 'Hàng hóa', 'Giao dịch'])
+    // CR-050: thứ tự mục như KiotViet.
+    expect(sections.slice(0, 3)).toEqual(['Tổng quan', 'Hàng hóa', 'Mua hàng'])
     expect(r.body.every((g: any) => g.label !== g.group)).toBe(true)
     const keys = r.body.flatMap((g: any) => g.permissions.map((p: any) => p.key))
     expect(keys).not.toContain('platform.device.manage')
-    const hd = r.body.find((g: any) => g.group === 'sales.invoice')
-    expect(hd.section).toBe('transaction')
-    expect(hd.permissions.map((p: any) => p.label)).toContain('Xem DS')
+    const hd = r.body.find((g: any) => g.group === 'invoice')
+    expect(hd.section).toBe('orders')
+    expect(hd.permissions.find((p: any) => p.key === 'sales.invoice.view')).toMatchObject({
+      column: 'view',
+      label: 'Hóa đơn · Xem · Hóa đơn',
+    })
   })
 
   it('quyền riêng từng chi nhánh: CN1 thu ngân + xem lịch sử, CN2 nhân viên kho; lưu thành vai trò mới', async () => {
@@ -34,7 +38,7 @@ describe('CR-040 phân quyền theo chi nhánh', () => {
       ...A(),
       body: {
         username: 'cr040_a',
-        password: '123456',
+        password: 'mat-khau-8',
         displayName: 'CR040 A',
         branchRoles: [
           {
@@ -50,7 +54,7 @@ describe('CR-040 phân quyền theo chi nhánh', () => {
       },
     })
     expect(mk.status).toBe(201)
-    const tok = await T.token('cr040_a')
+    const tok = await T.token('cr040_a', 'mat-khau-8')
     const me1 = await T.api('GET', '/api/v1/auth/me', { token: tok, branch: T.ids.b1 })
     expect(me1.body.permissions).toContain('platform.audit.view')
     expect(me1.body.permissions).not.toContain('sales.invoice.cancel')
@@ -74,7 +78,7 @@ describe('CR-040 phân quyền theo chi nhánh', () => {
       ],
     })
     expect(put.status).toBe(200)
-    const tok2 = await T.token('cr040_a')
+    const tok2 = await T.token('cr040_a', 'mat-khau-8')
     const me3 = await T.api('GET', '/api/v1/auth/me', { token: tok2, branch: T.ids.b1 })
     expect(new Set(me3.body.permissions)).toEqual(new Set(eff))
     // Lịch sử ghi câu đọc được (tên chi nhánh + vai trò).
@@ -127,7 +131,7 @@ describe('CR-040 lịch sử thao tác', () => {
     expect(byUser.body.items).toEqual([])
 
     // cr040_a chỉ có quyền xem lịch sử ở CN1: CN2 bị chặn, "all" tự bỏ CN2.
-    const tok = await T.token('cr040_a')
+    const tok = await T.token('cr040_a', 'mat-khau-8')
     const denied = await T.api('GET', `/api/v1/platform/audit-logs?branchIds=${T.ids.b2}`, {
       token: tok,
       branch: T.ids.b1,

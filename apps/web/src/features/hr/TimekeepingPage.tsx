@@ -457,7 +457,7 @@ function attClass(a: AttendanceDto | undefined) {
 function WeekPage({ mode }: { mode: 'schedule' | 'timesheet' }) {
   const s = useSession()
   const toast = useToast()
-  const manage = s.can('hr.timekeeping.manage')
+  const manage = s.can('hr.timekeeping.create|hr.timekeeping.update|hr.timekeeping.delete')
   const today = ymd(new Date())
   const [week, setWeek] = useState(mondayOf(today))
   const [emps, setEmps] = useState<EmployeeDto[]>([])

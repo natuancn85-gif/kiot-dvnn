@@ -19,6 +19,7 @@ import { CashQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import {
   ApiIdempotency,
+  BranchScope,
   type AuthContext,
   CurrentAuth,
   IdempotencyKey,
@@ -336,20 +337,31 @@ export class CashbookController {
   async listFunds(@CurrentAuth() a: AuthContext, @Query() q: FundListQuery) {
     const branchIds = q.branchIds ? await this.branchScope(a, q.branchIds) : [a.branchId!]
     return {
-      items: await this.funds.list(branchIds, a.permissions.has('cashbook.fund.manage'), a),
+      items: await this.funds.list(
+        branchIds,
+        a.permissions.has('cashbook.fund.create') || a.permissions.has('cashbook.fund.update'),
+        a,
+      ),
       nextCursor: null,
     }
   }
 
   /** CR-041: người chọn được khi phân quyền tài khoản ngân hàng / ví. */
   @Get('funds/user-options')
-  @RequirePermission('cashbook.fund.manage')
-  async fundUserOptions() {
+  @BranchScope()
+  async fundUserOptions(@CurrentAuth() a: AuthContext) {
+    if (!a.permissions.has('cashbook.fund.create') && !a.permissions.has('cashbook.fund.update'))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền quản lý tài khoản ngân hàng, ví')
     return { items: await this.funds.userOptions(), nextCursor: null }
   }
 
   /** Kiểm người lập / sửa tài khoản có quyền quản lý quỹ ở mọi chi nhánh áp dụng ("Toàn hệ thống" = mọi chi nhánh). */
-  private async assertManageBranches(a: AuthContext, branchIds: string[], allBranches?: boolean) {
+  private async assertManageBranches(
+    a: AuthContext,
+    branchIds: string[],
+    allBranches: boolean | undefined,
+    key: 'cashbook.fund.create' | 'cashbook.fund.update',
+  ) {
     if (a.isOwner) return
     const ids = allBranches
       ? (await this.pool.query<{ id: string }>(`SELECT id FROM branches`)).rows.map((x) => x.id)
@@ -357,7 +369,7 @@ export class CashbookController {
     for (const br of ids)
       if (br !== a.branchId) {
         const acc = await this.perms.branchAccess(this.pool, a.userId, br, false)
-        if (!acc.permissions.has('cashbook.fund.manage'))
+        if (!acc.permissions.has(key))
           throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không quản lý quỹ ở chi nhánh này', {
             branchId: br,
           })
@@ -365,14 +377,14 @@ export class CashbookController {
   }
 
   @Post('funds')
-  @RequirePermission('cashbook.fund.manage')
+  @RequirePermission('cashbook.fund.create')
   async createFund(@CurrentAuth() a: AuthContext, @Body() b: FundDtoIn) {
-    await this.assertManageBranches(a, b.branchIds, b.allBranches)
+    await this.assertManageBranches(a, b.branchIds, b.allBranches, 'cashbook.fund.create')
     return this.funds.get(await this.funds.create(a, b))
   }
 
   @Put('funds/:id')
-  @RequirePermission('cashbook.fund.manage')
+  @RequirePermission('cashbook.fund.update')
   async updateFund(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -381,7 +393,8 @@ export class CashbookController {
     const f = await this.funds.get(id)
     if (!a.isOwner && !f.branchIds.includes(a.branchId!))
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Quỹ không thuộc chi nhánh này')
-    if (b.branchIds || b.allBranches) await this.assertManageBranches(a, b.branchIds ?? [], b.allBranches)
+    if (b.branchIds || b.allBranches)
+      await this.assertManageBranches(a, b.branchIds ?? [], b.allBranches, 'cashbook.fund.update')
     await this.funds.update(a, id, b)
     return this.funds.get(id)
   }
@@ -567,13 +580,13 @@ export class CashbookController {
   }
 
   @Post('voucher-types')
-  @RequirePermission('cashbook.fund.manage')
+  @RequirePermission('cashbook.fund.create')
   async createType(@CurrentAuth() a: AuthContext, @Body() b: TypeDtoIn) {
     return this.funds.voucherType(await this.funds.createType(a, b))
   }
 
   @Put('voucher-types/:id')
-  @RequirePermission('cashbook.fund.manage')
+  @RequirePermission('cashbook.fund.update')
   async updateType(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -605,11 +618,12 @@ export class CashbookController {
     const d = await this.docs.get(id)
     if (d.branchId !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    await this.funds.assertVisible(this.pool, d.fundId, a)
     return d
   }
 
   @Post('cash-docs/:id/cancel')
-  @RequirePermission('cashbook.voucher.cancel')
+  @BranchScope() // CR-050: quyền Sổ quỹ · Hủy HOẶC Thanh toán · Hủy của khách / NCC — kiểm trong CashDocsService.cancel
   @HttpCode(200)
   @ApiIdempotency()
   async cancelCash(
@@ -623,7 +637,7 @@ export class CashbookController {
   }
 
   @Post('cash-docs/:id/replace')
-  @RequirePermission('cashbook.voucher.update')
+  @BranchScope() // CR-050: Sổ quỹ · Cập nhật HOẶC Thanh toán · Cập nhật của khách / NCC
   @HttpCode(200)
   @ApiIdempotency()
   replaceCash(
@@ -664,14 +678,14 @@ export class CashbookController {
   }
 
   @Post('debt-adjustments')
-  @RequirePermission('cashbook.fund.view')
+  @BranchScope() // quyền Điều chỉnh công nợ kiểm trong service
   @ApiIdempotency()
   adjust(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: AdjustDto) {
     return this.docs.debtAdjustment(a, key, b)
   }
 
   @Post('debt-adjustments/:id/cancel')
-  @RequirePermission('cashbook.fund.view')
+  @BranchScope() // CR-050: quyền Hủy điều chỉnh kiểm trong service
   @HttpCode(200)
   @ApiIdempotency()
   cancelAdjust(

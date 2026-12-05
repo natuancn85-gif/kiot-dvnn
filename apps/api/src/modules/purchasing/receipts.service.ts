@@ -21,6 +21,7 @@ import {
   PlatformCodes,
   SettingsService,
   idList,
+  assertXlsxSafe,
 } from '../platform'
 import { type ReceiptCostInput, type ReceiptLineInput, computeReceipt } from './calc'
 import { type PurchaseDoc, purchaseReceiptHandler, writeReceipt } from './handler'
@@ -819,6 +820,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
 
   /** Đọc dòng hàng từ Excel (cột: Mã hàng, Số lượng, Đơn giá, Giảm giá) — chỉ trả về, không lưu. */
   async importLines(a: AuthContext, buf: Buffer) {
+    assertXlsxSafe(buf)
     const wb = new ExcelJS.Workbook()
     try {
       await wb.xlsx.load(buf as unknown as ArrayBuffer)

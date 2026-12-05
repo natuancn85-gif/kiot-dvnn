@@ -69,7 +69,7 @@ export function PrintTemplatesPage() {
   const [f, setF] = useState<Form | null>(null)
   const [reset, setReset] = useState(false)
   const [err, setErr] = useState<unknown>(null)
-  const canManage = s.can('platform.print_template.manage')
+  const canManage = s.can('platform.print_template.update')
   const load = () =>
     api
       .get<{ items: PrintTemplateDto[] }>('/api/v1/platform/print-templates')

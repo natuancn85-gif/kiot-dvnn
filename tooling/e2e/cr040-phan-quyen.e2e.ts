@@ -17,7 +17,7 @@ test('phân quyền riêng theo chi nhánh, lưu thành vai trò mới, thiết 
   const dlg = page.getByRole('dialog', { name: 'Thêm người dùng' })
   await dlg.getByLabel('Tên hiển thị *').fill('Phân quyền E2E')
   await dlg.getByLabel('Tên đăng nhập *').fill('pq_e2e')
-  await dlg.getByLabel('Mật khẩu *').fill('123456')
+  await dlg.getByLabel('Mật khẩu *').fill('mat-khau-8')
   await dlg.getByLabel(/^Vai trò ở/).selectOption({ label: 'Thu ngân' })
   // Tích thêm "Xem lịch sử thao tác" (mục Hệ thống) → báo đã chỉnh riêng 1 quyền.
   await dlg.getByLabel('Tìm quyền').fill('lich su thao tac')

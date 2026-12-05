@@ -260,7 +260,7 @@ describe('S17 — báo cáo', () => {
     expect(add(...byProduct.items.map((x: any) => x.netRevenue))).toBe(
       add(...all.items.map((x: any) => x.netRevenue)),
     )
-    // Lợi nhuận (quyền report.profit.view) = cùng số với bán hàng theo hàng.
+    // Lợi nhuận (quyền report.product.profit) = cùng số với bán hàng theo hàng.
     const profit = (await T.api('GET', `${R}/profit?from=${yesterday}&to=${today}`, H())).body
     expect(profit.groupBy).toBe('product')
     expect(profit.items).toEqual(byProduct.items)

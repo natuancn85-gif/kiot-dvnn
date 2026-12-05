@@ -856,13 +856,15 @@ export function ReceiptEditorPage() {
                 Lưu tạm
               </Button>
             )}
-            <Button
-              variant="primary"
-              disabled={busy || !body.lines.length || !warehouseId}
-              onClick={() => void go('complete')}
-            >
-              {mode === 'reopen' ? 'Lưu phiếu' : 'Hoàn thành'}
-            </Button>
+            {(mode === 'reopen' || s.can('purchasing.receipt.complete')) && (
+              <Button
+                variant="primary"
+                disabled={busy || !body.lines.length || !warehouseId}
+                onClick={() => void go('complete')}
+              >
+                {mode === 'reopen' ? 'Lưu phiếu' : 'Hoàn thành'}
+              </Button>
+            )}
           </div>
           {mode === 'reopen' && (
             <p className="k-muted">

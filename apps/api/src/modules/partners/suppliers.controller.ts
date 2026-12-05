@@ -14,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
+import { dropPhoneIfHidden, maskPage, maskPartner } from './phone-mask'
 import {
   ApiBearerAuth,
   ApiBody,
@@ -166,7 +167,11 @@ export class SuppliersController {
   async list(@CurrentAuth() a: AuthContext, @Query() q: SupplierQuery) {
     const branchId = q.branchId ?? a.branchId!
     await this.assertBranch(a, branchId)
-    return this.suppliers.list(branchId, { ...q, withDebt: q.withDebt === 'true' })
+    return maskPage(
+      a,
+      'supplier',
+      await this.suppliers.list(branchId, { ...q, withDebt: q.withDebt === 'true' }),
+    )
   }
 
   @Get('suppliers/export')
@@ -191,23 +196,23 @@ export class SuppliersController {
 
   @Get('suppliers/:id')
   @RequirePermission('partners.supplier.view')
-  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.own(a, id)
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return maskPartner(a, 'supplier', await this.own(a, id))
   }
 
   @Post('suppliers')
   @RequirePermission('partners.supplier.create')
   async create(@CurrentAuth() a: AuthContext, @Body() b: SupplierDtoIn) {
     const id = await withTx(this.pool, (tx) => this.suppliers.create(tx, a, a.branchId!, b))
-    return this.suppliers.get(id)
+    return maskPartner(a, 'supplier', await this.suppliers.get(id))
   }
 
   @Put('suppliers/:id')
   @RequirePermission('partners.supplier.update')
   async update(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: SupplierDtoIn) {
     await this.own(a, id, true)
-    await withTx(this.pool, (tx) => this.suppliers.update(tx, a, id, b))
-    return this.suppliers.get(id)
+    await withTx(this.pool, (tx) => this.suppliers.update(tx, a, id, dropPhoneIfHidden(a, 'supplier', b)))
+    return maskPartner(a, 'supplier', await this.suppliers.get(id))
   }
 
   @Post('suppliers/:id/deactivate')

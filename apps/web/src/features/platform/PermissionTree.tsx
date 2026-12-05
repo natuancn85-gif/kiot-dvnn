@@ -1,10 +1,12 @@
 /**
- * Cây quyền (CR-040, như KiotViet): mục lớn (Hệ thống, Hàng hóa, Giao dịch…) → nhóm có ô chọn 3 trạng thái, bấm ▸ để mở
- * từng quyền (Xem DS, Thêm mới, Cập nhật…). Có ô tìm quyền (gõ không dấu), Mở hết / Thu gọn, Chọn tất cả / Bỏ hết.
- * `base` (quyền của vai trò) → quyền tích khác vai trò được tô màu "riêng".
+ * Ma trận quyền (CR-050, như màn hình "Sửa phân quyền" của KiotViet): mục lớn (Tổng quan, Hàng hóa, Mua hàng…) bấm để mở /
+ * thu gọn, ô chọn cả mục 3 trạng thái; trong mục là các thẻ (Hàng hóa, Kho hàng…), mỗi thẻ là bảng: dòng = nhóm (Danh mục,
+ * Chuyển hàng…) có ô chọn cả dòng, cột = Xem / Tạo / Chỉnh sửa / Xóa (Hủy) / Khác, mỗi ô là các quyền nhỏ.
+ * Ô tìm quyền (gõ không dấu) tự mở mục có kết quả. `base` (quyền của vai trò) → quyền tích khác vai trò tô màu "riêng".
+ * `tab = 'other'` = tab "Phân quyền khác".
  */
 import { useEffect, useMemo, useState } from 'react'
-import type { PermissionGroup } from '@kiot/api-client'
+import type { PermissionGroup, PermissionNode } from '@kiot/api-client'
 import { boDau } from '@kiot/domain-core'
 import { Button, Checkbox, Spinner } from '@kiot/ui'
 import { api } from '../../lib/api'
@@ -13,36 +15,56 @@ import './permissions.css'
 let cache: Promise<PermissionGroup[]> | null = null
 export const loadPermissionTree = () => (cache ??= api.get<PermissionGroup[]>('/api/v1/platform/permissions'))
 
+export const OTHER_TAB = 'other_tab'
+const COLS = ['view', 'create', 'update', 'delete', 'other'] as const
+const COL_LABEL: Record<(typeof COLS)[number], string> = {
+  view: 'Xem',
+  create: 'Tạo',
+  update: 'Chỉnh sửa',
+  delete: 'Xóa',
+  other: 'Khác',
+}
+
+interface Card {
+  label: string
+  groups: PermissionGroup[]
+}
 interface Section {
   key: string
   label: string
+  cards: Card[]
   groups: PermissionGroup[]
 }
 
 function sections(tree: PermissionGroup[]): Section[] {
   const out: Section[] = []
   for (const g of tree) {
-    const key = g.section ?? 'system'
-    let s = out.find((x) => x.key === key)
-    if (!s) out.push((s = { key, label: g.sectionLabel ?? key, groups: [] }))
+    let s = out.find((x) => x.key === g.section)
+    if (!s) out.push((s = { key: g.section, label: g.sectionLabel, cards: [], groups: [] }))
+    let c = s.cards.find((x) => x.label === g.card)
+    if (!c) s.cards.push((c = { label: g.card, groups: [] }))
+    c.groups.push(g)
     s.groups.push(g)
   }
   return out
 }
 
-const assignable = (g: PermissionGroup) => g.permissions.filter((p) => !p.ownerOnly).map((p) => p.key)
+const assignable = (gs: PermissionGroup[]) =>
+  gs.flatMap((g) => g.permissions.filter((p) => !p.ownerOnly).map((p) => p.key))
 
 export function PermissionTree({
   value,
   onChange,
   disabled,
   base,
+  tab = 'main',
 }: {
   value: Set<string>
   onChange: (v: Set<string>) => void
   disabled?: boolean
   /** Quyền của vai trò gốc: quyền khác vai trò được đánh dấu. */
   base?: Set<string>
+  tab?: 'main' | 'other'
 }) {
   const [tree, setTree] = useState<PermissionGroup[] | null>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -50,13 +72,16 @@ export function PermissionTree({
   useEffect(() => {
     void loadPermissionTree().then(setTree)
   }, [])
-  const secs = useMemo(() => (tree ? sections(tree) : []), [tree])
-  const needle = boDau(q.trim())
-  const match = (g: PermissionGroup, label: string) =>
-    !needle ||
-    boDau(`${g.sectionLabel} ${g.label} ${label}`).includes(needle) ||
-    boDau(`${g.label} ${label}`).includes(needle)
+  const mine = useMemo(
+    () => (tree ?? []).filter((g) => (tab === 'other' ? g.section === OTHER_TAB : g.section !== OTHER_TAB)),
+    [tree, tab],
+  )
+  const secs = useMemo(() => sections(mine), [mine])
   if (!tree) return <Spinner />
+
+  const needle = boDau(q.trim())
+  const hit = (g: PermissionGroup, p: PermissionNode) =>
+    !needle || boDau(`${g.sectionLabel} ${g.card} ${g.label} ${p.short} ${p.label}`).includes(needle)
   const set = (keys: string[], on: boolean) => {
     const n = new Set(value)
     for (const k of keys) {
@@ -65,14 +90,52 @@ export function PermissionTree({
     }
     onChange(n)
   }
-  const allKeys = tree.flatMap(assignable)
-  const toggleOpen = (g: string) => {
+  const allKeys = assignable(mine)
+  const diff = (k: string) => base !== undefined && base.has(k) !== value.has(k)
+  const toggle = (k: string) => {
     const n = new Set(open)
-    if (n.has(g)) n.delete(g)
-    else n.add(g)
+    if (n.has(k)) n.delete(k)
+    else n.add(k)
     setOpen(n)
   }
-  const diff = (k: string) => base !== undefined && base.has(k) !== value.has(k)
+  const box = (keys: string[], label: string, extra?: { title?: string }) => {
+    const n = keys.filter((k) => value.has(k)).length
+    return (
+      <Checkbox
+        label={label}
+        checked={keys.length > 0 && n === keys.length}
+        indeterminate={n > 0 && n < keys.length}
+        disabled={disabled || keys.length === 0}
+        title={extra?.title}
+        onChange={(on) => set(keys, on)}
+      />
+    )
+  }
+  const item = (p: PermissionNode) => (
+    <span key={p.key} className={diff(p.key) ? 'w-perm__item is-diff' : 'w-perm__item'}>
+      <Checkbox
+        label={p.ownerOnly ? `${p.short} (chỉ Chủ cửa hàng)` : p.short}
+        checked={value.has(p.key)}
+        disabled={disabled || p.ownerOnly}
+        title={diff(p.key) ? `${p.label} — khác với vai trò` : p.label}
+        onChange={(on) => set([p.key], on)}
+      />
+    </span>
+  )
+
+  if (tab === 'other')
+    return (
+      <div className="w-perm w-perm--other">
+        {mine
+          .flatMap((g) => g.permissions)
+          .map((p) => (
+            <div key={p.key} className="w-perm__other-row">
+              {item({ ...p, short: p.label })}
+            </div>
+          ))}
+      </div>
+    )
+
   return (
     <div className="w-perm">
       <div className="w-perm__bar">
@@ -82,13 +145,12 @@ export function PermissionTree({
           aria-label="Tìm quyền"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          style={{ width: 260 }}
         />
         <span className="k-muted">
           Đã chọn {allKeys.filter((k) => value.has(k)).length}/{allKeys.length} quyền
         </span>
         <span style={{ flex: 1 }} />
-        <Button size="sm" variant="ghost" onClick={() => setOpen(new Set(tree.map((g) => g.group)))}>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(new Set(secs.map((s) => s.key)))}>
           Mở hết
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setOpen(new Set())}>
@@ -107,75 +169,102 @@ export function PermissionTree({
       </div>
       <div className="w-perm__sections">
         {secs.map((s) => {
-          const groups = s.groups.filter((g) => g.permissions.some((p) => match(g, p.label)))
-          if (!groups.length) return null
-          const keys = s.groups.flatMap(assignable)
+          if (needle && !s.groups.some((g) => g.permissions.some((p) => hit(g, p)))) return null
+          const keys = assignable(s.groups)
           const n = keys.filter((k) => value.has(k)).length
+          const expanded = open.has(s.key) || !!needle
+          const changed = s.groups.some((g) => g.permissions.some((p) => diff(p.key)))
           return (
             <section key={s.key} className="w-perm__section" data-testid={`perm-section-${s.key}`}>
               <div className="w-perm__section-head">
-                <Checkbox
-                  label={s.label}
-                  checked={keys.length > 0 && n === keys.length}
-                  indeterminate={n > 0}
-                  disabled={disabled || keys.length === 0}
-                  onChange={(on) => set(keys, on)}
-                />
+                <button
+                  type="button"
+                  className="w-perm__caret"
+                  aria-label={expanded ? `Thu gọn ${s.label}` : `Mở ${s.label}`}
+                  aria-expanded={expanded}
+                  onClick={() => toggle(s.key)}
+                >
+                  {expanded ? '▾' : '▸'}
+                </button>
+                {box(keys, s.label)}
+                <span className="w-perm__count">
+                  {n}/{keys.length}
+                </span>
+                {changed && <span className="w-perm__tag">riêng</span>}
               </div>
-              <div className="w-perm__groups">
-                {groups.map((g) => {
-                  const gk = assignable(g)
-                  const gn = gk.filter((k) => value.has(k)).length
-                  const expanded = open.has(g.group) || !!needle
-                  const changed = g.permissions.some((p) => diff(p.key))
+              {expanded &&
+                s.cards.map((c) => {
+                  const groups = c.groups.filter((g) => g.permissions.some((p) => hit(g, p)))
+                  if (!groups.length) return null
+                  const cols = COLS.filter((col) =>
+                    groups.some((g) => !g.flat && g.permissions.some((p) => p.column === col)),
+                  )
                   return (
-                    <div key={g.group} className="w-perm__group">
-                      <div className="w-perm__group-head">
-                        <button
-                          type="button"
-                          className="w-perm__caret"
-                          aria-label={expanded ? `Thu gọn ${g.label}` : `Mở ${g.label}`}
-                          aria-expanded={expanded}
-                          onClick={() => toggleOpen(g.group)}
-                        >
-                          {expanded ? '▾' : '▸'}
-                        </button>
-                        <Checkbox
-                          label={g.label}
-                          checked={gk.length > 0 && gn === gk.length}
-                          indeterminate={gn > 0}
-                          disabled={disabled || gk.length === 0}
-                          onChange={(on) => set(gk, on)}
-                        />
-                        <span className="w-perm__count">
-                          {gn}/{gk.length}
-                        </span>
-                        {changed && <span className="w-perm__tag">riêng</span>}
-                      </div>
-                      {expanded && (
-                        <div className="w-perm__items">
-                          {g.permissions
-                            .filter((p) => match(g, p.label))
-                            .map((p) => (
-                              <span
-                                key={p.key}
-                                className={diff(p.key) ? 'w-perm__item is-diff' : 'w-perm__item'}
-                              >
-                                <Checkbox
-                                  label={p.ownerOnly ? `${p.label} (chỉ Chủ cửa hàng)` : p.label}
-                                  checked={value.has(p.key)}
-                                  disabled={disabled || p.ownerOnly}
-                                  title={diff(p.key) ? 'Khác với vai trò' : undefined}
-                                  onChange={(on) => set([p.key], on)}
-                                />
-                              </span>
-                            ))}
-                        </div>
-                      )}
+                    <div key={c.label} className="w-perm__card">
+                      {s.cards.length > 1 && <div className="w-perm__card-title">{c.label}</div>}
+                      <table className="w-perm__table">
+                        {cols.length > 0 && (
+                          <thead>
+                            <tr>
+                              <th className="w-perm__gcol">{box(assignable(groups), 'Chức năng')}</th>
+                              {cols.map((col) => {
+                                const ck = groups.flatMap((g) =>
+                                  g.flat
+                                    ? []
+                                    : g.permissions
+                                        .filter((p) => p.column === col && !p.ownerOnly)
+                                        .map((p) => p.key),
+                                )
+                                const label =
+                                  col === 'delete' && groups.every((g) => g.deleteLabel === 'Hủy')
+                                    ? 'Hủy'
+                                    : col === 'delete' && groups.some((g) => g.deleteLabel === 'Hủy')
+                                      ? 'Xóa / Hủy'
+                                      : COL_LABEL[col]
+                                return <th key={col}>{box(ck, label)}</th>
+                              })}
+                            </tr>
+                          </thead>
+                        )}
+                        <tbody>
+                          {groups.map((g) => {
+                            const gk = assignable([g])
+                            const ps = g.permissions.filter((p) => hit(g, p))
+                            const changedG = g.permissions.some((p) => diff(p.key))
+                            const head = (
+                              <td className="w-perm__gcol">
+                                {box(gk, g.label, { title: g.hint })}
+                                {changedG && <span className="w-perm__tag">riêng</span>}
+                                {g.hint && <div className="w-perm__hint">{g.hint}</div>}
+                              </td>
+                            )
+                            if (g.flat || cols.length === 0)
+                              return (
+                                <tr key={g.group} data-testid={`perm-group-${g.group}`}>
+                                  {head}
+                                  <td colSpan={Math.max(cols.length, 1)} className="w-perm__flat">
+                                    {ps.map(item)}
+                                  </td>
+                                </tr>
+                              )
+                            return (
+                              <tr key={g.group} data-testid={`perm-group-${g.group}`}>
+                                {head}
+                                {cols.map((col) => (
+                                  <td key={col}>
+                                    <div className="w-perm__cell">
+                                      {ps.filter((p) => p.column === col).map(item)}
+                                    </div>
+                                  </td>
+                                ))}
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   )
                 })}
-              </div>
             </section>
           )
         })}

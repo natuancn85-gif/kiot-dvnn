@@ -2,7 +2,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, newId } from '../platform'
+import { AuditService, type AuthContext, PermissionService, newId } from '../platform'
 
 export interface SurchargeTypeDto {
   id: string
@@ -48,7 +48,17 @@ export class SalesSetupService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
+
+  /** CR-049: loại thu khác áp cho chi nhánh nào thì cần quyền ở mọi chi nhánh đó; không giới hạn = toàn chuỗi. */
+  private scope(
+    a: AuthContext,
+    key: 'sales.surcharge.create' | 'sales.surcharge.update',
+    ...scopes: (readonly string[] | null | undefined)[]
+  ) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
+  }
 
   async surchargeTypes(branchId?: string | null, activeOnly = false): Promise<SurchargeTypeDto[]> {
     const r = await this.pool.query(
@@ -68,6 +78,7 @@ export class SalesSetupService {
 
   async createSurcharge(a: AuthContext, b: SurchargeTypeInput): Promise<SurchargeTypeDto> {
     this.check(b)
+    await this.scope(a, 'sales.surcharge.create', b.branchIds)
     const id = newId()
     await withTx(this.pool, async (tx) => {
       const code =
@@ -104,6 +115,12 @@ export class SalesSetupService {
 
   async updateSurcharge(a: AuthContext, id: string, b: SurchargeTypeInput): Promise<SurchargeTypeDto> {
     this.check(b)
+    const old = await this.pool.query<{ branch_scope: string[] | null }>(
+      `SELECT branch_scope FROM surcharge_types WHERE id = $1`,
+      [id],
+    )
+    if (!old.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy loại thu khác')
+    await this.scope(a, 'sales.surcharge.update', old.rows[0].branch_scope, b.branchIds)
     await withTx(this.pool, async (tx) => {
       const r = await tx.query(
         `UPDATE surcharge_types SET name = $2, value = $3, value_ratio = $4, auto_apply = $5, refundable = $6, branch_scope = $7,

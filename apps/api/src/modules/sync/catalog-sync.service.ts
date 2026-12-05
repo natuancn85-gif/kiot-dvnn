@@ -11,7 +11,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { SYNC_TABLES } from '@kiot/db-schema'
 import { DB_POOL, type DbPool } from '../../db.provider'
-import { type AuthContext, newId } from '../platform'
+import { type AuthContext, newId, PermissionService } from '../platform'
 
 export type SyncEntity = (typeof SYNC_TABLES)[number]
 
@@ -59,7 +59,10 @@ export interface ChangesPage {
 export class CatalogSyncService {
   private keys = new Map<string, string[]>()
 
-  constructor(@Inject(DB_POOL) private readonly pool: DbPool) {}
+  constructor(
+    @Inject(DB_POOL) private readonly pool: DbPool,
+    private readonly perms: PermissionService,
+  ) {}
 
   private async keyColumns(entity: SyncEntity): Promise<string[]> {
     const hit = this.keys.get(entity)
@@ -96,6 +99,9 @@ export class CatalogSyncService {
       throw new DomainError('UNAUTHENTICATED', 'Máy bán không hợp lệ hoặc đã bị thu hồi')
     if (!a.isOwner && a.branchId && a.branchId !== d.branch_id)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Máy bán thuộc chi nhánh khác')
+    // Rà bảo mật 04/12/2026: gọi không kèm X-Branch-Id vẫn phải thuộc chi nhánh của máy (không đọc danh mục / khách chi nhánh khác).
+    if (!a.isOwner && !(await this.perms.branchAccess(this.pool, a.userId, d.branch_id, false)).member)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Máy bán thuộc chi nhánh bạn không làm việc')
     return d
   }
 
@@ -145,6 +151,8 @@ export class CatalogSyncService {
     if (!s) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiên đồng bộ')
     if (a.deviceId && s.device_id !== a.deviceId)
       throw new DomainError('PERMISSION_DENIED', 'Phiên đồng bộ của máy khác')
+    if (!a.isOwner && !(await this.perms.branchAccess(this.pool, a.userId, s.branch_id, false)).member)
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiên đồng bộ của chi nhánh bạn không làm việc')
     return s
   }
 

@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service'
 import { AuthService } from '../auth/auth.service'
 import type { AuthContext } from '../auth/context'
 import { newId } from '../common/ids'
+import { PermissionService } from '../permissions/permission.service'
 
 export interface RoleDto {
   id: string
@@ -35,7 +36,45 @@ export class RolesService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
+
+  /**
+   * Rà bảo mật 04/12/2026 — không phải Chủ cửa hàng:
+   * - chỉ đưa vào vai trò những quyền chính mình đang có (ở chi nhánh đang làm và mọi chi nhánh vai trò đang được dùng);
+   * - vai trò dùng chung toàn chuỗi → chỉ sửa được khi mình có quyền sửa vai trò ở MỌI chi nhánh vai trò đang được dùng.
+   */
+  private async assertScope(tx: DbClient, a: AuthContext, roleId: string | null, addedKeys: string[]) {
+    if (a.isOwner) return
+    const used = roleId
+      ? (
+          await tx.query<{ branch_id: string }>(
+            `SELECT DISTINCT branch_id FROM user_branch_roles WHERE role_id = $1`,
+            [roleId],
+          )
+        ).rows.map((x) => x.branch_id)
+      : []
+    const scopes: { id: string; perms: ReadonlySet<string> }[] = [{ id: a.branchId!, perms: a.permissions }]
+    for (const b of used)
+      if (b !== a.branchId)
+        scopes.push({ id: b, perms: (await this.perms.branchAccess(tx, a.userId, b, false)).permissions })
+    if (roleId) {
+      const denied = scopes.filter((x) => !x.perms.has('platform.role.update')).map((x) => x.id)
+      if (denied.length)
+        throw new DomainError(
+          'BRANCH_SCOPE_DENIED',
+          'Vai trò đang được dùng ở chi nhánh bạn không có quyền sửa vai trò — nhờ Chủ cửa hàng',
+          { branchIds: denied },
+        )
+    }
+    const extra = addedKeys.filter((k) => scopes.some((x) => !x.perms.has(k)))
+    if (extra.length)
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Không đưa vào vai trò quyền mà chính bạn không có — nhờ Chủ cửa hàng',
+        { keys: extra },
+      )
+  }
 
   async list(): Promise<RoleDto[]> {
     const r = await this.pool.query(
@@ -48,7 +87,7 @@ export class RolesService {
       id: x.id,
       name: x.name,
       isSystem: x.is_system,
-      permissions: x.permissions,
+      permissions: (x.permissions as string[]).filter(isPermissionKey), // CR-050: bỏ khóa cũ đã tách
       userCount: x.user_count,
     }))
   }
@@ -73,6 +112,7 @@ export class RolesService {
   async create(tx: DbClient, a: AuthContext, b: { name: string; permissions: string[] }): Promise<string> {
     const keys = [...new Set(b.permissions)]
     assertAssignable(keys)
+    await this.assertScope(tx, a, null, keys)
     const id = newId()
     await tx.query(`INSERT INTO roles(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`, [
       id,
@@ -99,6 +139,12 @@ export class RolesService {
     b: { name?: string; permissions?: string[] },
   ): Promise<void> {
     const before = await this.get(id)
+    await this.assertScope(
+      tx,
+      a,
+      id,
+      (b.permissions ?? []).filter((k) => !before.permissions.includes(k)),
+    )
     if (b.name !== undefined)
       await tx.query(`UPDATE roles SET name = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [
         id,

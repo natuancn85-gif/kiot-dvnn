@@ -7,7 +7,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, newId } from '../platform'
+import { AuditService, type AuthContext, PermissionService, newId } from '../platform'
 import { type Db, moneyStr } from './common'
 
 export interface CommissionItemInput {
@@ -50,7 +50,25 @@ export class CommissionService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
+
+  /** CR-048: bảng áp cho chi nhánh nào thì chỉ người có quyền ở mọi chi nhánh đó sửa được (toàn chuỗi → mọi chi nhánh). */
+  private scope(
+    a: AuthContext,
+    key: 'hr.commission.create' | 'hr.commission.update' | 'hr.commission.delete',
+    ...scopes: (readonly string[] | null | undefined)[]
+  ) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
+  }
+
+  /** Xem 1 bảng: chỉ bảng áp cho chi nhánh đang làm (như danh sách). */
+  async getAt(a: AuthContext, id: string): Promise<CommissionTableDto> {
+    const t = await this.get(id)
+    if (!a.isOwner && t.branchIds && !t.branchIds.includes(a.branchId!))
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bảng hoa hồng không áp dụng cho chi nhánh này')
+    return t
+  }
 
   async list(branchId: string): Promise<CommissionTableDto[]> {
     const r = await this.pool.query(
@@ -136,6 +154,8 @@ export class CommissionService {
   private async save(a: AuthContext, b: CommissionTableInput, id: string | null): Promise<string> {
     const items = this.normalize(b)
     const tid = id ?? newId()
+    if (id) await this.scope(a, 'hr.commission.update', (await this.get(id)).branchIds, b.branchIds)
+    else await this.scope(a, 'hr.commission.create', b.branchIds)
     await withTx(this.pool, async (tx) => {
       const pids = items.flatMap((i) => (i.productId ? [i.productId] : []))
       const cids = items.flatMap((i) => (i.categoryId ? [i.categoryId] : []))
@@ -200,6 +220,7 @@ export class CommissionService {
 
   async remove(a: AuthContext, id: string) {
     const t = await this.get(id)
+    await this.scope(a, 'hr.commission.delete', t.branchIds)
     if (t.employeeCount > 0)
       throw new DomainError(
         'ENTITY_IN_USE',

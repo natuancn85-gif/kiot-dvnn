@@ -15,6 +15,8 @@ import {
   allocate,
   applyPromotions,
   earnPoints,
+  isPriceBookApplicable,
+  pickPriceBook,
   pointsToMoney,
   computeInvoice,
   money,
@@ -36,6 +38,8 @@ import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
 import {
   AuditService,
+  assertOwnDoc,
+  assertTxnTimeChangeable,
   type AuthContext,
   POSTING_ENGINE,
   PermissionService,
@@ -203,9 +207,11 @@ export class InvoicesService implements OnModuleInit {
     a: AuthContext,
     b: InvoiceInput,
     cashPayment = b.payments?.some((p) => p.method === 'CASH') ?? false,
+    /** Sửa hóa đơn: bảng giá của bản cũ — giữ nguyên bảng này thì không xét lại quyền đổi bảng giá. */
+    keepBookId: string | null = null,
   ) {
     const p = await this.applyPromotions(a, b)
-    const r = await this.quoteRaw(a, p.input, cashPayment, p.applied)
+    const r = await this.quoteRaw(a, p.input, cashPayment, p.applied, keepBookId)
     return { ...r, input: p.input }
   }
 
@@ -296,11 +302,64 @@ export class InvoicesService implements OnModuleInit {
     return { input, applied: res.applied }
   }
 
+  /**
+   * Rà bảo mật vòng 3 (05/12/2026): bảng giá của hóa đơn — trước đây máy chủ chỉ xét phạm vi chi nhánh, quyền "đổi bảng giá" chỉ
+   * khóa trên màn hình bán → gọi thẳng API bán được theo bảng giá sỉ / VIP / của người khác.
+   * - Bảng giá phải áp dụng được (chi nhánh, người bán, nhóm khách, hiệu lực — cùng luật `isPriceBookApplicable` của máy bán).
+   * - Không có `sales.price_book.change`: chỉ được bảng giá máy tự chọn (QĐ-07, không tính "vừa dùng" — vừa dùng chỉ có khi tự
+   *   chọn tay). Hóa đơn từ phiếu đặt: giá dòng đã chốt theo phiếu đặt nên không xét quyền đổi bảng giá.
+   */
+  private async assertPriceBookAllowed(a: AuthContext, b: InvoiceInput, bookId: string): Promise<void> {
+    const msg = await this.priceBookProblem(
+      { isOwner: a.isOwner, permissions: a.permissions, branchId: a.branchId!, userId: a.userId },
+      b.customerId ?? null,
+      nn(b.orderId),
+      bookId,
+    )
+    if (msg) throw new DomainError('PERMISSION_DENIED', msg)
+  }
+
+  /** Lý do bảng giá không được dùng (null = được) — dùng cả cho hóa đơn offline (gắn "cần xem"). */
+  async priceBookProblem(
+    who: { isOwner: boolean; permissions: ReadonlySet<string>; branchId: string; userId: string },
+    customerId: string | null,
+    orderId: string | null,
+    bookId: string,
+  ): Promise<string | null> {
+    if (who.isOwner) return null
+    const canChange = who.permissions.has('sales.price_book.change')
+    if (bookId === GENERAL_PRICE_BOOK && canChange) return null
+    const groups = customerId
+      ? (
+          await this.pool.query<{ group_id: string }>(
+            `SELECT group_id FROM customer_group_members WHERE customer_id = $1`,
+            [customerId],
+          )
+        ).rows.map((x) => x.group_id)
+      : []
+    const ctx = { branchId: who.branchId, userId: who.userId, customerGroupIds: groups, at: new Date() }
+    const books = await this.priceBooks.list({ status: 'ACTIVE' })
+    if (bookId !== GENERAL_PRICE_BOOK) {
+      const book = books.find((x) => x.id === bookId)
+      if (book && !isPriceBookApplicable(book, ctx))
+        return `Bảng giá ${book.name} không áp dụng cho người bán / nhóm khách này`
+    }
+    if (canChange || orderId) return null
+    const auto = pickPriceBook({ ...ctx, manualId: null, lastUsedId: null }, books)
+    if (auto === bookId) return null
+    return `Không có quyền đổi bảng giá — đúng ra dùng ${
+      auto === GENERAL_PRICE_BOOK
+        ? 'Bảng giá chung'
+        : (books.find((x) => x.id === auto)?.name ?? 'bảng giá tự chọn')
+    }`
+  }
+
   private async quoteRaw(
     a: AuthContext,
     b: InvoiceInput,
     cashPayment: boolean,
     applied: { id: string; code: string; name: string }[],
+    keepBookId: string | null = null,
   ) {
     const branchId = a.branchId!
     if (!b.lines?.length) throw new DomainError('VALIDATION_FAILED', 'Giỏ hàng trống')
@@ -312,6 +371,7 @@ export class InvoicesService implements OnModuleInit {
     const bookId = b.priceBookId ?? GENERAL_PRICE_BOOK
     const warnings: { code: string; message: string }[] = []
     let bookPrices = new Map<string, Decimal>()
+    if (bookId !== keepBookId) await this.assertPriceBookAllowed(a, b, bookId)
     if (bookId !== GENERAL_PRICE_BOOK) {
       const book = await this.priceBooks.get(bookId)
       if (book.status !== 'ACTIVE' || !book.effective)
@@ -471,7 +531,15 @@ export class InvoicesService implements OnModuleInit {
       if (customer.status !== 'ACTIVE')
         throw new DomainError('VALIDATION_FAILED', `Khách ${customer.name} đã ngừng hoạt động`)
     }
-    const { quote, lines, raw, input } = await this.quote(a, b)
+    const keepBookId = replacingId
+      ? ((
+          await this.pool.query<{ b: string | null }>(
+            `SELECT price_book_id AS b FROM invoices WHERE id = $1`,
+            [replacingId],
+          )
+        ).rows[0]?.b ?? GENERAL_PRICE_BOOK)
+      : null
+    const { quote, lines, raw, input } = await this.quote(a, b, undefined, keepBookId)
     if (nn(b.expectedTotal) !== null && !toD(b.expectedTotal!).eq(quote.payable))
       throw new DomainError('PRICE_CHANGED', `Số tiền đã thay đổi: ${b.expectedTotal} → ${quote.payable}`, {
         quote,
@@ -859,6 +927,7 @@ export class InvoicesService implements OnModuleInit {
 
   async create(a: AuthContext, key: string, b: InvoiceInput): Promise<PostResult> {
     const saleTime = this.saleTime(a, b.saleTime)
+    if (saleTime) await assertTxnTimeChangeable(this.settings, 'HD')
     const bodyHash = this.bodyHash(b)
     const done = await this.prior(key, bodyHash)
     if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done
@@ -921,6 +990,7 @@ export class InvoicesService implements OnModuleInit {
     const old = await this.row(oldId)
     if (old.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [old.sold_by as string, old.cashier_id as string], 'hóa đơn')
     const bodyHash = this.bodyHash(b)
     const done = await this.prior(key, bodyHash)
     if (done) return done
@@ -1014,6 +1084,7 @@ export class InvoicesService implements OnModuleInit {
     const x = await this.row(id)
     if (x.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [x.sold_by as string, x.cashier_id as string], 'hóa đơn')
     const done = await this.pool.query<{ response: PostResult | null }>(
       `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND status = 'DONE'`,
       [key],
@@ -1049,10 +1120,11 @@ export class InvoicesService implements OnModuleInit {
     id: string,
     b: { soldBy?: string; saleChannelId?: string | null; note?: string | null },
   ) {
-    this.need(a, 'sales.invoice.update')
+    this.need(a, 'sales.invoice.update_info') // CR-050: quyền riêng "Hóa đơn · Thông tin phụ"
     const old = await this.row(id)
     if (old.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [old.sold_by as string, old.cashier_id as string], 'hóa đơn')
     if (old.status !== 'COMPLETED')
       throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
     const soldBy = b.soldBy ?? (old.sold_by as string)

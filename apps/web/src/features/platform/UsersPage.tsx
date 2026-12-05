@@ -17,7 +17,16 @@ import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
 import { type BranchRoleRow, BranchPermissionEditor } from './BranchPermissionEditor'
+import { OtherScopes, type OtherScopesValue } from './OtherScopes'
 import { UserSessions } from './UserSessions'
+
+const NO_SCOPES: OtherScopesValue = { customerStaffIds: [], productGroupIds: [] }
+
+/** Lưu phạm vi tab "Phân quyền khác" (khách theo nhân viên, nhóm hàng). */
+async function saveScopes(userId: string, v: OtherScopesValue) {
+  await api.put(`/api/v1/platform/users/${userId}/customer-staff`, { userIds: v.customerStaffIds })
+  await api.put(`/api/v1/platform/users/${userId}/product-groups`, { categoryIds: v.productGroupIds })
+}
 
 const WEEKDAYS = ['', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật']
 
@@ -52,11 +61,13 @@ function CreateUserModal({
   const { branches, roles, reloadRoles } = useRefs()
   const [f, setF] = useState({ username: '', password: '', displayName: '', phone: '', email: '' })
   const [rows, setRows] = useState<BranchRoleRow[]>([])
+  const [scopes, setScopes] = useState<OtherScopesValue>(NO_SCOPES)
   const [err, setErr] = useState<unknown>(null)
   useEffect(() => {
     if (open) {
       setF({ username: '', password: '', displayName: '', phone: '', email: '' })
       setRows([])
+      setScopes(NO_SCOPES)
       setErr(null)
     }
   }, [open, s.branchId])
@@ -73,7 +84,7 @@ function CreateUserModal({
             variant="primary"
             onClick={async () => {
               try {
-                await api.post('/api/v1/platform/users', {
+                const created = await api.post<{ id: string }>('/api/v1/platform/users', {
                   username: f.username,
                   password: f.password,
                   displayName: f.displayName,
@@ -81,6 +92,8 @@ function CreateUserModal({
                   email: f.email || undefined,
                   branchRoles: rows.filter((r) => r.branchId && r.roleId),
                 })
+                if (scopes.customerStaffIds.length || scopes.productGroupIds.length)
+                  await saveScopes(created.id, scopes)
                 onDone()
               } catch (e) {
                 setErr(e)
@@ -126,6 +139,7 @@ function CreateUserModal({
         branches={branches}
         roles={roles}
         onRolesChanged={reloadRoles}
+        otherExtra={<OtherScopes value={scopes} onChange={setScopes} />}
       />
     </Modal>
   )
@@ -148,6 +162,7 @@ function UserDetailModal({
   const [f, setF] = useState({ displayName: '', phone: '', email: '', password: '' })
   const [rows, setRows] = useState<BranchRoleRow[]>([])
   const [win, setWin] = useState<UserDetailDto['accessWindows']>([])
+  const [scopes, setScopes] = useState<OtherScopesValue>(NO_SCOPES)
   const [err, setErr] = useState<unknown>(null)
   const [confirm, setConfirm] = useState<'deactivate' | 'activate' | 'delete' | null>(null)
   const load = async (uid: string) => {
@@ -156,6 +171,7 @@ function UserDetailModal({
     setF({ displayName: r.displayName, phone: r.phone ?? '', email: r.email ?? '', password: '' })
     setRows(r.branchRoles.map((b) => ({ branchId: b.branchId, roleId: b.roleId, overrides: b.overrides })))
     setWin(r.accessWindows)
+    setScopes({ customerStaffIds: r.customerStaffIds ?? [], productGroupIds: r.productGroupIds ?? [] })
   }
   useEffect(() => {
     setErr(null)
@@ -256,20 +272,27 @@ function UserDetailModal({
                   roles={roles}
                   onRolesChanged={reloadRoles}
                   disabled={!s.can('platform.user.permission')}
+                  otherExtra={
+                    <OtherScopes
+                      userId={id}
+                      value={scopes}
+                      onChange={setScopes}
+                      disabled={!s.can('platform.user.permission')}
+                    />
+                  }
                 />
                 <div style={{ textAlign: 'right' }}>
                   <Button
                     variant="primary"
                     disabled={!s.can('platform.user.permission')}
                     onClick={() =>
-                      act(
-                        () =>
-                          api.put(
-                            `/api/v1/platform/users/${id}/branch-roles`,
-                            rows.filter((r) => r.branchId && r.roleId),
-                          ),
-                        'Đã lưu phân quyền',
-                      )
+                      act(async () => {
+                        await api.put(
+                          `/api/v1/platform/users/${id}/branch-roles`,
+                          rows.filter((r) => r.branchId && r.roleId),
+                        )
+                        await saveScopes(id, scopes)
+                      }, 'Đã lưu phân quyền')
                     }
                   >
                     Lưu phân quyền

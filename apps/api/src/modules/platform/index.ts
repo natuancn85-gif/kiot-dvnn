@@ -17,8 +17,10 @@ export {
   requireBranch,
 } from './auth/decorators'
 export { PermissionService, type BranchAccess } from './permissions/permission.service'
+export { assertOwnDoc, seesOtherStaff } from './permissions/other-staff'
 // Thiết lập, nhật ký, thông báo, sự kiện
 export { SettingsService, type SettingDto } from './settings/settings.service'
+export { assertTxnTimeChangeable } from './settings/txn-time-lock'
 export { AuditService, type AuditInput, type AuditAction, type AuditActor } from './audit/audit.service'
 export { NotificationService, type NotificationRequest } from './notifications/notification.service'
 export { EventBus, type DeliveredEvent, type EventHandler } from './notifications/event-bus'
@@ -63,3 +65,5 @@ export {
   validationExceptionFactory,
 } from './common/validation'
 export { toErrorBody } from './common/error.filter'
+export { open as openSecret, seal as sealSecret } from './auth/secrets'
+export { assertXlsxSafe } from './common/xlsx-guard'

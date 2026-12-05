@@ -66,11 +66,14 @@ interface Quote {
 export function ReturnScreen({
   catalog,
   online,
+  canQuick = true,
   onClose,
   onDone,
 }: {
   catalog: Catalog
   online: boolean
+  /** Quyền "Trả hàng không theo hóa đơn" (CR-047) — không có thì ẩn nút Trả nhanh. */
+  canQuick?: boolean
   onClose: () => void
   onDone: (code: string) => void
 }) {
@@ -322,16 +325,18 @@ export function ReturnScreen({
               max={todayVN()}
               onChange={(v) => v && setTo(v)}
             />
-            <Button
-              onClick={() => {
-                setQuick(true)
-                setQl([])
-                setEx([])
-                setQCust(null)
-              }}
-            >
-              Trả nhanh
-            </Button>
+            {canQuick && (
+              <Button
+                onClick={() => {
+                  setQuick(true)
+                  setQl([])
+                  setEx([])
+                  setQCust(null)
+                }}
+              >
+                Trả nhanh
+              </Button>
+            )}
           </div>
           <div className="p-ret-list">
             <table className="k-table">

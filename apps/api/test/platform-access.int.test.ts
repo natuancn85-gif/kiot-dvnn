@@ -31,7 +31,7 @@ describe('Ma trận quyền: vai trò × hành động × chi nhánh', () => {
       branch: T.ids.b1,
       body: {
         username: 'hai_cn',
-        password: '123456',
+        password: 'mat-khau-8',
         displayName: 'Làm 2 chi nhánh',
         branchRoles: [
           { branchId: T.ids.b1, roleId: T.ids.roles['Thu ngân'] },
@@ -54,7 +54,7 @@ describe('Ma trận quyền: vai trò × hành động × chi nhánh', () => {
       rolePerms.set(r.role_id, new Set(r.p))
     let checked = 0
     for (const u of people) {
-      const tok = await T.token(u)
+      const tok = await T.token(u, u === 'hai_cn' ? 'mat-khau-8' : undefined)
       const uid = (await T.t.pool.query(`SELECT id, is_owner FROM users WHERE username = $1`, [u])).rows[0]
       for (const branch of [T.ids.b1, T.ids.b2]) {
         const ubr = (
@@ -202,7 +202,7 @@ describe('Ma trận quyền: vai trò × hành động × chi nhánh', () => {
       branch: T.ids.b1,
       body: {
         username: 'nv_moi',
-        password: '123456',
+        password: 'mat-khau-8',
         displayName: 'NV mới',
         branchRoles: [{ branchId: T.ids.b2, roleId: T.ids.roles['Thu ngân'] }],
       },
@@ -232,11 +232,11 @@ describe('Ma trận quyền: vai trò × hành động × chi nhánh', () => {
     const copy = await T.api('POST', `/api/v1/platform/users/${T.ids.cashier}/copy`, {
       token: admin,
       branch: T.ids.b1,
-      body: { username: 'thungan2', password: '123456', displayName: 'Thu ngân 2' },
+      body: { username: 'thungan2', password: 'mat-khau-8', displayName: 'Thu ngân 2' },
     })
     expect(copy.status).toBe(201)
     expect(copy.body.branchRoles.map((x: any) => x.roleName)).toEqual(['Thu ngân'])
-    const tok = await T.token('thungan2')
+    const tok = await T.token('thungan2', 'mat-khau-8')
     expect(
       (
         await T.api('POST', `/api/v1/platform/users/${copy.body.id}/deactivate`, {
@@ -246,11 +246,11 @@ describe('Ma trận quyền: vai trò × hành động × chi nhánh', () => {
       ).status,
     ).toBe(200)
     expect((await T.api('GET', '/api/v1/auth/me', { token: tok })).status).toBe(401)
-    expect((await T.login('thungan2')).status).toBe(401)
+    expect((await T.login('thungan2', 'mat-khau-8')).status).toBe(401)
     const dup = await T.api('POST', `/api/v1/platform/users/${T.ids.cashier}/copy`, {
       token: admin,
       branch: T.ids.b1,
-      body: { username: 'THUNGAN2', password: '123456', displayName: 'Trùng' },
+      body: { username: 'THUNGAN2', password: 'mat-khau-8', displayName: 'Trùng' },
     })
     expect(dup.body.code).toBe('DUPLICATE_VALUE')
   })

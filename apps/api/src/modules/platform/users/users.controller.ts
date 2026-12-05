@@ -54,7 +54,7 @@ class CreateUserDto {
   @ApiProperty()
   @Matches(/^[A-Za-z0-9._-]{3,50}$/, { message: 'Tên đăng nhập 3–50 ký tự: chữ, số, . _ -' })
   username!: string
-  @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) password!: string
+  @ApiProperty() @IsString() @MinLength(8) @MaxLength(200) password!: string
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?: string
   @ApiPropertyOptional() @IsOptional() @IsEmail() email?: string
@@ -70,11 +70,11 @@ class UpdateUserDto {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsEmail() email?: string | null
-  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(6) @MaxLength(200) password?: string
+  @ApiPropertyOptional() @IsOptional() @IsString() @MinLength(8) @MaxLength(200) password?: string
 }
 class CopyUserDto {
   @ApiProperty() @Matches(/^[A-Za-z0-9._-]{3,50}$/) username!: string
-  @ApiProperty() @IsString() @MinLength(6) @MaxLength(200) password!: string
+  @ApiProperty() @IsString() @MinLength(8) @MaxLength(200) password!: string
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
 }
 export class AccessWindowDto {
@@ -88,6 +88,14 @@ class ProductGroupsDto {
   @ArrayMaxSize(1000)
   @IsUuidStr({ each: true })
   categoryIds!: string[]
+}
+
+class CustomerStaffDto {
+  @ApiProperty({ type: [String], description: 'Trống = Tất cả nhân viên' })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsUuidStr({ each: true })
+  userIds!: string[]
 }
 class UserListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
@@ -126,7 +134,8 @@ export class UsersController {
 
   @Get(':id')
   @RequirePermission('platform.user.view')
-  get(@Param('id', UuidPipe) id: string) {
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await this.users.assertCanView(a, id)
     return this.users.get(id)
   }
 
@@ -207,6 +216,18 @@ export class UsersController {
     @Body() b: ProductGroupsDto,
   ) {
     await withTx(this.pool, (tx) => this.users.setProductGroups(tx, a, id, b.categoryIds))
+    return this.users.get(id)
+  }
+
+  /** CR-050: tab "Phân quyền khác" — xem khách do những nhân viên nào phụ trách (trống = Tất cả). */
+  @Put(':id/customer-staff')
+  @RequirePermission('platform.user.permission')
+  async customerStaff(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CustomerStaffDto,
+  ) {
+    await withTx(this.pool, (tx) => this.users.setCustomerStaff(tx, a, id, b.userIds))
     return this.users.get(id)
   }
 

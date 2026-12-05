@@ -4061,6 +4061,23 @@ export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	primaryKey({ columns: [table.userId, table.categoryId], name: "user_product_group_scopes_pkey"}),
 ]);
 
+export const userCustomerStaffScopes = pgTable("user_customer_staff_scopes", {
+	userId: uuid("user_id").notNull(),
+	targetUserId: uuid("target_user_id").notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.targetUserId],
+			foreignColumns: [users.id],
+			name: "user_customer_staff_scopes_target_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "user_customer_staff_scopes_user_id_fkey"
+		}),
+	primaryKey({ columns: [table.userId, table.targetUserId], name: "user_customer_staff_scopes_pkey"}),
+]);
+
 export const purchaseCostTypeBranches = pgTable("purchase_cost_type_branches", {
 	costTypeId: uuid("cost_type_id").notNull(),
 	branchId: uuid("branch_id").notNull(),

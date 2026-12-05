@@ -7,7 +7,7 @@ import { hash } from '@node-rs/argon2'
 import pg from 'pg'
 import { v7 as uuid } from 'uuid'
 import { fileURLToPath } from 'node:url'
-import { PERMISSIONS, formatCode } from '@kiot/contracts'
+import { PERMISSIONS, PERMISSION_GRANTS_FROM, formatCode } from '@kiot/contracts'
 
 export const DEMO_PASSWORD = '123456'
 
@@ -66,7 +66,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
         !ownerOnly.includes(p) &&
         !p.startsWith('platform.role') &&
         p !== 'platform.settings.update' &&
-        p !== 'platform.doc_cancel.any_age', // quản lý: hủy trong 7 ngày (QĐ-11)
+        p !== 'platform.doc_cancel.any_age' && // quản lý: hủy trong 7 ngày (QĐ-11)
+        p !== 'partners.customer.other_staff', // chế độ người phụ trách: chỉ khách của mình (CR-050)
     )
     const cashierPerms = [
       'sales.invoice.view',
@@ -80,7 +81,10 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       'partners.customer.view',
       'partners.customer.create',
       'catalog.product.view',
-      'report.end_of_day.view',
+      'report.end_of_day.sales',
+      'report.end_of_day.cash',
+      'report.end_of_day.products',
+      'report.end_of_day.summary',
       'cashbook.fund.view',
     ]
     const roles = [
@@ -97,6 +101,9 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       },
     ]
     for (const r of roles) {
+      // CR-050: quyền tách từ quyền đang có (xem SĐT ← xem khách, xem tồn ← xem hàng…) — như migration 0028.
+      for (const [to, from] of Object.entries(PERMISSION_GRANTS_FROM))
+        if (from?.every((k) => r.perms.includes(k)) && !r.perms.includes(to)) r.perms.push(to)
       await q(`INSERT INTO roles(id, name, is_system) VALUES ($1,$2,true)`, [r.id, r.name])
       for (const p of r.perms)
         await q(`INSERT INTO role_permissions(role_id, permission_key) VALUES ($1,$2)`, [r.id, p])
@@ -188,6 +195,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       transfer_overdue_days: 3,
       shift_diff_threshold: 50000,
       period_lock_monthly: true,
+      // Dữ liệu demo / test: không bắt buộc SĐT khi tạo khách (mặc định thật bắt buộc SĐT — chủ dự án 05/12).
+      customer_required_fields: [],
     }
     for (const [k, v] of Object.entries(settings))
       await q(`INSERT INTO settings(id, scope, key, value) VALUES ($1,'SYSTEM',$2,$3)`, [

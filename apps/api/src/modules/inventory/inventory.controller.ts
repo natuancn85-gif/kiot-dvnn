@@ -559,7 +559,7 @@ export class InventoryController {
     return this.transfers.cancel(a, key, id, b.reason)
   }
   @Post('transfers/:id/copy')
-  @RequirePermission('inventory.transfer.create')
+  @RequirePermission('inventory.transfer.create', 'inventory.transfer.copy')
   @ApiIdempotency()
   copyTransfer(
     @CurrentAuth() a: AuthContext,
@@ -593,7 +593,7 @@ export class InventoryController {
 
   // ───────────── Tồn kho / thẻ kho ─────────────
   @Get('stock')
-  @RequirePermission('catalog.product.view')
+  @RequirePermission('inventory.stock.view')
   stockList(@CurrentAuth() a: AuthContext, @Query() q: StockQueryDto) {
     return this.stock.list(a, q)
   }
@@ -612,7 +612,7 @@ export class InventoryController {
   }
 
   @Get('stock/:productId')
-  @RequirePermission('catalog.product.view')
+  @RequirePermission('inventory.stock.view')
   stockOf(@CurrentAuth() a: AuthContext, @Param('productId', UuidPipe) id: string) {
     return this.stock.breakdown(a, id)
   }
@@ -715,7 +715,7 @@ export class InventoryController {
   }
 
   @Post('stocktakes/:id/copy')
-  @RequirePermission('inventory.stocktake.create')
+  @RequirePermission('inventory.stocktake.create', 'inventory.stocktake.copy')
   @ApiIdempotency()
   copyStocktake(
     @CurrentAuth() a: AuthContext,

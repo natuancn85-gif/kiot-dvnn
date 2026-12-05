@@ -420,7 +420,7 @@ function EmployeeForm({
         onChange={setTab}
         tabs={[
           { key: 'info', label: 'Thông tin' },
-          { key: 'salary', label: 'Thiết lập lương' },
+          ...(s.can('hr.employee.salary_edit') ? [{ key: 'salary' as const, label: 'Thiết lập lương' }] : []),
         ]}
       />
       {tab === 'info' ? (
@@ -570,14 +570,18 @@ function EmployeeDetail({
       title={`${emp.code} · ${emp.name}`}
       onClose={onClose}
       footer={
-        s.can('hr.employee.manage') && (
+        s.can('hr.employee.update|hr.employee.delete') && (
           <>
-            <Button variant="danger" onClick={onDelete}>
-              Xóa
-            </Button>
-            <Button variant="primary" onClick={onEdit}>
-              Cập nhật
-            </Button>
+            {s.can('hr.employee.delete') && (
+              <Button variant="danger" onClick={onDelete}>
+                Xóa
+              </Button>
+            )}
+            {s.can('hr.employee.update') && (
+              <Button variant="primary" onClick={onEdit}>
+                Cập nhật
+              </Button>
+            )}
           </>
         )
       }
@@ -587,7 +591,7 @@ function EmployeeDetail({
         onChange={setTab}
         tabs={[
           { key: 'info', label: 'Thông tin' },
-          { key: 'salary', label: 'Thiết lập lương' },
+          ...(s.can('hr.employee.salary_view') ? [{ key: 'salary' as const, label: 'Thiết lập lương' }] : []),
           ...(slips ? [{ key: 'slips' as const, label: 'Phiếu lương' }] : []),
         ]}
       />
@@ -763,7 +767,7 @@ export function EmployeesPage() {
       <PageHeader
         title="Nhân viên"
         actions={
-          s.can('hr.employee.manage') && (
+          s.can('hr.employee.create') && (
             <Button variant="primary" onClick={() => setForm({ emp: null })}>
               + Nhân viên
             </Button>

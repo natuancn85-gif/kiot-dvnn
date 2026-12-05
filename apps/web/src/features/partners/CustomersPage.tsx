@@ -112,6 +112,8 @@ export function CustomerForm({
   onClose: () => void
   onSaved: (c: CustomerDto) => void
 }) {
+  // CR-050: không có quyền Xem điện thoại → số bị che, không sửa được.
+  const phoneLocked = !!customer && !useSession().can('partners.customer.phone')
   const [f, setF] = useState<Form>(EMPTY)
   const [tab, setTab] = useState<'main' | 'more' | 'einv'>('main')
   const [err, setErr] = useState<unknown>(null)
@@ -156,8 +158,9 @@ export function CustomerForm({
     const body = {
       code: f.code.trim() || undefined,
       name: f.name.trim(),
-      phone: nul(f.phone),
-      subPhone: nul(f.subPhone),
+      // CR-050: SĐT đã che (không có quyền Xem điện thoại) → không gửi, máy chủ giữ số cũ.
+      phone: phoneLocked ? undefined : nul(f.phone),
+      subPhone: phoneLocked ? undefined : nul(f.subPhone),
       email: nul(f.email),
       birthDate: nul(f.birthDate),
       gender: f.gender || null,
@@ -221,8 +224,8 @@ export function CustomerForm({
             onChange={set('code')}
           />
           <TextField label="Tên khách hàng *" value={f.name} onChange={set('name')} />
-          <TextField label="Điện thoại" value={f.phone} onChange={set('phone')} />
-          <TextField label="SĐT phụ" value={f.subPhone} onChange={set('subPhone')} />
+          <TextField label="Điện thoại *" value={f.phone} onChange={set('phone')} disabled={phoneLocked} />
+          <TextField label="SĐT phụ" value={f.subPhone} onChange={set('subPhone')} disabled={phoneLocked} />
           <TextField label="Ngày sinh" type="date" value={f.birthDate} onChange={set('birthDate')} />
           <SelectField
             label="Giới tính"
@@ -336,7 +339,8 @@ function CustomerDetail({
   const load = async () => {
     if (!id) return
     setC(await api.get<CustomerDto>(`/api/v1/partners/customers/${id}`))
-    setPts((await api.get<Page<(typeof pts)[number]>>(`/api/v1/partners/customers/${id}/points`)).items)
+    if (s.can('partners.points.view'))
+      setPts((await api.get<Page<(typeof pts)[number]>>(`/api/v1/partners/customers/${id}/points`)).items)
     if (s.can('partners.customer.debt.view')) {
       setDebt(await api.get<PartnerDebtDto>(`/api/v1/partners/customers/${id}/debt`))
       setHist((await api.get<Page<PartnerHistoryRowDto>>(`/api/v1/partners/customers/${id}/history`)).items)
@@ -389,7 +393,9 @@ function CustomerDetail({
                     { key: 'history' as const, label: 'Lịch sử công nợ' },
                   ]
                 : []),
-              { key: 'points' as const, label: `Lịch sử điểm (${c.points})` },
+              ...(s.can('partners.points.view')
+                ? [{ key: 'points' as const, label: `Lịch sử điểm (${c.points})` }]
+                : []),
             ]}
           />
           {tab === 'info' && (

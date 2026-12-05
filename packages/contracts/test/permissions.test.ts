@@ -1,25 +1,43 @@
-/** CR-040 — mọi khóa quyền phải có nhóm (tên + mục lớn) và nhãn thao tác, để cây quyền không hiện khóa thô. */
+/** CR-040 / CR-050 — mọi khóa quyền nằm đúng 1 ô của ma trận (như KiotViet) hoặc ở tab Phân quyền khác. */
 import { describe, expect, it } from 'vitest'
 import {
+  OTHER_TAB_PERMISSIONS,
   PERMISSIONS,
-  PERMISSION_GROUPS,
-  PERMISSION_SECTIONS,
+  PERMISSION_GRANTS_FROM,
+  PERMISSION_LAYOUT,
+  PERMISSION_SPLITS,
+  isPermissionKey,
   permissionLabel,
-  splitPermission,
 } from '../src/permissions'
 
-describe('cây quyền', () => {
-  it('mỗi khóa thuộc 1 nhóm đã khai, nhóm thuộc mục lớn có thật', () => {
-    const sections = new Set<string>(PERMISSION_SECTIONS.map((s) => s.key))
-    const missing = PERMISSIONS.filter((k) => !PERMISSION_GROUPS[splitPermission(k)[0]])
-    expect(missing).toEqual([])
-    for (const g of Object.values(PERMISSION_GROUPS)) expect(sections.has(g.section)).toBe(true)
-  })
-  it('mỗi khóa có nhãn tiếng Việt', () => {
-    const raw = PERMISSIONS.filter((k) => permissionLabel(k) === splitPermission(k)[1])
-    expect(raw).toEqual([])
-  })
+const cells = PERMISSION_LAYOUT.flatMap((s) =>
+  s.cards.flatMap((c) => c.groups.flatMap((g) => Object.values(g.cols).flatMap((x) => x ?? []))),
+)
+
+describe('ma trận quyền', () => {
   it('khóa không trùng', () => {
     expect(new Set(PERMISSIONS).size).toBe(PERMISSIONS.length)
+  })
+  it('mỗi khóa nằm đúng 1 ô (hoặc tab Phân quyền khác)', () => {
+    const count = new Map<string, number>()
+    for (const [k] of cells) count.set(k, (count.get(k) ?? 0) + 1)
+    for (const k of OTHER_TAB_PERMISSIONS) count.set(k, (count.get(k) ?? 0) + 1)
+    expect(PERMISSIONS.filter((k) => count.get(k) !== 1)).toEqual([])
+    expect([...count.keys()].filter((k) => !isPermissionKey(k))).toEqual([])
+  })
+  it('mã nhóm không trùng, mục có nhãn', () => {
+    const keys = PERMISSION_LAYOUT.flatMap((s) => s.cards.flatMap((c) => c.groups.map((g) => g.key)))
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+  it('mỗi khóa có nhãn tiếng Việt', () => {
+    expect(PERMISSIONS.filter((k) => permissionLabel(k) === k)).toEqual([])
+  })
+  it('khóa tách / khóa cấp sẵn đều là khóa thật', () => {
+    for (const to of Object.values(PERMISSION_SPLITS))
+      for (const k of to) expect(isPermissionKey(k)).toBe(true)
+    for (const [to, from] of Object.entries(PERMISSION_GRANTS_FROM)) {
+      expect(isPermissionKey(to)).toBe(true)
+      for (const k of from ?? []) expect(isPermissionKey(k)).toBe(true)
+    }
   })
 })

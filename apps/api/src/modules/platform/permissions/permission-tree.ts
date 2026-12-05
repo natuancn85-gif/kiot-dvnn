@@ -1,51 +1,78 @@
 /**
- * Cây quyền cho màn hình Vai trò / Phân quyền (01 A1 "Cây quyền đầy đủ"), dựng từ contracts/permissions.ts:
- * mục lớn (Hệ thống, Hàng hóa, Giao dịch…) → nhóm (Hóa đơn, Nhập hàng…) → thao tác (Xem DS, Thêm mới…) — như KiotViet (CR-040).
+ * Cây quyền cho màn hình Vai trò / Phân quyền, dựng từ bố cục `PERMISSION_LAYOUT` (contracts) — như KiotViet (CR-050):
+ * mục lớn (Hàng hóa, Mua hàng…) → nhóm (Danh sách hàng hóa, Chuyển hàng…) → quyền (kèm cột Xem / Tạo / Chỉnh sửa / Xóa / Khác).
  */
 import {
+  OTHER_TAB_PERMISSIONS,
   OWNER_ONLY_PERMISSIONS,
-  PERMISSIONS,
-  PERMISSION_GROUPS,
-  PERMISSION_SECTIONS,
+  PERMISSION_COLUMN_LABELS,
+  PERMISSION_LAYOUT,
   permissionLabel,
-  splitPermission,
+  type PermissionColumn,
 } from '@kiot/contracts'
 
 export interface PermissionNode {
   key: string
+  /** Nhãn đầy đủ (nhóm · cột · ô). */
   label: string
+  /** Nhãn ngắn trong ô. */
+  short: string
+  column: PermissionColumn
   ownerOnly: boolean
 }
 export interface PermissionGroup {
   group: string
   label: string
-  /** Mục lớn (CR-040). */
   section: string
   sectionLabel: string
+  card: string
+  hint?: string
+  deleteLabel: string
+  flat: boolean
   permissions: PermissionNode[]
 }
 
+const COLS: PermissionColumn[] = ['view', 'create', 'update', 'delete', 'other']
+
 export function permissionTree(): PermissionGroup[] {
-  const map = new Map<string, PermissionGroup>()
-  const sectionLabel = new Map<string, string>(PERMISSION_SECTIONS.map((s) => [s.key, s.label]))
-  for (const key of PERMISSIONS) {
-    const [g] = splitPermission(key)
-    const meta = PERMISSION_GROUPS[g]
-    const section = meta?.section ?? 'system'
-    const grp = map.get(g) ?? {
-      group: g,
-      label: meta?.label ?? g,
-      section,
-      sectionLabel: sectionLabel.get(section) ?? section,
-      permissions: [],
-    }
-    grp.permissions.push({
+  const out: PermissionGroup[] = []
+  for (const s of PERMISSION_LAYOUT)
+    for (const c of s.cards)
+      for (const g of c.groups)
+        out.push({
+          group: g.key,
+          label: g.label,
+          section: s.key,
+          sectionLabel: s.label,
+          card: c.label,
+          ...(g.hint ? { hint: g.hint } : {}),
+          deleteLabel: g.deleteLabel ?? PERMISSION_COLUMN_LABELS.delete,
+          flat: !!g.flat,
+          permissions: COLS.flatMap((col) =>
+            (g.cols[col] ?? []).map(([key, short]) => ({
+              key,
+              label: permissionLabel(key),
+              short,
+              column: col,
+              ownerOnly: OWNER_ONLY_PERMISSIONS.includes(key),
+            })),
+          ),
+        })
+  out.push({
+    group: 'other_tab',
+    label: 'Phân quyền khác',
+    section: 'other_tab',
+    sectionLabel: 'Phân quyền khác',
+    card: 'Phân quyền khác',
+    deleteLabel: PERMISSION_COLUMN_LABELS.delete,
+    flat: true,
+    permissions: OTHER_TAB_PERMISSIONS.map((key) => ({
       key,
       label: permissionLabel(key),
-      ownerOnly: OWNER_ONLY_PERMISSIONS.includes(key),
-    })
-    map.set(g, grp)
-  }
-  const order = new Map<string, number>(PERMISSION_SECTIONS.map((s, i) => [s.key, i]))
-  return [...map.values()].sort((a, b) => (order.get(a.section) ?? 99) - (order.get(b.section) ?? 99))
+      short: permissionLabel(key),
+      column: 'other' as const,
+      ownerOnly: false,
+    })),
+  })
+  return out
 }

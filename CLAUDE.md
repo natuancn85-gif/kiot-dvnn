@@ -130,8 +130,15 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   khỏi kết quả (máy gửi lại), không 500 cả lô.
 - Lọc nhiều điều kiện (CR-039): ô lọc danh sách chọn nhiều dùng `MultiSelect` (`@kiot/ui`, `[]` = tất cả) / `UserMultiSelect`; API nhận
   1 hoặc nhiều giá trị cách dấu phẩy — DTO `@IsUuidList()` / `@IsInList([...])`, service `idList()` + `= ANY($n)` (1 giá trị vẫn hợp lệ).
-- Phân quyền (CR-040): thêm quyền mới = khóa trong `PERMISSIONS` + nhóm ở `PERMISSION_GROUPS` (tên + mục lớn `section`) + nhãn thao tác
-  (`PERMISSION_ACTIONS` / `PERMISSION_LABELS`) — test contracts bắt thiếu. Danh sách nhiều chi nhánh theo 1 quyền: `PermissionService.branchesWith`.
+- Phân quyền (CR-040, CR-050 — như KiotViet): thêm quyền mới = khóa trong `PERMISSIONS` + đúng 1 ô của `PERMISSION_LAYOUT`
+  (mục → thẻ → nhóm → cột Xem / Tạo / Chỉnh sửa / Xóa-Hủy / Khác) — test contracts bắt thiếu. Chỉ làm quyền cho tính năng app có.
+  Tách / đổi khóa: thêm vào `PERMISSION_SPLITS` hoặc `PERMISSION_GRANTS_FROM` + migration chỉ THÊM dòng (mẫu `0028`), không ai mất quyền.
+  "Có 1 trong các quyền": API `@BranchScope()` + kiểm tay; web `s.can('a|b')`. Danh sách nhiều chi nhánh theo 1 quyền: `PermissionService.branchesWith`.
+  SĐT khách / NCC trả ra qua `maskPage` / `maskPartner` (`partners/phone-mask.ts`).
+  Tab "Phân quyền khác": chứng từ / báo cáo theo người làm kiểm bằng `assertOwnDoc` / `seesOtherStaff` (`modules/platform`); khách theo
+  người phụ trách `CustomersService.visibleOwners`; nhóm hàng được xem `allowedCategoryIds` (`catalog/product-group-scope.ts`).
+  Thiết lập chọn nhiều: `setOf(...)` trong `SETTING_DEFS` (giá trị mảng); thiết lập mới thêm tên + mục + giải thích vào `META`
+  (`features/platform/SettingsPage.tsx`, kiểu bắt buộc đủ khóa). Đổi giờ chứng từ phải gọi `assertTxnTimeChangeable`.
   Không có màn hình Máy bán hàng: quản lý theo tài khoản (Người dùng → Thiết bị đăng nhập); máy chỉ còn là mã kỹ thuật cho hóa đơn offline.
 - Sổ quỹ chi nhánh (CR-041): tài khoản ngân hàng / ví "Toàn hệ thống" (`all_branches`) tự gắn chi nhánh mới; phân quyền từng tài khoản
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
@@ -144,6 +151,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Xóa khách / NCC qua `assertPartnerDeletable` (còn nợ / có chứng từ → chặn). Tên trong DTO dùng `@Trim()`; tên trường cho câu lỗi ở
   `fieldLabel` (`@kiot/contracts`). Test đụng quyền CSDL (bộ đếm, bảng mới) chạy bằng `bootApp(env, { asAppRole: true })` — bảng / sequence
   mới phải cấp quyền trong migration + `infra/scripts/quyen.sql`.
+- Bảo mật (CR-046): cấp vai trò / quyền lẻ chỉ trong phạm vi quyền mình có (`assertGrantable` / `RolesService.assertScope`); sửa người dùng
+  phải quản lý mọi chi nhánh của họ. HTML mẫu in lưu qua `sanitizeTemplateHtml`, khung in có `sandbox`. IP người dùng lấy bằng `clientIp(req)`.
+  File Excel nhập gọi `assertXlsxSafe(buf)` trước `wb.xlsx.load`. Bí mật cấu hình lưu bằng `sealSecret` / `openSecret`. Mật khẩu mới ≥ 8 ký tự.
+  Xem / chép người dùng qua `assertCanView`. Đường hầm Cloudflare vào Caddy `:8180` / `:8181` (cổng nội bộ `:80` / `:81` xóa `CF-Connecting-IP`).
+- Quyền chặn ở máy chủ (CR-047): quyền khóa trên màn hình thì máy chủ cũng phải kiểm (gọi thẳng API vẫn bị chặn). Bảng giá hóa đơn qua
+  `InvoicesService.priceBookProblem` (phạm vi + `sales.price_book.change`); trả không theo hóa đơn cần `sales.return.without_invoice`.
+  Hóa đơn offline vượt quyền (lý do trong `RISKY_REVIEW`) → thông báo `offline.risky` ngay cho Chủ cửa hàng + người xử lý.
+- Phạm vi chi nhánh (CR-048 / CR-049): danh mục dùng chung có phạm vi chi nhánh (khuyến mại, voucher, bảng hoa hồng, bảng giá, thiết lập
+  SYSTEM, tài khoản quỹ, nhóm khách, nhân viên, loại thu khác) tạo / sửa / xóa qua `PermissionService.assertBranchScope` — cần quyền ở mọi
+  chi nhánh trong phạm vi cũ + mới; toàn chuỗi = mọi chi nhánh. Danh mục mới có cột phạm vi chi nhánh phải gọi hàm này.
+- Giao diện (12/2026): kích thước trong CSS dùng `rem` (1rem = 14px; trang quản lý tự phóng ở màn ≥ 1700px) — `px` chỉ cho
+  viền 1–2px; cỡ chữ theo thang 11/12/13/14/15/16/18/20/22/24. Chuyển trang chỉ 1 hiệu ứng nhẹ (≤ 300ms, không nhòe).
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

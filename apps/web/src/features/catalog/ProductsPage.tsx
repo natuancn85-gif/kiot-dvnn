@@ -91,13 +91,13 @@ function CategoryTree({
               <button
                 className="k-btn k-btn--ghost k-btn--sm"
                 aria-label={openIds.has(n.id) || term ? `Thu gọn ${n.name}` : `Mở ${n.name}`}
-                style={{ width: 22, padding: 0 }}
+                style={{ flex: '0 0 22px', width: 22, padding: 0, justifyContent: 'center' }}
                 onClick={() => toggle(n.id)}
               >
                 {openIds.has(n.id) || term ? '▾' : '▸'}
               </button>
             ) : (
-              <span style={{ width: 22 }} />
+              <span style={{ flex: '0 0 22px' }} />
             )}
             <button
               className="k-btn k-btn--ghost k-btn--sm"

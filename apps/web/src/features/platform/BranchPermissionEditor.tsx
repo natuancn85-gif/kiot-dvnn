@@ -3,10 +3,10 @@
  * từng quyền ngay bên dưới. Tích khác vai trò = quyền riêng của người này ở chi nhánh đó (lưu thành quyền lẻ), có thể
  * "Lưu thành vai trò mới" để dùng lại cho người khác, hoặc chép sang chi nhánh khác.
  */
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import type { BranchDto, RoleDto } from '@kiot/api-client'
 import { boDau } from '@kiot/domain-core'
-import { Button, Checkbox, ErrorBanner, Modal, SelectField, TextField, useToast } from '@kiot/ui'
+import { Button, Checkbox, ErrorBanner, Modal, SelectField, Tabs, TextField, useToast } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { PermissionTree } from './PermissionTree'
@@ -44,6 +44,7 @@ export function BranchPermissionEditor({
   roles,
   onRolesChanged,
   disabled,
+  otherExtra,
 }: {
   rows: BranchRoleRow[]
   onChange: (r: BranchRoleRow[]) => void
@@ -52,6 +53,8 @@ export function BranchPermissionEditor({
   /** Gọi sau khi tạo / sửa vai trò để tải lại danh sách vai trò; trả danh sách mới. */
   onRolesChanged: () => Promise<RoleDto[]>
   disabled?: boolean
+  /** Phần thêm dưới tab "Phân quyền khác" (phạm vi khách / nhóm hàng — theo người dùng, không theo chi nhánh). */
+  otherExtra?: ReactNode
 }) {
   const s = useSession()
   const toast = useToast()
@@ -61,6 +64,7 @@ export function BranchPermissionEditor({
   const [copyTo, setCopyTo] = useState<Set<string> | null>(null)
   const [updateRole, setUpdateRole] = useState(false)
   const [err, setErr] = useState<unknown>(null)
+  const [tab, setTab] = useState<'main' | 'other'>('main')
   const curId = cur || branches[0]?.id || ''
   const row = rows.find((r) => r.branchId === curId)
   const role = row ? roles.find((r) => r.id === row.roleId) : undefined
@@ -157,12 +161,25 @@ export function BranchPermissionEditor({
           </div>
         )}
         {row ? (
-          <PermissionTree
-            value={effective}
-            base={new Set(role?.permissions ?? [])}
-            disabled={disabled}
-            onChange={(v) => put({ ...row, overrides: toOverrides(role, v) })}
-          />
+          <>
+            {/* CR-050: như KiotViet — tab Phân quyền (ma trận) / Phân quyền khác. */}
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { key: 'main', label: 'Phân quyền' },
+                { key: 'other', label: 'Phân quyền khác' },
+              ]}
+            />
+            <PermissionTree
+              tab={tab}
+              value={effective}
+              base={new Set(role?.permissions ?? [])}
+              disabled={disabled}
+              onChange={(v) => put({ ...row, overrides: toOverrides(role, v) })}
+            />
+            {tab === 'other' && otherExtra}
+          </>
         ) : (
           <p className="k-muted">
             Chọn vai trò để cho người này làm việc ở chi nhánh này, rồi tích thêm / bỏ từng quyền nếu cần.

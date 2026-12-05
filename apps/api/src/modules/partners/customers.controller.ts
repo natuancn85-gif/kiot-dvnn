@@ -14,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
+import { dropPhoneIfHidden, maskPage, maskPartner } from './phone-mask'
 import {
   ApiBearerAuth,
   ApiBody,
@@ -44,6 +45,7 @@ import { PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import {
   type AuthContext,
+  BranchScope,
   CurrentAuth,
   IsDecimalString,
   IsUuidList,
@@ -322,6 +324,7 @@ export class CustomersController {
     if (write && c.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Chỉ sửa khách của chi nhánh đang làm việc (QĐ-09)')
     if (c.branchId !== a.branchId) await this.branches(a, c.branchId)
+    await this.customers.assertVisible(a, c)
     return c
   }
 
@@ -329,17 +332,19 @@ export class CustomersController {
   @Get('customers')
   @RequirePermission('partners.customer.view')
   async list(@CurrentAuth() a: AuthContext, @Query() q: CustomerListQuery) {
-    return this.customers.list(a, await this.branches(a, q.branchId), {
+    const r = await this.customers.list(a, await this.branches(a, q.branchId), {
       ...q,
       withDebt: q.withDebt === 'true',
     })
+    return maskPage(a, 'customer', r)
   }
 
   /** Tìm khách cho màn hình bán / thu nợ: CHỈ chi nhánh đang làm việc (06 nghiệm thu 2). */
   @Get('customers/search-for-sale')
   @RequirePermission('sales.invoice.create')
   async searchForSale(@CurrentAuth() a: AuthContext, @Query() q: SaleSearchQuery) {
-    return { items: await CustomerQuery.searchForSale(this.pool, a.branchId!, q.q), nextCursor: null }
+    const items = await CustomerQuery.searchForSale(this.pool, a.branchId!, q.q)
+    return maskPage(a, 'customer', { items, nextCursor: null })
   }
 
   @Get('customers/export')
@@ -367,23 +372,23 @@ export class CustomersController {
 
   @Get('customers/:id')
   @RequirePermission('partners.customer.view')
-  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.own(a, id)
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return maskPartner(a, 'customer', await this.own(a, id))
   }
 
   @Post('customers')
   @RequirePermission('partners.customer.create')
   async create(@CurrentAuth() a: AuthContext, @Body() b: CustomerBody) {
     const id = await withTx(this.pool, (tx) => this.customers.create(tx, a, a.branchId!, b))
-    return this.customers.get(id)
+    return maskPartner(a, 'customer', await this.customers.get(id))
   }
 
   @Put('customers/:id')
   @RequirePermission('partners.customer.update')
   async update(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: CustomerBody) {
     await this.own(a, id, true)
-    await withTx(this.pool, (tx) => this.customers.update(tx, a, id, b))
-    return this.customers.get(id)
+    await withTx(this.pool, (tx) => this.customers.update(tx, a, id, dropPhoneIfHidden(a, 'customer', b)))
+    return maskPartner(a, 'customer', await this.customers.get(id))
   }
 
   @Post('customers/:id/deactivate')
@@ -465,7 +470,7 @@ export class CustomersController {
 
   /** Gói 3: lịch sử điểm (tích / đổi / trừ khi trả / đảo khi hủy), mới nhất trước. */
   @Get('customers/:id/points')
-  @RequirePermission('partners.customer.view')
+  @RequirePermission('partners.customer.view', 'partners.points.view')
   async points(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: LedgerQuery) {
     await this.own(a, id)
     const page = await PartnerQuery.points(this.pool, {
@@ -506,8 +511,14 @@ export class CustomersController {
 
   /** Tuổi nợ theo từng chứng từ (06 nghiệm thu 8) — khách hoặc NCC, 1 chi nhánh hoặc ALL. */
   @Get('debt-aging')
-  @RequirePermission('report.debt.view')
+  @BranchScope()
   async aging(@CurrentAuth() a: AuthContext, @Query() q: AgingQuery) {
+    // CR-050: Báo cáo khách hàng · Công nợ / Báo cáo nhà cung cấp · Công nợ là 2 ô quyền riêng.
+    const key = q.partnerType === 'CUSTOMER' ? 'report.customer.debt' : 'report.supplier.debt'
+    if (!a.isOwner && !a.permissions.has(key))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền xem báo cáo công nợ này', {
+        missing: [key],
+      })
     const branchIds = await this.branches(a, q.branchId)
     const asOf = q.asOf ? new Date(`${q.asOf}T23:59:59+07:00`) : new Date()
     const rows = await PartnerQuery.aging(this.pool, { type: q.partnerType, branchIds, asOf })
@@ -552,8 +563,8 @@ export class CustomersController {
 
   @Get('customer-groups/:id')
   @RequirePermission('partners.customer.view')
-  getGroup(@Param('id', UuidPipe) id: string) {
-    return this.groups.get(id)
+  getGroup(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.groups.getAt(a, id)
   }
 
   @Post('customer-groups')
@@ -579,6 +590,7 @@ export class CustomersController {
   @Get('customer-groups/:id/members')
   @RequirePermission('partners.customer.view')
   async members(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: MembersQuery) {
+    await this.groups.getAt(a, id)
     return {
       items: await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' }),
       nextCursor: null,
@@ -597,7 +609,8 @@ export class CustomersController {
   @Post('customer-groups/:id/recompute')
   @RequirePermission('partners.customer_group.update')
   @HttpCode(200)
-  recompute(@Param('id', UuidPipe) id: string) {
+  async recompute(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await this.groups.getAt(a, id)
     return this.groups.recomputeGroup(id)
   }
 }

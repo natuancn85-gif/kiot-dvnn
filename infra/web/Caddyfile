@@ -15,6 +15,10 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options SAMEORIGIN
+		# Rà bảo mật 04/12/2026: chỉ chạy mã của chính app (chặn mã lạ chèn vào trang đọc phiên đăng nhập). Style nội tuyến cần
+		# cho React / mẫu in; ảnh data:/blob: cho mã vạch, ảnh xem trước; khung in cùng nguồn (about:blank).
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		-Server
 	}
 	# 2 bản API thay phiên: 1 bản đang khởi động lại → mọi yêu cầu sang bản kia (cập nhật không gián đoạn).
@@ -35,8 +39,8 @@
 	}
 }
 
-# Trang quản lý
-:80 {
+# Trang quản lý / màn hình bán hàng — nội dung dùng chung cho cổng trong mạng nội bộ và cổng đường hầm Cloudflare.
+(quanly) {
 	import chung
 	handle {
 		root * /www/web
@@ -53,8 +57,7 @@
 	}
 }
 
-# Màn hình bán hàng (PWA)
-:81 {
+(banhang) {
 	import chung
 	handle {
 		root * /www/pos
@@ -65,6 +68,32 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# Rà bảo mật vòng 2 (05/12/2026): API lấy IP thật người dùng từ CF-Connecting-IP (tạm khóa đăng nhập theo nơi + nhật ký).
+# Cổng trong mạng nội bộ (:80 / :81, công bố ra máy chủ) XÓA đầu này — người trong mạng không giả được IP.
+# Đường hầm Cloudflare vào cổng riêng :8180 / :8181 (chỉ trong mạng Docker, không công bố) — Cloudflare tự ghi đầu này.
+
+# Trang quản lý — trong mạng nội bộ
+:80 {
+	request_header -Cf-Connecting-Ip
+	import quanly
+}
+
+# Màn hình bán hàng (PWA) — trong mạng nội bộ
+:81 {
+	request_header -Cf-Connecting-Ip
+	import banhang
+}
+
+# Trang quản lý — qua đường hầm Cloudflare
+:8180 {
+	import quanly
+}
+
+# Màn hình bán hàng — qua đường hầm Cloudflare
+:8181 {
+	import banhang
 }
 
 # Số liệu thời gian trả lời / lỗi (Prometheus) cho dịch vụ cảnh báo — chỉ trong mạng Docker, không công bố ra máy chủ

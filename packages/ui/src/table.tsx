@@ -74,6 +74,15 @@ const cellText = <T,>(c: Column<T>, r: T): string => {
   return v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 
+/** Ngày / ngày giờ dạng "22:24 04/12/2026" hoặc "04/12/2026": không bẻ thành 2 dòng. */
+const DATE_TEXT = /^(\d{1,2}:\d{2}(:\d{2})? )?\d{2}\/\d{2}\/\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/
+function Cell<T>({ c, r }: { c: Column<T>; r: T }) {
+  const v = c.render ? c.render(r) : cellText(c, r)
+  const cls =
+    c.align === 'right' ? 'k-num' : typeof v === 'string' && DATE_TEXT.test(v) ? 'k-nowrap' : undefined
+  return <td className={cls}>{v}</td>
+}
+
 /** CSV có BOM để Excel mở đúng tiếng Việt; dấu phân cách ",". */
 export function toCsv<T>(columns: Column<T>[], rows: T[]): string {
   const esc = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
@@ -207,7 +216,7 @@ export function DataTable<T>(p: DataTableProps<T>) {
                         .filter(Boolean)
                         .join(' ') || undefined
                     }
-                    style={{ width: c.width }}
+                    style={{ width: typeof c.width === 'number' ? `${c.width / 14}rem` : c.width }}
                     aria-sort={on ? (p.sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     onClick={
                       canSort
@@ -265,9 +274,7 @@ export function DataTable<T>(p: DataTableProps<T>) {
                     </td>
                   )}
                   {visible.map((c) => (
-                    <td key={c.key} className={c.align === 'right' ? 'k-num' : undefined}>
-                      {c.render ? c.render(r) : cellText(c, r)}
-                    </td>
+                    <Cell key={c.key} c={c} r={r} />
                   ))}
                 </tr>
               )

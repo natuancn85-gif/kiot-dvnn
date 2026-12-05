@@ -566,14 +566,14 @@ export class SalesController {
 
   /** Vòng 5 (KV-027): đổi người bán / kênh bán / ghi chú — không đổi tiền, hàng, giờ (không ghi sổ lại). */
   @Put('invoices/:id/info')
-  @RequirePermission('sales.invoice.update')
+  @RequirePermission('sales.invoice.update_info')
   updateInfo(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: InvoiceInfoBody) {
     return this.invoices.updateInfo(a, id, b)
   }
 
   /** Sao chép: dữ liệu mở giỏ hàng mới (giá lấy lại theo bảng giá hiện tại). */
   @Post('invoices/:id/copy')
-  @RequirePermission('sales.invoice.create')
+  @RequirePermission('sales.invoice.create', 'sales.invoice.copy')
   @HttpCode(200)
   copy(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     return this.invoices.copy(a, id)
@@ -630,17 +630,20 @@ export class SalesController {
   // ───────────── Thu khác, kênh bán ─────────────
   @Get('surcharge-types')
   surchargeTypes(@CurrentAuth() a: AuthContext, @Query('activeOnly') activeOnly?: string) {
+    // CR-050: máy bán chỉ đọc loại đang dùng; xem cả loại đã ngừng (trang quản lý) cần quyền "Thu khác · Xem".
+    if (activeOnly !== 'true' && !a.isOwner && !a.permissions.has('sales.surcharge.view'))
+      return this.setup.surchargeTypes(a.branchId ?? null, true)
     return this.setup.surchargeTypes(a.branchId ?? null, activeOnly === 'true')
   }
 
   @Post('surcharge-types')
-  @RequirePermission('sales.settings.manage')
+  @RequirePermission('sales.surcharge.create')
   createSurcharge(@CurrentAuth() a: AuthContext, @Body() b: SurchargeTypeBody) {
     return this.setup.createSurcharge(a, b)
   }
 
   @Put('surcharge-types/:id')
-  @RequirePermission('sales.settings.manage')
+  @RequirePermission('sales.surcharge.update')
   updateSurcharge(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
