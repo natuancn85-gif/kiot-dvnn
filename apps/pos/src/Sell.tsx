@@ -64,6 +64,7 @@ import { LineMenu, LinePriceBox, ProductDetailDialog } from './CartLine'
 import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './ShiftPanel'
 import { ProductBox } from './ProductBox'
 import { OfflineQueueDialog } from './OfflineQueueDialog'
+import { OwnerAlerts } from './OwnerAlerts'
 import { ReturnScreen } from './ReturnScreen'
 import { PickOrderDialog, SaveOrderDialog } from './OrderDialogs'
 import {
@@ -1045,6 +1046,7 @@ export function Sell({
   const overLimit = customer?.debtLimit ? toD(customer.debt).gt(customer.debtLimit) : false
   return (
     <div className="p-app">
+      <OwnerAlerts online={online} isOwner={me.user.isOwner} />
       <header className="p-top">
         <ProductBox
           catalog={catalog}
