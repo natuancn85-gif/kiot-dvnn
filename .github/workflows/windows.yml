@@ -137,3 +137,11 @@ jobs:
           Get-ChildItem C:\KiotDVNN-DuLieu\nhat-ky -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host "===== $($_.Name)"; Get-Content $_.FullName -Tail 60 -ErrorAction SilentlyContinue
           }
+          Get-ChildItem C:\KiotDVNN-DuLieu\dich-vu -Filter *.xml -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "===== $($_.Name)"
+            (Get-Content $_.FullName) -replace '(JWT_SECRET|SECRET_BOX_KEY|DATABASE_URL|TUNNEL_TOKEN)" value="[^"]*"', '$1" value="***"'
+          }
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Level = 2 } -MaxEvents 15 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "$($_.TimeCreated) $($_.Message)" }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 15 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "$($_.TimeCreated) [$($_.ProviderName)] $($_.Message)" }
