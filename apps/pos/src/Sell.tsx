@@ -51,7 +51,7 @@ import {
   setMeta,
 } from './db'
 import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, useOfflineQueue } from './offline'
-import { netLabel, serverClockWarning, useNetStatus } from './online'
+import { netLabel, netSinceText, serverClockWarning, useNetStatus } from './online'
 import { METHOD_LABEL, PayDialog, fundTypeOf } from './PayDialog'
 import {
   type PaperChoice,
@@ -1163,8 +1163,13 @@ export function Sell({
           role="status"
           aria-label="Trạng thái mạng"
         >
-          {netLabel(net, Date.now())}
+          {netLabel(net)}
         </span>
+        {netSinceText(net, Date.now()) && (
+          <span className="p-small k-muted" title="Thời gian đã mất kết nối">
+            {netSinceText(net, Date.now())}
+          </span>
+        )}
         {(queue.pending > 0 || queue.errors > 0) && (
           <button
             className={'p-mode' + (unsentTooLong || queue.errors ? ' p-mode--warn' : '')}

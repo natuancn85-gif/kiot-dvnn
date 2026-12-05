@@ -43,10 +43,15 @@ export function durationText(ms: number): string {
 }
 
 /** Chữ trên thanh trạng thái máy bán. */
-export function netLabel(s: Pick<NetStatus, 'online' | 'reason' | 'since'>, now: number): string {
+export function netLabel(s: Pick<NetStatus, 'online' | 'reason'>): string {
   if (s.online) return 'Có mạng'
-  const what = s.reason === 'SERVER_DOWN' ? 'Không tới được máy chủ' : 'Mất mạng'
-  return s.since === null ? what : `${what} · ${durationText(Math.max(0, now - s.since))}`
+  return s.reason === 'SERVER_DOWN' ? 'Không tới được máy chủ' : 'Mất mạng'
+}
+
+/** Thời gian đã mất kết nối (hiện cạnh trạng thái); null khi đang có kết nối / chưa biết mốc. */
+export function netSinceText(s: Pick<NetStatus, 'online' | 'since'>, now: number): string | null {
+  if (s.online || s.since === null) return null
+  return durationText(Math.max(0, now - s.since))
 }
 
 /** Giờ máy chủ sai (máy chủ tự kiểm với Internet) → câu cảnh báo; null = không có gì để báo. */

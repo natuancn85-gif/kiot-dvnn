@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { durationText, netLabel, nextSince, serverClockWarning } from '../src/online'
+import { durationText, netLabel, netSinceText, nextSince, serverClockWarning } from '../src/online'
 import { ensurePersistentStorage, resetPersistCache } from '../src/storage'
 
 describe('Trạng thái kết nối máy bán (TM1)', () => {
@@ -18,16 +18,14 @@ describe('Trạng thái kết nối máy bán (TM1)', () => {
     expect(durationText(48 * 3600_000)).toBe('2 ngày')
   })
 
-  it('phân biệt mất mạng / không tới được máy chủ', () => {
+  it('phân biệt mất mạng / không tới được máy chủ + thời gian mất kết nối', () => {
     const now = 10 * 60_000
-    expect(netLabel({ online: true, reason: null, since: null }, now)).toBe('Có mạng')
-    expect(netLabel({ online: false, reason: 'NO_NETWORK', since: 0 }, now)).toBe('Mất mạng · 10 phút')
-    expect(netLabel({ online: false, reason: 'SERVER_DOWN', since: 0 }, now)).toBe(
-      'Không tới được máy chủ · 10 phút',
-    )
-    expect(netLabel({ online: false, reason: 'SERVER_DOWN', since: null }, now)).toBe(
-      'Không tới được máy chủ',
-    )
+    expect(netLabel({ online: true, reason: null })).toBe('Có mạng')
+    expect(netLabel({ online: false, reason: 'NO_NETWORK' })).toBe('Mất mạng')
+    expect(netLabel({ online: false, reason: 'SERVER_DOWN' })).toBe('Không tới được máy chủ')
+    expect(netSinceText({ online: false, since: 0 }, now)).toBe('10 phút')
+    expect(netSinceText({ online: false, since: null }, now)).toBeNull()
+    expect(netSinceText({ online: true, since: null }, now)).toBeNull()
   })
 
   it('cảnh báo giờ máy chủ chỉ khi máy chủ báo sai giờ', () => {
