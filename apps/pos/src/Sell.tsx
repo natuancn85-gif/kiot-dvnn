@@ -50,7 +50,7 @@ import {
   type QueuedInvoice,
   setMeta,
 } from './db'
-import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, useOfflineQueue } from './offline'
+import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, releaseSeq, useOfflineQueue } from './offline'
 import { useOnline } from './online'
 import { METHOD_LABEL, PayDialog, fundTypeOf } from './PayDialog'
 import {
@@ -887,9 +887,11 @@ export function Sell({
     if (!deviceCode || !me.deviceId)
       return toast.error('Máy chưa đồng bộ lần nào khi có mạng — chưa bán offline được')
     setBusy(true)
+    let takenSeq: number | null = null
     try {
       const key = draft.payKey ?? crypto.randomUUID()
       const seqNo = await nextSeq()
+      takenSeq = seqNo
       const code = offlineCode(deviceCode, seqNo)
       const base = invoiceBody(draft, view, {
         warehouseId: wh,
@@ -953,6 +955,7 @@ export function Sell({
         print: print as unknown as Record<string, unknown>,
         stock,
       })
+      takenSeq = null
       for (const s of stock) catalog.adjustStock(s.warehouseId, s.productId, toD(s.qty).neg())
       toast.success(`Đã lưu hóa đơn offline ${code} — tự gửi khi có mạng`)
       if (over.length) toast.show(`Vượt tồn trên máy (${over.join(', ')}) — vẫn bán, máy chủ sẽ báo quản lý`)
@@ -966,6 +969,8 @@ export function Sell({
         void openCashDrawer().catch(() => toast.error('Không mở được ngăn kéo tiền — kiểm tra cáp máy in'))
       focusSearch()
     } catch (e) {
+      // CR-054: lưu hóa đơn offline lỗi giữa chừng → trả lại số thứ tự, kẻo máy chủ báo nhầm "thiếu hóa đơn" (SEQ_GAP).
+      if (takenSeq !== null) await releaseSeq(takenSeq).catch(() => undefined)
       toast.error(errorText(e))
     } finally {
       setBusy(false)

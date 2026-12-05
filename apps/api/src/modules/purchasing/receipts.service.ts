@@ -149,13 +149,34 @@ export class PurchaseReceiptsService implements OnModuleInit {
     const ct = costIds.length
       ? await this.pool.query<{
           id: string
+          name: string
           kind: 'SUPPLIER' | 'OTHER'
           refundable: boolean
           status: string
-        }>(`SELECT id, kind, refundable, status FROM purchase_cost_types WHERE id = ANY($1::uuid[])`, [
-          costIds,
-        ])
+          value: string | null
+          value_ratio: string | null
+        }>(
+          `SELECT id, name, kind, refundable, status, value::text, value_ratio::text
+           FROM purchase_cost_types WHERE id = ANY($1::uuid[])`,
+          [costIds],
+        )
       : { rows: [] }
+    // CR-054 (chạy thử 05/12/2026): chi phí nhập hàng cộng vào giá vốn + nợ NCC như giá nhập → không có quyền "Xem và sửa giá
+    // nhập" thì chỉ được dùng đúng mức đã khai ở loại chi phí (không gõ số tùy ý).
+    if (!o.draft && !a.isOwner && !a.permissions.has('purchasing.price.view'))
+      for (const c of b.costs ?? []) {
+        const t = ct.rows.find((x) => x.id === c.costTypeId)
+        if (!t) continue
+        const preset =
+          t.value_ratio !== null
+            ? pos(t.value_ratio) && pos(c.valueRatio) && toD(c.valueRatio!).eq(t.value_ratio) && !pos(c.value)
+            : pos(t.value) && pos(c.value) && toD(c.value!).eq(t.value!) && !pos(c.valueRatio)
+        if (!preset && (pos(c.value) || pos(c.valueRatio)))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `Chi phí nhập hàng "${t.name}" khác mức đã khai — cần quyền "Xem và sửa giá nhập" (lưu phiếu tạm)`,
+          )
+      }
     const costTypes = new Map(ct.rows.map((x) => [x.id, { kind: x.kind, refundable: x.refundable }]))
     const amounts = computeReceipt(
       {

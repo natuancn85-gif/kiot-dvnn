@@ -468,6 +468,18 @@ export class InvoicesService implements OnModuleInit {
       const base = r.totalGoods.minus(r.lineDiscountTotal)
       if (!b.promotionId && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
         throw new DomainError('PERMISSION_DENIED', `Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
+      // CR-054 (chạy thử 05/12/2026): giảm dòng 10% rồi giảm hóa đơn 10% nữa = 19% → tính gộp phần giảm tay.
+      if (!b.promotionId) {
+        const manual = r.lines.reduce(
+          (t, x, i) => (lines[i]!.l.promotionId ? t : t.plus(x.lineDiscount)),
+          toD(r.docDiscount),
+        )
+        if (r.totalGoods.gt(0) && manual.div(r.totalGoods).times(100).gt(maxRatio))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `Tổng giảm giá (dòng + hóa đơn) vượt ${maxRatio.toString()}% cho phép`,
+          )
+      }
     }
     const quote: QuoteResult = {
       taxMode,

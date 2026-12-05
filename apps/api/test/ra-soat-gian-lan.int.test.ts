@@ -111,6 +111,22 @@ describe('CR-054 — chặn lỗ hổng gian lận', () => {
       lines: [{ productId, qty: '10', unitPrice: '6500' }],
     })
     expect(draft.status, JSON.stringify(draft.body)).toBe(201)
+    // Chạy thử 05/12: đúng giá nhưng gõ "chi phí nhập hàng" tùy ý (cộng vào giá vốn + nợ NCC) → cũng bị chặn.
+    const ct = (await T.api('GET', '/api/v1/purchasing/cost-types', A)).body.items[0]
+    const cost = await cmd(kho, '/api/v1/purchasing/purchase-receipts', {
+      action: 'complete',
+      warehouseId: w1,
+      lines: [{ productId, qty: '10', unitPrice: '6000' }],
+      costs: [{ costTypeId: ct.id, value: '5000000' }],
+    })
+    expect(cost.status, JSON.stringify(cost.body)).toBe(403)
+    const ownerCost = await cmd(admin, '/api/v1/purchasing/purchase-receipts', {
+      action: 'complete',
+      warehouseId: w1,
+      lines: [{ productId, qty: '10', unitPrice: '6000' }],
+      costs: [{ costTypeId: ct.id, value: '50000' }],
+    })
+    expect(ownerCost.status, JSON.stringify(ownerCost.body)).toBe(201)
   })
 
   it('[2] trả hàng hóa đơn quá hạn bị chặn (mặc định mới)', async () => {
@@ -148,6 +164,19 @@ describe('CR-054 — chặn lỗ hổng gian lận', () => {
       payments: [{ method: 'CASH', amount: '45000' }],
     })
     expect(ten.status, JSON.stringify(ten.body)).toBe(201)
+    // Chạy thử 05/12: giảm dòng 10% rồi giảm hóa đơn 10% nữa (= 19%) → tính gộp, bị chặn; 5% + 5% vẫn được.
+    const stacked = await cmd(cashier, '/api/v1/sales/invoices', {
+      lines: [{ productId, qty: '5', lineDiscountRatio: '10' }],
+      discountRatio: '10',
+      payments: [{ method: 'CASH', amount: '40500' }],
+    })
+    expect(stacked.status, JSON.stringify(stacked.body)).toBe(403)
+    const small = await cmd(cashier, '/api/v1/sales/invoices', {
+      lines: [{ productId, qty: '5', lineDiscountRatio: '5' }],
+      discountRatio: '5',
+      payments: [{ method: 'CASH', amount: '45125' }],
+    })
+    expect(small.status, JSON.stringify(small.body)).toBe(201)
   })
 
   const posSession = async () => {

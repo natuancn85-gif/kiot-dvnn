@@ -182,6 +182,15 @@ export class OfflineInvoiceBuilder {
     const base = r.totalGoods.minus(r.lineDiscountTotal)
     if (!can('sales.discount.limit') && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
       flag('DISCOUNT_OVER_LIMIT', `Giảm giá hóa đơn vượt ${maxRatio.toString()}%`)
+    else if (!can('sales.discount.limit') && !b.promotionId && r.totalGoods.gt(0)) {
+      // CR-054: giảm dòng + giảm hóa đơn tính gộp (như bán online).
+      const manual = r.lines.reduce(
+        (t, x, i) => (lines[i]!.l.promotionId ? t : t.plus(x.lineDiscount)),
+        toD(r.docDiscount),
+      )
+      if (manual.div(r.totalGoods).times(100).gt(maxRatio))
+        flag('DISCOUNT_OVER_LIMIT', `Tổng giảm giá (dòng + hóa đơn) vượt ${maxRatio.toString()}%`)
+    }
 
     // Thu khác: loại phải còn (để ghi hoàn được hay không); số tiền giữ của máy.
     const st = (b.surcharges ?? []).length

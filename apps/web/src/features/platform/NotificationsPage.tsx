@@ -14,7 +14,8 @@ export function useOpenNotification() {
   const nav = useNavigate()
   const branchName = (id: unknown) => s.me?.branches.find((b) => b.id === id)?.name ?? 'chi nhánh khác'
   const open = async (n: NotificationDto) => {
-    if (!n.readAt)
+    // CR-054: cảnh báo hủy / sửa chứng từ không tự hết khi bấm xem — chỉ hết khi bấm "Đã xem" ở dải cảnh báo đầu trang.
+    if (!n.readAt && n.template !== 'doc.cancelled')
       await api
         .post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false })
         .catch(() => {})
@@ -22,7 +23,9 @@ export function useOpenNotification() {
     if (!to) return
     if (n.branchId && n.branchId !== s.branchId && s.me?.branches.some((b) => b.id === n.branchId))
       await s.switchBranch(n.branchId)
-    void nav(to)
+    // Đang ở đúng trang danh sách đó: trang chỉ đọc `?q=` lúc mở → tải lại để ô tìm nhận mã chứng từ.
+    if (to.split('?')[0] === window.location.pathname) window.location.assign(to)
+    else void nav(to)
   }
   return { open, branchName }
 }
