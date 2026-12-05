@@ -552,8 +552,8 @@ export class CustomersController {
 
   @Get('customer-groups/:id')
   @RequirePermission('partners.customer.view')
-  getGroup(@Param('id', UuidPipe) id: string) {
-    return this.groups.get(id)
+  getGroup(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.groups.getAt(a, id)
   }
 
   @Post('customer-groups')
@@ -579,6 +579,7 @@ export class CustomersController {
   @Get('customer-groups/:id/members')
   @RequirePermission('partners.customer.view')
   async members(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: MembersQuery) {
+    await this.groups.getAt(a, id)
     return {
       items: await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' }),
       nextCursor: null,
@@ -597,7 +598,8 @@ export class CustomersController {
   @Post('customer-groups/:id/recompute')
   @RequirePermission('partners.customer_group.update')
   @HttpCode(200)
-  recompute(@Param('id', UuidPipe) id: string) {
+  async recompute(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    await this.groups.getAt(a, id)
     return this.groups.recomputeGroup(id)
   }
 }
