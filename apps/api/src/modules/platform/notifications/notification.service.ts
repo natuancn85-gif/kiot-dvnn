@@ -71,16 +71,16 @@ export class NotificationService implements OnModuleInit {
 
   async list(
     userId: string,
-    q: { unread?: boolean; cursor?: string; limit?: string },
+    q: { unread?: boolean; cursor?: string; limit?: string; template?: string },
   ): Promise<Page<NotificationDto> & { unreadCount: number }> {
     const limit = pageLimit(q.limit)
     const cur = decodeCursor<{ id: string }>(q.cursor)
     const r = await this.pool.query(
       `SELECT id, template, data, branch_id, created_at, read_at FROM notifications
        WHERE user_id = $1 AND (NOT $2::bool OR read_at IS NULL)
-         AND ($3::uuid IS NULL OR id < $3)
+         AND ($3::uuid IS NULL OR id < $3) AND ($5::text IS NULL OR template = $5)
        ORDER BY id DESC LIMIT $4`,
-      [userId, q.unread ?? false, cur?.id ?? null, limit + 1],
+      [userId, q.unread ?? false, cur?.id ?? null, limit + 1, q.template ?? null],
     )
     const c = await this.pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
@@ -107,7 +107,9 @@ export class NotificationService implements OnModuleInit {
 
   async markRead(userId: string, id?: string): Promise<void> {
     const r = await this.pool.query(
-      `UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::uuid IS NULL OR id = $2)`,
+      // CR-054: "đã đọc tất cả" không xóa cảnh báo hủy chứng từ — phải xác nhận từng cái ở dải cảnh báo đầu trang.
+      `UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL
+         AND ($2::uuid IS NULL AND template <> 'doc.cancelled' OR id = $2)`,
       [userId, id ?? null],
     )
     if (id && !r.rowCount) {

@@ -694,6 +694,12 @@ export class InvoicesService implements OnModuleInit {
     }
     // Hạn mức nợ (06): chỉ khi hóa đơn làm khách nợ thêm; không áp cho hóa đơn offline (S19).
     const warn: { code: string; message: string }[] = [...quote.warnings]
+    // CR-054 (rà gian lận): bán nợ cần quyền riêng — trước đây thu ngân tự tạo khách rồi bán nợ không giới hạn.
+    if (customer && debt.gt(0) && !a.isOwner && !a.permissions.has('sales.invoice.debt'))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        `Bạn không có quyền bán nợ — khách còn thiếu ${debt.toString()}đ, thu đủ tiền hoặc nhờ quản lý`,
+      )
     if (customer && debt.gt(0)) {
       const c = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
       if (c.exceeded) {

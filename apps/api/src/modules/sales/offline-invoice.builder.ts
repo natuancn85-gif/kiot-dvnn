@@ -144,17 +144,33 @@ export class OfflineInvoiceBuilder {
     if (bookProblem) flag('PRICE_BOOK_NOT_ALLOWED', bookProblem)
     const curTax = await this.invoices.taxMode()
     if (curTax !== b.taxMode) flag('TAX_MODE_CHANGED', 'Thiết lập thuế đã đổi trong lúc máy offline')
-    const maxRatio = toD((await this.settings.get<number>('max_discount_ratio')) ?? 100)
+    const maxRatio = toD((await this.settings.get<number>('max_discount_ratio')) ?? 10)
     for (const [i, x] of lines.entries()) {
       const p = products.get(x.l.productId)!
       const tag = `Dòng ${i + 1} (${p.code})`
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
         flag('PRODUCT_INACTIVE', `${tag}: hàng đã ngừng bán ở chi nhánh`)
       const curBase = bookPrices.get(p.id) ?? p.basePrice
-      if (!toD(curBase).eq(x.base))
+      let baseOk = true
+      if (!toD(curBase).eq(x.base)) {
+        // CR-054 (rà gian lận): "giá gốc" do máy gửi — trước đây khai giá gốc = giá đã hạ thì không bị coi là sửa giá.
+        // Giá gốc hợp lệ khi đúng là giá cũ / mới của hàng trong 8 ngày gần đây (đổi giá lúc máy offline ≤ 7 ngày).
+        const h = await this.pool.query(
+          `SELECT 1 FROM price_history WHERE product_id = $1 AND price_book_id IS NOT DISTINCT FROM $2
+             AND (old_price = $3 OR new_price = $3) AND changed_at > now() - interval '8 days' LIMIT 1`,
+          [p.id, bookPrices.has(p.id) ? bookId : null, x.base.toString()],
+        )
+        baseOk = !!h.rowCount
         flag('PRICE_CHANGED', `${tag}: giá đã đổi ${x.base.toString()} → ${toD(curBase).toString()}`)
-      if (!x.unit.eq(x.base) && !can('sales.price.edit'))
-        flag('PRICE_EDIT_NO_PERMISSION', `${tag}: sửa giá bán khi không có quyền`)
+      }
+      if (!can('sales.price.edit')) {
+        if (!x.unit.eq(x.base)) flag('PRICE_EDIT_NO_PERMISSION', `${tag}: sửa giá bán khi không có quyền`)
+        else if (!baseOk && x.unit.lt(curBase))
+          flag(
+            'PRICE_EDIT_NO_PERMISSION',
+            `${tag}: giá gốc máy gửi ${x.base.toString()} không khớp giá danh mục ${toD(curBase).toString()} — nghi sửa giá`,
+          )
+      }
       const rl = r.lines[i]!
       if (
         !can('sales.discount.limit') &&
@@ -250,6 +266,8 @@ export class OfflineInvoiceBuilder {
       : null
     if (earned) for (const [i, x] of saleLines.entries()) x.pointsEarned = s(earned.lines[i]!)
     // Ghi nợ offline được (chủ dự án chốt 01/12/2026) — vượt hạn mức → cần xem, không chặn.
+    if (customer && debt.gt(0) && !can('sales.invoice.debt'))
+      flag('DEBT_NO_PERMISSION', 'Bán nợ khi không có quyền "Bán nợ"')
     if (customer && debt.gt(0)) {
       const chk = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
       if (chk.exceeded) flag('DEBT_LIMIT_EXCEEDED', chk.reason ?? 'Vượt hạn mức nợ')

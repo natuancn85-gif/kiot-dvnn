@@ -57,6 +57,8 @@ export const PERMISSIONS = [
   ...expand('sales.return', ['view', 'create', 'update', 'cancel', 'reprint']),
   /** Rà bảo mật vòng 3 (CR-047): trả hàng không theo hóa đơn (trả nhanh, hoàn tiền mặt) — tách khỏi trả theo hóa đơn. */
   'sales.return.without_invoice',
+  /** CR-054 (rà gian lận): bán nợ / thu thiếu cho khách có hồ sơ — thu ngân mặc định không có. */
+  'sales.invoice.debt',
   'sync.offline_issue.manage',
   // Khách hàng
   ...expand('partners.customer', ['view', 'create', 'update', 'delete', 'import', 'export', 'phone']),
@@ -101,7 +103,11 @@ export const PERMISSIONS = [
   'platform.audit.view',
   'platform.period_lock.manage',
   'platform.txn_time.change',
-  /** Tuổi chứng từ được hủy (QĐ-11, 01 A1): không có 2 quyền này = chỉ chứng từ của mình trong ca/ngày. */
+  /**
+   * Hủy / sửa chứng từ đã hoàn thành (CR-054 — chủ dự án 05/12/2026: mặc định chỉ Chủ cửa hàng). Không có quyền nào trong 3
+   * quyền này = không hủy / sửa được (kể cả chứng từ của mình). Chủ cấp thêm: của mình trong ca/ngày · trong 7 ngày · mọi lúc.
+   */
+  'platform.doc_cancel.own_shift',
   'platform.doc_cancel.within_7_days',
   'platform.doc_cancel.any_age',
   // Phân quyền khác (tab riêng — CR-050 bước 4)
@@ -408,6 +414,7 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
                 ['sales.discount.limit', 'Giảm giá hóa đơn'],
                 ['sales.seller.change', 'Người bán'],
                 ['sales.invoice.change_time', 'Thời gian bán'],
+                ['sales.invoice.debt', 'Bán nợ (khách trả thiếu)'],
               ],
             },
           },
@@ -858,12 +865,13 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
           {
             key: 'doc_time',
             label: 'Khóa sổ, thời gian và hủy chứng từ',
-            hint: 'Khóa sổ và đổi thời gian giao dịch chỉ Chủ cửa hàng làm được',
+            hint: 'Khóa sổ và đổi thời gian giao dịch chỉ Chủ cửa hàng làm được. Hủy / sửa chứng từ đã hoàn thành: mặc định chỉ Chủ cửa hàng — cấp 1 trong 3 quyền hủy cho người cần',
             flat: true,
             cols: {
               other: [
                 ['platform.period_lock.manage', 'Khóa sổ'],
                 ['platform.txn_time.change', 'Đổi thời gian giao dịch'],
+                ['platform.doc_cancel.own_shift', 'Hủy / sửa chứng từ của mình trong ca (ngày) đang làm'],
                 ['platform.doc_cancel.within_7_days', 'Hủy chứng từ trong 7 ngày gần nhất'],
                 ['platform.doc_cancel.any_age', 'Hủy chứng từ mọi lúc (kể cả quá 7 ngày)'],
               ],

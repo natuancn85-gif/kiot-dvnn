@@ -48,6 +48,9 @@ const detId = (key: string, i: number) => {
 }
 const s = (v: unknown) => (v === null || v === undefined ? null : toD(v as string).toString())
 
+/** Có số > 0 (ô trống / null = không). */
+const pos = (v?: string | null): boolean => v !== null && v !== undefined && v !== '' && toD(v).gt(0)
+
 @Injectable()
 export class PurchaseReceiptsService implements OnModuleInit {
   constructor(
@@ -114,6 +117,34 @@ export class PurchaseReceiptsService implements OnModuleInit {
           `Dòng ${i + 1}: ${p.code} là dịch vụ / combo — không nhập kho`,
         )
     }
+    // CR-054 (rà gian lận 05/12/2026): quyền "Xem và sửa giá nhập" trước đây không được kiểm ở đâu — nhân viên kho gõ giá
+    // nhập tùy ý (đẩy giá vốn, lấy cớ trả tiền NCC). Không có quyền: giá nhập phải đúng giá nhập gần nhất, không giảm giá.
+    // Phiếu tạm không ghi sổ → lưu được; người có quyền hoàn thành.
+    if (!o.draft && !a.isOwner && !a.permissions.has('purchasing.price.view')) {
+      const last = await PurchaseQuery.lastPurchasePrices(this.pool, branchId, [
+        ...new Set([...products.values()].map((p) => p.baseProductId)),
+      ])
+      for (const [i, l] of b.lines.entries()) {
+        const p = products.get(l.productId)!
+        const lp = last.get(p.baseProductId)
+        const tag = `Dòng ${i + 1} (${p.code})`
+        if (!lp)
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `${tag}: hàng chưa từng nhập — cần người có quyền "Xem và sửa giá nhập" nhập giá lần đầu (lưu phiếu tạm)`,
+          )
+        const unit = toD(l.unitPrice).div(p.conversionValue).toDecimalPlaces(4)
+        if (!unit.eq(lp))
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            `${tag}: giá nhập khác giá nhập gần nhất (${lp.times(p.conversionValue).toString()}) — cần quyền "Xem và sửa giá nhập" (lưu phiếu tạm)`,
+          )
+        if (pos(l.lineDiscount) || pos(l.lineDiscountRatio))
+          throw new DomainError('PERMISSION_DENIED', `${tag}: giảm giá nhập cần quyền "Xem và sửa giá nhập"`)
+      }
+      if (pos(b.discount) || pos(b.discountRatio))
+        throw new DomainError('PERMISSION_DENIED', 'Giảm giá phiếu nhập cần quyền "Xem và sửa giá nhập"')
+    }
     const costIds = (b.costs ?? []).map((c) => c.costTypeId)
     const ct = costIds.length
       ? await this.pool.query<{
@@ -139,7 +170,14 @@ export class PurchaseReceiptsService implements OnModuleInit {
     )
     let payment: PurchaseDoc['payment'] = null
     if (b.payment && amounts.paid.gt(0)) {
-      const f = await this.funds.assertUsable(this.pool, b.payment.fundId, branchId)
+      // CR-054: trả tiền NCC = chi quỹ → cần quyền lập phiếu chi + được dùng tài khoản đó (trước đây nhân viên kho không có
+      // quyền Sổ quỹ vẫn rút được tiền két qua phiếu nhập). Phiếu tạm chỉ ghi ý định; người hoàn thành phải có quyền.
+      if (!o.draft && !a.isOwner && !a.permissions.has('cashbook.payment.create'))
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Trả tiền nhà cung cấp cần quyền lập phiếu chi (Sổ quỹ) — bỏ số tiền trả để ghi nợ NCC',
+        )
+      const f = await this.funds.assertUsable(this.pool, b.payment.fundId, branchId, a)
       payment = {
         fundId: f.id,
         fundIsCash: f.type === 'CASH',

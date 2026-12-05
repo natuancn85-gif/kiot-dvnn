@@ -47,7 +47,8 @@ export const CUSTOMER_REQUIRED_FIELDS = ['phone', 'email', 'gender', 'birthDate'
 export const SETTING_DEFS = {
   code_rule: oneOf('SYSTEM', 'SEQUENTIAL', ['SEQUENTIAL', 'TIME', 'RANDOM']),
   return_days: int('SYSTEM', 7, 0, 3650),
-  return_overdue_rule: oneOf('SYSTEM', 'WARN', ['WARN', 'BLOCK']),
+  // CR-054 (rà gian lận 05/12/2026): mặc định chặn trả hàng quá hạn (trước: chỉ cảnh báo → trả hàng "ảo" hóa đơn cũ).
+  return_overdue_rule: oneOf('SYSTEM', 'BLOCK', ['WARN', 'BLOCK']),
   allow_sell_reserved: bool('SYSTEM', false),
   print_quote: bool('SYSTEM', true),
   confirm_before_pay: bool('SYSTEM', false),
@@ -55,7 +56,8 @@ export const SETTING_DEFS = {
   cash_rounding: oneOf('BRANCH', 'NONE', ['NONE', 'HUNDRED', 'THOUSAND']),
   debt_limit_mode: oneOf('SYSTEM', 'WARN', ['WARN', 'BLOCK']),
   /** % giảm giá tối đa (dòng / hóa đơn) khi không có quyền sales.discount.limit — S11. */
-  max_discount_ratio: int('SYSTEM', 100, 0, 100),
+  // CR-054: mặc định giảm giá tay tối đa 10% (người có quyền "Giảm giá hóa đơn" / khuyến mại không bị giới hạn).
+  max_discount_ratio: int('SYSTEM', 10, 0, 100),
   block_cash_overdraft: bool('SYSTEM', false),
   vat_enabled: bool('SYSTEM', false),
   vat_entity_type: oneOf('SYSTEM', 'ENTERPRISE', ['ENTERPRISE', 'HOUSEHOLD']),

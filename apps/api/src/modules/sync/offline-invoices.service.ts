@@ -40,6 +40,8 @@ export const RISKY_REVIEW = new Set([
   'PRICE_BOOK_NOT_ALLOWED',
   'CASHIER_UNVERIFIED',
   'CASHIER_NOT_MEMBER',
+  'SEQ_GAP',
+  'DEBT_NO_PERMISSION',
 ])
 export const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
@@ -201,6 +203,21 @@ export class OfflineInvoicesService {
           },
         },
       )
+      // CR-054 (rà gian lận): số thứ tự hóa đơn offline của máy nhảy cóc → có hóa đơn đã bán (đã in) nhưng không gửi lên
+      // (xóa trên máy / gỡ app). Máy chủ không chặn được (QĐ-03) nên báo ngay cho Chủ cửa hàng.
+      const lastRow = await this.pool.query<{ s: string }>(
+        `SELECT last_device_seq::text AS s FROM devices WHERE id = $1`,
+        [dev.id],
+      )
+      const last = Number.parseInt(lastRow.rows[0]?.s ?? '0', 10)
+      if (it.deviceSeq > last + 1) {
+        const from = last + 1
+        const to = it.deviceSeq - 1
+        review.push({
+          code: 'SEQ_GAP',
+          message: `Thiếu hóa đơn offline của máy ${dev.code}: số ${from === to ? from : `${from}–${to}`} chưa từng gửi lên (nghi bị xóa trên máy)`,
+        })
+      }
       if (!cashierOk)
         review.push({
           code: 'CASHIER_UNVERIFIED',

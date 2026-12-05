@@ -60,13 +60,19 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
 
     // Vai trò mẫu
     const all = [...PERMISSIONS] as string[]
-    const ownerOnly = ['platform.txn_time.change', 'platform.period_lock.manage']
+    // CR-054: hủy / sửa chứng từ đã hoàn thành mặc định chỉ Chủ cửa hàng (chủ tự cấp quyền hủy cho ai cần).
+    const ownerOnly = [
+      'platform.txn_time.change',
+      'platform.period_lock.manage',
+      'platform.doc_cancel.own_shift',
+      'platform.doc_cancel.within_7_days',
+      'platform.doc_cancel.any_age',
+    ]
     const managerPerms = all.filter(
       (p) =>
         !ownerOnly.includes(p) &&
         !p.startsWith('platform.role') &&
         p !== 'platform.settings.update' &&
-        p !== 'platform.doc_cancel.any_age' && // quản lý: hủy trong 7 ngày (QĐ-11)
         p !== 'partners.customer.other_staff', // chế độ người phụ trách: chỉ khách của mình (CR-050)
     )
     const cashierPerms = [
@@ -174,7 +180,7 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
     const settings: Record<string, unknown> = {
       code_rule: 'SEQUENTIAL',
       return_days: 7,
-      return_overdue_rule: 'WARN',
+      return_overdue_rule: 'BLOCK', // CR-054
       allow_sell_reserved: false,
       print_quote: true,
       confirm_before_pay: false,

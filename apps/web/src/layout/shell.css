@@ -1644,3 +1644,38 @@ button.w-bell {
   align-items: flex-end;
   gap: 0.7143rem;
 }
+
+/* CR-054: dải cảnh báo hủy / sửa chứng từ — nổi bật, ở đầu mọi trang đến khi bấm "Đã xem". */
+.w-cancel-alert {
+  margin: 0.5714rem 0.5714rem 0;
+  padding: 0.7143rem 1rem;
+  border: 2px solid #d97706;
+  border-radius: var(--k-radius);
+  background: #fff4e0;
+  color: #7a4700;
+  font-size: 1rem;
+}
+.w-cancel-alert__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.w-cancel-alert ul {
+  margin: 0.4286rem 0 0 1.1429rem;
+  padding: 0;
+}
+.w-cancel-alert li {
+  margin: 0.1429rem 0;
+}
+.w-cancel-alert__btn,
+.w-cancel-alert__link {
+  border: 1px solid #d97706;
+  background: #fff;
+  color: #7a4700;
+  border-radius: var(--k-radius);
+  padding: 0.1429rem 0.5714rem;
+  margin-left: 0.5714rem;
+  cursor: pointer;
+  font-size: 0.9286rem;
+}

@@ -33,6 +33,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import type { NotificationDto, Page } from '@kiot/api-client'
 import { Spinner, formatDateTime } from '@kiot/ui'
 import { showNotification, useOpenNotification } from '../features/platform/NotificationsPage'
+import { docCancelledText } from '../features/platform/notification-text'
 import { api } from '../lib/api'
 import { type MenuGroup, type MenuItem, SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
@@ -40,6 +41,87 @@ import { guessPosUrl, openPos, usePosUrl } from '../lib/pos-link'
 import './shell.css'
 
 export { guessPosUrl }
+
+/**
+ * CR-054 (chủ dự án 05/12/2026): dải cảnh báo hủy / sửa chứng từ — hiện ở đầu MỌI trang của Chủ cửa hàng (nhân viên hủy) và của
+ * chính người hủy, cho đến khi bấm "Đã xem" (nút "Đánh dấu đã đọc tất cả" của chuông không xóa được). 1 phút cập nhật 1 lần.
+ */
+function CancelAlerts() {
+  const s = useSession()
+  const loc = useLocation()
+  const { open } = useOpenNotification()
+  const [items, setItems] = useState<NotificationDto[]>([])
+  const load = useCallback(async () => {
+    try {
+      const r = await api.get<Page<NotificationDto>>(
+        '/api/v1/platform/notifications',
+        { unread: true, template: 'doc.cancelled', limit: 20 },
+        { branch: false },
+      )
+      setItems(r.items)
+    } catch {
+      /* mất mạng: giữ danh sách cũ */
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+    const t = setInterval(() => void load(), 60_000)
+    return () => clearInterval(t)
+  }, [load, loc.pathname])
+  if (!items.length) return null
+  const owner = !!s.me?.user.isOwner
+  const seen = async (ids: string[]) => {
+    for (const id of ids)
+      await api
+        .post(`/api/v1/platform/notifications/${id}/read`, undefined, { branch: false })
+        .catch(() => {})
+    await load()
+  }
+  return (
+    <div className="w-cancel-alert" role="region" aria-label="Cảnh báo hủy chứng từ">
+      <div className="w-cancel-alert__head">
+        <strong>
+          {owner
+            ? `Cảnh báo: ${items.length} chứng từ bị nhân viên hủy / sửa — Chủ cửa hàng cần xem`
+            : `Cảnh báo: bạn đã hủy / sửa ${items.length} chứng từ — đã báo Chủ cửa hàng`}
+        </strong>
+        <button
+          type="button"
+          className="w-cancel-alert__btn"
+          onClick={() => void seen(items.map((x) => x.id))}
+        >
+          Đã xem tất cả
+        </button>
+      </div>
+      <ul>
+        {items.slice(0, 5).map((n) => {
+          const t = docCancelledText(n.data)
+          return (
+            <li key={n.id}>
+              <span>
+                {t.title}
+                {t.detail ? ` — ${t.detail}` : ''} · {formatDateTime(n.createdAt)}
+              </span>
+              {t.to && (
+                <button
+                  type="button"
+                  className="w-cancel-alert__link"
+                  onClick={() => void open(n).then(load)}
+                >
+                  Xem
+                </button>
+              )}
+              <button type="button" className="w-cancel-alert__link" onClick={() => void seen([n.id])}>
+                Đã xem
+              </button>
+            </li>
+          )
+        })}
+        {items.length > 5 && <li>… và {items.length - 5} chứng từ khác</li>}
+      </ul>
+    </div>
+  )
+}
 
 /** Chuông thông báo: số chưa đọc (1 phút / lần) + bảng 8 thông báo mới nhất bằng tiếng Việt, bấm để mở chứng từ. */
 function Bell() {
@@ -392,6 +474,7 @@ export function Shell() {
             </div>
           </div>
         </header>
+        <CancelAlerts />
         <main className="w-main" id="noi-dung" tabIndex={-1}>
           <Suspense
             fallback={

@@ -420,6 +420,11 @@ textarea {
   color: #8f1d20;
   border: 1px solid #f2c4c5;
 }
+.k-alert--warning {
+  background: #fff4e0;
+  color: #7a4700;
+  border: 1px solid #f0c987;
+}
 .k-alert--info {
   background: var(--k-primary-soft);
   color: var(--k-primary-dark);

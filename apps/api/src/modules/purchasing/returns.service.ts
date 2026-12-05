@@ -263,7 +263,10 @@ export class PurchaseReturnsService implements OnModuleInit {
     let payment: PurchaseReturnDoc['payment'] = null
     const paid = money(b.supplierPaid?.amount ?? 0)
     if (paid.gt(0)) {
-      const f = await this.funds.assertUsable(this.pool, b.supplierPaid!.fundId, branchId)
+      // CR-054: NCC trả lại tiền = phiếu thu quỹ → cần quyền lập phiếu thu + được dùng tài khoản đó.
+      if (!a.isOwner && !a.permissions.has('cashbook.receipt.create'))
+        throw new DomainError('PERMISSION_DENIED', 'Nhận tiền NCC trả lại cần quyền lập phiếu thu (Sổ quỹ)')
+      const f = await this.funds.assertUsable(this.pool, b.supplierPaid!.fundId, branchId, a)
       payment = {
         fundId: f.id,
         method: b.supplierPaid!.method ?? (f.type === 'CASH' ? 'CASH' : 'BANK_TRANSFER'),

@@ -425,6 +425,13 @@ describe('S11 — hóa đơn bán online', () => {
     )[0].id
     const c1 = await cmd('POST', `${INV}/${other}/cancel`, { reason: 'thử' }, C)
     expect(c1.body.code).toBe('PERMISSION_DENIED')
+    // CR-054: hủy của mình cần Chủ cửa hàng cấp quyền "hủy của mình trong ca".
+    const c0 = await cmd('POST', `${INV}/${r3.body.docId}/cancel`, { reason: 'khách đổi ý' }, C)
+    expect(c0.body.code).toBe('PERMISSION_DENIED')
+    await q(
+      `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,'platform.doc_cancel.own_shift',true)`,
+      [T.ids.cashier, T.ids.b1],
+    )
     const c2 = await cmd('POST', `${INV}/${r3.body.docId}/cancel`, { reason: 'khách đổi ý' }, C)
     expect(c2.status, JSON.stringify(c2.body)).toBe(200)
     await setSettings([{ key: 'max_discount_ratio', value: 100 }])
