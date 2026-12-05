@@ -93,6 +93,8 @@ export interface CloseShiftInput {
   differenceReason?: string | null
 }
 
+const vnd = (s: string) => s.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
 const SALE_DOCS = new Set(['HD', 'HDO'])
 const RETURN_DOCS = new Set(['TH'])
 
@@ -326,7 +328,7 @@ export class ShiftsService implements OnModuleInit {
       if (!diff.isZero() && (b.differenceReason?.trim().length ?? 0) < SHIFT_REASON_MIN)
         fail(
           'VALIDATION_FAILED',
-          `Tiền két lệch ${money(diff).toString()}đ — bắt buộc ghi lý do (ít nhất ${SHIFT_REASON_MIN} ký tự)`,
+          `Tiền két ${diff.isNeg() ? 'thiếu' : 'thừa'} ${vnd(money(diff.abs()).toString())}đ — bắt buộc ghi lý do (ít nhất ${SHIFT_REASON_MIN} ký tự)`,
           {
             difference: diff.toString(),
           },

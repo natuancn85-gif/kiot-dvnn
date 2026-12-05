@@ -222,7 +222,7 @@ describe('S16 — ca làm việc', () => {
     expect(far.body.message).toMatch(/lý do/)
     const noReason = await T.api('POST', `${SH}/${shift.id}/close`, { ...P(), body: { cashCounts: counts } })
     expect(noReason.status).toBe(400) // lệch 3.000 nhỏ vẫn bắt lý do
-    expect(noReason.body.message).toMatch(/lý do/)
+    expect(noReason.body.message).toMatch(/thiếu 3\.000đ — bắt buộc ghi lý do/)
     const shortReason = await T.api('POST', `${SH}/${shift.id}/close`, {
       ...P(),
       body: { cashCounts: counts, differenceReason: '  .  ' },
