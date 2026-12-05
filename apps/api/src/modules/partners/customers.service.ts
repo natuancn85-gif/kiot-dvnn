@@ -326,6 +326,33 @@ export class CustomersService {
     }
   }
 
+  private async checkRequired(b: CustomerInput): Promise<void> {
+    const req = await this.settings.get<string[]>('customer_required_fields')
+    if (!Array.isArray(req) || !req.length) return
+    const filled: Record<string, boolean> = {
+      phone: !!b.phone?.trim(),
+      email: !!b.email?.trim(),
+      gender: !!b.gender,
+      birthDate: !!b.birthDate,
+      address: !!b.address?.trim(),
+      group: !!b.groupIds?.length,
+    }
+    const LABEL: Record<string, string> = {
+      phone: 'Điện thoại',
+      email: 'Email',
+      gender: 'Giới tính',
+      birthDate: 'Ngày sinh',
+      address: 'Địa chỉ',
+      group: 'Nhóm khách',
+    }
+    const missing = req.filter((f) => !filled[f]).map((f) => LABEL[f] ?? f)
+    if (missing.length)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Thiếu thông tin bắt buộc khi tạo khách: ${missing.join(', ')}`,
+      )
+  }
+
   /**
    * Chế độ người phụ trách: null = thấy mọi khách; mảng = chỉ khách chưa có người phụ trách hoặc do những người này phụ trách
    * (mình + nhân viên được chọn ở tab "Phân quyền khác"; có quyền mà không chọn ai = Tất cả).
@@ -417,6 +444,8 @@ export class CustomersService {
     o: { bulk?: boolean; id?: string } = {},
   ): Promise<string> {
     this.check(b)
+    // CR-050 bước 5: trường bắt buộc khi tạo khách (thiết lập) — không áp cho nhập file / khách tạm của máy bán offline.
+    if (!o.bulk && !o.id) await this.checkRequired(b)
     const phone = normPhone(b.phone)
     await this.checkPhone(tx, branchId, phone)
     // S19 (CR-015): khách tạm của máy bán offline giữ id = client_uuid máy đã sinh.

@@ -137,6 +137,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   SĐT khách / NCC trả ra qua `maskPage` / `maskPartner` (`partners/phone-mask.ts`).
   Tab "Phân quyền khác": chứng từ / báo cáo theo người làm kiểm bằng `assertOwnDoc` / `seesOtherStaff` (`modules/platform`); khách theo
   người phụ trách `CustomersService.visibleOwners`; nhóm hàng được xem `allowedCategoryIds` (`catalog/product-group-scope.ts`).
+  Thiết lập chọn nhiều: `setOf(...)` trong `SETTING_DEFS` (giá trị mảng); thiết lập mới thêm tên + mục + giải thích vào `META`
+  (`features/platform/SettingsPage.tsx`, kiểu bắt buộc đủ khóa). Đổi giờ chứng từ phải gọi `assertTxnTimeChangeable`.
   Không có màn hình Máy bán hàng: quản lý theo tài khoản (Người dùng → Thiết bị đăng nhập); máy chỉ còn là mã kỹ thuật cho hóa đơn offline.
 - Sổ quỹ chi nhánh (CR-041): tài khoản ngân hàng / ví "Toàn hệ thống" (`all_branches`) tự gắn chi nhánh mới; phân quyền từng tài khoản
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh

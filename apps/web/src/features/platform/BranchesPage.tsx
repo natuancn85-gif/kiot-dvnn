@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BranchDto } from '@kiot/api-client'
+import type { BranchDto, Page, UserDto } from '@kiot/api-client'
 import {
   Button,
   DataTable,
@@ -7,12 +7,48 @@ import {
   Modal,
   PageHeader,
   StatusBadge,
+  Tabs,
   TextField,
   formatDate,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
+
+/** CR-050 bước 5 (như KiotViet): chi tiết chi nhánh có tab Người dùng — ai làm ở chi nhánh này, vai trò gì. */
+function BranchUsers({ branchId }: { branchId: string }) {
+  const [users, setUsers] = useState<UserDto[] | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  useEffect(() => {
+    void api
+      .get<Page<UserDto>>('/api/v1/platform/users', { branchId, limit: '200' })
+      .then((r) => setUsers(r.items))
+      .catch(setErr)
+  }, [branchId])
+  return (
+    <>
+      <ErrorBanner error={err} />
+      <DataTable
+        id="branch-users"
+        rows={users ?? []}
+        rowKey={(u) => u.id}
+        columns={[
+          { key: 'username', title: 'Tên đăng nhập' },
+          { key: 'displayName', title: 'Tên hiển thị' },
+          {
+            key: 'role',
+            title: 'Vai trò ở chi nhánh này',
+            render: (u) =>
+              u.isOwner
+                ? 'Chủ cửa hàng'
+                : (u.branchRoles.find((x) => x.branchId === branchId)?.roleName ?? '—'),
+          },
+          { key: 'status', title: 'Trạng thái', render: (u) => <StatusBadge status={u.status} /> },
+        ]}
+      />
+    </>
+  )
+}
 
 const EMPTY = { code: '', name: '', phone: '', address: '', area: '', ward: '', pickupAddress: '' }
 
@@ -23,6 +59,7 @@ export function BranchesPage() {
   const [edit, setEdit] = useState<BranchDto | 'new' | null>(null)
   const [f, setF] = useState(EMPTY)
   const [lock, setLock] = useState<BranchDto | null>(null)
+  const [tab, setTab] = useState<'info' | 'users'>('info')
   const [lockDate, setLockDate] = useState('')
   const [err, setErr] = useState<unknown>(null)
   const load = () =>
@@ -35,6 +72,7 @@ export function BranchesPage() {
   }, [s.branchId])
   const open = (b: BranchDto | 'new') => {
     setErr(null)
+    setTab('info')
     setEdit(b)
     setF(
       b === 'new'
@@ -144,25 +182,39 @@ export function BranchesPage() {
         }
       >
         <ErrorBanner error={err} />
-        <div className="k-grid2">
-          <TextField
-            label="Mã chi nhánh (2–4 ký tự) *"
-            value={f.code}
-            onChange={(v) => setF({ ...f, code: v.toUpperCase() })}
-            disabled={edit !== 'new'}
-            maxLength={4}
+        {edit && edit !== 'new' && (
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: 'info', label: 'Thông tin' },
+              { key: 'users', label: 'Người dùng' },
+            ]}
           />
-          <TextField label="Tên chi nhánh *" value={f.name} onChange={(v) => setF({ ...f, name: v })} />
-          <TextField label="Điện thoại" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
-          <TextField label="Khu vực" value={f.area} onChange={(v) => setF({ ...f, area: v })} />
-          <TextField label="Phường/Xã" value={f.ward} onChange={(v) => setF({ ...f, ward: v })} />
-          <TextField label="Địa chỉ" value={f.address} onChange={(v) => setF({ ...f, address: v })} />
-          <TextField
-            label="Địa chỉ lấy hàng"
-            value={f.pickupAddress}
-            onChange={(v) => setF({ ...f, pickupAddress: v })}
-          />
-        </div>
+        )}
+        {tab === 'users' && edit && edit !== 'new' ? (
+          <BranchUsers branchId={edit.id} />
+        ) : (
+          <div className="k-grid2">
+            <TextField
+              label="Mã chi nhánh (2–4 ký tự) *"
+              value={f.code}
+              onChange={(v) => setF({ ...f, code: v.toUpperCase() })}
+              disabled={edit !== 'new'}
+              maxLength={4}
+            />
+            <TextField label="Tên chi nhánh *" value={f.name} onChange={(v) => setF({ ...f, name: v })} />
+            <TextField label="Điện thoại" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
+            <TextField label="Khu vực" value={f.area} onChange={(v) => setF({ ...f, area: v })} />
+            <TextField label="Phường/Xã" value={f.ward} onChange={(v) => setF({ ...f, ward: v })} />
+            <TextField label="Địa chỉ" value={f.address} onChange={(v) => setF({ ...f, address: v })} />
+            <TextField
+              label="Địa chỉ lấy hàng"
+              value={f.pickupAddress}
+              onChange={(v) => setF({ ...f, pickupAddress: v })}
+            />
+          </div>
+        )}
       </Modal>
       <Modal
         open={!!lock}

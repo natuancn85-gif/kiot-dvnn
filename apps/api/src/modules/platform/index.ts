@@ -20,6 +20,7 @@ export { PermissionService, type BranchAccess } from './permissions/permission.s
 export { assertOwnDoc, seesOtherStaff } from './permissions/other-staff'
 // Thiết lập, nhật ký, thông báo, sự kiện
 export { SettingsService, type SettingDto } from './settings/settings.service'
+export { assertTxnTimeChangeable } from './settings/txn-time-lock'
 export { AuditService, type AuditInput, type AuditAction, type AuditActor } from './audit/audit.service'
 export { NotificationService, type NotificationRequest } from './notifications/notification.service'
 export { EventBus, type DeliveredEvent, type EventHandler } from './notifications/event-bus'

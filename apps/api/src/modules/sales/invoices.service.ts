@@ -39,6 +39,7 @@ import { PromotionQuery } from '../promotions'
 import {
   AuditService,
   assertOwnDoc,
+  assertTxnTimeChangeable,
   type AuthContext,
   POSTING_ENGINE,
   PermissionService,
@@ -926,6 +927,7 @@ export class InvoicesService implements OnModuleInit {
 
   async create(a: AuthContext, key: string, b: InvoiceInput): Promise<PostResult> {
     const saleTime = this.saleTime(a, b.saleTime)
+    if (saleTime) await assertTxnTimeChangeable(this.settings, 'HD')
     const bodyHash = this.bodyHash(b)
     const done = await this.prior(key, bodyHash)
     if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done

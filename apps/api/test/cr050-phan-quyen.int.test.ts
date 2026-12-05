@@ -334,4 +334,40 @@ describe('CR-050 bước 4 — Phân quyền khác', () => {
       body: [{ scope: 'SYSTEM', key: 'product_group_scope_enabled', value: false }],
     })
   })
+
+  it('bước 5 — thiết lập chọn nhiều: khóa đổi giờ theo loại chứng từ, trường bắt buộc khi tạo khách', async () => {
+    const put = (key: string, value: unknown) =>
+      T.api('PUT', '/api/v1/platform/settings', { ...A(), body: [{ scope: 'SYSTEM', key, value }] })
+    expect((await put('txn_time_locked_doc_types', ['HD', 'ZZ'])).status).toBe(400)
+    expect((await put('txn_time_locked_doc_types', ['HD'])).status).toBe(200)
+    try {
+      const pv = await T.api('POST', '/api/v1/platform/txn-time/preview', {
+        ...A(),
+        body: { docType: 'HD', docId: inv, newTime: new Date(Date.now() - 3600_000).toISOString() },
+      })
+      expect(pv.body.code).toBe('VALIDATION_FAILED')
+      expect(pv.body.message).toContain('hóa đơn')
+      const sell = await cmd('POST', '/api/v1/sales/invoices', A(), {
+        lines: [{ productId: prod, qty: '1' }],
+        payments: [{ method: 'CASH', amount: '10000' }],
+        saleTime: new Date(Date.now() - 2 * 3600_000).toISOString(),
+      })
+      expect(sell.body.code).toBe('VALIDATION_FAILED')
+    } finally {
+      await put('txn_time_locked_doc_types', [])
+    }
+    expect((await put('customer_required_fields', ['phone', 'address'])).status).toBe(200)
+    try {
+      const bad = await T.api('POST', '/api/v1/partners/customers', { ...A(), body: { name: 'Khách thiếu' } })
+      expect(bad.body.code).toBe('VALIDATION_FAILED')
+      expect(bad.body.message).toContain('Điện thoại, Địa chỉ')
+      const ok = await T.api('POST', '/api/v1/partners/customers', {
+        ...A(),
+        body: { name: 'Khách đủ', phone: '0911222333', address: 'Số 1' },
+      })
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201)
+    } finally {
+      await put('customer_required_fields', [])
+    }
+  })
 })
