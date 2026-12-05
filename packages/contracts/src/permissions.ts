@@ -844,6 +844,7 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
           {
             key: 'print_template',
             label: 'Mẫu in',
+            flat: true,
             cols: { update: [['platform.print_template.update', 'Mẫu in (tạo, sửa, khôi phục mẫu gốc)']] },
           },
           {

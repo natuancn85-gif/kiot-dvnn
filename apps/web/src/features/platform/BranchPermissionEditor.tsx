@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react'
 import type { BranchDto, RoleDto } from '@kiot/api-client'
 import { boDau } from '@kiot/domain-core'
-import { Button, Checkbox, ErrorBanner, Modal, SelectField, TextField, useToast } from '@kiot/ui'
+import { Button, Checkbox, ErrorBanner, Modal, SelectField, Tabs, TextField, useToast } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { PermissionTree } from './PermissionTree'
@@ -61,6 +61,7 @@ export function BranchPermissionEditor({
   const [copyTo, setCopyTo] = useState<Set<string> | null>(null)
   const [updateRole, setUpdateRole] = useState(false)
   const [err, setErr] = useState<unknown>(null)
+  const [tab, setTab] = useState<'main' | 'other'>('main')
   const curId = cur || branches[0]?.id || ''
   const row = rows.find((r) => r.branchId === curId)
   const role = row ? roles.find((r) => r.id === row.roleId) : undefined
@@ -157,12 +158,24 @@ export function BranchPermissionEditor({
           </div>
         )}
         {row ? (
-          <PermissionTree
-            value={effective}
-            base={new Set(role?.permissions ?? [])}
-            disabled={disabled}
-            onChange={(v) => put({ ...row, overrides: toOverrides(role, v) })}
-          />
+          <>
+            {/* CR-050: như KiotViet — tab Phân quyền (ma trận) / Phân quyền khác. */}
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { key: 'main', label: 'Phân quyền' },
+                { key: 'other', label: 'Phân quyền khác' },
+              ]}
+            />
+            <PermissionTree
+              tab={tab}
+              value={effective}
+              base={new Set(role?.permissions ?? [])}
+              disabled={disabled}
+              onChange={(v) => put({ ...row, overrides: toOverrides(role, v) })}
+            />
+          </>
         ) : (
           <p className="k-muted">
             Chọn vai trò để cho người này làm việc ở chi nhánh này, rồi tích thêm / bỏ từng quyền nếu cần.

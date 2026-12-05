@@ -80,13 +80,27 @@ export interface RoleDto {
   permissions: string[]
   userCount: number
 }
+/** 1 ô quyền trong ma trận (CR-050): `label` = câu đầy đủ, `short` = chữ trong ô, `column` = cột Xem / Tạo / … */
+export interface PermissionNode {
+  key: string
+  label: string
+  short: string
+  column: 'view' | 'create' | 'update' | 'delete' | 'other'
+  ownerOnly: boolean
+}
+/** 1 dòng của ma trận quyền (như KiotViet): mục lớn → thẻ (`card`) → nhóm. Mục `other_tab` = tab "Phân quyền khác". */
 export interface PermissionGroup {
   group: string
   label: string
-  /** Mục lớn của cây quyền (CR-040): system, catalog, transaction… */
   section: string
   sectionLabel: string
-  permissions: { key: string; label: string; ownerOnly: boolean }[]
+  card: string
+  hint?: string
+  /** Tên cột thứ 4: "Xóa" hoặc "Hủy". */
+  deleteLabel: string
+  /** Nhóm 1 dòng không chia cột (vd. Tổng quan, Thiết lập). */
+  flat: boolean
+  permissions: PermissionNode[]
 }
 export interface BranchDto {
   id: string

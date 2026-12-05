@@ -1,63 +1,115 @@
-/* CR-040: cây quyền theo mục lớn + phân quyền theo chi nhánh (như KiotViet). */
+/* CR-040 / CR-050: ma trận quyền như màn hình "Sửa phân quyền" của KiotViet + phân quyền theo chi nhánh. */
 .w-perm__bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 0.75rem;
+}
+.w-perm__bar input {
+  width: 18rem;
 }
 .w-perm__sections {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0.5rem;
+}
+.w-perm__section {
+  border: 1px solid var(--k-border);
+  border-radius: 0.625rem;
+  background: var(--k-surface, #fff);
 }
 .w-perm__section-head {
-  font-weight: 700;
-  color: var(--k-primary);
-  border-bottom: 1px solid var(--k-border);
-  padding-bottom: 4px;
-  margin-bottom: 6px;
-}
-.w-perm__groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 2px 18px;
-}
-.w-perm__group-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  font-weight: 600;
+  font-size: 14px;
+}
+.w-perm__section-head:has(+ .w-perm__card) {
+  border-bottom: 1px solid var(--k-border);
 }
 .w-perm__caret {
   border: none;
   background: none;
   cursor: pointer;
-  width: 18px;
+  width: 1.25rem;
   padding: 0;
   color: var(--k-muted, #667085);
   font: inherit;
 }
 .w-perm__count {
   font-size: 12px;
+  font-weight: 400;
   color: var(--k-muted, #667085);
 }
 .w-perm__tag {
   font-size: 11px;
-  border-radius: 6px;
-  padding: 0 6px;
+  font-weight: 400;
+  border-radius: 0.375rem;
+  padding: 0 0.375rem;
+  margin-left: 0.25rem;
   background: #fff4e5;
   color: #b54708;
 }
-.w-perm__items {
+.w-perm__card {
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+.w-perm__card-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--k-primary);
+  margin: 0.25rem 0 0.375rem;
+}
+.w-perm__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.w-perm__table th,
+.w-perm__table td {
+  border: 1px solid var(--k-border);
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+  text-align: left;
+}
+.w-perm__table thead th {
+  background: var(--k-bg-soft, #f6f8fb);
+  font-weight: 600;
+}
+.w-perm__gcol {
+  width: 22%;
+}
+.w-perm__hint {
+  font-size: 12px;
+  color: var(--k-muted, #667085);
+  padding-left: 1.5rem;
+}
+.w-perm__cell,
+.w-perm__flat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 2px 0 6px 40px;
+  gap: 0.125rem;
+}
+.w-perm__flat {
+  display: table-cell;
+}
+.w-perm__flat .w-perm__item {
+  display: inline-block;
+  margin-right: 1rem;
 }
 .w-perm__item.is-diff {
   color: #b54708;
   font-weight: 600;
+}
+.w-perm--other {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
 }
 .w-bperm {
   display: grid;
