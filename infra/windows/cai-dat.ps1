@@ -276,17 +276,17 @@ CaiWinSW $DV_CONG 'Kiot DVNN - Cong vao' 'Cong vao trang quan ly / man hinh ban 
 } @($DV_APP)
 KhoaThuMuc $dv
 
-Start-Service $DV_APP
-Start-Service $DV_CONG
-$ok = $false
-for ($i = 0; $i -lt 90; $i++) {
-  try {
-    $r = Invoke-WebRequest -Uri "http://127.0.0.1:$($ch.congQuanLy)/health" -UseBasicParsing -TimeoutSec 3
-    if ($r.StatusCode -eq 200) { $ok = $true; break }
-  } catch { }
-  Start-Sleep -Seconds 1
+function ChoHealth([string]$url, [int]$giay) {
+  for ($i = 0; $i -lt $giay; $i++) {
+    try { if ((Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) { return $true } } catch { }
+    Start-Sleep -Seconds 1
+  }
+  return $false
 }
-if (-not $ok) { Loi "Máy chủ app chưa chạy. Xem nhật ký trong $nhatKy\$DV_APP.err.log" }
+Start-Service $DV_APP
+if (-not (ChoHealth "http://127.0.0.1:$CONG_APP/health" 90)) { Loi "Máy chủ app chưa chạy. Xem nhật ký $nhatKy\$DV_APP.err.log" }
+Start-Service $DV_CONG
+if (-not (ChoHealth "http://127.0.0.1:$($ch.congQuanLy)/health" 30)) { Loi "Cổng vào chưa chạy. Xem nhật ký $nhatKy\caddy.log" }
 
 # ---------------------------------------------------------------------------------------------------------------
 Buoc 'Thiết lập Windows cho máy chủ cửa hàng'

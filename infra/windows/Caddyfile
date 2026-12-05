@@ -2,6 +2,8 @@
 # Giống infra/web/Caddyfile: cổng mạng nội bộ xóa CF-Connecting-IP; cổng đường hầm Cloudflare chỉ nghe 127.0.0.1.
 {
 	admin 127.0.0.1:2019
+	# Chỉ HTTP (HTTPS do Cloudflare lo) — không mở cổng 80/443, không cài chứng chỉ gốc vào Windows.
+	auto_https off
 	log {
 		output file {$KIOT_DULIEU}/nhat-ky/caddy.log {
 			roll_size 10MiB
@@ -57,19 +59,19 @@
 }
 
 # Trang quản lý / màn hình bán hàng — trong mạng nội bộ cửa hàng
-:{$CONG_QUAN_LY:8080} {
+http://:{$CONG_QUAN_LY:8080} {
 	request_header -Cf-Connecting-Ip
 	import quanly
 }
-:{$CONG_BAN_HANG:8081} {
+http://:{$CONG_BAN_HANG:8081} {
 	request_header -Cf-Connecting-Ip
 	import banhang
 }
 
 # Qua đường hầm Cloudflare (cloudflared chạy cùng máy) — chỉ nghe trong máy
-127.0.0.1:8180 {
+http://127.0.0.1:8180 {
 	import quanly
 }
-127.0.0.1:8181 {
+http://127.0.0.1:8181 {
 	import banhang
 }
