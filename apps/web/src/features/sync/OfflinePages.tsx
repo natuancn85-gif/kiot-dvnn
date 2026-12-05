@@ -3,8 +3,9 @@
  * (giá đổi, sửa giá không quyền, vượt hạn mức nợ, nghi sai giờ máy, gộp khách tạm…) và "Hóa đơn offline lỗi"
  * (dữ liệu hỏng — máy chủ không ghi sổ, quản lý xử lý tay).
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Page } from '@kiot/api-client'
+import { chunkOfflineBackup, parseOfflineBackup } from '@kiot/domain-core'
 import {
   Badge,
   Button,
@@ -222,6 +223,70 @@ export function NegativeAlertsPage() {
   )
 }
 
+interface RescueResult {
+  code: string
+  status: 'ACCEPTED' | 'DUPLICATE' | 'ERROR'
+}
+
+/**
+ * TM1: nhập file dự phòng hóa đơn chờ gửi của máy bán hỏng / bị xóa dữ liệu (máy bán › Hóa đơn offline › Lưu file dự phòng).
+ * Máy chủ nhận như chính máy đó gửi — hóa đơn đã lên rồi thì bỏ qua (trùng), không ghi 2 lần.
+ */
+function RescueButton({ onDone }: { onDone: () => Promise<void> }) {
+  const toast = useToast()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (f: File) => {
+    setBusy(true)
+    try {
+      const b = parseOfflineBackup(await f.text())
+      if (!b.items.length) return toast.success('File không có hóa đơn chờ gửi')
+      const n = { ACCEPTED: 0, DUPLICATE: 0, ERROR: 0 }
+      for (const items of chunkOfflineBackup(b.items)) {
+        const r = await api.post<RescueResult[]>('/api/v1/sync/offline-invoices/rescue', {
+          deviceId: b.deviceId,
+          items,
+        })
+        for (const x of r) n[x.status]++
+      }
+      const missing = b.items.length - n.ACCEPTED - n.DUPLICATE - n.ERROR
+      toast.success(
+        `Máy ${b.deviceCode}: nhận mới ${n.ACCEPTED}, đã có sẵn ${n.DUPLICATE}` +
+          (n.ERROR ? `, lỗi ${n.ERROR} (xem "Hóa đơn offline lỗi")` : '') +
+          (missing > 0 ? `, ${missing} hóa đơn máy chủ đang bận — nhập lại file sau ít phút` : ''),
+      )
+      await onDone()
+    } catch (e) {
+      toast.error(e)
+    } finally {
+      setBusy(false)
+      if (input.current) input.current.value = ''
+    }
+  }
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        aria-label="File dự phòng hóa đơn"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) void run(f)
+        }}
+      />
+      <Button
+        disabled={busy}
+        onClick={() => input.current?.click()}
+        title="Hóa đơn chờ gửi lưu ra file từ máy bán hỏng / mất mạng lâu"
+      >
+        {busy ? 'Đang nhập…' : 'Nhập file dự phòng'}
+      </Button>
+    </>
+  )
+}
+
 export function OfflineIssuesPage({ errors }: { errors?: boolean }) {
   const s = useSession()
   const toast = useToast()
@@ -273,6 +338,7 @@ export function OfflineIssuesPage({ errors }: { errors?: boolean }) {
               <option value="RESOLVED">Đã xử lý</option>
               <option value="">Tất cả</option>
             </select>
+            <RescueButton onDone={page.reload} />
           </>
         }
         columns={[

@@ -48,6 +48,9 @@ class OfflineBatchBody {
   @IsObject({ each: true })
   items!: OfflineInvoiceDto[]
 }
+class OfflineRescueBody extends OfflineBatchBody {
+  @ApiProperty({ description: 'Máy bán ghi trong file dự phòng' }) @IsUuidStr() deviceId!: string
+}
 const ISSUE_KINDS = ['ERROR', 'REVIEW', 'CLOCK_SUSPECT', 'CUSTOMER_MERGED'] as const
 class IssuesQuery {
   @ApiPropertyOptional({ enum: ISSUE_KINDS }) @IsOptional() @IsIn(ISSUE_KINDS) kind?: string
@@ -98,6 +101,14 @@ export class SyncController {
   @HttpCode(200)
   receive(@CurrentAuth() a: AuthContext, @Body() b: OfflineBatchBody) {
     return this.offline.receive(a, b.items)
+  }
+
+  /** TM1: nhập file dự phòng hóa đơn chờ gửi của máy bán hỏng / bị xóa dữ liệu (trang quản lý › Hóa đơn offline). */
+  @Post('offline-invoices/rescue')
+  @RequirePermission('sync.offline_issue.manage')
+  @HttpCode(200)
+  rescue(@CurrentAuth() a: AuthContext, @Body() b: OfflineRescueBody) {
+    return this.offline.rescue(a, b.deviceId, b.items)
   }
 
   @Get('offline-issues')

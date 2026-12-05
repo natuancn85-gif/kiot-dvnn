@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common'
 import { DbModule } from './db.module'
+import { ClockCheckService } from './health/clock-check'
 import { HealthController } from './health/health.controller'
 import { AccountingModule } from './modules/accounting'
 import { CashbookModule } from './modules/cashbook'
@@ -31,5 +32,6 @@ import { SyncModule } from './modules/sync'
     HrModule,
   ],
   controllers: [HealthController],
+  providers: [ClockCheckService],
 })
 export class AppModule {}

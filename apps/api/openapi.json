@@ -14368,6 +14368,45 @@
         ]
       }
     },
+    "/api/v1/sync/offline-invoices/rescue": {
+      "post": {
+        "operationId": "SyncController_rescue",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfflineRescueBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sync"
+        ]
+      }
+    },
     "/api/v1/sync/offline-issues": {
       "get": {
         "operationId": "SyncController_issues",
@@ -20964,6 +21003,26 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "OfflineRescueBody": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "Theo deviceSeq tăng dần; ≤ 50 hóa đơn / lần. Kiểm từng hóa đơn — hóa đơn hỏng không chặn hóa đơn sau.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineInvoiceDto"
+            }
+          },
+          "deviceId": {
+            "type": "string",
+            "description": "Máy bán ghi trong file dự phòng"
+          }
+        },
+        "required": [
+          "items",
+          "deviceId"
         ]
       },
       "OfflineIssueResolveBody": {

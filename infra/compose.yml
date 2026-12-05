@@ -24,6 +24,9 @@ x-app: &app
     CORS_ORIGINS: ${CORS_ORIGINS:-}
     API_DOCS: ${API_DOCS:-0}
     TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
+    # TM1: kiểm giờ máy chủ với Internet mỗi giờ (0 = tắt khi máy không có Internet); nguồn giờ cách nhau dấu phẩy.
+    CLOCK_CHECK: ${CLOCK_CHECK:-1}
+    CLOCK_CHECK_URLS: ${CLOCK_CHECK_URLS:-}
     # Ảnh hàng tải lên (Gói 1) — ổ "anh" dùng chung cho api-a / api-b.
     ANH_DIR: /data/anh
     # Bản API phục vụ yêu cầu: không chạy việc nền (việc nền ở dịch vụ "viec-nen", đúng 1 bản)
