@@ -312,6 +312,12 @@ describe('CR-050 bước 4 — Phân quyền khác', () => {
       body: { categoryIds: [other] },
     })
     expect(put.status).toBe(200)
+    // Chưa bật thiết lập "Phân quyền theo nhóm hàng" → chưa giới hạn.
+    expect((await list()).body.items.map((p: any) => p.id)).toContain(prod)
+    await T.api('PUT', '/api/v1/platform/settings', {
+      ...A(),
+      body: [{ scope: 'SYSTEM', key: 'product_group_scope_enabled', value: true }],
+    })
     expect((await list()).body.items.map((p: any) => p.id)).not.toContain(prod)
     expect(
       (await T.api('GET', '/api/v1/catalog/products', U)).body.items.map((p: any) => p.id),
@@ -323,5 +329,9 @@ describe('CR-050 bước 4 — Phân quyền khác', () => {
       body: { categoryIds: [cat] },
     })
     expect((await T.api('GET', '/api/v1/catalog/lookup?code=CR050SP', U)).body.item.id).toBe(prod)
+    await T.api('PUT', '/api/v1/platform/settings', {
+      ...A(),
+      body: [{ scope: 'SYSTEM', key: 'product_group_scope_enabled', value: false }],
+    })
   })
 })

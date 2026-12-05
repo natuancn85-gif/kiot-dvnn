@@ -69,7 +69,8 @@ export function OtherScopes({
         <div>
           <b>Nhóm hàng được xem</b>
           <div className="k-muted">
-            Chỉ thấy, tìm và bán hàng thuộc các nhóm này (gồm nhóm con). Không chọn = Tất cả nhóm hàng.
+            Dùng khi bật thiết lập “Phân quyền theo nhóm hàng”: chỉ thấy, tìm và bán hàng thuộc các nhóm này
+            (gồm nhóm con). Không chọn = Tất cả nhóm hàng.
           </div>
         </div>
         <fieldset disabled={disabled} className="w-perm__scope-input">
