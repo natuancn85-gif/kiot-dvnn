@@ -172,6 +172,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
   `checkDraftVersion` sau khi khóa dòng phiếu.
 
+- Bản Windows (TM2 — CR-052): máy chủ 1 máy không Docker (`infra/windows/`): API chạy không Redis (`OUTBOX_WORKER=1` không `REDIS_URL` →
+  `DirectOutboxSink`), cửa hàng mới tạo bằng `khoi-tao` (db-schema). Biến môi trường mới cho API → thêm cả vào `cai-dat.ps1` (dịch vụ
+  `KiotDVNN-MayChu`). Thư viện ngoài có phần biên dịch theo hệ điều hành → thêm bản `win32-x64` trong `dong-goi.sh`. Lệnh CLI gói chung
+  (migrate, seed…) chỉ tự chạy khi đúng tên file được gọi — không kiểm `import.meta.url` / `argv` ở mức module.
+
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).

@@ -45,7 +45,13 @@ export async function migrate(databaseUrl: string, log: (m: string) => void = ()
   return applied
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Chạy trực tiếp file này (không phải khi bị import). Kiểm cả tên file: bản Windows gói nhiều module vào 1 file (TM2) —
+// import.meta.url của mọi module trong gói đều trùng file đang chạy.
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === process.argv[1] &&
+  /(^|[\\/])migrate\.(ts|js|mjs)$/.test(process.argv[1])
+) {
   const url = process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/kiot'
   migrate(url, console.log)
     .then((a) => console.log(a.length ? `Đã chạy ${a.length} migration` : 'Không có migration mới'))
