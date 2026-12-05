@@ -119,7 +119,7 @@ function ReturnDetailModal({
                 <tr key={l.id}>
                   <td>{l.productCode}</td>
                   <td>
-                    {l.productName} <span className="k-muted">({l.unitName})</span>
+                    {l.productName} {l.unitName && <span className="k-muted">({l.unitName})</span>}
                     {l.serials?.length ? (
                       <div className="k-muted" data-serials style={{ fontSize: 12 }}>
                         Serial/IMEI: {l.serials.join(', ')}
@@ -615,7 +615,7 @@ export function ReturnEditorPage() {
               <tr key={l.invoiceLineId}>
                 <td>{l.code}</td>
                 <td>
-                  {l.name} <span className="k-muted">({l.unitName})</span>
+                  {l.name} {l.unitName && <span className="k-muted">({l.unitName})</span>}
                 </td>
                 <td className="k-num">{formatQty(l.qty)}</td>
                 <td className="k-num">{formatQty(l.remaining)}</td>

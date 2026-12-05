@@ -316,7 +316,7 @@ function OrderEditor({
               <tr key={l.productId}>
                 <td style={{ whiteSpace: 'nowrap' }}>{l.code}</td>
                 <td>
-                  {l.name} <span className="k-muted">({l.unitName})</span>
+                  {l.name} {l.unitName && <span className="k-muted">({l.unitName})</span>}
                 </td>
                 <td className="k-num" style={{ width: 100 }}>
                   <QtyInput aria-label={`SL ${l.code}`} value={l.qty} onChange={(v) => set({ qty: v })} />
@@ -516,7 +516,7 @@ function OrderDetailModal({
                 <tr key={l.id}>
                   <td>{l.code}</td>
                   <td>
-                    {l.name} <span className="k-muted">({l.unitName})</span>
+                    {l.name} {l.unitName && <span className="k-muted">({l.unitName})</span>}
                     {l.promotionId && <Badge tone="success">KM</Badge>}
                   </td>
                   <td className="k-num">{formatQty(l.qty)}</td>

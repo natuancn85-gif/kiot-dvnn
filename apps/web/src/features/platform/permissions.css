@@ -26,7 +26,7 @@
   min-height: 2.5rem;
   padding: 0 0.75rem;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 1rem;
 }
 .w-perm__section-head:has(+ .w-perm__card) {
   border-bottom: 1px solid var(--k-border);
@@ -41,12 +41,12 @@
   font: inherit;
 }
 .w-perm__count {
-  font-size: 12px;
+  font-size: 0.857rem;
   font-weight: 400;
   color: var(--k-muted, #667085);
 }
 .w-perm__tag {
-  font-size: 11px;
+  font-size: 0.786rem;
   font-weight: 400;
   border-radius: 0.375rem;
   padding: 0 0.375rem;
@@ -59,7 +59,7 @@
 }
 .w-perm__card-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 0.929rem;
   color: var(--k-primary);
   margin: 0.25rem 0 0.375rem;
 }
@@ -67,7 +67,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 13px;
+  font-size: 0.929rem;
 }
 .w-perm__table th,
 .w-perm__table td {
@@ -84,7 +84,7 @@
   width: 22%;
 }
 .w-perm__hint {
-  font-size: 12px;
+  font-size: 0.857rem;
   color: var(--k-muted, #667085);
   padding-left: 1.5rem;
 }
@@ -113,19 +113,19 @@
 }
 .w-bperm {
   display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 14px;
-  min-height: 420px;
+  grid-template-columns: 17.143rem 1fr;
+  gap: 1rem;
+  min-height: 30rem;
 }
 .w-bperm__branches {
   border: 1px solid var(--k-border);
-  border-radius: 10px;
+  border-radius: 0.714rem;
   overflow: auto;
-  max-height: 560px;
+  max-height: 40rem;
 }
 .w-bperm__branches input {
-  width: calc(100% - 16px);
-  margin: 8px;
+  width: calc(100% - 1.143rem);
+  margin: 0.571rem;
 }
 .w-bperm__branch {
   display: flex;
@@ -135,7 +135,7 @@
   border: none;
   border-top: 1px solid var(--k-border);
   background: none;
-  padding: 8px 10px;
+  padding: 0.571rem 0.714rem;
   cursor: pointer;
   font: inherit;
 }
@@ -151,18 +151,18 @@
 .w-bperm__head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.571rem;
   align-items: flex-end;
-  margin-bottom: 8px;
+  margin-bottom: 0.571rem;
 }
 .w-bperm__note {
   background: #fff4e5;
   color: #7a2e0e;
-  border-radius: 8px;
-  padding: 6px 10px;
-  margin-bottom: 8px;
+  border-radius: 0.571rem;
+  padding: 0.429rem 0.714rem;
+  margin-bottom: 0.571rem;
   display: flex;
-  gap: 8px;
+  gap: 0.571rem;
   align-items: center;
   flex-wrap: wrap;
 }
