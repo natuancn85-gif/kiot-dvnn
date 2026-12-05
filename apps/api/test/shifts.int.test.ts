@@ -207,11 +207,11 @@ describe('S16 — ca làm việc', () => {
     await check()
   })
 
-  it('kết ca: chênh lệch vượt ngưỡng phải ghi lý do; đếm mệnh giá; phiếu KC không mở lại', async () => {
+  it('kết ca: lệch bao nhiêu cũng phải ghi lý do (≥ 5 ký tự); đếm mệnh giá; phiếu KC không mở lại', async () => {
     const counts = [
       { denomination: 500000, count: 1 },
       { denomination: 10000, count: 1 },
-    ] // 510.000 → thiếu 3.000 (≤ 50.000 → không bắt lý do)
+    ] // 510.000 → thiếu 3.000 — dưới ngưỡng 50.000 vẫn phải giải trình (chủ dự án 05/12)
     const bad = await T.api('POST', `${SH}/${shift.id}/close`, {
       ...P(),
       body: { cashCounts: counts, actualCash: '400000' },
@@ -220,9 +220,17 @@ describe('S16 — ca làm việc', () => {
     const far = await T.api('POST', `${SH}/${shift.id}/close`, { ...P(), body: { actualCash: '400000' } })
     expect(far.status).toBe(400)
     expect(far.body.message).toMatch(/lý do/)
+    const noReason = await T.api('POST', `${SH}/${shift.id}/close`, { ...P(), body: { cashCounts: counts } })
+    expect(noReason.status).toBe(400) // lệch 3.000 nhỏ vẫn bắt lý do
+    expect(noReason.body.message).toMatch(/lý do/)
+    const shortReason = await T.api('POST', `${SH}/${shift.id}/close`, {
+      ...P(),
+      body: { cashCounts: counts, differenceReason: '  .  ' },
+    })
+    expect(shortReason.status).toBe(400) // ghi cho có → chặn
     const r = await T.api('POST', `${SH}/${shift.id}/close`, {
       ...P(),
-      body: { cashCounts: counts, note: 'Bàn giao' },
+      body: { cashCounts: counts, note: 'Bàn giao', differenceReason: 'Thối nhầm 3.000 cho khách' },
     })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
     expect(r.body).toMatchObject({
@@ -230,6 +238,7 @@ describe('S16 — ca làm việc', () => {
       expectedCash: '513000',
       actualCash: '510000',
       difference: '-3000',
+      differenceReason: 'Thối nhầm 3.000 cho khách',
       cashCounts: [
         { denomination: 500000, count: 1 },
         { denomination: 10000, count: 1 },

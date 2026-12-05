@@ -928,7 +928,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `product_group_scope_enabled` | SYSTEM | false | |
 | `owner_manager_mode` (quản lý theo người phụ trách) | SYSTEM | false | |
 | `transfer_overdue_days` | SYSTEM | 3 | 03 B5 |
-| `shift_diff_threshold` | SYSTEM | 50000 | 04 C5 |
+| `shift_diff_threshold` | SYSTEM | 50000 | 04 C5 — vượt ngưỡng → quản lý xác nhận; lệch ≠ 0 luôn phải ghi lý do (CR-055) |
 | `period_lock_monthly` | SYSTEM | true | |
 | `loyalty_enabled` | SYSTEM | false | Gói 3 (CR-021): tích điểm cho khách có hồ sơ |
 | `loyalty_earn_amount` | SYSTEM | 100000 | số đồng khách trả cho hàng tích điểm = 1 điểm (≥ 1.000) |

@@ -114,3 +114,6 @@ export function validateSettingValue(key: SettingKey, value: unknown): string | 
         : `${key}: danh sách chỉ gồm ${k.values.join(', ')}`
   }
 }
+
+/** Kết ca: tiền két lệch (khác 0) phải ghi lý do ít nhất bấy nhiêu ký tự (chủ dự án 05/12/2026) — máy bán và máy chủ dùng chung. */
+export const SHIFT_REASON_MIN = 5

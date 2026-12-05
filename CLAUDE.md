@@ -82,6 +82,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   hoặc `POST /auth/pos-session` (sau đăng nhập / đổi chi nhánh); máy tìm theo `installId` (localStorage `kiot.pos.installId`), chưa có → tự tạo M….
   Đổi chi nhánh = cùng máy chuyển `branch_id`, phiên mới, phiên cũ đóng; còn hóa đơn offline chờ gửi → gửi xong mới đổi. Vé `typ: 'handoff'` không dùng làm token.
 - Ca làm việc (từ G2–G4 — CR-018): `shift_required` mặc định tắt (chủ dự án 03/12); máy bán chỉ hiện nút ca khi chi nhánh bật hoặc đang có ca mở.
+  Kết ca lệch tiền (≠ 0) bắt buộc lý do ≥ `SHIFT_REASON_MIN` ký tự (CR-055); `shift_diff_threshold` chỉ còn đánh dấu ca cần quản lý xác nhận.
   Test cần ca thì tự bật thiết lập. Giờ bán chọn tay: `InvoicesService.create` ghi sổ rồi `engine.changeTxnTime` (không tự đặt `txn_time`).
 - Khuyến mại (từ Gói 2 — CR-020): chỉ tính bằng `applyPromotions` (domain-core) ở cả máy bán và máy chủ; khuyến mại = giảm giá dòng / hóa đơn /
   dòng tặng giảm 100% mang `promotionId`, rồi `computeInvoice` như thường. Máy chủ bỏ hiệu lực khuyến mại gửi lên và áp lại (online); hóa đơn offline giữ

@@ -3,6 +3,7 @@
  * chênh lệch, lý do khi vượt ngưỡng) → in phiếu bàn giao ca. Chi nhánh bắt kết ca → chưa mở ca thì không bán được.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { SHIFT_REASON_MIN } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { Button, ErrorBanner, Modal, MoneyInput, formatDateTime, formatMoney, useToast } from '@kiot/ui'
 import { api } from './api'
@@ -171,7 +172,9 @@ export function CloseShiftDialog({
   const hasCounts = Object.values(counts).some((v) => v && v !== '0')
   const actualCash = hasCounts ? counted : actual
   const diff = actualCash === '' ? null : toD(actualCash).minus(live.expectedCash)
-  const needReason = !!diff && diff.abs().gt(live.diffThreshold)
+  // Lệch bao nhiêu cũng phải giải trình (chủ dự án 05/12) — máy chủ kiểm lại cùng quy tắc.
+  const needReason = !!diff && !diff.isZero()
+  const reasonShort = needReason && reason.trim().length < SHIFT_REASON_MIN
   return (
     <Modal
       open
@@ -184,7 +187,7 @@ export function CloseShiftDialog({
           <Button onClick={onClose}>Bỏ qua</Button>
           <Button
             variant="primary"
-            disabled={busy || actualCash === '' || (needReason && !reason.trim())}
+            disabled={busy || actualCash === '' || reasonShort}
             onClick={async () => {
               setBusy(true)
               setErr(null)
@@ -312,13 +315,15 @@ export function CloseShiftDialog({
           )}
           {needReason && (
             <div className="k-field">
-              <label htmlFor="diff-reason">Lý do chênh lệch (vượt {formatMoney(live.diffThreshold)})</label>
+              <label htmlFor="diff-reason">Lý do chênh lệch (bắt buộc)</label>
               <input
                 id="diff-reason"
                 className="k-input"
+                placeholder="Vd. thối nhầm cho khách, quên ghi phiếu chi…"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
+              {reasonShort && <small className="k-muted">Ghi ít nhất {SHIFT_REASON_MIN} ký tự</small>}
             </div>
           )}
           <div className="k-field">

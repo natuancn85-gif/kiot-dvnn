@@ -373,11 +373,19 @@ test('kết ca (S16): tiền mặt dự kiến = đầu ca + thu − chi; nhập
   const actual = BigInt(sum.expectedCash) - 1000n
   await dlg.getByLabel('Tiền mặt thực tế').fill(actual.toString())
   await expect(dlg.getByTestId('difference')).toHaveText('-1.000')
+  // Lệch bao nhiêu cũng phải giải trình (chủ dự án 05/12): chưa ghi lý do → nút kết ca khóa
+  await expect(dlg.getByRole('button', { name: 'Kết ca và in phiếu' })).toBeDisabled()
+  await dlg.getByLabel('Lý do chênh lệch (bắt buộc)').fill('Thối nhầm 1.000')
   await dlg.getByRole('button', { name: 'Kết ca và in phiếu' }).click()
   await expect(page.getByText(`Đã kết ca ${sum.code}`)).toBeVisible()
 
   const closed = await call('GET', `/api/v1/sales/shifts/${open.id}/summary`)
-  expect(closed).toMatchObject({ status: 'CLOSED', actualCash: actual.toString(), difference: '-1000' })
+  expect(closed).toMatchObject({
+    status: 'CLOSED',
+    actualCash: actual.toString(),
+    difference: '-1000',
+    differenceReason: 'Thối nhầm 1.000',
+  })
   await expect
     .poll(async () =>
       (await page.evaluate(() => (window as unknown as { __printed: string[] }).__printed)).join('\n'),

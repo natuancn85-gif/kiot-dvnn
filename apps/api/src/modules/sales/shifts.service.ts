@@ -10,7 +10,7 @@
  * - Quyền hủy của thu ngân (CancelPolicyProvider): chứng từ của mình trong CA ĐANG MỞ (thay luật tạm "cùng ngày" của S05).
  */
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
-import { DomainError, type ErrorCode } from '@kiot/contracts'
+import { DomainError, SHIFT_REASON_MIN, type ErrorCode } from '@kiot/contracts'
 import { type Decimal, D, money, toD } from '@kiot/domain-core'
 import {
   CashQuery,
@@ -78,7 +78,7 @@ export interface ShiftDto {
   cancelledAfterClose: ShiftDocNote[]
   /** Hóa đơn offline thuộc giờ của ca nhưng về máy chủ sau khi đóng ca (S19) — không cộng vào số đã chốt. */
   arrivedAfterClose: ShiftDocNote[]
-  /** Chênh lệch vượt ngưỡng thiết lập shift_diff_threshold → cần ghi lý do + quản lý xác nhận. */
+  /** Chênh lệch vượt ngưỡng thiết lập shift_diff_threshold → quản lý xác nhận (lệch bất kỳ đã phải ghi lý do). */
   diffThreshold: string
 }
 
@@ -322,11 +322,15 @@ export class ShiftsService implements OnModuleInit {
       const live = await this.load(tx, id)
       const expected = toD(live.expectedCash)
       const diff = actual.minus(expected)
-      const threshold = toD(live.diffThreshold)
-      if (diff.abs().gt(threshold) && !b.differenceReason?.trim())
-        fail('VALIDATION_FAILED', `Chênh lệch vượt ${threshold.toString()}đ — bắt buộc ghi lý do`, {
-          difference: diff.toString(),
-        })
+      // Chủ dự án 05/12: lệch bao nhiêu cũng phải giải trình (ngưỡng chỉ còn dùng để quản lý xác nhận).
+      if (!diff.isZero() && (b.differenceReason?.trim().length ?? 0) < SHIFT_REASON_MIN)
+        fail(
+          'VALIDATION_FAILED',
+          `Tiền két lệch ${money(diff).toString()}đ — bắt buộc ghi lý do (ít nhất ${SHIFT_REASON_MIN} ký tự)`,
+          {
+            difference: diff.toString(),
+          },
+        )
 
       await tx.query(
         `UPDATE shifts SET status = 'CLOSED', closed_at = now(), expected_cash = $2, actual_cash = $3, difference = $4,
