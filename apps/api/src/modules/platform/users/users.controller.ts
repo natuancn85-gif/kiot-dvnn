@@ -89,6 +89,14 @@ class ProductGroupsDto {
   @IsUuidStr({ each: true })
   categoryIds!: string[]
 }
+
+class CustomerStaffDto {
+  @ApiProperty({ type: [String], description: 'Trống = Tất cả nhân viên' })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsUuidStr({ each: true })
+  userIds!: string[]
+}
 class UserListQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
@@ -208,6 +216,18 @@ export class UsersController {
     @Body() b: ProductGroupsDto,
   ) {
     await withTx(this.pool, (tx) => this.users.setProductGroups(tx, a, id, b.categoryIds))
+    return this.users.get(id)
+  }
+
+  /** CR-050: tab "Phân quyền khác" — xem khách do những nhân viên nào phụ trách (trống = Tất cả). */
+  @Put(':id/customer-staff')
+  @RequirePermission('platform.user.permission')
+  async customerStaff(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CustomerStaffDto,
+  ) {
+    await withTx(this.pool, (tx) => this.users.setCustomerStaff(tx, a, id, b.userIds))
     return this.users.get(id)
   }
 

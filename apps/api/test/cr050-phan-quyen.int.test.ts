@@ -183,3 +183,145 @@ describe('CR-050 máy chủ chặn quyền mới', () => {
     expect(real.body.salary.baseRate).toBe('7000000')
   })
 })
+
+describe('CR-050 bước 4 — Phân quyền khác', () => {
+  const cmd = (method: string, path: string, c: { token: string; branch: string }, body: unknown) =>
+    T.api(method, path, { ...c, body, headers: idem() })
+  let cat: string
+  let prod: string
+  let inv: string
+
+  beforeAll(async () => {
+    cat = (await T.api('POST', '/api/v1/catalog/categories', { ...A(), body: { name: 'Nhóm CR050' } })).body
+      .id
+    const wh = (
+      await T.t.pool.query(`SELECT id FROM warehouses WHERE branch_id = $1 AND is_default`, [T.ids.b1])
+    ).rows[0].id
+    const sup = (await T.api('POST', '/api/v1/partners/suppliers', { ...A(), body: { name: 'NCC CR050' } }))
+      .body.id
+    const p = await T.api('POST', '/api/v1/catalog/products', {
+      ...A(),
+      body: { name: 'Hàng CR050', code: 'CR050SP', categoryId: cat, unitName: 'Cái', basePrice: '10000' },
+    })
+    expect(p.status, JSON.stringify(p.body)).toBe(201)
+    prod = p.body.id
+    const rc = await cmd('POST', '/api/v1/purchasing/purchase-receipts', A(), {
+      action: 'complete',
+      warehouseId: wh,
+      supplierId: sup,
+      lines: [{ productId: prod, qty: '50', unitPrice: '6000' }],
+    })
+    expect(rc.status, JSON.stringify(rc.body)).toBe(201)
+    const i = await cmd('POST', '/api/v1/sales/invoices', A(), {
+      lines: [{ productId: prod, qty: '1' }],
+      payments: [{ method: 'CASH', amount: '10000' }],
+    })
+    expect(i.status, JSON.stringify(i.body)).toBe(201)
+    inv = i.body.id ?? i.body.docId
+  })
+
+  it('không có "giao dịch của nhân viên khác" → không sửa / hủy hóa đơn của người khác, cuối ngày chỉ số của mình', async () => {
+    const U = await userWith('cr050_ns', [
+      'sales.invoice.view',
+      'sales.invoice.update',
+      'sales.invoice.update_info',
+      'sales.invoice.cancel',
+      'report.end_of_day.summary',
+    ])
+    const info = await T.api('PUT', `/api/v1/sales/invoices/${inv}/info`, { ...U, body: { note: 'x' } })
+    expect(info.body.code).toBe('PERMISSION_DENIED')
+    const cancel = await cmd('POST', `/api/v1/sales/invoices/${inv}/cancel`, U, { reason: 'thử' })
+    expect(cancel.body.code).toBe('PERMISSION_DENIED')
+    const eod = await T.api('GET', '/api/v1/reports/end-of-day', U)
+    expect(eod.status).toBe(200)
+    expect(eod.body.onlyMine).toBe(true)
+    // Cấp quyền → sửa thông tin được.
+    await T.api('PUT', `/api/v1/platform/roles/${U.roleId}`, {
+      ...A(),
+      body: {
+        name: 'VT cr050_ns',
+        permissions: [
+          'sales.invoice.view',
+          'sales.invoice.update',
+          'sales.invoice.update_info',
+          'report.end_of_day.summary',
+          'sales.other_staff.view',
+        ],
+      },
+    })
+    const U2 = { ...U, token: await T.token('cr050_ns', 'mat-khau-8') }
+    const ok = await T.api('PUT', `/api/v1/sales/invoices/${inv}/info`, { ...U2, body: { note: 'được sửa' } })
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200)
+    expect((await T.api('GET', '/api/v1/reports/end-of-day', U2)).body.onlyMine).toBeFalsy()
+  })
+
+  it('khách theo người phụ trách: chỉ thấy khách nhân viên được chọn', async () => {
+    const c = await T.api('POST', '/api/v1/partners/customers', {
+      ...A(),
+      body: { name: 'Khách phụ trách CR050', ownerUserId: T.ids.admin },
+    })
+    expect(c.status, JSON.stringify(c.body)).toBe(201)
+    await T.api('PUT', '/api/v1/platform/settings', {
+      ...A(),
+      body: [{ scope: 'SYSTEM', key: 'owner_manager_mode', value: true }],
+    })
+    try {
+      const U = await userWith('cr050_kh', ['partners.customer.view', 'partners.customer.other_staff'])
+      const uid = (await T.t.pool.query(`SELECT id FROM users WHERE username = 'cr050_kh'`)).rows[0].id
+      const seen = async () =>
+        (await T.api('GET', '/api/v1/partners/customers?q=phu trach CR050', U)).body.items.length
+      expect(await seen()).toBe(1) // có quyền, không chọn ai = Tất cả
+      const put = await T.api('PUT', `/api/v1/platform/users/${uid}/customer-staff`, {
+        ...A(),
+        body: { userIds: [T.ids.manager] },
+      })
+      expect(put.status, JSON.stringify(put.body)).toBe(200)
+      expect(put.body.customerStaffIds).toEqual([T.ids.manager])
+      expect(await seen()).toBe(0)
+      expect((await T.api('GET', `/api/v1/partners/customers/${c.body.id}`, U)).body.code).toBe(
+        'PERMISSION_DENIED',
+      )
+      await T.api('PUT', `/api/v1/platform/users/${uid}/customer-staff`, {
+        ...A(),
+        body: { userIds: [T.ids.admin] },
+      })
+      expect(await seen()).toBe(1)
+      // Không có quyền → chỉ khách của mình.
+      const V = await userWith('cr050_kh2', ['partners.customer.view'])
+      expect((await T.api('GET', '/api/v1/partners/customers?q=phu trach CR050', V)).body.items.length).toBe(
+        0,
+      )
+    } finally {
+      await T.api('PUT', '/api/v1/platform/settings', {
+        ...A(),
+        body: [{ scope: 'SYSTEM', key: 'owner_manager_mode', value: false }],
+      })
+    }
+  })
+
+  it('nhóm hàng được xem: hàng ngoài nhóm không hiện ở danh sách, tìm nhanh, chi tiết', async () => {
+    const other = (
+      await T.api('POST', '/api/v1/catalog/categories', { ...A(), body: { name: 'Nhóm khác CR050' } })
+    ).body.id
+    const U = await userWith('cr050_nh', ['catalog.product.view', 'sales.invoice.create'])
+    const uid = (await T.t.pool.query(`SELECT id FROM users WHERE username = 'cr050_nh'`)).rows[0].id
+    const list = () => T.api('GET', '/api/v1/catalog/products?q=CR050SP', U)
+    expect((await list()).body.items.map((p: any) => p.id)).toContain(prod)
+    const put = await T.api('PUT', `/api/v1/platform/users/${uid}/product-groups`, {
+      ...A(),
+      body: { categoryIds: [other] },
+    })
+    expect(put.status).toBe(200)
+    expect((await list()).body.items.map((p: any) => p.id)).not.toContain(prod)
+    expect(
+      (await T.api('GET', '/api/v1/catalog/products', U)).body.items.map((p: any) => p.id),
+    ).not.toContain(prod)
+    expect((await T.api('GET', '/api/v1/catalog/lookup?code=CR050SP', U)).body.item).toBeNull()
+    expect((await T.api('GET', `/api/v1/catalog/products/${prod}`, U)).body.code).toBe('PERMISSION_DENIED')
+    await T.api('PUT', `/api/v1/platform/users/${uid}/product-groups`, {
+      ...A(),
+      body: { categoryIds: [cat] },
+    })
+    expect((await T.api('GET', '/api/v1/catalog/lookup?code=CR050SP', U)).body.item.id).toBe(prod)
+  })
+})

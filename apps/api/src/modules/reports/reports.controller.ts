@@ -137,15 +137,17 @@ export class ReportsController {
     const view = q.view ?? 'summary'
     const sc = await this.reports.scope(a, `report.end_of_day.${view}` as PermissionKey, q.branchId)
     const d = this.reports.checkDay(q.date, 'date')
+    // CR-050: không có quyền "Xem … báo cáo cuối ngày của nhân viên khác" → chỉ số liệu của mình.
+    const mine = !a.isOwner && !a.permissions.has('sales.other_staff.view') ? a.userId : undefined
     switch (view) {
       case 'sales':
-        return this.reports.endOfDaySales(sc, d, q.userId)
+        return this.reports.endOfDaySales(sc, d, mine ?? q.userId)
       case 'products':
-        return this.reports.endOfDayProducts(sc, d)
+        return this.reports.endOfDayProducts(sc, d, mine)
       case 'cash':
-        return this.reports.endOfDayCash(sc, d, q.userId)
+        return this.reports.endOfDayCash(sc, d, mine ?? q.userId)
       default:
-        return this.reports.endOfDaySummary(sc, d)
+        return this.reports.endOfDaySummary(sc, d, mine)
     }
   }
 

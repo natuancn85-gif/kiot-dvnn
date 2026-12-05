@@ -77,6 +77,7 @@ export {
   offlineInvoiceIssues,
   brands,
   userProductGroupScopes,
+  userCustomerStaffScopes,
   purchaseCostTypeBranches,
   rolePermissions,
   productShelves,

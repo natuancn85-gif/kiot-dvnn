@@ -324,6 +324,7 @@ export class CustomersController {
     if (write && c.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Chỉ sửa khách của chi nhánh đang làm việc (QĐ-09)')
     if (c.branchId !== a.branchId) await this.branches(a, c.branchId)
+    await this.customers.assertVisible(a, c)
     return c
   }
 

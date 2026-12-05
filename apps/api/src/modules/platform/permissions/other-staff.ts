@@ -1,0 +1,23 @@
+/**
+ * CR-050 — tab "Phân quyền khác" (như KiotViet): "Xem, chỉnh sửa giao dịch và xem báo cáo cuối ngày của nhân viên khác".
+ * Không có quyền → chỉ thấy / sửa / hủy chứng từ mình lập hoặc mình bán; báo cáo cuối ngày chỉ số liệu của mình.
+ */
+import { DomainError } from '@kiot/contracts'
+import type { AuthContext } from '../auth/context'
+
+export function seesOtherStaff(a: AuthContext): boolean {
+  return a.isOwner || a.permissions.has('sales.other_staff.view')
+}
+
+/** Chứng từ thuộc mình khi mình là 1 trong các người (người lập, người bán, thu ngân…). */
+export function assertOwnDoc(
+  a: AuthContext,
+  people: readonly (string | null | undefined)[],
+  what = 'chứng từ',
+): void {
+  if (seesOtherStaff(a) || people.some((p) => p === a.userId)) return
+  throw new DomainError(
+    'PERMISSION_DENIED',
+    `Đây là ${what} của nhân viên khác — cần quyền "Xem, chỉnh sửa giao dịch của nhân viên khác"`,
+  )
+}

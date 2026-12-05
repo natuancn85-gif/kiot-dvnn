@@ -321,7 +321,30 @@ export class ReportsService {
   }
 
   // ───────────────────────── Cuối ngày ─────────────────────────
-  async endOfDaySummary(sc: ReportScope, d: string) {
+  /**
+   * CR-050 "Xem … báo cáo cuối ngày của nhân viên khác": không có quyền → báo cáo chỉ tính chứng từ của chính mình
+   * (người lập; dòng hủy tính cho người hủy), đọc từ chỉ số từng chứng từ thay cho tổng hợp ngày.
+   */
+  private async userMetrics(sc: ReportScope, d: string, userId: string) {
+    const r = await this.pool.query<{
+      target: string
+      metric: string
+      method: string
+      product_id: string | null
+      v: string
+    }>(
+      `SELECT m.target, m.metric, m.method, m.product_id, SUM(m.amount)::text AS v
+       FROM posted_doc_metrics m JOIN posted_documents p ON p.doc_type = m.doc_type AND p.doc_id = m.doc_id
+       WHERE m.branch_id = ANY($1) AND m.business_date = $2
+         AND (CASE WHEN m.reverses_id IS NOT NULL THEN p.cancelled_by ELSE p.created_by END) = $3
+       GROUP BY 1, 2, 3, 4`,
+      [sc.branchIds, d, userId],
+    )
+    return r.rows
+  }
+
+  async endOfDaySummary(sc: ReportScope, d: string, userId?: string) {
+    if (userId) return this.endOfDaySummaryOf(sc, d, userId)
     const sum = await this.summary(sc, d, d)
     const pay = await this.pool.query<{ method: string; v: string }>(
       `SELECT method, SUM(amount)::text AS v FROM daily_branch_metrics
@@ -363,6 +386,76 @@ export class ReportsService {
         productCount: s(n(prod.rows[0]?.n)),
         qtySold: s(n(prod.rows[0]?.qs)),
         qtyReturned: s(n(prod.rows[0]?.qr)),
+      },
+    }
+  }
+
+  private async endOfDaySummaryOf(sc: ReportScope, d: string, userId: string) {
+    const rows = await this.userMetrics(sc, d, userId)
+    const branch = rows.filter((x) => x.target === 'BRANCH')
+    const g = (k: string) => branch.filter((x) => x.metric === k).reduce((t, x) => t.plus(x.v), new D(0))
+    const pv = (col: string) =>
+      rows.filter((x) => x.target === 'PRODUCT' && x.metric === col).reduce((t, x) => t.plus(x.v), new D(0))
+    const revenue = g('REVENUE_PRE_TAX')
+    const ret = g('RETURN_VALUE')
+    const net = revenue.minus(ret)
+    const sales: PeriodSummary & { debtIncrease: string } = {
+      revenue: s(revenue),
+      returnValue: s(ret),
+      netRevenue: s(net),
+      invoiceCount: s(g('INVOICE_COUNT')),
+      returnCount: s(g('RETURN_COUNT')),
+      cancelledCount: s(g('CANCELLED_COUNT')),
+      discount: s(g('DISCOUNT')),
+      surcharge: s(g('SURCHARGE')),
+      debtIncrease: s(g('DEBT_INCREASE')),
+    }
+    if (sc.cost) {
+      const cogs = pv('cogs').minus(pv('return_cogs'))
+      sales.cogs = s(cogs)
+      sales.grossProfit = s(net.minus(cogs))
+    }
+    const methods = [...new Set(branch.filter((x) => x.metric === 'PAYMENT').map((x) => x.method))].sort()
+    const cash = await this.pool.query<{ direction: string; method: string; v: string }>(
+      `SELECT direction, method, SUM(CASE WHEN reverses_voucher_id IS NULL THEN amount ELSE -amount END)::text AS v
+       FROM cash_vouchers WHERE branch_id = ANY($1) AND business_date = $2 AND created_by = $3 GROUP BY 1, 2 ORDER BY 1, 2`,
+      [sc.branchIds, d, userId],
+    )
+    const cashIn = cash.rows.filter((x) => x.direction === 'IN')
+    const cashOut = cash.rows.filter((x) => x.direction === 'OUT')
+    const tot = (xs: { v: string }[]) => s(xs.reduce((t, x) => t.plus(x.v), new D(0)))
+    const prods = new Map<string, { qs: InstanceType<typeof D>; qr: InstanceType<typeof D> }>()
+    for (const x of rows.filter((r) => r.target === 'PRODUCT' && r.product_id)) {
+      const e = prods.get(x.product_id!) ?? { qs: new D(0), qr: new D(0) }
+      if (x.metric === 'qty_sold') e.qs = e.qs.plus(x.v)
+      if (x.metric === 'qty_returned') e.qr = e.qr.plus(x.v)
+      prods.set(x.product_id!, e)
+    }
+    const live = [...prods.values()].filter((x) => !x.qs.isZero() || !x.qr.isZero())
+    return {
+      date: d,
+      onlyMine: true,
+      costRecalculating: await this.recalculating(sc),
+      sales,
+      payments: methods.map((m) => ({
+        method: m,
+        amount: s(
+          branch
+            .filter((x) => x.metric === 'PAYMENT' && x.method === m)
+            .reduce((t, x) => t.plus(x.v), new D(0)),
+        ),
+      })),
+      cash: {
+        in: cashIn.map((x) => ({ method: x.method, amount: s(toD(x.v)) })),
+        out: cashOut.map((x) => ({ method: x.method, amount: s(toD(x.v)) })),
+        totalIn: tot(cashIn),
+        totalOut: tot(cashOut),
+        net: s(toD(tot(cashIn)).minus(tot(cashOut))),
+      },
+      products: {
+        productCount: s(new D(live.length)),
+        qtySold: s(live.reduce((t, x) => t.plus(x.qs), new D(0))),
+        qtyReturned: s(live.reduce((t, x) => t.plus(x.qr), new D(0))),
       },
     }
   }
@@ -436,17 +529,32 @@ export class ReportsService {
     }
   }
 
-  async endOfDayProducts(sc: ReportScope, d: string) {
+  async endOfDayProducts(sc: ReportScope, d: string, userId?: string) {
+    // CR-050: chỉ chứng từ của mình → đọc chỉ số theo hàng của từng chứng từ (cùng cột với tổng hợp ngày).
+    const src = userId
+      ? `(SELECT m.product_id, m.branch_id, m.business_date,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'qty_sold') AS qty_sold,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'qty_returned') AS qty_returned,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'revenue_pre_tax') AS revenue_pre_tax,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'return_pre_tax') AS return_pre_tax,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'cogs') AS cogs,
+                 SUM(m.amount) FILTER (WHERE m.metric = 'return_cogs') AS return_cogs
+          FROM posted_doc_metrics m JOIN posted_documents p ON p.doc_type = m.doc_type AND p.doc_id = m.doc_id
+          WHERE m.target = 'PRODUCT' AND m.branch_id = ANY($1) AND m.business_date = $2
+            AND (CASE WHEN m.reverses_id IS NOT NULL THEN p.cancelled_by ELSE p.created_by END) = $3
+          GROUP BY 1, 2, 3)`
+      : 'daily_product_stats'
     const r = await this.pool.query<Record<string, string>>(
       `SELECT p.id, p.code, p.name, p.unit_name,
-              SUM(t.qty_sold)::text AS qty_sold, SUM(t.qty_returned)::text AS qty_returned,
-              SUM(t.revenue_pre_tax)::text AS revenue, SUM(t.return_pre_tax)::text AS return_value,
-              (SUM(t.cogs) - SUM(t.return_cogs))::text AS cogs
-       FROM daily_product_stats t JOIN products p ON p.id = t.product_id
+              COALESCE(SUM(t.qty_sold), 0)::text AS qty_sold, COALESCE(SUM(t.qty_returned), 0)::text AS qty_returned,
+              COALESCE(SUM(t.revenue_pre_tax), 0)::text AS revenue, COALESCE(SUM(t.return_pre_tax), 0)::text AS return_value,
+              (COALESCE(SUM(t.cogs), 0) - COALESCE(SUM(t.return_cogs), 0))::text AS cogs
+       FROM ${src} t JOIN products p ON p.id = t.product_id
        WHERE t.branch_id = ANY($1) AND t.business_date = $2
-         AND (t.qty_sold <> 0 OR t.qty_returned <> 0 OR t.revenue_pre_tax <> 0 OR t.return_pre_tax <> 0)
+         AND (COALESCE(t.qty_sold, 0) <> 0 OR COALESCE(t.qty_returned, 0) <> 0
+              OR COALESCE(t.revenue_pre_tax, 0) <> 0 OR COALESCE(t.return_pre_tax, 0) <> 0)
        GROUP BY p.id, p.code, p.name, p.unit_name ORDER BY p.code`,
-      [sc.branchIds, d],
+      userId ? [sc.branchIds, d, userId] : [sc.branchIds, d],
     )
     const items = r.rows.map((x) => {
       const net = toD(x.revenue!).minus(x.return_value!)

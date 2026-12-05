@@ -767,6 +767,53 @@
         ]
       }
     },
+    "/api/v1/platform/users/{id}/customer-staff": {
+      "put": {
+        "operationId": "UsersController_customerStaff",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerStaffDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "platform/users"
+        ]
+      }
+    },
     "/api/v1/platform/users/{id}/sessions": {
       "get": {
         "operationId": "UsersController_sessions",
@@ -17382,6 +17429,21 @@
         },
         "required": [
           "categoryIds"
+        ]
+      },
+      "CustomerStaffDto": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "description": "Trống = Tất cả nhân viên",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "userIds"
         ]
       },
       "CreateRoleDto": {

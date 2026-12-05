@@ -72,6 +72,7 @@ export interface UserDto {
 export interface UserDetailDto extends UserDto {
   accessWindows: { weekday: number; startTime: string; endTime: string }[]
   productGroupIds: string[]
+  customerStaffIds: string[]
 }
 export interface RoleDto {
   id: string

@@ -66,7 +66,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
         !ownerOnly.includes(p) &&
         !p.startsWith('platform.role') &&
         p !== 'platform.settings.update' &&
-        p !== 'platform.doc_cancel.any_age', // quản lý: hủy trong 7 ngày (QĐ-11)
+        p !== 'platform.doc_cancel.any_age' && // quản lý: hủy trong 7 ngày (QĐ-11)
+        p !== 'partners.customer.other_staff', // chế độ người phụ trách: chỉ khách của mình (CR-050)
     )
     const cashierPerms = [
       'sales.invoice.view',

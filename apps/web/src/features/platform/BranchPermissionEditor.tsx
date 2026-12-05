@@ -3,7 +3,7 @@
  * từng quyền ngay bên dưới. Tích khác vai trò = quyền riêng của người này ở chi nhánh đó (lưu thành quyền lẻ), có thể
  * "Lưu thành vai trò mới" để dùng lại cho người khác, hoặc chép sang chi nhánh khác.
  */
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import type { BranchDto, RoleDto } from '@kiot/api-client'
 import { boDau } from '@kiot/domain-core'
 import { Button, Checkbox, ErrorBanner, Modal, SelectField, Tabs, TextField, useToast } from '@kiot/ui'
@@ -44,6 +44,7 @@ export function BranchPermissionEditor({
   roles,
   onRolesChanged,
   disabled,
+  otherExtra,
 }: {
   rows: BranchRoleRow[]
   onChange: (r: BranchRoleRow[]) => void
@@ -52,6 +53,8 @@ export function BranchPermissionEditor({
   /** Gọi sau khi tạo / sửa vai trò để tải lại danh sách vai trò; trả danh sách mới. */
   onRolesChanged: () => Promise<RoleDto[]>
   disabled?: boolean
+  /** Phần thêm dưới tab "Phân quyền khác" (phạm vi khách / nhóm hàng — theo người dùng, không theo chi nhánh). */
+  otherExtra?: ReactNode
 }) {
   const s = useSession()
   const toast = useToast()
@@ -175,6 +178,7 @@ export function BranchPermissionEditor({
               disabled={disabled}
               onChange={(v) => put({ ...row, overrides: toOverrides(role, v) })}
             />
+            {tab === 'other' && otherExtra}
           </>
         ) : (
           <p className="k-muted">

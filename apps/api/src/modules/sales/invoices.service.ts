@@ -38,6 +38,7 @@ import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
 import {
   AuditService,
+  assertOwnDoc,
   type AuthContext,
   POSTING_ENGINE,
   PermissionService,
@@ -987,6 +988,7 @@ export class InvoicesService implements OnModuleInit {
     const old = await this.row(oldId)
     if (old.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [old.sold_by as string, old.cashier_id as string], 'hóa đơn')
     const bodyHash = this.bodyHash(b)
     const done = await this.prior(key, bodyHash)
     if (done) return done
@@ -1080,6 +1082,7 @@ export class InvoicesService implements OnModuleInit {
     const x = await this.row(id)
     if (x.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [x.sold_by as string, x.cashier_id as string], 'hóa đơn')
     const done = await this.pool.query<{ response: PostResult | null }>(
       `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND status = 'DONE'`,
       [key],
@@ -1115,10 +1118,11 @@ export class InvoicesService implements OnModuleInit {
     id: string,
     b: { soldBy?: string; saleChannelId?: string | null; note?: string | null },
   ) {
-    this.need(a, 'sales.invoice.update')
+    this.need(a, 'sales.invoice.update_info') // CR-050: quyền riêng "Hóa đơn · Thông tin phụ"
     const old = await this.row(id)
     if (old.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    assertOwnDoc(a, [old.sold_by as string, old.cashier_id as string], 'hóa đơn')
     if (old.status !== 'COMPLETED')
       throw new DomainError('DOC_STATUS_INVALID', 'Chỉ sửa hóa đơn đã hoàn thành')
     const soldBy = b.soldBy ?? (old.sold_by as string)

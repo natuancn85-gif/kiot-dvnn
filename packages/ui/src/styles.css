@@ -1141,7 +1141,8 @@ select.k-select:has(> option[value='']):not(:has(> option[value='']:checked)):no
     background: var(--k-primary-dark);
     border-color: var(--k-primary-dark);
   }
-  .k-tab:hover {
+  /* Thẻ đang chọn giữ chữ trắng khi rê chuột (trước bị chữ xanh trên nền xanh). */
+  .k-tab:not(.k-tab--active):hover {
     border-color: var(--k-primary);
     color: var(--k-primary);
   }

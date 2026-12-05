@@ -106,6 +106,8 @@ export const PERMISSIONS = [
   'platform.doc_cancel.any_age',
   // Phân quyền khác (tab riêng — CR-050 bước 4)
   'sales.other_staff.view',
+  /** Khi bật "Quản lý khách hàng theo người phụ trách": thấy khách nhân viên khác phụ trách (chọn người ở user_customer_staff_scopes). */
+  'partners.customer.other_staff',
 ] as const
 export type PermissionKey = (typeof PERMISSIONS)[number]
 
@@ -874,7 +876,10 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
 ]
 
 /** Quyền không nằm trong ma trận mà ở tab "Phân quyền khác" (CR-050 bước 4). */
-export const OTHER_TAB_PERMISSIONS: readonly PermissionKey[] = ['sales.other_staff.view']
+export const OTHER_TAB_PERMISSIONS: readonly PermissionKey[] = [
+  'sales.other_staff.view',
+  'partners.customer.other_staff',
+]
 
 // ───────────────────────── Tra cứu ─────────────────────────
 
@@ -902,6 +907,7 @@ export function splitPermission(key: string): [string, string] {
 
 const OTHER_LABELS: Record<string, string> = {
   'sales.other_staff.view': 'Xem, chỉnh sửa giao dịch và báo cáo cuối ngày của nhân viên khác',
+  'partners.customer.other_staff': 'Xem khách hàng do nhân viên khác phụ trách',
 }
 
 /** Nhãn đầy đủ 1 khóa, vd. "Chuyển hàng · Chỉnh sửa · Hoàn thành phiếu (nhận hàng)". */

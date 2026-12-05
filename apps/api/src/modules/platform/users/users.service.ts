@@ -40,6 +40,8 @@ export interface UserDto {
 export interface UserDetailDto extends UserDto {
   accessWindows: { weekday: number; startTime: string; endTime: string }[]
   productGroupIds: string[]
+  /** Tab Phân quyền khác: nhân viên có khách mà người này được xem (trống = Tất cả). */
+  customerStaffIds: string[]
 }
 
 const USER_SELECT = `
@@ -189,10 +191,15 @@ export class UsersService {
       `SELECT category_id FROM user_product_group_scopes WHERE user_id = $1 ORDER BY category_id`,
       [id],
     )
+    const cs = await this.pool.query<{ t: string }>(
+      `SELECT target_user_id AS t FROM user_customer_staff_scopes WHERE user_id = $1 ORDER BY target_user_id`,
+      [id],
+    )
     return {
       ...toDto(r.rows[0]),
       accessWindows: w.rows.map((x) => ({ weekday: x.weekday, startTime: x.s, endTime: x.e })),
       productGroupIds: g.rows.map((x) => x.category_id),
+      customerStaffIds: cs.rows.map((x) => x.t),
     }
   }
 
@@ -435,6 +442,34 @@ export class UsersService {
     })
   }
 
+  async setCustomerStaff(tx: DbClient, a: AuthContext, id: string, userIds: string[]): Promise<void> {
+    await this.assertCanEdit(tx, a, id, 'platform.user.permission')
+    const before = (await this.get(id)).customerStaffIds
+    const ids = [...new Set(userIds)].filter((x) => x !== id)
+    if (ids.length) {
+      const ok = await tx.query(
+        `SELECT count(*)::int AS n FROM users WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+        [ids],
+      )
+      if (ok.rows[0].n !== ids.length)
+        throw new DomainError('VALIDATION_FAILED', 'Có nhân viên không tồn tại')
+    }
+    await tx.query(`DELETE FROM user_customer_staff_scopes WHERE user_id = $1`, [id])
+    if (ids.length)
+      await tx.query(
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
+        [id, ids],
+      )
+    await this.audit.write(tx, a, {
+      module: 'platform',
+      action: 'PERMISSION',
+      entityType: 'user_customer_staff',
+      entityId: id,
+      before,
+      after: ids,
+    })
+  }
+
   async copy(
     tx: DbClient,
     a: AuthContext,
@@ -461,6 +496,11 @@ export class UsersService {
       await tx.query(
         `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[])`,
         [id, src.productGroupIds],
+      )
+    if (src.customerStaffIds.length)
+      await tx.query(
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
+        [id, src.customerStaffIds],
       )
     return id
   }

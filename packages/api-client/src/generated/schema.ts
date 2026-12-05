@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/users/{id}/customer-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UsersController_customerStaff"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/users/{id}/sessions": {
         parameters: {
             query?: never;
@@ -4419,6 +4435,10 @@ export interface components {
         ProductGroupsDto: {
             categoryIds: string[];
         };
+        CustomerStaffDto: {
+            /** @description Trống = Tất cả nhân viên */
+            userIds: string[];
+        };
         CreateRoleDto: {
             name: string;
             permissions: string[];
@@ -6118,6 +6138,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProductGroupsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_customerStaff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerStaffDto"];
             };
         };
         responses: {

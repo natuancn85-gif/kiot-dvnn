@@ -10,7 +10,14 @@ import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CustomerQuery } from '../partners'
-import { AuditService, type AuthContext, POSTING_ENGINE, idList } from '../platform'
+import {
+  AuditService,
+  assertOwnDoc,
+  type AuthContext,
+  POSTING_ENGINE,
+  idList,
+  seesOtherStaff,
+} from '../platform'
 import { InvoicesService, type SaleLineInput, detId, nn, s } from './invoices.service'
 import { type OrderDoc, type OrderLine, insertOrderLines, orderHandler } from './order.handler'
 
@@ -231,6 +238,7 @@ export class OrdersService implements OnModuleInit {
     const cur = await this.get(a, id)
     if (cur.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu đặt thuộc chi nhánh khác')
+    await this.assertOwn(a, id)
     // CR-044 (T7): kiểm trạng thái trước tiền (sửa phiếu đã hủy từng báo "Tổng tiền mới nhỏ hơn tiền cọc").
     if (cur.status !== 'OPEN')
       throw new DomainError(
@@ -287,11 +295,21 @@ export class OrdersService implements OnModuleInit {
   }
 
   /** Hủy phiếu đặt: bộ ghi sổ đảo phiếu thu cọc tại ngày hủy (trả lại cọc). Đã có hóa đơn → chặn (onCancelled). */
+  /** CR-050: sửa / hủy phiếu đặt của nhân viên khác cần quyền "Xem, chỉnh sửa giao dịch của nhân viên khác". */
+  private async assertOwn(a: AuthContext, id: string) {
+    const r = await this.pool.query<{ created_by: string | null; sold_by: string | null }>(
+      `SELECT created_by, sold_by FROM orders WHERE id = $1`,
+      [id],
+    )
+    assertOwnDoc(a, [r.rows[0]?.created_by, r.rows[0]?.sold_by], 'phiếu đặt hàng')
+  }
+
   async cancel(a: AuthContext, key: string, id: string, reason: string): Promise<PostResult> {
     this.need(a, 'sales.order.cancel')
     const cur = await this.get(a, id)
     if (cur.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu đặt thuộc chi nhánh khác')
+    await this.assertOwn(a, id)
     const done = await this.pool.query<{ response: PostResult | null }>(
       `SELECT response FROM processed_client_events WHERE client_uuid = $1 AND status = 'DONE'`,
       [key],
@@ -422,6 +440,11 @@ export class OrdersService implements OnModuleInit {
     if (createdBy) add('o.created_by = ANY(?::uuid[])', createdBy)
     const soldBy = idList(q.soldBy)
     if (soldBy) add('o.sold_by = ANY(?::uuid[])', soldBy)
+    // CR-050: không có quyền xem giao dịch của nhân viên khác → chỉ phiếu mình lập / mình bán.
+    if (!seesOtherStaff(a)) {
+      params.push(a.userId)
+      where.push(`(o.created_by = $${params.length} OR o.sold_by = $${params.length})`)
+    }
     const channels = idList(q.saleChannelId)
     if (channels) add('o.sale_channel_id = ANY(?::uuid[])', channels)
     const methods = idList(q.method)

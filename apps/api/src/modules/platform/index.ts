@@ -17,6 +17,7 @@ export {
   requireBranch,
 } from './auth/decorators'
 export { PermissionService, type BranchAccess } from './permissions/permission.service'
+export { assertOwnDoc, seesOtherStaff } from './permissions/other-staff'
 // Thiết lập, nhật ký, thông báo, sự kiện
 export { SettingsService, type SettingDto } from './settings/settings.service'
 export { AuditService, type AuditInput, type AuditAction, type AuditActor } from './audit/audit.service'

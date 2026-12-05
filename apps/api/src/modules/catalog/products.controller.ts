@@ -55,6 +55,7 @@ import {
   UuidPipe,
 } from '../platform'
 import { CatalogQuery } from './catalog.query'
+import { allowedCategoryIds, inGroups } from './product-group-scope'
 import { ProductImportExportService } from './import-export.service'
 import { PriceBookUpdater } from './price-updater'
 import { ProductsService } from './products.service'
@@ -333,8 +334,11 @@ export class ProductsController {
 
   @Get('products/:id')
   @RequirePermission('catalog.product.view')
-  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.products.get(id, a)
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const p = await this.products.get(id, a)
+    if (!inGroups(await allowedCategoryIds(this.pool, a), p.categoryId))
+      throw new DomainError('PERMISSION_DENIED', 'Hàng thuộc nhóm hàng bạn không được xem')
+    return p
   }
 
   @Post('products')
@@ -603,9 +607,19 @@ export class ProductsController {
   async lookup(@CurrentAuth() a: AuthContext, @Query() q: LookupQuery) {
     const show = (p: Awaited<ReturnType<typeof CatalogQuery.lookup>>) =>
       p && { ...p, conversionValue: p.conversionValue.toString(), basePrice: p.basePrice.toString() }
-    if (q.code || q.barcode)
-      return { item: show(await CatalogQuery.lookup(this.pool, (q.code ?? q.barcode)!, a.branchId!)) }
-    const list = await CatalogQuery.searchProducts(this.pool, q.q ?? '', a.branchId!, { limit: 20 })
-    return { items: list.map((p) => show(p)) }
+    const allowed = await allowedCategoryIds(this.pool, a) // CR-050: nhóm hàng được xem
+    if (q.code || q.barcode) {
+      const p = await CatalogQuery.lookup(this.pool, (q.code ?? q.barcode)!, a.branchId!)
+      return { item: p && inGroups(allowed, p.categoryId) ? show(p) : null }
+    }
+    const list = await CatalogQuery.searchProducts(this.pool, q.q ?? '', a.branchId!, {
+      limit: allowed ? 60 : 20,
+    })
+    return {
+      items: list
+        .filter((p) => inGroups(allowed, p.categoryId))
+        .slice(0, 20)
+        .map((p) => show(p)),
+    }
   }
 }

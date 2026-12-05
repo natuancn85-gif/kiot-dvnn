@@ -222,7 +222,7 @@ export class CustomersService {
   ): Promise<Page<CustomerDto> & { total?: number; sums?: Record<string, string> }> {
     const limit = pageLimit(q.limit)
     const cur = decodeCursor<{ i: number }>(q.cursor)
-    const ownerMode = !a.isOwner && (await this.settings.get<boolean>('owner_manager_mode'))
+    const owners = await this.visibleOwners(a)
     const order =
       q.sort === 'code' ? 'c.code, c.id' : q.sort === 'name' ? 'c.name, c.id' : 'c.created_at DESC, c.id DESC'
     // B1: id mọi khách khớp bộ lọc theo cột của khách (thứ tự đã sắp).
@@ -232,13 +232,13 @@ export class CustomersService {
          AND ($3::uuid[] IS NULL OR EXISTS (SELECT 1 FROM customer_group_members m WHERE m.customer_id = c.id AND m.group_id = ANY($3) AND NOT m.removed))
          AND ($4::uuid[] IS NULL OR c.owner_user_id = ANY($4))
          AND ($5::text IS NULL OR $5 = 'ALL' OR c.status = $5)
-         AND (NOT $6::bool OR c.owner_user_id IS NULL OR c.owner_user_id = $7 OR c.phone = $2)
-         AND ($8::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $8)
-         AND ($9::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $9)
-         AND ($10::int IS NULL OR EXTRACT(MONTH FROM c.birth_date) = $10)
-         AND ($11::text IS NULL OR c.gender = $11)
-         AND ($12::text IS NULL OR c.type = $12)
-         AND ($13::uuid[] IS NULL OR c.created_by = ANY($13))
+         AND ($6::uuid[] IS NULL OR c.owner_user_id IS NULL OR c.owner_user_id = ANY($6) OR c.phone = $2)
+         AND ($7::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $7)
+         AND ($8::date IS NULL OR (c.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $8)
+         AND ($9::int IS NULL OR EXTRACT(MONTH FROM c.birth_date) = $9)
+         AND ($10::text IS NULL OR c.gender = $10)
+         AND ($11::text IS NULL OR c.type = $11)
+         AND ($12::uuid[] IS NULL OR c.created_by = ANY($12))
        ORDER BY ${order}`,
       [
         branchIds,
@@ -246,8 +246,7 @@ export class CustomersService {
         idList(q.groupId),
         idList(q.ownerUserId),
         q.status ?? 'ACTIVE',
-        ownerMode,
-        a.userId,
+        owners,
         q.createdFrom || null,
         q.createdTo || null,
         q.birthMonth ? Number.parseInt(q.birthMonth, 10) : null,
@@ -325,6 +324,31 @@ export class CustomersService {
       nextCursor: start + limit < ids.length ? encodeCursor({ i: start + limit }) : null,
       ...(first ? { total: ids.length, sums } : {}),
     }
+  }
+
+  /**
+   * Chế độ người phụ trách: null = thấy mọi khách; mảng = chỉ khách chưa có người phụ trách hoặc do những người này phụ trách
+   * (mình + nhân viên được chọn ở tab "Phân quyền khác"; có quyền mà không chọn ai = Tất cả).
+   */
+  async visibleOwners(a: AuthContext): Promise<string[] | null> {
+    if (a.isOwner || !(await this.settings.get<boolean>('owner_manager_mode'))) return null
+    if (!a.permissions.has('partners.customer.other_staff')) return [a.userId]
+    const r = await this.pool.query<{ t: string }>(
+      `SELECT target_user_id AS t FROM user_customer_staff_scopes WHERE user_id = $1`,
+      [a.userId],
+    )
+    return r.rows.length ? [a.userId, ...r.rows.map((x) => x.t)] : null
+  }
+
+  /** Mở chi tiết khách: cùng quy tắc với danh sách. */
+  async assertVisible(a: AuthContext, c: { ownerUserId?: string | null }): Promise<void> {
+    if (!c.ownerUserId) return
+    const owners = await this.visibleOwners(a)
+    if (owners && !owners.includes(c.ownerUserId))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Khách hàng do nhân viên khác phụ trách — cần quyền "Xem khách hàng do nhân viên khác phụ trách"',
+      )
   }
 
   async get(id: string, db: DbPool | DbClient = this.pool): Promise<CustomerDto> {

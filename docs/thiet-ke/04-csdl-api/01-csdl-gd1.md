@@ -124,6 +124,10 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 
 ### 1.9 `user_product_group_scopes`
 `user_id uuid NN` · `category_id uuid NN → categories`. PK (`user_id`, `category_id`).
+CR-050: không có dòng = Tất cả nhóm hàng; có dòng → danh sách hàng / tìm nhanh / chi tiết hàng chỉ hàng thuộc các nhóm này (gồm nhóm con).
+
+**`user_customer_staff_scopes`** (CR-050, migration 0029): `user_id uuid NN → users` · `target_user_id uuid NN → users`. PK (`user_id`, `target_user_id`).
+Khi bật `owner_manager_mode`: người có `partners.customer.other_staff` thấy khách do những người này phụ trách (không có dòng = Tất cả).
 
 ### 1.10 `sessions`
 `id uuid PK` · `user_id uuid NN` · `device_id uuid NULL → devices` · `refresh_token_hash text NN UNIQUE` · `ip text` · `user_agent text` · `created_at` · `expires_at timestamptz NN` · `revoked_at timestamptz NULL`. Index (`user_id`).
