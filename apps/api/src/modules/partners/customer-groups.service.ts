@@ -7,7 +7,7 @@ import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, EventBus, newId } from '../platform'
+import { AuditService, type AuthContext, EventBus, PermissionService, newId } from '../platform'
 
 export const CONDITION_FIELDS = [
   'invoiceCount',
@@ -168,7 +168,21 @@ export class CustomerGroupsService implements OnModuleInit, OnApplicationShutdow
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
     private readonly events: EventBus,
+    private readonly perms: PermissionService,
   ) {}
+
+  /** CR-049: nhóm khách (có chiết khấu) áp cho chi nhánh nào thì cần quyền ở mọi chi nhánh đó; không giới hạn = toàn chuỗi. */
+  private scope(a: AuthContext, key: string, ...scopes: (readonly string[] | null | undefined)[]) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
+  }
+
+  /** Nhóm phải áp cho chi nhánh đang làm (xem thành viên / thêm bớt tay / tính lại). */
+  async getAt(a: AuthContext, id: string): Promise<GroupDto> {
+    const g = await this.get(id)
+    if (!a.isOwner && g.branchScope && !g.branchScope.includes(a.branchId!))
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Nhóm khách không áp dụng cho chi nhánh này')
+    return g
+  }
 
   onModuleInit(): void {
     this.events.on('customer.purchase_recorded', 'partners.customer-groups', async (e) => {
@@ -232,6 +246,7 @@ export class CustomerGroupsService implements OnModuleInit, OnApplicationShutdow
 
   async create(a: AuthContext, b: GroupInput): Promise<string> {
     validate(b)
+    await this.scope(a, 'partners.customer_group.create', b.branchScope)
     const id = newId()
     await withTx(this.pool, async (tx) => {
       await tx.query(
@@ -266,6 +281,7 @@ export class CustomerGroupsService implements OnModuleInit, OnApplicationShutdow
   async update(a: AuthContext, id: string, b: GroupInput): Promise<void> {
     validate(b)
     const before = await this.get(id)
+    await this.scope(a, 'partners.customer_group.update', before.branchScope, b.branchScope)
     await withTx(this.pool, async (tx) => {
       await tx.query(
         `UPDATE customer_groups SET name = $2, discount = $3, discount_ratio = $4, owner_user_id = $5, auto_update = $6,
@@ -298,6 +314,7 @@ export class CustomerGroupsService implements OnModuleInit, OnApplicationShutdow
 
   async remove(a: AuthContext, id: string): Promise<void> {
     const g = await this.get(id)
+    await this.scope(a, 'partners.customer_group.delete', g.branchScope)
     await withTx(this.pool, async (tx) => {
       await tx.query(
         `UPDATE customer_groups SET deleted_at = now(), name = name || ' {DEL ' || left(id::text, 8) || '}', updated_by = $2 WHERE id = $1`,
@@ -335,7 +352,17 @@ export class CustomerGroupsService implements OnModuleInit, OnApplicationShutdow
 
   /** Thêm / gỡ tay (gỡ tay → removed, không tự thêm lại; thêm tay lại = khôi phục). */
   async setMembers(a: AuthContext, id: string, add: string[], remove: string[]): Promise<void> {
-    await this.get(id)
+    await this.getAt(a, id)
+    // CR-049: chỉ thêm / gỡ khách của chi nhánh đang làm (khách riêng từng chi nhánh — QĐ-09).
+    const ids = [...new Set([...add, ...remove])]
+    if (!a.isOwner && ids.length) {
+      const own = await this.pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM customers WHERE id = ANY($1::uuid[]) AND branch_id = $2 AND deleted_at IS NULL`,
+        [ids, a.branchId],
+      )
+      if (own.rows[0]!.n !== ids.length)
+        throw new DomainError('BRANCH_SCOPE_DENIED', 'Có khách hàng thuộc chi nhánh khác')
+    }
     await withTx(this.pool, async (tx) => {
       for (const c of add)
         await tx.query(

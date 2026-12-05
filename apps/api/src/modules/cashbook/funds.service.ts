@@ -6,7 +6,7 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import type { FundResolver, Queryable, Tx } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { AuditService, type AuthContext, BranchHooks, newId } from '../platform'
+import { AuditService, type AuthContext, BranchHooks, PermissionService, newId } from '../platform'
 
 export type FundType = 'CASH' | 'BANK' | 'WALLET'
 export interface FundDto {
@@ -113,6 +113,7 @@ export class FundsService implements OnModuleInit, FundResolver {
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
     private readonly hooks: BranchHooks,
+    private readonly perms: PermissionService,
   ) {}
 
   onModuleInit(): void {
@@ -259,6 +260,13 @@ export class FundsService implements OnModuleInit, FundResolver {
       [],
       b.name,
     )
+    // CR-049: tài khoản dùng cho chi nhánh nào thì cần quyền quản lý tài khoản ở mọi chi nhánh đó (toàn hệ thống = mọi chi nhánh).
+    await this.perms.assertBranchScope(
+      this.pool,
+      a,
+      'cashbook.fund.manage',
+      b.allBranches ? null : b.branchIds,
+    )
     const id = newId()
     await withTx(this.pool, async (tx) => {
       await tx.query(
@@ -298,6 +306,17 @@ export class FundsService implements OnModuleInit, FundResolver {
       if (!fundVisibleTo(f, a))
         throw new DomainError('PERMISSION_DENIED', `Bạn không được phân quyền tài khoản ${f.name}`)
       const isCash = f.type === 'CASH'
+      // CR-049: xét cả phạm vi chi nhánh cũ lẫn mới — không sửa số tài khoản / phạm vi của tài khoản chi nhánh khác.
+      const oldScope = f.allBranches
+        ? null
+        : f.branchIds.length
+          ? f.branchIds
+          : f.branchId
+            ? [f.branchId]
+            : null
+      const willAll = isCash ? false : (b.allBranches ?? f.allBranches)
+      const newScope = isCash ? oldScope : willAll ? null : (b.branchIds ?? oldScope)
+      await this.perms.assertBranchScope(tx, a, 'cashbook.fund.manage', oldScope, newScope)
       if (!isCash)
         await this.assertName(
           tx,
