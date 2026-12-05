@@ -31,6 +31,23 @@ MÁY TỰ LÀM GÌ
   - Sao lưu 2 phút sau khi bật máy và mỗi giờ: C:\KiotDVNN-DuLieu\sao-luu (giữ 48 giờ + 30 ngày),
     chép thêm ra ổ USB có file KIOT-SAO-LUU.txt. Xem lần sao lưu cuối: C:\KiotDVNN-DuLieu\sao-luu\lan-cuoi.txt.
 
+VÀO TỪ XA (chi nhánh khác, chủ ở nhà) — Cloudflare của CHÍNH CỬA HÀNG, miễn phí
+  Chuẩn bị (1 lần, cùng chủ cửa hàng):
+   1. Mua 1 tên miền (vd. cuahang.vn hoặc cuahang.com), bật TỰ GIA HẠN.
+   2. Tạo tài khoản Cloudflare miễn phí bằng email của chủ cửa hàng, bật xác thực 2 lớp.
+   3. Thêm tên miền vào Cloudflare (Add a domain → gói Free), đổi nameserver ở nơi mua tên miền theo Cloudflare chỉ.
+   4. Tạo API Token (My Profile → API Tokens → Create Custom Token) với 3 quyền:
+        Account · Cloudflare Tunnel · Edit      Zone · DNS · Edit      Zone · Zone · Read
+      (Zone Resources: chỉ tên miền của cửa hàng).
+  Chạy trên máy chủ (PowerShell quản trị):
+   powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\ket-noi-tu-xa.ps1 -TenMien cuahang.vn -ApiToken <token>
+  Xong: https://quanly.cuahang.vn (quản lý), https://banhang.cuahang.vn (bán hàng). Dùng xong XÓA API Token trên Cloudflare.
+  Máy chủ tắt / mất mạng: bật lại là tự nối lại. Tên miền còn ≤ 30 ngày hết hạn → phần mềm báo Chủ cửa hàng mỗi ngày.
+  Ngắt: ket-noi-tu-xa.ps1 -Ngat
+
+XEM TÌNH TRẠNG (dịch vụ, sao lưu, USB, kết nối từ xa, hạn tên miền)
+  powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\trang-thai.ps1
+
 KHÔI PHỤC TỪ BẢN SAO LƯU (mở PowerShell bằng quyền quản trị)
   powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\khoi-phuc.ps1 -File E:\KiotDVNN-SaoLuu\kiot-20261205-1400.dump
 

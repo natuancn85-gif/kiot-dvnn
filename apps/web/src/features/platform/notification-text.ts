@@ -33,6 +33,19 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
       : '/reports/offline-review',
     tone: 'warning',
   }),
+  // TM3: tên miền vào từ xa sắp hết hạn (kiểm qua RDAP mỗi 12 giờ, nhắc từ 30 ngày trước).
+  'system.domain_expiring': (d) => {
+    const n = typeof d.daysLeft === 'number' ? d.daysLeft : null
+    return {
+      title:
+        n !== null && n < 0
+          ? `Tên miền ${str(d.domain)} đã hết hạn`
+          : `Tên miền ${str(d.domain)} còn ${n ?? '?'} ngày hết hạn`,
+      detail:
+        'Gia hạn ở nơi đã mua tên miền — hết hạn thì máy ở xa không vào được phần mềm (máy trong cửa hàng vẫn dùng bình thường).',
+      tone: 'warning',
+    }
+  },
   'transfer.sent': (d, c) => ({
     title: `Phiếu chuyển hàng ${str(d.code)} đang chờ nhận`,
     detail: str(d.fromBranchId) ? `Từ ${c.branchName(d.fromBranchId)}` : undefined,

@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-foreach ($id in @('KiotDVNN-CongVao', 'KiotDVNN-MayChu')) {
+foreach ($id in @('KiotDVNN-DuongHam', 'KiotDVNN-CongVao', 'KiotDVNN-MayChu')) {
   if (Get-Service $id -ErrorAction SilentlyContinue) {
     Stop-Service $id -Force -ErrorAction SilentlyContinue
     if (Test-Path "$DuLieu\dich-vu\$id.exe") { & "$DuLieu\dich-vu\$id.exe" uninstall | Out-Null } else { & sc.exe delete $id | Out-Null }

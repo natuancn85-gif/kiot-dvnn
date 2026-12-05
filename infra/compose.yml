@@ -26,6 +26,8 @@ x-app: &app
     TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}
     # Ảnh hàng tải lên (Gói 1) — ổ "anh" dùng chung cho api-a / api-b.
     ANH_DIR: /data/anh
+    # TM3: tên miền gốc vào từ xa (vd. cuahang.vn) — việc nền nhắc Chủ cửa hàng khi còn ≤ 30 ngày hết hạn. Trống = không kiểm.
+    KIOT_TEN_MIEN: ${KIOT_TEN_MIEN:-}
     # Bản API phục vụ yêu cầu: không chạy việc nền (việc nền ở dịch vụ "viec-nen", đúng 1 bản)
     RECALC_WORKER: '0'
     NIGHTLY_CHECK: '0'

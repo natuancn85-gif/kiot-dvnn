@@ -55,4 +55,5 @@ try {
 }
 Start-Service KiotDVNN-MayChu
 Start-Service KiotDVNN-CongVao
+if (Get-Service KiotDVNN-DuongHam -ErrorAction SilentlyContinue) { Start-Service KiotDVNN-DuongHam -ErrorAction SilentlyContinue }
 Write-Host '✔ Đã khôi phục. Các máy bán đang offline sẽ tự gửi lại hóa đơn chưa gửi.' -ForegroundColor Green

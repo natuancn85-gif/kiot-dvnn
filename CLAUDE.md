@@ -176,6 +176,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   `DirectOutboxSink`), cửa hàng mới tạo bằng `khoi-tao` (db-schema). Biến môi trường mới cho API → thêm cả vào `cai-dat.ps1` (dịch vụ
   `KiotDVNN-MayChu`). Thư viện ngoài có phần biên dịch theo hệ điều hành → thêm bản `win32-x64` trong `dong-goi.sh`. Lệnh CLI gói chung
   (migrate, seed…) chỉ tự chạy khi đúng tên file được gọi — không kiểm `import.meta.url` / `argv` ở mức module.
+- Vào từ xa (TM3 — CR-053): Cloudflare Tunnel trong tài khoản + tên miền **của khách** (`ket-noi-tu-xa.ps1`), dịch vụ `KiotDVNN-DuongHam`;
+  đường hầm lỗi không được làm hỏng việc cài / máy trong cửa hàng (`BatDuongHam` chỉ cảnh báo). Script Windows nạp `chung.ps1`.
+  `KIOT_TEN_MIEN` → `DomainExpiryService` nhắc Chủ cửa hàng gia hạn (RDAP, ≤ 30 ngày).
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
