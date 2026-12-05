@@ -137,6 +137,11 @@ foreach ($f in @($node, "$pgBin\pg_ctl.exe", "$Goc\runtime\caddy\caddy.exe", "$G
 Buoc 'Cơ sở dữ liệu (PostgreSQL)'
 $pgData = "$DuLieu\pgdata"
 if ($caiMoi) {
+  # initdb chạy bằng quyền đã hạ (nhóm Administrators bị bỏ) → cấp riêng cho người đang cài: đi qua thư mục dữ liệu + toàn quyền pgdata.
+  $toi = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  New-Item -ItemType Directory -Force -Path $pgData | Out-Null
+  Chay "$env:SystemRoot\System32\icacls.exe" @($DuLieu, '/grant', "*$($toi):RX", '/Q') | Out-Null
+  Chay "$env:SystemRoot\System32\icacls.exe" @($pgData, '/grant', "*$($toi):(OI)(CI)F", '/Q') | Out-Null
   $pw = "$env:TEMP\kiot-pw-$(NgauNhien 6).txt"
   Set-Content -Path $pw -Value $ch.matKhauCsdl -NoNewline -Encoding ASCII
   try {
