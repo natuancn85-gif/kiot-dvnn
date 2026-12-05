@@ -30,6 +30,7 @@ export {
 export {
   OutboxDispatcher,
   BullMqOutboxSink,
+  DirectOutboxSink,
   type OutboxSink,
   type OutboxMessage,
   type OutboxDispatcherOptions,

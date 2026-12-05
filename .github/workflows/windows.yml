@@ -1,0 +1,150 @@
+name: Bản Windows
+
+# TM2 — đóng gói bản Windows (không Docker) rồi cài thật trên máy Windows của GitHub:
+# cài mới → đăng nhập → sao lưu → khởi động lại dịch vụ → cài lại (cập nhật) → khôi phục → gỡ cài.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'infra/windows/**'
+      - '.github/workflows/windows.yml'
+      - 'packages/db-schema/src/khoi-tao*.ts'
+      - 'packages/db-schema/src/migrate.ts'
+      - 'tooling/van-hanh/sau-migrate.ts'
+      - 'apps/api/src/health/**'
+  push:
+    branches: [main]
+    tags: ['v*']
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dong-goi:
+    name: Đóng gói
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Đóng gói
+        run: bash infra/windows/dong-goi.sh dist/kiot-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiot-windows
+          path: dist/kiot-windows.zip
+          retention-days: 14
+
+  thu-cai:
+    name: Cài thử trên Windows
+    needs: dong-goi
+    runs-on: windows-latest
+    timeout-minutes: 25
+    # Bước kiểm dùng pwsh; bộ cài chạy bằng Windows PowerShell 5.1 (powershell.exe) như trên máy khách.
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kiot-windows
+      - name: Giải nén
+        run: Expand-Archive kiot-windows.zip -DestinationPath $env:RUNNER_TEMP\goi
+      - name: Cài mới
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\goi\kiot-windows\cai-dat.ps1" -KhongHoi -TenChiNhanh 'Cửa hàng thử'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Đăng nhập bằng tài khoản trong phiếu bàn giao
+        run: |
+          $p = Get-Content "$([Environment]::GetFolderPath('Desktop'))\PHIEU-BAN-GIAO-KIOT.txt" -Encoding UTF8
+          $u = (($p | Select-String 'Tài khoản Chủ cửa hàng:') -split ':\s+')[-1].Trim()
+          $m = (($p | Select-String 'Mật khẩu ban đầu:') -split ':\s+')[-1].Trim()
+          foreach ($cong in 8080, 8081) {
+            $r = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$cong/api/v1/auth/login" -ContentType 'application/json' `
+              -Body (@{ username = $u; password = $m } | ConvertTo-Json)
+            if (-not $r) { throw "Đăng nhập lỗi ở cổng $cong" }
+          }
+          $h = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/
+          if ($h.Content -notmatch '<div id="root">') { throw 'Trang quản lý không trả HTML' }
+          Write-Host "Đăng nhập OK: $u"
+      - name: Sao lưu
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\sao-luu.ps1
+          if ($LASTEXITCODE -ne 0) { Get-Content C:\KiotDVNN-DuLieu\nhat-ky\sao-luu.log; exit 1 }
+          Get-ChildItem C:\KiotDVNN-DuLieu\sao-luu
+          if (-not (Get-ChildItem C:\KiotDVNN-DuLieu\sao-luu -Filter 'kiot-*.dump')) { throw 'Không có bản sao lưu' }
+          if (-not (Get-ScheduledTask -TaskName KiotDVNN-SaoLuu)) { throw 'Thiếu lịch sao lưu' }
+      - name: Khởi động lại dịch vụ (như bật lại máy)
+        run: |
+          Restart-Service KiotDVNN-CSDL -Force
+          Start-Service KiotDVNN-MayChu, KiotDVNN-CongVao
+          for ($i = 0; $i -lt 60; $i++) {
+            try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/health -TimeoutSec 3).StatusCode -eq 200) { exit 0 } } catch {}
+            Start-Sleep 1
+          }
+          throw 'Không chạy lại sau khi khởi động lại dịch vụ'
+      - name: Kết nối từ xa (TM3 — mã đường hầm giả → cài được dịch vụ, báo chưa nối, máy trong cửa hàng vẫn chạy)
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\ket-noi-tu-xa.ps1 -TenMien kiot-thu.example -TunnelToken 'eyJhIjoiMCJ9'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Get-Service KiotDVNN-DuongHam -ErrorAction SilentlyContinue)) { throw 'Thiếu dịch vụ KiotDVNN-DuongHam' }
+          $ch = Get-Content C:\KiotDVNN-DuLieu\cau-hinh.json -Raw | ConvertFrom-Json
+          if ($ch.tenMien -ne 'kiot-thu.example' -or $ch.hostQuanLy -ne 'quanly.kiot-thu.example') { throw 'cau-hinh.json chưa lưu tên miền' }
+          if (-not (Select-String -Path C:\KiotDVNN-DuLieu\dich-vu\KiotDVNN-MayChu.xml -Pattern 'KIOT_TEN_MIEN" value="kiot-thu.example"' -SimpleMatch)) { throw 'Máy chủ app chưa nhận tên miền' }
+          for ($i = 0; $i -lt 60; $i++) {
+            try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/health -TimeoutSec 3).StatusCode -eq 200) { break } } catch {}
+            Start-Sleep 1
+          }
+          if ($i -ge 60) { throw 'Máy chủ app không chạy lại sau khi bật kết nối từ xa' }
+      - name: Xem tình trạng
+        run: |
+          $o = powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\trang-thai.ps1 | Out-String
+          Write-Host $o
+          if ($o -notmatch 'KiotDVNN-MayChu' -or $o -notmatch 'Sao lưu gần nhất') { throw 'trang-thai.ps1 không in đủ' }
+          # Tên miền thử là giả nên "Vào từ xa" ✖ → trang-thai.ps1 thoát mã 1 là đúng.
+          if ($o -notmatch '✖ Vào từ xa') { throw 'trang-thai.ps1 phải báo không vào được từ xa' }
+          exit 0
+      - name: Cài lại (cập nhật — dữ liệu giữ nguyên)
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\goi\kiot-windows\cai-dat.ps1" -KhongHoi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Cài lại giữ kết nối từ xa, rồi ngắt
+        run: |
+          if ((Get-Service KiotDVNN-DuongHam).StartType -ne 'Automatic') { throw 'Cài lại làm mất dịch vụ kết nối từ xa' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\ket-noi-tu-xa.ps1 -Ngat
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Get-Service KiotDVNN-DuongHam -ErrorAction SilentlyContinue) { throw 'Ngắt chưa gỡ dịch vụ' }
+      - name: Khôi phục từ bản sao lưu
+        run: |
+          $f = (Get-ChildItem C:\KiotDVNN-DuLieu\sao-luu -Filter 'kiot-*.dump' | Sort-Object Name | Select-Object -First 1).FullName
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\khoi-phuc.ps1 -File $f -KhongHoi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          for ($i = 0; $i -lt 60; $i++) {
+            try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8080/health -TimeoutSec 3).StatusCode -eq 200) { exit 0 } } catch {}
+            Start-Sleep 1
+          }
+          throw 'Không chạy lại sau khi khôi phục'
+      - name: Gỡ cài
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\go-cai-dat.ps1 -XoaDuLieu -KhongHoi
+          if (Get-Service KiotDVNN-MayChu -ErrorAction SilentlyContinue) { throw 'Còn dịch vụ sau khi gỡ' }
+      - name: Nhật ký khi lỗi
+        if: failure()
+        run: |
+          Get-ChildItem C:\KiotDVNN-DuLieu\nhat-ky -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "===== $($_.Name)"; Get-Content $_.FullName -Tail 60 -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem C:\KiotDVNN-DuLieu\dich-vu -Filter *.xml -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "===== $($_.Name)"
+            (Get-Content $_.FullName) -replace '(JWT_SECRET|SECRET_BOX_KEY|DATABASE_URL|TUNNEL_TOKEN)" value="[^"]*"', '$1" value="***"'
+          }
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Level = 2 } -MaxEvents 15 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "$($_.TimeCreated) $($_.Message)" }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 15 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "$($_.TimeCreated) [$($_.ProviderName)] $($_.Message)" }

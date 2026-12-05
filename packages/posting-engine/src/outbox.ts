@@ -36,6 +36,24 @@ export class BullMqOutboxSink implements OutboxSink {
   }
 }
 
+/**
+ * TM2 — gửi thẳng tới bên nhận trong cùng tiến trình (không cần Redis): bản 1 cửa hàng chạy trên máy Windows.
+ * Lỗi ở bên nhận → ném ra → bộ gửi ghi lỗi + thử lại giãn cách như BullMQ.
+ */
+export class DirectOutboxSink implements OutboxSink {
+  constructor(
+    private readonly deliver: (e: {
+      eventId: string
+      type: string
+      payload: Record<string, unknown>
+      dedupeKey: string | null
+    }) => Promise<unknown>,
+  ) {}
+  async send(m: OutboxMessage): Promise<void> {
+    await this.deliver({ eventId: m.id, type: m.type, payload: m.payload, dedupeKey: m.dedupeKey })
+  }
+}
+
 export interface OutboxDispatcherOptions {
   pool: pg.Pool
   sink: OutboxSink

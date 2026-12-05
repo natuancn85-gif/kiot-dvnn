@@ -1,11 +1,12 @@
 /**
- * Chạy outbox trong tiến trình API khi bật OUTBOX_WORKER=1 (cần REDIS_URL):
+ * Chạy outbox trong tiến trình API khi bật OUTBOX_WORKER=1:
  * OutboxDispatcher đọc outbox_events đã commit → BullMQ (hàng đợi "outbox") → Worker gọi EventBus.
+ * TM2: không có REDIS_URL (bản 1 cửa hàng trên máy Windows) → gửi thẳng EventBus trong cùng tiến trình (DirectOutboxSink).
  * Triển khai thật (S21) có thể chạy tiến trình worker riêng với cùng lớp này.
  */
 import { Inject, Injectable, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common'
 import { Queue, Worker } from 'bullmq'
-import { BullMqOutboxSink, OutboxDispatcher } from '@kiot/posting-engine'
+import { BullMqOutboxSink, DirectOutboxSink, OutboxDispatcher } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../../db.provider'
 import { type DeliveredEvent, EventBus } from './event-bus'
 
@@ -34,8 +35,18 @@ export class OutboxRuntime implements OnApplicationBootstrap, OnApplicationShutd
   ) {}
 
   onApplicationBootstrap(): void {
-    if (process.env.OUTBOX_WORKER !== '1' || !process.env.REDIS_URL) return
-    this.start(process.env.REDIS_URL, process.env.OUTBOX_QUEUE ?? OUTBOX_QUEUE)
+    if (process.env.OUTBOX_WORKER !== '1') return
+    if (process.env.REDIS_URL) this.start(process.env.REDIS_URL, process.env.OUTBOX_QUEUE ?? OUTBOX_QUEUE)
+    else this.startDirect()
+  }
+
+  /** TM2: không Redis — gửi thẳng EventBus (bên nhận chịu được nhận trùng như khi qua BullMQ). */
+  startDirect(intervalMs = 500): void {
+    this.dispatcher = new OutboxDispatcher({
+      pool: this.pool,
+      sink: new DirectOutboxSink((e) => this.bus.dispatch(e)),
+    })
+    this.dispatcher.start(intervalMs)
   }
 
   start(redisUrl: string, queueName = OUTBOX_QUEUE, intervalMs = 500): void {

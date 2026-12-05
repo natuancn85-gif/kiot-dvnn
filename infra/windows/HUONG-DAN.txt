@@ -1,0 +1,62 @@
+KIOT DVNN — HƯỚNG DẪN CÀI ĐẶT TRÊN MÁY TÍNH WINDOWS (máy chủ ở cửa hàng)
+
+YÊU CẦU MÁY
+  - Windows 10 hoặc 11, 64-bit. RAM từ 8 GB, ổ cứng SSD còn trống từ 20 GB.
+  - Máy để ở cửa hàng, cắm dây mạng (LAN) vào modem thì ổn định hơn wifi.
+  - Nên vào BIOS bật "Restore on AC Power Loss" = Power On: mất điện có lại tự bật máy.
+  - Nên đặt IP cố định cho máy này trong modem (DHCP reservation) để máy bán khác luôn tìm thấy.
+
+CÀI MỚI (khoảng 5 phút)
+  1. Giải nén file zip ra bất kỳ đâu (vd. Desktop).
+  2. Bấm đúp CaiDat.cmd → chọn Yes khi Windows hỏi quyền quản trị.
+  3. Gõ tên cửa hàng / chi nhánh → Enter. Chờ đến khi hiện "✔ Xong".
+  4. Trên Desktop có file PHIEU-BAN-GIAO-KIOT.txt (tài khoản + mật khẩu Chủ cửa hàng). In / chép ra giấy giao cho
+     chủ cửa hàng rồi xóa file. Đăng nhập lần đầu: đổi mật khẩu + bật xác thực 2 lớp.
+  5. Cắm ổ USB dành riêng cho sao lưu, tạo file trống KIOT-SAO-LUU.txt ở thư mục gốc ổ USB.
+
+  Chương trình nằm ở C:\KiotDVNN, dữ liệu nằm ở C:\KiotDVNN-DuLieu (chỉ quản trị máy đọc được).
+  Có thể xóa thư mục vừa giải nén sau khi cài xong.
+
+MÁY BÁN KHÁC TRONG CỬA HÀNG
+  Mở trình duyệt Chrome / Edge vào địa chỉ ghi trong phiếu bàn giao, vd. http://192.168.1.10:8081 (bán hàng),
+  http://192.168.1.10:8080 (quản lý).
+
+CẬP NHẬT BẢN MỚI
+  Giải nén bản mới → bấm đúp CaiDat.cmd. Máy tự dừng, chép bản mới, cập nhật bảng, chạy lại. Dữ liệu giữ nguyên.
+  Nên cập nhật ngoài giờ bán (mất khoảng 1 phút).
+
+MÁY TỰ LÀM GÌ
+  - Bật máy là phần mềm tự chạy (không cần đăng nhập Windows). Ứng dụng lỗi tự chạy lại.
+  - Không ngủ, không ngủ đông, tắt Khởi động nhanh. Windows Update không tự khởi động lại từ 6h đến 23h.
+  - Sao lưu 2 phút sau khi bật máy và mỗi giờ: C:\KiotDVNN-DuLieu\sao-luu (giữ 48 giờ + 30 ngày),
+    chép thêm ra ổ USB có file KIOT-SAO-LUU.txt. Xem lần sao lưu cuối: C:\KiotDVNN-DuLieu\sao-luu\lan-cuoi.txt.
+
+VÀO TỪ XA (chi nhánh khác, chủ ở nhà) — Cloudflare của CHÍNH CỬA HÀNG, miễn phí
+  Chuẩn bị (1 lần, cùng chủ cửa hàng):
+   1. Mua 1 tên miền (vd. cuahang.vn hoặc cuahang.com), bật TỰ GIA HẠN.
+   2. Tạo tài khoản Cloudflare miễn phí bằng email của chủ cửa hàng, bật xác thực 2 lớp.
+   3. Thêm tên miền vào Cloudflare (Add a domain → gói Free), đổi nameserver ở nơi mua tên miền theo Cloudflare chỉ.
+   4. Tạo API Token (My Profile → API Tokens → Create Custom Token) với 3 quyền:
+        Account · Cloudflare Tunnel · Edit      Zone · DNS · Edit      Zone · Zone · Read
+      (Zone Resources: chỉ tên miền của cửa hàng).
+  Chạy trên máy chủ (PowerShell quản trị):
+   powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\ket-noi-tu-xa.ps1 -TenMien cuahang.vn -ApiToken <token>
+  Xong: https://quanly.cuahang.vn (quản lý), https://banhang.cuahang.vn (bán hàng). Dùng xong XÓA API Token trên Cloudflare.
+  Máy chủ tắt / mất mạng: bật lại là tự nối lại. Tên miền còn ≤ 30 ngày hết hạn → phần mềm báo Chủ cửa hàng mỗi ngày.
+  Ngắt: ket-noi-tu-xa.ps1 -Ngat
+
+XEM TÌNH TRẠNG (dịch vụ, sao lưu, USB, kết nối từ xa, hạn tên miền)
+  powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\trang-thai.ps1
+
+KHÔI PHỤC TỪ BẢN SAO LƯU (mở PowerShell bằng quyền quản trị)
+  powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\khoi-phuc.ps1 -File E:\KiotDVNN-SaoLuu\kiot-20261205-1400.dump
+
+  Máy hỏng hẳn: cài máy mới bằng CaiDat.cmd, rồi chạy khoi-phuc.ps1 với bản .dump mới nhất trên USB.
+  Tài khoản và mật khẩu người dùng theo bản sao lưu (không theo phiếu bàn giao của lần cài mới).
+
+GỠ CÀI (dữ liệu giữ nguyên)
+  powershell -ExecutionPolicy Bypass -File C:\KiotDVNN\go-cai-dat.ps1
+
+KHI CÓ LỖI
+  Nhật ký ở C:\KiotDVNN-DuLieu\nhat-ky (cai-dat.log, KiotDVNN-MayChu.*.log, csdl-*.log, sao-luu.log).
+  Dịch vụ: KiotDVNN-CSDL, KiotDVNN-MayChu, KiotDVNN-CongVao (xem bằng services.msc).
