@@ -3344,6 +3344,45 @@
         ]
       }
     },
+    "/api/v1/catalog/products/set-brand": {
+      "post": {
+        "operationId": "ProductsController_setBrand",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBrandDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog/products"
+        ]
+      }
+    },
     "/api/v1/catalog/products/{id}/deactivate": {
       "post": {
         "operationId": "ProductsController_deactivate",
@@ -17982,6 +18021,25 @@
         "required": [
           "ids",
           "categoryId"
+        ]
+      },
+      "SetBrandDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "brandId": {
+            "type": "string",
+            "nullable": true,
+            "description": "null = bỏ thương hiệu"
+          }
+        },
+        "required": [
+          "ids"
         ]
       },
       "BranchIdsDto": {

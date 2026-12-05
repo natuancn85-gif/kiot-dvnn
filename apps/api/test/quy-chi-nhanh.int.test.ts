@@ -116,6 +116,23 @@ describe('CR-041 — tài khoản ngân hàng của công ty', () => {
       H({ token: manager }),
     )
     expect(v.body.items.length).toBe(0)
+    // CR-056: quản lý không được giao tài khoản này → không hủy được phiếu chuyển quỹ tiền mặt → tài khoản đó
+    const ft = await cmd('POST', '/api/v1/cashbook/cash-docs/fund-transfer', {
+      fromFundId: cash1,
+      toFundId: id,
+      amount: '20000',
+    })
+    expect(ft.status, JSON.stringify(ft.body)).toBe(201)
+    const ftCancel = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${ft.body.docId}/cancel`,
+      { reason: 'thử' },
+      { token: manager },
+    )
+    expect(ftCancel.status).toBe(403)
+    expect(
+      (await cmd('POST', `/api/v1/cashbook/cash-docs/${ft.body.docId}/cancel`, { reason: 'dọn' })).status,
+    ).toBeLessThan(300)
     // cấp quyền cho quản lý
     const u = await T.api('PUT', `/api/v1/cashbook/funds/${id}`, {
       ...H(),
@@ -130,7 +147,7 @@ describe('CR-041 — tài khoản ngân hàng của công ty', () => {
       `/api/v1/cashbook/vouchers?from=2020-01-01&fundIds=${id}`,
       H({ token: manager }),
     )
-    expect(v2.body.items.length).toBe(1)
+    expect(v2.body.items.length).toBe(3) // phiếu đầu kỳ + dòng thu của phiếu chuyển quỹ + dòng ghi đảo khi hủy
     const opts = await T.api('GET', '/api/v1/cashbook/funds/user-options', H())
     expect(opts.body.items.map((x: any) => x.id)).toContain(T.ids.cashier)
     await check()
@@ -216,12 +233,84 @@ describe('CR-041 — chuyển tiền giữa chi nhánh', () => {
     expect(c.status, JSON.stringify(c.body)).toBe(200)
     expect(c.body.status).toBe('CANCELLED')
     expect(await cashClosing(T.ids.b1, cash1)).toBe(before1)
+    // CR-056: tên người hủy bị trống (máy chủ dừng ngay sau khi hủy) → bấm hủy lại thì tự điền đúng người đã hủy.
+    const by = async () =>
+      (await T.t.pool.query(`SELECT cancelled_by FROM fund_branch_transfers WHERE id = $1`, [s.body.id]))
+        .rows[0].cancelled_by
+    expect(await by()).toBe(T.ids.admin)
+    await T.t.pool.query(`UPDATE fund_branch_transfers SET cancelled_by = NULL WHERE id = $1`, [s.body.id])
+    const cAgain = await cmd('POST', `/api/v1/cashbook/branch-transfers/${s.body.id}/cancel`, {
+      reason: 'lại',
+    })
+    expect(cAgain.status).toBe(200)
+    expect(await by()).toBe(T.ids.admin)
+    // CR-056: chi nhánh khác gửi lại đúng khóa của phiếu này → không được trả nội dung phiếu.
+    const peek = await cmd(
+      'POST',
+      '/api/v1/cashbook/branch-transfers',
+      { fromFundId: cash2, toBranchId: T.ids.b1, amount: '1000' },
+      { branch: T.ids.b2 },
+      s.body.id,
+    )
+    expect(peek.status).toBe(403)
     const rc = await T.api(
       'POST',
       `/api/v1/cashbook/branch-transfers/${s.body.id}/receive`,
       H({ branch: T.ids.b2 }),
     )
     expect(rc.status).toBe(400)
+    await check()
+  })
+
+  it('CR-056: vừa nhận vừa hủy cùng lúc → chỉ 1 lệnh thành; phiếu chuyển luôn khớp phiếu thu / chi', async () => {
+    for (let i = 0; i < 6; i++) {
+      const s = await cmd('POST', '/api/v1/cashbook/branch-transfers', {
+        fromFundId: cash1,
+        toBranchId: T.ids.b2,
+        amount: '100000',
+      })
+      expect(s.status, JSON.stringify(s.body)).toBe(201)
+      const [rc, c] = await Promise.all([
+        T.api('POST', `/api/v1/cashbook/branch-transfers/${s.body.id}/receive`, H({ branch: T.ids.b2 })),
+        cmd('POST', `/api/v1/cashbook/branch-transfers/${s.body.id}/cancel`, { reason: 'đua lệnh' }),
+      ])
+      expect([rc.status, c.status].filter((x) => x === 200).length, `${rc.status}/${c.status}`).toBe(1)
+      expect([rc.status, c.status].every((x) => x === 200 || x === 400 || x === 409)).toBe(true)
+    }
+    // Trạng thái phiếu chuyển phải khớp phiếu chi gửi + phiếu thu nhận (được cả hai hoặc không gì cả).
+    const bad = await T.t.pool.query(
+      `SELECT t.code, t.status, sd.status AS send_status, rd.status AS receive_status
+       FROM fund_branch_transfers t LEFT JOIN cash_docs sd ON sd.id = t.send_doc_id LEFT JOIN cash_docs rd ON rd.id = t.receive_doc_id
+       WHERE NOT ((t.status = 'SENT' AND sd.status = 'COMPLETED' AND rd.id IS NULL)
+               OR (t.status = 'RECEIVED' AND sd.status = 'COMPLETED' AND rd.status = 'COMPLETED')
+               OR (t.status = 'CANCELLED' AND sd.status = 'CANCELLED' AND rd.id IS NULL))`,
+    )
+    expect(bad.rows).toEqual([])
+    const orphan = await T.t.pool.query(
+      `SELECT d.code FROM cash_docs d WHERE d.related_doc_type = 'FUND_BRANCH_TRANSFER'
+         AND NOT EXISTS (SELECT 1 FROM fund_branch_transfers t WHERE t.send_doc_id = d.id OR t.receive_doc_id = d.id)`,
+    )
+    expect(orphan.rows).toEqual([])
+    await check()
+  })
+
+  it('CR-056: gửi vượt tồn quỹ bị chặn → không để lại phiếu chuyển lẻ', async () => {
+    const n0 = (await T.t.pool.query(`SELECT count(*)::int AS n FROM fund_branch_transfers`)).rows[0].n
+    await T.api('PUT', '/api/v1/platform/settings', {
+      ...H(),
+      body: [{ scope: 'SYSTEM', key: 'block_cash_overdraft', value: true }],
+    })
+    const s = await cmd('POST', '/api/v1/cashbook/branch-transfers', {
+      fromFundId: cash1,
+      toBranchId: T.ids.b2,
+      amount: '999000000000',
+    })
+    await T.api('PUT', '/api/v1/platform/settings', {
+      ...H(),
+      body: [{ scope: 'SYSTEM', key: 'block_cash_overdraft', value: false }],
+    })
+    expect(s.status).toBeGreaterThanOrEqual(400)
+    expect((await T.t.pool.query(`SELECT count(*)::int AS n FROM fund_branch_transfers`)).rows[0].n).toBe(n0)
     await check()
   })
 

@@ -45,6 +45,7 @@ export const ENTITIES: Record<string, string> = {
   role: 'vai trò',
   sale_channels: 'kênh bán',
   setting: 'thiết lập',
+  shelf: 'vị trí hàng',
   shift: 'ca làm việc',
   stocktake: 'phiếu kiểm kho',
   supplier: 'nhà cung cấp',
@@ -114,6 +115,12 @@ const FIELDS: Record<string, string> = {
   taxOffice: 'Cơ quan thuế',
   series: 'Ký hiệu hóa đơn',
   autoIssue: 'Tự phát hành',
+  units: 'Đơn vị quy đổi',
+  barcodes: 'Mã vạch phụ',
+  attributes: 'Thuộc tính',
+  components: 'Thành phần combo',
+  brandId: 'Thương hiệu',
+  shelfIds: 'Vị trí',
 }
 
 /** Trường kỹ thuật không đưa vào câu. */
@@ -139,15 +146,43 @@ function giaTri(v: unknown): string {
 
 const laObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
+const SO = /^-?\d+(\.\d+)?$/
+/** Bỏ số 0 thừa của số dạng chuỗi ("10000.0000" = "10000"); trống / null / chưa có coi như nhau. */
+function chuan(v: unknown): unknown {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v === 'string' && SO.test(v)) return v.includes('.') ? v.replace(/\.?0+$/, '') : v
+  return v
+}
+const laDanhSachDong = (v: unknown): v is Record<string, unknown>[] =>
+  Array.isArray(v) && v.some((x) => laObj(x))
+
+/** Hai giá trị coi là không đổi? Danh sách dòng (đơn vị quy đổi, thuộc tính…): chỉ so các trường mà bản "sau" có. */
+function nhuNhau(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    const x = Array.isArray(a) ? a : []
+    const y = Array.isArray(b) ? b : []
+    return x.length === y.length && y.every((v, i) => nhuNhau(x[i], v))
+  }
+  if (laObj(b)) return laObj(a) && Object.keys(b).every((k) => b[k] === undefined || nhuNhau(a[k], b[k]))
+  return JSON.stringify(chuan(a)) === JSON.stringify(chuan(b))
+}
+
 /** Các thay đổi "Tên: A → B" giữa trước và sau (tối đa `toiDa` mục). */
 export function thayDoi(before: unknown, after: unknown, toiDa = 6): string[] {
   if (!laObj(before) || !laObj(after)) return []
   const out: string[] = []
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !BO_QUA.has(k))
   for (const k of keys) {
+    // "Sau" thường chỉ là phần người dùng gửi lên, "trước" là cả bản ghi (CR-056): trường không gửi = không đổi,
+    // không được tính là thay đổi (trước đây sinh hàng chục dòng giả, đẩy thay đổi giá vào "… và N mục khác").
+    if (!(k in after) || after[k] === undefined) continue
     const a = before[k]
     const b = after[k]
-    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    if (nhuNhau(a, b)) continue
+    if (laDanhSachDong(a) || laDanhSachDong(b)) {
+      out.push(`${FIELDS[k] ?? k}: đã thay đổi`)
+      continue
+    }
     out.push(`${FIELDS[k] ?? k}: ${giaTri(a)} → ${giaTri(b)}`)
   }
   return out.length > toiDa ? [...out.slice(0, toiDa), `… và ${out.length - toiDa} mục khác`] : out
@@ -211,5 +246,8 @@ export function moTaThaoTac(r: AuditRow): string {
     .filter(Boolean)
     .join(' ')
   const ct = r.action === 'UPDATE' || r.action === 'REPLACE' ? thayDoi(r.before, r.after) : []
+  // Xóa vị trí hàng: kèm số hàng bị gỡ khỏi vị trí (CR-056).
+  const go = r.action === 'DELETE' && r.entityType === 'shelf' && laObj(r.before) ? r.before.products : 0
+  if (typeof go === 'number' && go > 0) return `${dau} — gỡ khỏi ${go} hàng hóa`
   return ct.length ? `${dau}: ${ct.join('; ')}` : dau
 }

@@ -185,6 +185,14 @@ class SetCategoryDto {
   @ApiProperty() @IsUuidStr() categoryId!: string
 }
 
+class SetBrandDto {
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(1000) @IsUuidStr({ each: true }) ids!: string[]
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'null = bỏ thương hiệu' })
+  @IsOptional()
+  @IsUuidStr()
+  brandId?: string | null
+}
+
 class BranchIdsDto {
   @ApiPropertyOptional({ type: [String], description: 'Bỏ trống = toàn hệ thống' })
   @IsOptional()
@@ -372,6 +380,16 @@ export class ProductsController {
   @HttpCode(200)
   async setCategory(@CurrentAuth() a: AuthContext, @Body() b: SetCategoryDto) {
     const n = await withTx(this.pool, (tx) => this.products.setCategory(tx, a, b.ids, b.categoryId))
+    this.updater.kick()
+    return { updated: n }
+  }
+
+  /** CR-056: đổi / bỏ thương hiệu hàng loạt (chọn nhiều hàng trong danh sách). */
+  @Post('products/set-brand')
+  @RequirePermission('catalog.product.update')
+  @HttpCode(200)
+  async setBrand(@CurrentAuth() a: AuthContext, @Body() b: SetBrandDto) {
+    const n = await withTx(this.pool, (tx) => this.products.setBrand(tx, a, b.ids, b.brandId ?? null))
     this.updater.kick()
     return { updated: n }
   }

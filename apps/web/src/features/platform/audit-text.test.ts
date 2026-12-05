@@ -29,6 +29,40 @@ describe('KV-073 — lịch sử thao tác thành câu', () => {
     ).toBe('Đăng nhập')
   })
 
+  it('CR-056: "sau" chỉ là phần gửi lên → trường không gửi không tính là thay đổi; giá đổi hiện rõ', () => {
+    const before = {
+      name: 'Sữa',
+      fullName: 'Sữa (Hộp)',
+      categoryName: 'Đồ uống',
+      brandName: null,
+      basePrice: '10000.0000',
+      weight: null,
+      allowsSale: true,
+      deleted: false,
+      units: [
+        { id: 'u1', unitName: 'Thùng', conversionValue: '24.0000', basePrice: '230000.0000', code: 'S-T' },
+      ],
+      barcodes: [],
+    }
+    const after = {
+      name: 'Sữa',
+      basePrice: '12000',
+      weight: '',
+      units: [{ id: 'u1', unitName: 'Thùng', conversionValue: '24', basePrice: '230000' }],
+    }
+    expect(thayDoi(before, after)).toEqual(['Giá bán: 10000.0000 → 12000'])
+    expect(thayDoi(before, { ...after, basePrice: '10000', units: [] })).toEqual(['Đơn vị quy đổi: đã thay đổi'])
+    expect(
+      moTaThaoTac({
+        action: 'DELETE',
+        entityType: 'shelf',
+        entityCode: null,
+        before: { name: 'Kệ A', products: 3 },
+        after: null,
+      }),
+    ).toBe('Xóa vị trí hàng (Kệ A) — gỡ khỏi 3 hàng hóa')
+  })
+
   it('giới hạn số thay đổi', () => {
     const b = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`f${i}`, i]))
     const a = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`f${i}`, i + 1]))

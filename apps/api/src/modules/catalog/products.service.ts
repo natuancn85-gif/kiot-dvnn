@@ -496,7 +496,8 @@ export class ProductsService {
       [b.code, ...(b.units ?? []).map((u) => u.code)].filter((c) => !c || !keepCodes.includes(c.trim())),
       existingIds,
     )
-    const cat = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [
+    // FOR SHARE (CR-056): giữ nhóm hàng tới hết giao dịch → lệnh xóa nhóm (FOR UPDATE rồi đếm hàng) phải chờ.
+    const cat = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, [
       b.categoryId,
     ])
     if (!cat.rowCount) throw new DomainError('VALIDATION_FAILED', 'Nhóm hàng không tồn tại')
@@ -531,9 +532,10 @@ export class ProductsService {
       throw new DomainError('VALIDATION_FAILED', 'Chưa chi nhánh nào bật quản lý Serial/IMEI trong Thiết lập')
     if ((b.type ?? 'GOODS') === 'SERVICE' && (b.isLotTracked || b.isSerialTracked || units.length))
       throw new DomainError('VALIDATION_FAILED', 'Dịch vụ không có tồn kho, lô, serial, đơn vị quy đổi')
-    const all = [b.barcode, ...(b.barcodes ?? []), ...units.map((u) => u.barcode)].filter(
-      (x): x is string => !!x && !!x.trim(),
-    )
+    // Cắt khoảng trắng TRƯỚC khi kiểm trùng (CR-056) — lúc lưu cũng cắt, nên " 893… " phải trùng với "893…".
+    const all = [b.barcode, ...(b.barcodes ?? []), ...units.map((u) => u.barcode)]
+      .map((x) => x?.trim())
+      .filter((x): x is string => !!x)
     if (new Set(all).size !== all.length)
       throw new DomainError('VALIDATION_FAILED', 'Mã vạch bị trùng trong cùng hàng')
     if (all.length) {
@@ -590,7 +592,8 @@ export class ProductsService {
       if (!toD(c.quantity || '0').gt(0))
         throw new DomainError('VALIDATION_FAILED', 'Số lượng thành phần phải > 0')
     const r = await tx.query<{ id: string; code: string; type: string; deleted: boolean }>(
-      `SELECT id, code, type, deleted_at IS NOT NULL AS deleted FROM products WHERE id = ANY($1::uuid[])`,
+      // FOR SHARE (CR-056): hàng thành phần không bị xóa (remove khóa FOR UPDATE) trong lúc combo đang lưu.
+      `SELECT id, code, type, deleted_at IS NOT NULL AS deleted FROM products WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE`,
       [ids],
     )
     if (r.rowCount !== ids.length || r.rows.some((x) => x.deleted))
@@ -654,9 +657,25 @@ export class ProductsService {
     return true
   }
 
+  /**
+   * Thương hiệu gắn cho hàng phải còn dùng (CR-056). Giữ khóa FOR SHARE tới hết giao dịch → lệnh xóa thương hiệu
+   * (khóa FOR UPDATE rồi mới đếm hàng) phải chờ, không thể xóa lọt khi hàng này đang lưu.
+   */
+  private async assertBrandUsable(tx: DbClient, brandId: string | null | undefined) {
+    if (!brandId) return
+    const r = await tx.query(`SELECT 1 FROM brands WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, [brandId])
+    if (!r.rowCount)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'Thương hiệu đã chọn vừa bị xóa — tải lại trang rồi chọn thương hiệu khác',
+        { field: 'brandId' },
+      )
+  }
+
   // ───────────── Ghi ─────────────
   async create(tx: DbClient, a: AuthContext, b: ProductInput, o: { bulk?: boolean } = {}): Promise<string> {
     await this.validate(tx, b, [])
+    await this.assertBrandUsable(tx, b.brandId)
     const id = newId()
     const code = b.code?.trim() || (await this.codes.next(tx, 'SP'))
     const fullName = fullNameOf(b.name, b.attributes)
@@ -773,6 +792,8 @@ export class ProductsService {
     b: ProductInput,
     o: { bulk?: boolean } = {},
   ): Promise<void> {
+    // Khóa hàng + các đơn vị quy đổi TRƯỚC khi đọc (CR-056): sửa và xóa cùng lúc phải lần lượt, bên sau thấy dữ liệu mới.
+    await this.lockFamily(tx, id)
     const before = await this.get(id, undefined, tx)
     if (before.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
     if (before.masterUnitId)
@@ -787,6 +808,8 @@ export class ProductsService {
       [before.code, ...before.units.map((u) => u.code)],
     )
     await tx.query(`SELECT 1 FROM products WHERE id = $1 FOR UPDATE`, [id])
+    // Chỉ kiểm khi ĐỔI thương hiệu — hàng cũ còn gắn thương hiệu đã xóa vẫn sửa các thông tin khác được.
+    if (b.brandId && b.brandId !== before.brandId) await this.assertBrandUsable(tx, b.brandId)
     // CR-035: bỏ theo dõi serial khi còn serial trong kho / đang chuyển → chặn (như KiotViet).
     if (before.isSerialTracked && b.isSerialTracked === false) {
       const left = await tx.query(
@@ -848,12 +871,13 @@ export class ProductsService {
     )
     if (b.units) {
       const keep = new Set(b.units.filter((u) => u.id).map((u) => u.id!))
-      for (const old of before.units)
-        if (!keep.has(old.id))
-          await tx.query(
-            `UPDATE products SET deleted_at = now(), status = 'INACTIVE', barcode = NULL, updated_by = $2, updated_at = now() WHERE id = $1`,
-            [old.id, a.userId],
-          )
+      // Bỏ đơn vị quy đổi = xóa hàng đơn vị đó, làm đủ bước như `remove` (CR-056): chặn khi combo đang dùng,
+      // nhả mã, gỡ mã vạch phụ + giá trong bảng giá.
+      const gone = before.units.filter((u) => !keep.has(u.id)).map((u) => u.id)
+      if (gone.length) {
+        await this.assertNotInCombo(tx, gone)
+        await this.softDelete(tx, a, gone)
+      }
       for (const u of b.units) {
         if (!u.id) {
           await this.insertUnit(tx, a, id, b, u)
@@ -914,10 +938,47 @@ export class ProductsService {
     })
   }
 
+  /** CR-056: đổi / bỏ thương hiệu cho nhiều hàng cùng lúc (cả các đơn vị quy đổi) — để dọn thương hiệu trước khi xóa. */
+  async setBrand(tx: DbClient, a: AuthContext, ids: string[], brandId: string | null): Promise<number> {
+    if (!ids.length) throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 hàng hóa')
+    await this.assertBrandUsable(tx, brandId)
+    const r = await tx.query<{ id: string; code: string; brand_id: string | null }>(
+      `SELECT id, code, brand_id FROM products
+       WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL AND master_unit_id IS NULL ORDER BY id FOR UPDATE`,
+      [ids],
+    )
+    if (r.rows.length < new Set(ids).size)
+      throw new DomainError(
+        'NOT_FOUND',
+        `${new Set(ids).size - r.rows.length} hàng hóa không tồn tại hoặc đã bị xóa`,
+      )
+    let n = 0
+    for (const p of r.rows) {
+      if (p.brand_id === brandId) continue
+      await tx.query(
+        `UPDATE products SET brand_id = $2, updated_by = $3, updated_at = now() WHERE id = $1 OR master_unit_id = $1`,
+        [p.id, brandId, a.userId],
+      )
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'UPDATE',
+        entityType: 'product',
+        entityId: p.id,
+        entityCode: p.code,
+        before: { brandId: p.brand_id },
+        after: { brandId },
+      })
+      n++
+    }
+    return n
+  }
+
   /** KV-041: đổi nhóm hàng cho nhiều hàng cùng lúc (cả các đơn vị quy đổi). Trả số hàng đã đổi. */
   async setCategory(tx: DbClient, a: AuthContext, ids: string[], categoryId: string): Promise<number> {
     if (!ids.length) throw new DomainError('VALIDATION_FAILED', 'Chọn ít nhất 1 hàng hóa') // CR-044 (T7)
-    const c = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL`, [categoryId])
+    const c = await tx.query(`SELECT 1 FROM categories WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, [
+      categoryId,
+    ])
     if (!c.rowCount) throw new DomainError('NOT_FOUND', 'Không tìm thấy nhóm hàng')
     const r = await tx.query<{ id: string; code: string; category_id: string | null }>(
       `SELECT id, code, category_id FROM products
@@ -991,27 +1052,33 @@ export class ProductsService {
   }
 
   /** Xóa = ẩn; chặn khi tồn ≠ 0 ở bất kỳ kho nào. Tên đổi thành "… {DEL}" để chứng từ cũ hiện rõ; mã + mã vạch được giải phóng. */
-  async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
-    const p = await this.get(id, undefined, tx)
-    if (p.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
-    const baseId = p.masterUnitId ?? p.id
-    // Gói 4: hàng đang là thành phần của combo chưa xóa → chặn (combo bán ra sẽ thiếu thành phần).
+  /** Khóa FOR UPDATE hàng `id`, hàng đơn vị cơ bản của nó và mọi đơn vị quy đổi (thứ tự id → không khóa chéo). */
+  private async lockFamily(tx: DbClient, id: string) {
+    await tx.query(
+      `SELECT 1 FROM products p
+       WHERE p.id = $1 OR p.master_unit_id = $1 OR p.id = (SELECT master_unit_id FROM products WHERE id = $1)
+          OR p.master_unit_id = (SELECT master_unit_id FROM products WHERE id = $1)
+       ORDER BY p.id FOR UPDATE`,
+      [id],
+    )
+  }
+
+  /** Gói 4: hàng đang là thành phần của combo chưa xóa → chặn (combo bán ra sẽ thiếu thành phần). */
+  private async assertNotInCombo(tx: DbClient, ids: string[]) {
     const inCombo = await tx.query<{ code: string }>(
       `SELECT c.code FROM product_formulas f JOIN products c ON c.id = f.product_id
        WHERE f.component_id = ANY($1::uuid[]) AND c.deleted_at IS NULL ORDER BY c.code LIMIT 5`,
-      [p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)]],
+      [ids],
     )
     if (inCombo.rowCount)
       throw new DomainError(
         'VALIDATION_FAILED',
         `Hàng đang nằm trong combo ${inCombo.rows.map((x) => x.code).join(', ')} — sửa combo trước khi xóa`,
       )
-    const stock = (await StockQuery.onHand(tx, { productIds: [baseId] })).filter((r) => !r.onHand.isZero())
-    if (stock.length)
-      throw new DomainError('VALIDATION_FAILED', 'Hàng còn tồn kho — kiểm kho đưa tồn về 0 trước khi xóa', {
-        warehouses: stock.map((x) => ({ warehouseId: x.warehouseId, onHand: x.onHand.toString() })),
-      })
-    const ids = p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)]
+  }
+
+  /** Xóa mềm: nhả mã ({DEL}), bỏ mã vạch, gỡ mã vạch phụ + giá trong bảng giá. Dùng chung cho xóa hàng và bỏ đơn vị quy đổi. */
+  private async softDelete(tx: DbClient, a: AuthContext, ids: string[]) {
     await tx.query(
       `UPDATE products SET deleted_at = now(), status = 'INACTIVE', barcode = NULL,
          name = name || ' {DEL}', full_name = full_name || ' {DEL}', code = code || '{DEL}' || substr(id::text, 1, 8),
@@ -1021,6 +1088,20 @@ export class ProductsService {
     )
     await tx.query(`DELETE FROM product_barcodes WHERE product_id = ANY($1::uuid[])`, [ids])
     await tx.query(`DELETE FROM price_book_items WHERE product_id = ANY($1::uuid[])`, [ids])
+  }
+
+  async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
+    await this.lockFamily(tx, id) // CR-056: xóa và sửa cùng lúc phải lần lượt
+    const p = await this.get(id, undefined, tx)
+    if (p.deleted) throw new DomainError('NOT_FOUND', 'Hàng hóa đã bị xóa')
+    const baseId = p.masterUnitId ?? p.id
+    await this.assertNotInCombo(tx, p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)])
+    const stock = (await StockQuery.onHand(tx, { productIds: [baseId] })).filter((r) => !r.onHand.isZero())
+    if (stock.length)
+      throw new DomainError('VALIDATION_FAILED', 'Hàng còn tồn kho — kiểm kho đưa tồn về 0 trước khi xóa', {
+        warehouses: stock.map((x) => ({ warehouseId: x.warehouseId, onHand: x.onHand.toString() })),
+      })
+    await this.softDelete(tx, a, p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)])
     await this.audit.write(tx, a, {
       module: 'catalog',
       action: 'DELETE',

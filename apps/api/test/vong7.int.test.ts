@@ -52,6 +52,56 @@ describe('Vòng 7 — hàng hóa', () => {
     expect(p2.status, JSON.stringify(p2.body)).toBe(200)
     expect(p2.body.shelfIds).toEqual([sh2])
     expect((await T.api('GET', `${P}/${r.body.id}`, H())).body.shelfIds).toEqual([sh1])
+    // CR-056: xóa vị trí có ghi lịch sử thao tác; xóa vị trí / thương hiệu không có → báo không tìm thấy.
+    expect((await T.api('DELETE', `/api/v1/catalog/shelves/${sh2}`, H())).status).toBe(204)
+    const log = await q(
+      `SELECT before FROM audit_logs WHERE entity_type = 'shelf' AND entity_id = $1 AND action = 'DELETE'`,
+      [sh2],
+    )
+    expect(log.length).toBe(1)
+    expect(log[0].before).toMatchObject({ name: 'Kệ B2', products: 1 })
+    expect((await T.api('DELETE', `/api/v1/catalog/shelves/${sh2}`, H())).status).toBe(404)
+    expect((await T.api('DELETE', `/api/v1/catalog/brands/${sh2}`, H())).status).toBe(404)
+    const br = (await T.api('POST', '/api/v1/catalog/brands', { ...H(), body: { name: 'Hiệu xóa thử' } }))
+      .body.id
+    expect((await T.api('DELETE', `/api/v1/catalog/brands/${br}`, H())).status).toBe(204)
+    const blog = await q(
+      `SELECT before FROM audit_logs WHERE entity_type = 'brand' AND entity_id = $1 AND action = 'DELETE'`,
+      [br],
+    )
+    expect(blog[0].before).toMatchObject({ name: 'Hiệu xóa thử' })
+    expect((await T.api('DELETE', `/api/v1/catalog/brands/${br}`, H())).status).toBe(404)
+    // CR-056: tạo vị trí / đổi tên thương hiệu có lịch sử; thương hiệu đang dùng → câu chặn chỉ cách làm; thương hiệu đã xóa không gắn được.
+    expect(
+      (
+        await q(
+          `SELECT 1 FROM audit_logs WHERE entity_type = 'shelf' AND entity_id = $1 AND action = 'CREATE'`,
+          [sh1],
+        )
+      ).length,
+    ).toBe(1)
+    const br2 = (await T.api('POST', '/api/v1/catalog/brands', { ...H(), body: { name: 'Hiệu A' } })).body.id
+    expect(
+      (await T.api('PUT', `/api/v1/catalog/brands/${br2}`, { ...H(), body: { name: 'Hiệu B' } })).status,
+    ).toBe(200)
+    const ulog = await q(
+      `SELECT before, after FROM audit_logs WHERE entity_type = 'brand' AND entity_id = $1 AND action = 'UPDATE'`,
+      [br2],
+    )
+    expect(ulog[0]).toMatchObject({ before: { name: 'Hiệu A' }, after: { name: 'Hiệu B' } })
+    const withBrand = { categoryId: catId, unitName: 'Gói', name: 'Hàng có hiệu', basePrice: '10000' }
+    const pb = await T.api('POST', P, { ...H(), body: { ...withBrand, brandId: br2 } })
+    expect(pb.status, JSON.stringify(pb.body)).toBe(201)
+    const inUse = await T.api('DELETE', `/api/v1/catalog/brands/${br2}`, H())
+    expect(inUse.body.code).toBe('ENTITY_IN_USE')
+    expect(inUse.body.message).toContain('lọc theo thương hiệu')
+    const dead = await T.api('POST', P, {
+      ...H(),
+      body: { ...withBrand, name: 'Hàng hiệu đã xóa', brandId: br },
+    })
+    expect(dead.status).toBe(400)
+    expect(dead.body.message).toContain('vừa bị xóa')
+    expect((await T.api('GET', `${P}/${r.body.id}`, H({ branch: T.ids.b2 }))).body.shelfIds).toEqual([])
   })
 
   it('danh sách hàng trả dòng tổng tồn (đơn vị cơ bản) theo bộ lọc', async () => {

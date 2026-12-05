@@ -145,6 +145,13 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
   = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
+  CR-056: dòng `fund_branch_transfers` chỉ ghi / đổi trạng thái trong giao dịch của bộ ghi sổ (`CashDoc.branchTransfer` → `saveDocument`,
+  hủy ở `onCancelled`, UPDATE có điều kiện) — không bọc `withTx` ngoài rồi gọi bộ ghi sổ. Sửa phiếu chi cũng kiểm hạn mức nợ (`debtLimit(doc, old)`).
+  Hạn mức nợ chế độ chặn kiểm lần cuối SAU khóa trong `cashDocHandler.checkConstraints` (`blockDebtLimit`). Sửa phiếu gỡ phần công nợ cần
+  `partners.*.debt.pay_update`. Hàng gắn thương hiệu qua `assertBrandUsable` (FOR SHARE); xóa thương hiệu khóa FOR UPDATE trước khi đếm.
+  Quyền sửa / hủy phiếu thu chi qua `needVoucher` (phiếu không tính nợ: chỉ quyền Sổ quỹ; phiếu nợ làm bằng quyền Sổ quỹ → thông báo
+  `cashbook.debt_voucher_changed` cho Chủ cửa hàng). Xóa hàng / bỏ đơn vị quy đổi dùng chung `softDelete` + `assertNotInCombo`; sửa / xóa hàng
+  khóa trước bằng `lockFamily`; danh mục hàng tham chiếu (nhóm, thương hiệu, thành phần combo) đọc `FOR SHARE` khi lưu.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`

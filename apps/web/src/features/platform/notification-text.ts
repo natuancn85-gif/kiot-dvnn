@@ -33,6 +33,27 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
       : '/reports/offline-review',
     tone: 'warning',
   }),
+  // CR-056: phiếu thu / chi công nợ bị sửa / hủy bằng quyền Sổ quỹ (người làm không có quyền Thanh toán nợ).
+  'cashbook.debt_voucher_changed': (d) => ({
+    title:
+      d.action === 'cancel'
+        ? `Phiếu công nợ ${str(d.code)} vừa bị hủy`
+        : `Phiếu công nợ ${str(d.code)} vừa bị sửa`,
+    detail: [
+      str(d.by) ? `Người làm: ${str(d.by)} (chỉ có quyền Sổ quỹ)` : 'Người làm chỉ có quyền Sổ quỹ',
+      str(d.partnerName) ? `Đối tác: ${str(d.partnerName)}` : '',
+      d.action === 'cancel'
+        ? `Số tiền: ${str(d.oldAmount)}`
+        : str(d.oldAmount) === str(d.newAmount)
+          ? `Số tiền: ${str(d.oldAmount)} (không đổi)`
+          : `Số tiền: ${str(d.oldAmount)} → ${str(d.newAmount)}`,
+      str(d.reason) ? `Lý do: ${str(d.reason)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    to: str(d.code) ? `/cashbook?q=${encodeURIComponent(str(d.code).replace(/\.\d+$/, ''))}` : '/cashbook',
+    tone: 'warning',
+  }),
   'transfer.sent': (d, c) => ({
     title: `Phiếu chuyển hàng ${str(d.code)} đang chờ nhận`,
     detail: str(d.fromBranchId) ? `Từ ${c.branchName(d.fromBranchId)}` : undefined,

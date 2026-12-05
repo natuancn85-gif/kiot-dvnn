@@ -996,6 +996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/products/set-brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProductsController_setBrand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/products/{id}/deactivate": {
         parameters: {
             query?: never;
@@ -4593,6 +4609,11 @@ export interface components {
             ids: string[];
             categoryId: string;
         };
+        SetBrandDto: {
+            ids: string[];
+            /** @description null = bỏ thương hiệu */
+            brandId?: string | null;
+        };
         BranchIdsDto: {
             /** @description Bỏ trống = toàn hệ thống */
             branchIds?: string[];
@@ -7579,6 +7600,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProductsController_setBrand: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBrandDto"];
             };
         };
         responses: {
