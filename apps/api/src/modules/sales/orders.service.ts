@@ -294,7 +294,6 @@ export class OrdersService implements OnModuleInit {
     return this.get(a, id)
   }
 
-  /** Hủy phiếu đặt: bộ ghi sổ đảo phiếu thu cọc tại ngày hủy (trả lại cọc). Đã có hóa đơn → chặn (onCancelled). */
   /** CR-050: sửa / hủy phiếu đặt của nhân viên khác cần quyền "Xem, chỉnh sửa giao dịch của nhân viên khác". */
   private async assertOwn(a: AuthContext, id: string) {
     const r = await this.pool.query<{ created_by: string | null; sold_by: string | null }>(
@@ -304,6 +303,7 @@ export class OrdersService implements OnModuleInit {
     assertOwnDoc(a, [r.rows[0]?.created_by, r.rows[0]?.sold_by], 'phiếu đặt hàng')
   }
 
+  /** Hủy phiếu đặt: bộ ghi sổ đảo phiếu thu cọc tại ngày hủy (trả lại cọc). Đã có hóa đơn → chặn (onCancelled). */
   async cancel(a: AuthContext, key: string, id: string, reason: string): Promise<PostResult> {
     this.need(a, 'sales.order.cancel')
     const cur = await this.get(a, id)
@@ -440,10 +440,11 @@ export class OrdersService implements OnModuleInit {
     if (createdBy) add('o.created_by = ANY(?::uuid[])', createdBy)
     const soldBy = idList(q.soldBy)
     if (soldBy) add('o.sold_by = ANY(?::uuid[])', soldBy)
-    // CR-050: không có quyền xem giao dịch của nhân viên khác → chỉ phiếu mình lập / mình bán.
+    // CR-050: không có quyền xem giao dịch của nhân viên khác → chỉ phiếu mình lập / mình bán; phiếu đang xử lý (OPEN)
+    // vẫn hiện cho mọi người để thu ngân lập hóa đơn giao (sửa / hủy phiếu của người khác vẫn bị chặn).
     if (!seesOtherStaff(a)) {
       params.push(a.userId)
-      where.push(`(o.created_by = $${params.length} OR o.sold_by = $${params.length})`)
+      where.push(`(o.status = 'OPEN' OR o.created_by = $${params.length} OR o.sold_by = $${params.length})`)
     }
     const channels = idList(q.saleChannelId)
     if (channels) add('o.sale_channel_id = ANY(?::uuid[])', channels)
