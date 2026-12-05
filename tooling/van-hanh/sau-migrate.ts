@@ -25,7 +25,9 @@ try {
   await c.query('GRANT app_rw TO kiot_app')
   // Đọc số liệu hệ thống (phiên chờ khóa, deadlock) cho dịch vụ cảnh báo — chỉ đọc
   await c.query('GRANT pg_monitor TO kiot_app')
-  await c.query(readFileSync(new URL('../../infra/scripts/quyen.sql', import.meta.url), 'utf8'))
+  // TM2: bản Windows đóng gói 1 file → đường dẫn quyen.sql truyền qua QUYEN_SQL.
+  const quyen = process.env.QUYEN_SQL ?? new URL('../../infra/scripts/quyen.sql', import.meta.url)
+  await c.query(readFileSync(quyen, 'utf8'))
   console.log('✔ Tài khoản ứng dụng kiot_app + quyền app_rw đã cập nhật')
 } finally {
   await c.end()

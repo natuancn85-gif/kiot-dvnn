@@ -491,4 +491,43 @@ describe('Thông báo + outbox', () => {
     expect(found).toBe(1)
     await rt.onApplicationShutdown()
   })
+
+  it('TM2 — không có Redis: sự kiện gửi thẳng trong tiến trình → thành thông báo', async () => {
+    const rt = T.app.get(OutboxRuntime)
+    rt.startDirect(100)
+    const h: DocumentHandler<{ code: string }> = {
+      docType: 'TEST_NOTE2',
+      validateStatic() {},
+      lockKeys: () => ({ stock: [] }),
+      buildLedgerPlan() {
+        const p = emptyPlan()
+        p.outbox.push({
+          type: 'notification.requested',
+          payload: { template: 'HELLO_DIRECT', userIds: [T.ids.manager] },
+        })
+        return p
+      },
+      checkConstraints: () => [],
+      async saveDocument() {},
+      presetCode: (d) => d.code,
+    }
+    await engine.post(
+      h,
+      { code: 'NOTE2' },
+      { clientUuid: crypto.randomUUID(), actorId: T.ids.admin, branchId: T.ids.b1, source: 'web' },
+    )
+    let found = 0
+    for (let i = 0; i < 100 && !found; i++) {
+      await new Promise((r) => setTimeout(r, 100))
+      found =
+        (
+          await T.t.pool.query(
+            `SELECT 1 FROM notifications WHERE template = 'HELLO_DIRECT' AND user_id = $1`,
+            [T.ids.manager],
+          )
+        ).rowCount ?? 0
+    }
+    expect(found).toBe(1)
+    await rt.onApplicationShutdown()
+  })
 })
