@@ -172,6 +172,10 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
   `checkDraftVersion` sau khi khóa dòng phiếu.
 
+- Máy chủ ở cửa hàng (TM1 — CR-051): `/health` trả `clock` (kiểm giờ Internet, `ClockCheckService`); máy bán đọc trạng thái mạng
+  qua `useNetStatus` (`online.ts` — "Mất mạng" / "Không tới được máy chủ" + mốc); file dự phòng hóa đơn chờ gửi theo định dạng
+  `domain-core/offline-backup.ts`, máy chủ nhận qua `OfflineInvoicesService.rescue` (dùng chung `receiveBatch` với máy tự gửi).
+
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).

@@ -51,7 +51,7 @@ import {
   setMeta,
 } from './db'
 import { UNSENT_REMIND_MS, enqueue, nextSeq, offlineCode, useOfflineQueue } from './offline'
-import { useOnline } from './online'
+import { netLabel, serverClockWarning, useNetStatus } from './online'
 import { METHOD_LABEL, PayDialog, fundTypeOf } from './PayDialog'
 import {
   type PaperChoice,
@@ -64,6 +64,7 @@ import { LineMenu, LinePriceBox, ProductDetailDialog } from './CartLine'
 import { CloseShiftDialog, OpenShiftDialog, type ShiftDto, useShift } from './ShiftPanel'
 import { ProductBox } from './ProductBox'
 import { OfflineQueueDialog } from './OfflineQueueDialog'
+import { usePersistentStorage } from './storage'
 import { ReturnScreen } from './ReturnScreen'
 import { PickOrderDialog, SaveOrderDialog } from './OrderDialogs'
 import {
@@ -182,7 +183,10 @@ export function Sell({
   switching?: boolean
 }) {
   const toast = useToast()
-  const online = useOnline()
+  const net = useNetStatus()
+  const online = net.online
+  // TM1: trình duyệt không cho giữ dữ liệu bền → nhắc cài app + lưu file dự phòng khi còn hóa đơn chờ gửi.
+  const persisted = usePersistentStorage()
   const branchId = me.branchId!
   const perms = useMemo(() => new Set(me.permissions), [me.permissions])
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -1159,7 +1163,7 @@ export function Sell({
           role="status"
           aria-label="Trạng thái mạng"
         >
-          {online ? 'Có mạng' : 'Mất mạng'}
+          {netLabel(net, Date.now())}
         </span>
         {(queue.pending > 0 || queue.errors > 0) && (
           <button
@@ -1225,7 +1229,16 @@ export function Sell({
               ? [{ label: 'Mở ca (không bắt buộc)', onClick: () => setOpenShift(true), disabled: !online }]
               : []),
             { label: 'Phím tắt', onClick: () => setMenuDlg('keys') },
-            { label: 'Đăng xuất', onClick: onLogout },
+            {
+              label: 'Đăng xuất',
+              // TM1: đăng xuất lúc mất kết nối máy chủ → không đăng nhập lại được tới khi máy chủ bật lại.
+              onClick: () =>
+                online
+                  ? onLogout()
+                  : toast.error(
+                      'Đang mất kết nối máy chủ — đăng xuất bây giờ sẽ không đăng nhập lại được. Đợi có kết nối rồi đăng xuất.',
+                    ),
+            },
           ]}
         />
       </header>
@@ -1751,7 +1764,20 @@ export function Sell({
           {view?.errors.length ? <div className="k-alert k-alert--error">{view.errors[0]}</div> : null}
           {!online && (
             <div className="k-alert" role="status">
-              Đang bán offline — hóa đơn lưu trên máy, tự gửi khi có mạng.
+              {net.reason === 'SERVER_DOWN'
+                ? 'Không tới được máy chủ (máy chủ tắt hoặc cửa hàng chính mất mạng) — vẫn bán bình thường, hóa đơn lưu trên máy, tự gửi khi máy chủ bật lại.'
+                : 'Đang bán offline — hóa đơn lưu trên máy, tự gửi khi có mạng.'}
+            </div>
+          )}
+          {online && serverClockWarning(net.serverClock) && (
+            <div className="k-alert k-alert--error" role="alert">
+              {serverClockWarning(net.serverClock)}
+            </div>
+          )}
+          {persisted === false && queue.pending > 0 && (
+            <div className="k-alert k-alert--error" role="alert">
+              Trình duyệt chưa cho giữ dữ liệu bền — hóa đơn chờ gửi có thể mất nếu dọn máy. Cài app "Bán
+              hàng" và bấm "{queue.pending} chờ gửi" › Lưu file dự phòng.
             </div>
           )}
           {unsentTooLong && (
@@ -2089,6 +2115,9 @@ export function Sell({
       )}
       <OfflineQueueDialog
         open={queueOpen}
+        deviceId={me.deviceId ?? null}
+        branchId={branchId}
+        persisted={persisted}
         onClose={() => setQueueOpen(false)}
         onPrint={(id) => void printInvoice(id, true).catch((e) => toast.error(errorText(e)))}
       />

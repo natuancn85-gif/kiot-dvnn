@@ -512,4 +512,47 @@ describe('S19 — nhận hóa đơn offline', () => {
     }
     await check()
   })
+
+  it('TM1 — nhập file dự phòng của máy hỏng: nhận như máy tự gửi, trùng → DUPLICATE, sai chi nhánh / quyền → chặn', async () => {
+    await newDevice('Quầy hỏng')
+    const p = await product()
+    await receive(p, '10', '20000')
+    const a1 = item([{ productId: p, qty: '1', price: '50000' }])
+    // Máy bán ghi thu ngân trong hóa đơn (như Sell.tsx).
+    const a2 = { ...item([{ productId: p, qty: '2', price: '50000' }]), cashierId: T.ids.cashier }
+    // Máy kịp gửi a1 rồi hỏng; file dự phòng có cả a1, a2.
+    expect((await send(a1))[0].status).toBe('ACCEPTED')
+    const R = `${OI}/rescue`
+    // Thu ngân không có quyền xử lý hóa đơn offline.
+    expect((await T.api('POST', R, { ...P(), body: { deviceId: dev.id, items: [a2] } })).status).toBe(403)
+    // Máy bị thu hồi (hỏng) vẫn nhập được.
+    await q(`UPDATE devices SET status = 'REVOKED' WHERE id = $1`, [dev.id])
+    // Đang làm ở chi nhánh khác máy → chặn.
+    const other = await T.api('POST', R, {
+      ...A({ branch: T.ids.b2 }),
+      body: { deviceId: dev.id, items: [a1, a2] },
+    })
+    expect(other.status).toBe(403)
+    expect((await T.api('POST', R, { ...A(), body: { deviceId: randomUUID(), items: [a2] } })).status).toBe(
+      404,
+    )
+    const res = ok(
+      await T.api('POST', R, { ...A(), body: { deviceId: dev.id, items: [a2, a1] } }),
+      200,
+    ) as any[]
+    expect(Object.fromEntries(res.map((x) => [x.code, x.status]))).toEqual({
+      [a1.code]: 'DUPLICATE',
+      [a2.code]: 'ACCEPTED',
+    })
+    expect(await onHand(p)).toBe('7.0000')
+    // Hóa đơn ghi đúng thu ngân của máy (đã đăng nhập trên máy đó).
+    const inv = (await q(`SELECT cashier_id FROM invoices WHERE code = $1`, [a2.code]))[0]
+    expect(inv.cashier_id).toBe(T.ids.cashier)
+    const au = await q(
+      `SELECT entity_code FROM audit_logs WHERE entity_type = 'offline_backup' AND entity_id = $1`,
+      [dev.id],
+    )
+    expect(au.map((x) => x.entity_code)).toEqual([dev.code])
+    await check()
+  })
 })

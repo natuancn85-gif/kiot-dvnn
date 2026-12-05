@@ -16,6 +16,7 @@ import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { CustomersService, normPhone } from '../partners'
 import {
+  AuditService,
   type AuthContext,
   NotificationService,
   POSTING_ENGINE,
@@ -95,6 +96,7 @@ export class OfflineInvoicesService {
     private readonly builder: OfflineInvoiceBuilder,
     private readonly customers: CustomersService,
     private readonly notify: NotificationService,
+    private readonly audit: AuditService,
   ) {}
 
   private async device(a: AuthContext): Promise<Device> {
@@ -114,7 +116,44 @@ export class OfflineInvoicesService {
 
   /** Nhận lô hóa đơn theo device_seq tăng dần; trả kết quả từng hóa đơn. */
   async receive(a: AuthContext, items: unknown[]): Promise<OfflineResultItem[]> {
-    const dev = await this.device(a)
+    return this.receiveBatch(a, await this.device(a), items)
+  }
+
+  /**
+   * TM1 — nhập file dự phòng hóa đơn chờ gửi của 1 máy bán (máy hỏng / bị xóa dữ liệu trình duyệt trước khi gửi được).
+   * Người nhập phải đang làm ở chi nhánh của máy; máy đã thu hồi vẫn nhận (máy hỏng). Xử lý y như máy tự gửi:
+   * chống trùng theo client_uuid (hóa đơn máy đã gửi được → DUPLICATE), mã phải đúng mã máy, thu ngân không đăng nhập
+   * trên máy đó → ghi theo người nhập + "cần xem".
+   */
+  async rescue(a: AuthContext, deviceId: string, items: unknown[]): Promise<OfflineResultItem[]> {
+    const r = await this.pool.query<Device>(
+      `SELECT id, code, branch_id, status, created_at FROM devices WHERE id = $1`,
+      [deviceId],
+    )
+    const dev = r.rows[0]
+    if (!dev) throw new DomainError('NOT_FOUND', 'Không tìm thấy máy bán của file này trên máy chủ')
+    if (a.branchId !== dev.branch_id)
+      throw new DomainError(
+        'BRANCH_SCOPE_DENIED',
+        `File là hóa đơn của máy ${dev.code} ở chi nhánh khác — chuyển sang chi nhánh đó rồi nhập lại`,
+      )
+    const out = await this.receiveBatch(a, dev, items)
+    await this.audit.write(this.pool, a, {
+      module: 'sync',
+      action: 'POST',
+      entityType: 'offline_backup',
+      entityId: dev.id,
+      entityCode: dev.code,
+      after: {
+        accepted: out.filter((x) => x.status === 'ACCEPTED').map((x) => x.code),
+        duplicate: out.filter((x) => x.status === 'DUPLICATE').length,
+        error: out.filter((x) => x.status === 'ERROR').length,
+      },
+    })
+    return out
+  }
+
+  private async receiveBatch(a: AuthContext, dev: Device, items: unknown[]): Promise<OfflineResultItem[]> {
     const out: OfflineResultItem[] = []
     const sorted = [...items].sort((x, y) => seqOf(x) - seqOf(y))
     let firstError: unknown = null

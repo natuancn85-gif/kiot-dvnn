@@ -3668,6 +3668,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/offline-invoices/rescue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncController_rescue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sync/offline-issues": {
         parameters: {
             query?: never;
@@ -5471,6 +5487,12 @@ export interface components {
         OfflineBatchBody: {
             /** @description Theo deviceSeq tăng dần; ≤ 50 hóa đơn / lần. Kiểm từng hóa đơn — hóa đơn hỏng không chặn hóa đơn sau. */
             items: components["schemas"]["OfflineInvoiceDto"][];
+        };
+        OfflineRescueBody: {
+            /** @description Theo deviceSeq tăng dần; ≤ 50 hóa đơn / lần. Kiểm từng hóa đơn — hóa đơn hỏng không chặn hóa đơn sau. */
+            items: components["schemas"]["OfflineInvoiceDto"][];
+            /** @description Máy bán ghi trong file dự phòng */
+            deviceId: string;
         };
         OfflineIssueResolveBody: {
             note: string;
@@ -12991,6 +13013,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OfflineBatchBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncController_rescue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRescueBody"];
             };
         };
         responses: {

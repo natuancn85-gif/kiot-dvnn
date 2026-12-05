@@ -33,6 +33,7 @@ export const ENTITIES: Record<string, string> = {
   customer_import: 'file khách hàng',
   device: 'máy bán hàng',
   invoice: 'hóa đơn',
+  offline_backup: 'file dự phòng hóa đơn offline',
   order: 'đơn đặt hàng',
   price_book: 'bảng giá',
   price_book_items: 'giá trong bảng giá',
