@@ -61,6 +61,8 @@ function KhoaThuMuc($p) {
 }
 
 function CaiWinSW([string]$id, [string]$ten, [string]$moTa, [string]$exe, [string]$thamSo, [hashtable]$bien, [string[]]$phuThuoc) {
+  $dv = "$DuLieu\dich-vu"
+  $nhatKy = "$DuLieu\nhat-ky"
   $envXml = ($bien.GetEnumerator() | Sort-Object Name | ForEach-Object { "  <env name=`"$($_.Name)`" value=`"$(XmlEsc $_.Value)`"/>" }) -join "`r`n"
   $depXml = ($phuThuoc | ForEach-Object { "  <depend>$_</depend>" }) -join "`r`n"
   $xml = @"
@@ -86,8 +88,6 @@ $depXml
   </log>
 </service>
 "@
-  $dv = "$DuLieu\dich-vu"
-  $nhatKy = "$DuLieu\nhat-ky"
   Set-Content -Path "$dv\$id.xml" -Value $xml -Encoding UTF8
   # Dịch vụ đang chạy thì file .exe bị khóa → giữ bản cũ (cấu hình .xml mới có hiệu lực khi dịch vụ chạy lại).
   $s = Get-Service $id -ErrorAction SilentlyContinue
