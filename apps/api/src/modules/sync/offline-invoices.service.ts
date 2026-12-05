@@ -40,6 +40,8 @@ export const RISKY_REVIEW = new Set([
   'PRICE_BOOK_NOT_ALLOWED',
   'CASHIER_UNVERIFIED',
   'CASHIER_NOT_MEMBER',
+  'SEQ_GAP',
+  'DEBT_NO_PERMISSION',
 ])
 export const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
@@ -120,7 +122,8 @@ export class OfflineInvoicesService {
     let firstError: unknown = null
     for (const raw of sorted) {
       try {
-        out.push(await this.receiveOne(a, dev, raw))
+        // Hóa đơn trước trong lô lỗi hệ thống (máy sẽ gửi lại) → số bị "thiếu" không phải do xóa: không báo nhảy cóc.
+        out.push(await this.receiveOne(a, dev, raw, firstError === null))
       } catch (e) {
         // Lỗi hệ thống của riêng hóa đơn này (hoặc đang xử lý song song) → không trả kết quả: máy giữ lại, gửi lại
         // sau; không làm hỏng cả lô.
@@ -136,7 +139,12 @@ export class OfflineInvoicesService {
     return out
   }
 
-  private async receiveOne(a: AuthContext, dev: Device, raw: unknown): Promise<OfflineResultItem> {
+  private async receiveOne(
+    a: AuthContext,
+    dev: Device,
+    raw: unknown,
+    checkGap = true,
+  ): Promise<OfflineResultItem> {
     const syncedAt = new Date()
     const rawObj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
     const clientUuid = typeof rawObj.clientUuid === 'string' ? rawObj.clientUuid : ''
@@ -201,6 +209,21 @@ export class OfflineInvoicesService {
           },
         },
       )
+      // CR-054 (rà gian lận): số thứ tự hóa đơn offline của máy nhảy cóc → có hóa đơn đã bán (đã in) nhưng không gửi lên
+      // (xóa trên máy / gỡ app). Máy chủ không chặn được (QĐ-03) nên báo ngay cho Chủ cửa hàng.
+      const lastRow = await this.pool.query<{ s: string }>(
+        `SELECT last_device_seq::text AS s FROM devices WHERE id = $1`,
+        [dev.id],
+      )
+      const last = Number.parseInt(lastRow.rows[0]?.s ?? '0', 10)
+      if (checkGap && it.deviceSeq > last + 1) {
+        const from = last + 1
+        const to = it.deviceSeq - 1
+        review.push({
+          code: 'SEQ_GAP',
+          message: `Thiếu hóa đơn offline của máy ${dev.code}: số ${from === to ? from : `${from}–${to}`} chưa từng gửi lên (nghi bị xóa trên máy)`,
+        })
+      }
       if (!cashierOk)
         review.push({
           code: 'CASHIER_UNVERIFIED',

@@ -203,6 +203,8 @@ export function ReturnScreen({
         send,
         key,
       )
+      // CR-054: phiếu trả báo Chủ cửa hàng → dải cảnh báo trên máy bán hiện ngay.
+      window.dispatchEvent(new Event('k-alerts-changed'))
       onDone(r.related?.length ? `${r.code} + ${r.related[0]!.code}` : r.code)
     } catch (e) {
       setErr(e)

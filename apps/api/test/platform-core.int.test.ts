@@ -358,14 +358,35 @@ describe('Quyền hủy theo tuổi chứng từ (QĐ-11, 01 A1 nghiệm thu 6)'
     const p = T.app.get(PlatformCancelPolicy)
     const c = await T.t.pool.connect()
     try {
+      // Trong giao dịch rồi hủy: bước kiểm được hủy còn gửi thông báo doc.cancelled (CR-054) — không để lại dữ liệu.
+      await c.query('BEGIN')
       await p.check(c, actor, doc, new Date())
       return 'OK'
     } catch (e) {
       return (e as DomainError).code
     } finally {
+      await c.query('ROLLBACK')
       c.release()
     }
   }
+
+  // CR-054: mặc định chỉ Chủ cửa hàng hủy / sửa được; người khác cần 1 trong 3 quyền hủy do chủ cấp.
+  it('mặc định (vai trò mẫu): thu ngân / quản lý không hủy được, kể cả chứng từ của mình hôm nay', async () => {
+    expect(await check(T.ids.cashier, ref(T.ids.cashier, 0))).toBe('PERMISSION_DENIED')
+    expect(await check(T.ids.manager, ref(T.ids.manager, 0))).toBe('PERMISSION_DENIED')
+    expect(await check(T.ids.admin, ref(T.ids.cashier, 30))).toBe('OK')
+    const grant = (u: string, k: string) =>
+      T.t.pool.query(
+        `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,$3,true)`,
+        [u, T.ids.b1, k],
+      )
+    await grant(T.ids.cashier, 'platform.doc_cancel.own_shift')
+    await grant(T.ids.manager, 'platform.doc_cancel.within_7_days')
+    await T.t.pool.query(
+      `INSERT INTO role_permissions(role_id, permission_key) VALUES ($1, 'platform.doc_cancel.any_age')`,
+      [T.ids.roles['Quản trị']],
+    )
+  })
 
   it('thu ngân: chứng từ của mình hôm nay → được; hôm qua → CANCEL_NOT_ALLOWED_AGE; của người khác → PERMISSION_DENIED', async () => {
     expect(await check(T.ids.cashier, ref(T.ids.cashier, 0))).toBe('OK')

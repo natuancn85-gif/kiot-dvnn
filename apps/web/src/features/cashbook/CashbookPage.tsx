@@ -44,6 +44,7 @@ import { usePage } from '../../lib/use-page'
 import { DOC_NAMES } from '../reports/types'
 import { BranchTransferSendDialog, BranchTransfersDialog } from './BranchTransfers'
 import { FundsDialog } from './FundsDialog'
+import { DOC_CANCEL } from '../../lib/doc-cancel'
 
 const PARTNER_TYPES = [
   { value: 'OTHER', label: 'Khác' },
@@ -548,6 +549,7 @@ function VoucherDetail({
         {doc &&
           doc.status !== 'CANCELLED' &&
           (s.can('cashbook.voucher.cancel') || canPay(s, doc.partnerType, 'pay_cancel')) &&
+          s.can(DOC_CANCEL) &&
           doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' && (
             <Button variant="danger" onClick={() => setCancel(true)}>
               Hủy phiếu
@@ -556,6 +558,7 @@ function VoucherDetail({
         {doc &&
           doc.status !== 'CANCELLED' &&
           (s.can('cashbook.voucher.update') || canPay(s, doc.partnerType, 'pay_update')) &&
+          s.can(DOC_CANCEL) &&
           doc.relatedDocType !== 'FUND_TRANSFER' &&
           doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' &&
           doc.allocationMode === 'NONE' && (

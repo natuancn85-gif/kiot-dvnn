@@ -801,3 +801,54 @@ span.p-hit__img {
 .p-row--big > :last-child {
   letter-spacing: -0.02em;
 }
+
+/* CR-054: dải cảnh báo cần chủ xem (cố định trên cùng; đẩy màn hình bán xuống để không che nút). */
+.p-owner-alert {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5714rem;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 0.8571rem;
+  padding: 0 0.8571rem;
+  border: 0;
+  border-bottom: 2px solid #c2410c;
+  background: #ffedd5;
+  color: #7c2d12;
+  font-family: inherit;
+  font-size: 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.p-owner-alert b {
+  font-size: 1.0714rem;
+  white-space: nowrap;
+}
+.p-owner-alert__first {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.p-owner-alert__more {
+  white-space: nowrap;
+  text-decoration: underline;
+}
+.p-owner-alert__list {
+  margin: 0;
+  padding-left: 1.1429rem;
+}
+.p-owner-alert__list li {
+  margin: 0.4286rem 0;
+}
+.p-owner-alert__list li .k-btn {
+  margin-left: 0.5714rem;
+}
+body.p-has-alert .p-app {
+  height: calc(100vh - 2.5714rem);
+  margin-top: 2.5714rem;
+}

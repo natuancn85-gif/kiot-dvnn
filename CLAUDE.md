@@ -144,6 +144,13 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
   = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
+- Chặn gian lận (CR-054): hủy / sửa chứng từ đã hoàn thành mặc định chỉ Chủ cửa hàng — người khác cần `platform.doc_cancel.own_shift`
+  / `within_7_days` / `any_age`; mỗi lần hủy / sửa bởi người khác → thông báo `doc.cancelled` (dải cảnh báo đầu trang, chỉ tắt bằng "Đã xem").
+  Chứng từ mới chi / thu quỹ phải kiểm `cashbook.payment.create` / `receipt.create` + `assertUsable(…, a)`. Bán nợ cần `sales.invoice.debt`.
+  Hóa đơn offline: lý do gian lận mới thêm vào `RISKY_REVIEW` (báo ngay). Test có hủy bằng người khác chủ thì cấp quyền hủy cho người đó.
+  Việc nhạy cảm mới (làm mất hàng / tiền mà chủ có thể không biết) do người khác Chủ cửa hàng hoàn thành → gọi
+  `NotificationService.ownerAlert` (mẫu `doc.alert`, thêm `kind` + câu ở `notification-text.ts`); cảnh báo loại này chỉ Chủ cửa hàng
+  bấm "Đã xem" mới hết (trang `/alerts`). Xuất hủy / xuất nội bộ hoàn thành cần `….approve`, kiểm kho cần `inventory.stocktake.complete`.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`

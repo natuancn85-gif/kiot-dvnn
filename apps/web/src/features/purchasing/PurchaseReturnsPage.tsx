@@ -45,6 +45,7 @@ import { useBranchSetting } from '../../lib/use-branch-setting'
 import { UserMultiSelect, useBranchUsers } from '../../lib/use-branch-users'
 import { usePage } from '../../lib/use-page'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
+import { DOC_CANCEL } from '../../lib/doc-cancel'
 
 interface PrListItem {
   id: string
@@ -230,7 +231,7 @@ function Detail({
                 }}
               />
             )}
-            {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && (
+            {d.status === 'COMPLETED' && s.can('purchasing.return.cancel') && s.can(DOC_CANCEL) && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu
               </Button>

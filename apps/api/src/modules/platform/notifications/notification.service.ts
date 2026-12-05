@@ -29,6 +29,13 @@ export interface NotificationRequest {
   permission?: string
 }
 
+/**
+ * CR-054: cảnh báo cần Chủ cửa hàng xem (hủy / sửa chứng từ, trả hàng, xuất hủy, kiểm kho do người khác làm). Hiện ở dải cảnh
+ * báo đầu trang + trang "Cảnh báo" của Chủ cửa hàng và người làm; CHỈ hết khi Chủ cửa hàng bấm "Đã xem" (hết cho cả người làm).
+ */
+export const OWNER_ALERT_TEMPLATES = ['doc.cancelled', 'doc.alert']
+export type OwnerAlertKind = 'RETURN' | 'DISPOSAL' | 'INTERNAL_ISSUE' | 'STOCKTAKE'
+
 @Injectable()
 export class NotificationService implements OnModuleInit {
   constructor(
@@ -69,9 +76,53 @@ export class NotificationService implements OnModuleInit {
     return n
   }
 
+  /** CR-054: báo Chủ cửa hàng + người làm về 1 chứng từ nhạy cảm vừa hoàn thành (gửi lại cùng chứng từ → không trùng). */
+  async ownerAlert(
+    db: Queryable,
+    x: {
+      kind: OwnerAlertKind
+      branchId: string
+      actorId: string
+      docType: string
+      docId: string
+      code: string
+      summary: string
+      alsoUserIds?: (string | null | undefined)[]
+    },
+  ): Promise<void> {
+    const owners = await db.query<{ id: string }>(
+      `SELECT id FROM users WHERE is_owner AND deleted_at IS NULL AND status = 'ACTIVE'`,
+    )
+    const who = await db.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id = $1`, [
+      x.actorId,
+    ])
+    await this.send(
+      db,
+      {
+        template: 'doc.alert',
+        branchId: x.branchId,
+        userIds: [
+          ...owners.rows.map((o) => o.id),
+          x.actorId,
+          ...(x.alsoUserIds ?? []).filter((u): u is string => !!u),
+        ],
+        data: {
+          kind: x.kind,
+          docType: x.docType,
+          docId: x.docId,
+          code: x.code,
+          summary: x.summary,
+          actorId: x.actorId,
+          actorName: who.rows[0]?.display_name ?? '',
+        },
+      },
+      `alert:${x.kind}:${x.docId}`,
+    )
+  }
+
   async list(
     userId: string,
-    q: { unread?: boolean; cursor?: string; limit?: string },
+    q: { unread?: boolean; cursor?: string; limit?: string; template?: string },
   ): Promise<Page<NotificationDto> & { unreadCount: number }> {
     const limit = pageLimit(q.limit)
     const cur = decodeCursor<{ id: string }>(q.cursor)
@@ -79,8 +130,9 @@ export class NotificationService implements OnModuleInit {
       `SELECT id, template, data, branch_id, created_at, read_at FROM notifications
        WHERE user_id = $1 AND (NOT $2::bool OR read_at IS NULL)
          AND ($3::uuid IS NULL OR id < $3)
+         AND ($5::text IS NULL OR template = ANY(string_to_array($5, ',')))
        ORDER BY id DESC LIMIT $4`,
-      [userId, q.unread ?? false, cur?.id ?? null, limit + 1],
+      [userId, q.unread ?? false, cur?.id ?? null, limit + 1, q.template ?? null],
     )
     const c = await this.pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
@@ -105,17 +157,34 @@ export class NotificationService implements OnModuleInit {
     return { ...page, unreadCount: c.rows[0]!.n }
   }
 
-  async markRead(userId: string, id?: string): Promise<void> {
-    const r = await this.pool.query(
-      `UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND ($2::uuid IS NULL OR id = $2)`,
-      [userId, id ?? null],
-    )
-    if (id && !r.rowCount) {
-      const e = await this.pool.query(`SELECT 1 FROM notifications WHERE id = $1 AND user_id = $2`, [
-        id,
-        userId,
-      ])
-      if (!e.rowCount) throw new DomainError('NOT_FOUND', 'Không tìm thấy thông báo')
+  async markRead(userId: string, id?: string, isOwner = false): Promise<void> {
+    if (!id) {
+      // "Đã đọc tất cả" không xóa cảnh báo cần Chủ cửa hàng xem — phải xác nhận ở dải cảnh báo / trang Cảnh báo.
+      await this.pool.query(
+        `UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL AND template <> ALL($2)`,
+        [userId, OWNER_ALERT_TEMPLATES],
+      )
+      return
     }
+    const e = await this.pool.query<{ template: string; ev: string | null }>(
+      `SELECT template, data->>'_eventId' AS ev FROM notifications WHERE id = $1 AND user_id = $2`,
+      [id, userId],
+    )
+    const n = e.rows[0]
+    if (!n) throw new DomainError('NOT_FOUND', 'Không tìm thấy thông báo')
+    if (!OWNER_ALERT_TEMPLATES.includes(n.template)) {
+      await this.pool.query(`UPDATE notifications SET read_at = now() WHERE id = $1 AND read_at IS NULL`, [
+        id,
+      ])
+      return
+    }
+    // CR-054 (chủ dự án 05/12/2026): cảnh báo chỉ hết khi Chủ cửa hàng xem — khi đó hết cho cả người làm.
+    if (!isOwner)
+      throw new DomainError('PERMISSION_DENIED', 'Cảnh báo này chỉ hết khi Chủ cửa hàng bấm "Đã xem"')
+    await this.pool.query(
+      `UPDATE notifications SET read_at = now()
+       WHERE read_at IS NULL AND (id = $1 OR ($2::text IS NOT NULL AND template = $3 AND data->>'_eventId' = $2))`,
+      [id, n.ev, n.template],
+    )
   }
 }

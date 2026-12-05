@@ -78,6 +78,12 @@ const expectedByHand = async (shiftId: string) => {
 
 beforeAll(async () => {
   T = await bootApp()
+  // CR-054: hủy chứng từ mặc định chỉ Chủ cửa hàng — test ca cần thu ngân hủy của mình trong ca, quản lý hủy trong 7 ngày.
+  await T.t.pool.query(
+    `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted)
+     VALUES ($1,$3,'platform.doc_cancel.own_shift',true), ($2,$3,'platform.doc_cancel.within_7_days',true)`,
+    [T.ids.cashier, T.ids.manager, T.ids.b1],
+  )
   admin = await T.token('admin')
   catId = (await T.api('POST', '/api/v1/catalog/categories', { ...H(), body: { name: 'Nhóm ca' } })).body.id
   wh = (await q(`SELECT id FROM warehouses WHERE branch_id = $1 AND is_default`, [T.ids.b1]))[0].id

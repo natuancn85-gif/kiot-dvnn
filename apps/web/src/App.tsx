@@ -17,6 +17,9 @@ const AuditPage = lazy(() => import('./features/platform/AuditPage').then((m) =>
 const BranchesPage = lazy(() =>
   import('./features/platform/BranchesPage').then((m) => ({ default: m.BranchesPage })),
 )
+const AlertsPage = lazy(() =>
+  import('./features/platform/AlertsPage').then((m) => ({ default: m.AlertsPage })),
+)
 const NotificationsPage = lazy(() =>
   import('./features/platform/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 )
@@ -60,6 +63,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'notifications', element: <NotificationsPage /> },
+      { path: 'alerts', element: <AlertsPage /> },
       { path: 'account', element: <AccountPage /> },
       ...menuItems.map((m) => ({
         path: m.to.slice(1),
