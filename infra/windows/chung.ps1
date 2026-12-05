@@ -89,7 +89,11 @@ $depXml
   $dv = "$DuLieu\dich-vu"
   $nhatKy = "$DuLieu\nhat-ky"
   Set-Content -Path "$dv\$id.xml" -Value $xml -Encoding UTF8
-  Copy-Item "$Goc\runtime\winsw\WinSW-x64.exe" "$dv\$id.exe" -Force
+  # Dịch vụ đang chạy thì file .exe bị khóa → giữ bản cũ (cấu hình .xml mới có hiệu lực khi dịch vụ chạy lại).
+  $s = Get-Service $id -ErrorAction SilentlyContinue
+  if (-not (Test-Path "$dv\$id.exe") -or -not $s -or $s.Status -eq 'Stopped') {
+    Copy-Item "$Goc\runtime\winsw\WinSW-x64.exe" "$dv\$id.exe" -Force
+  }
   if (-not (CoDichVu $id)) { Chay "$dv\$id.exe" @('install') | Out-Null }
   # Dịch vụ tự chạy lại nếu chương trình thoát bất thường (thêm cho chắc — ngoài onfailure của WinSW).
   & "$env:SystemRoot\System32\sc.exe" failure $id reset= 3600 actions= restart/5000/restart/10000/restart/30000 | Out-Null
