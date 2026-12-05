@@ -38,8 +38,7 @@ if ($Ngat) {
   foreach ($k in 'tunnelToken', 'tenMien', 'hostQuanLy', 'hostBanHang') { DatCauHinh $ch $k $null }
   GhiCauHinh $ch
   CaiDichVuMayChu $ch
-  Restart-Service $DV_APP -Force   # -Force dừng cả dịch vụ phụ thuộc (cổng vào) → bật lại
-  Start-Service $DV_CONG
+  ChayLaiMayChu $ch
   Write-Host '✔ Đã ngắt. Máy trong cửa hàng vẫn dùng bình thường. (Đường hầm + bản ghi tên miền trên Cloudflare vẫn còn — xóa trên trang Cloudflare nếu không dùng nữa.)' -ForegroundColor Green
   exit 0
 }
@@ -108,9 +107,7 @@ DungDichVu $DV_DUONG_HAM
 CaiDichVuDuongHam $ch
 CaiDichVuMayChu $ch   # để máy chủ app biết tên miền → nhắc gia hạn
 KhoaThuMuc "$DuLieu\dich-vu"
-Restart-Service $DV_APP -Force   # -Force dừng cả dịch vụ phụ thuộc (cổng vào) → bật lại
-Start-Service $DV_CONG
-BatDuongHam
+ChayLaiMayChu $ch   # bật cả đường hầm
 
 Buoc 'Chờ đường hầm nối'
 $log = "$DuLieu\nhat-ky\$DV_DUONG_HAM.err.log"

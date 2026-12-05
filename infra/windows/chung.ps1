@@ -162,3 +162,16 @@ function BatDuongHam() {
   try { Start-Service $DV_DUONG_HAM -ErrorAction Stop }
   catch { Write-Host "⚠ Chưa bật được kết nối từ xa: $($_.Exception.Message)" -ForegroundColor Yellow; Ghi "Đường hầm: $($_.Exception.Message)" }
 }
+
+# Chạy lại máy chủ app (sau khi đổi cấu hình): dừng theo thứ tự phụ thuộc rồi bật lại từng cái — không dùng Restart-Service -Force
+# (nó tự bật lại dịch vụ phụ thuộc trước khi máy chủ app sẵn sàng → lỗi "cannot be started").
+function ChayLaiMayChu($ch) {
+  DungDichVu $DV_DUONG_HAM
+  DungDichVu $DV_CONG
+  DungDichVu $DV_APP
+  Start-Service $DV_APP
+  if (-not (ChoHealth "http://127.0.0.1:$CONG_APP/health" 90)) { Loi "Máy chủ app chưa chạy. Xem nhật ký $DuLieu\nhat-ky\$DV_APP.err.log" }
+  Start-Service $DV_CONG
+  if (-not (ChoHealth "http://127.0.0.1:$($ch.congQuanLy)/health" 30)) { Loi "Cổng vào chưa chạy. Xem nhật ký $DuLieu\nhat-ky\caddy.log" }
+  if ((LayCauHinh $ch 'tunnelToken') -and (CoDichVu $DV_DUONG_HAM)) { BatDuongHam }
+}
