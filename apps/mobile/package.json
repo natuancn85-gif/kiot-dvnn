@@ -1,0 +1,21 @@
+{
+  "name": "@kiot/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:app": "node scripts/build.mjs",
+    "sync": "node scripts/build.mjs && cap sync",
+    "ios": "cap open ios",
+    "android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.3.7",
+    "@capacitor/core": "^8.3.7",
+    "@capacitor/ios": "^8.3.7",
+    "@capacitor/preferences": "^8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.3.7"
+  }
+}

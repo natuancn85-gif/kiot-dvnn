@@ -172,6 +172,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
   `checkDraftVersion` sau khi khóa dòng phiếu.
 
+- App điện thoại (CR-052, `apps/mobile` — Capacitor): giao diện web + POS nằm sẵn trong app, API ở máy chủ cửa hàng. Gọi API chỉ
+  qua `@kiot/api-client` (tiền tố `serverBase()`); `fetch` tay tới máy chủ phải thêm `serverBase()`. Header mới mà giao diện cần ĐỌC từ
+  phản hồi → thêm vào `exposedHeaders` (`bootstrap.ts`). Mở màn hình bán từ trang quản lý: không `window.open` trong app
+  (`isNativeApp()`); đường dẫn mới không đuôi tệp trong app luôn về `index.html` gốc (xem `apps/web/src/native/app-shell.ts`).
+
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).
@@ -188,6 +193,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 apps/api        NestJS — module nghiệp vụ ở src/modules/<tên>/ (index.ts = giao diện công khai)
 apps/web        React + Vite — màn hình quản lý
 apps/pos        React + Vite + PWA — màn hình bán hàng
+apps/mobile     Capacitor — đóng gói web + POS thành app iOS / Android (CR-052, docs/huong-dan/app-dien-thoai.md)
 packages/contracts       enum, mã lỗi, khóa quyền, sự kiện, DocType
 packages/domain-core     hàm thuần: tiền, làm tròn, phân bổ, thuế, applyStockStep, allocateLots, pickPriceBook
 packages/db-schema       migrations/*.sql (nguồn gốc) → src/generated/schema.ts (TỰ SINH, không sửa tay)

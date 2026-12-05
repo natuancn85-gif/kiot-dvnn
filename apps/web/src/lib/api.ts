@@ -1,4 +1,4 @@
-import { ApiClient, browserStore } from '@kiot/api-client'
+import { ApiClient, browserStore, serverBase } from '@kiot/api-client'
 
 type Listener = () => void
 const lost = new Set<Listener>()
@@ -11,6 +11,8 @@ export const onAuthLost = (fn: Listener) => {
 }
 
 export const api = new ApiClient({
+  // App điện thoại: API ở máy chủ cửa hàng (CR-052); trình duyệt: cùng địa chỉ.
+  baseUrl: serverBase(),
   store: browserStore('kiot.web'),
   onAuthLost: () => lost.forEach((f) => f()),
 })

@@ -4,3 +4,6 @@ pnpm-lock.yaml
 docs/thiet-ke/**
 dist
 apps/api/openapi.json
+apps/mobile/www
+apps/mobile/ios
+apps/mobile/android

@@ -9,7 +9,7 @@
  */
 import { ScanBarcode } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, type MeDto, type OrderDetailDto } from '@kiot/api-client'
+import { ApiError, isNativeApp, type MeDto, type OrderDetailDto } from '@kiot/api-client'
 import { GENERAL_PRICE_BOOK, pickPriceBook, toD } from '@kiot/domain-core'
 import {
   Button,
@@ -1225,6 +1225,10 @@ export function Sell({
               ? [{ label: 'Mở ca (không bắt buộc)', onClick: () => setOpenShift(true), disabled: !online }]
               : []),
             { label: 'Phím tắt', onClick: () => setMenuDlg('keys') },
+            // App điện thoại (CR-052): trang quản lý nằm cùng app.
+            ...(isNativeApp()
+              ? [{ label: 'Trang quản lý', onClick: () => window.location.assign('/?quan-ly=1') }]
+              : []),
             { label: 'Đăng xuất', onClick: onLogout },
           ]}
         />
