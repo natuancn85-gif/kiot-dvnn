@@ -369,8 +369,8 @@ export class HrController {
 
   @Get('commission-tables/:id')
   @RequirePermission('hr.commission.view')
-  commissionTable(@Param('id', UuidPipe) id: string) {
-    return this.commission.get(id)
+  commissionTable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return this.commission.getAt(a, id)
   }
 
   @Post('commission-tables')

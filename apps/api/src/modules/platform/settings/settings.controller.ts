@@ -58,6 +58,9 @@ export class SettingsController {
     )
     items: SettingItemDto[],
   ) {
+    // CR-048: thiết lập toàn hệ thống áp cho mọi chi nhánh → cần quyền sửa thiết lập ở mọi chi nhánh.
+    if (!a.isOwner && items.some((i) => i.scope === 'SYSTEM'))
+      await this.perms.assertBranchScope(this.pool, a, 'platform.settings.update', null)
     if (!a.isOwner)
       for (const b of new Set(
         items.filter((i) => i.scope === 'BRANCH' && i.branchId !== a.branchId).map((i) => i.branchId!),

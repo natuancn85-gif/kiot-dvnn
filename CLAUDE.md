@@ -151,6 +151,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Quyền chặn ở máy chủ (CR-047): quyền khóa trên màn hình thì máy chủ cũng phải kiểm (gọi thẳng API vẫn bị chặn). Bảng giá hóa đơn qua
   `InvoicesService.priceBookProblem` (phạm vi + `sales.price_book.change`); trả không theo hóa đơn cần `sales.return.without_invoice`.
   Hóa đơn offline vượt quyền (lý do trong `RISKY_REVIEW`) → thông báo `offline.risky` ngay cho Chủ cửa hàng + người xử lý.
+- Phạm vi chi nhánh (CR-048): danh mục dùng chung có phạm vi chi nhánh (khuyến mại, voucher, bảng hoa hồng, bảng giá, thiết lập SYSTEM)
+  tạo / sửa / xóa qua `PermissionService.assertBranchScope` — cần quyền ở mọi chi nhánh trong phạm vi cũ + mới; toàn chuỗi = mọi chi nhánh.
 - Báo cáo (từ S17): phạm vi chi nhánh qua `ReportsService.scope()` (trống / `all` / danh sách id); giá vốn, lợi nhuận chỉ trả khi có
   `cost.view` ở mọi chi nhánh trong phạm vi (không có quyền → bỏ trường). Số liệu đọc bảng tổng hợp ngày; hủy ghi âm vào ngày hủy.
   Chiều không có trong tổng hợp ngày (nhân viên, kênh bán — Gói 6) đọc chứng từ + `stock_movements` theo cùng quy tắc; test so tổng với báo cáo theo ngày.

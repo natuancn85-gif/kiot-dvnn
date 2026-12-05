@@ -113,4 +113,36 @@ export class PermissionService {
     }
     return out
   }
+
+  /**
+   * CR-048: danh mục dùng chung có "phạm vi chi nhánh" (khuyến mại, voucher, bảng hoa hồng, bảng giá…): người không phải
+   * Chủ cửa hàng chỉ tạo / sửa / xóa được khi có quyền `key` ở MỌI chi nhánh trong phạm vi. Mỗi phần tử của `scopes` là
+   * 1 phạm vi (vd. trước và sau khi sửa); `null` = toàn chuỗi → cần quyền ở mọi chi nhánh của chuỗi.
+   */
+  async assertBranchScope(
+    db: Queryable,
+    a: AuthContext,
+    key: string,
+    ...scopes: (readonly string[] | null)[]
+  ): Promise<void> {
+    if (a.isOwner) return
+    let ids: string[] = []
+    if (scopes.some((s) => !s || !s.length))
+      ids = (await db.query<{ id: string }>(`SELECT id FROM branches`)).rows.map((x) => x.id)
+    for (const s of scopes) if (s) ids.push(...s)
+    const denied: string[] = []
+    for (const id of new Set(ids)) {
+      const perms =
+        id === a.branchId ? a.permissions : (await this.branchAccess(db, a.userId, id, false)).permissions
+      if (!perms.has(key)) denied.push(id)
+    }
+    if (denied.length)
+      throw new DomainError(
+        'BRANCH_SCOPE_DENIED',
+        scopes.some((s) => !s || !s.length)
+          ? 'Áp dụng toàn chuỗi cần quyền ở mọi chi nhánh — nhờ Chủ cửa hàng'
+          : 'Có chi nhánh bạn không được phân quyền — chỉ chọn chi nhánh của mình hoặc nhờ Chủ cửa hàng',
+        { branchIds: denied },
+      )
+  }
 }

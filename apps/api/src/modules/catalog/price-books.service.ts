@@ -10,6 +10,7 @@ import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import {
   AuditService,
   type AuthContext,
+  PermissionService,
   decodeCursor,
   encodeCursor,
   newId,
@@ -104,7 +105,29 @@ export class PriceBooksService {
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
     private readonly updater: PriceBookUpdater,
+    private readonly perms: PermissionService,
   ) {}
+
+  /**
+   * CR-048: bảng giá áp cho chi nhánh nào (phạm vi BRANCH) thì chỉ người có quyền `key` ở mọi chi nhánh đó tạo / sửa / xóa được;
+   * bảng không giới hạn chi nhánh = toàn chuỗi → cần quyền ở mọi chi nhánh. Bảng giá chung (= giá bán của hàng) không xét ở đây.
+   */
+  private scope(
+    db: DbPool | DbClient,
+    a: AuthContext,
+    key: string,
+    ...books: (PriceBookInput['scopes'] | null)[]
+  ): Promise<void> {
+    return this.perms.assertBranchScope(
+      db,
+      a,
+      key,
+      ...books.map((sc) => {
+        const ids = (sc ?? []).filter((x) => x.type === 'BRANCH').map((x) => x.id)
+        return ids.length ? ids : null
+      }),
+    )
+  }
 
   async list(q: { status?: string; q?: string } = {}): Promise<PriceBookDto[]> {
     const r = await this.pool.query(
@@ -170,6 +193,7 @@ export class PriceBooksService {
 
   async create(tx: DbClient, a: AuthContext, b: PriceBookInput): Promise<string> {
     const id = newId()
+    await this.scope(tx, a, 'catalog.price_book.create', b.scopes)
     const levels = await this.checkFormula(tx, id, b)
     await tx.query(
       `INSERT INTO price_books(id, name, start_at, end_at, status, base_source, base_price_book_id, formula_level, formula_type, formula_value,
@@ -210,6 +234,7 @@ export class PriceBooksService {
 
   async update(tx: DbClient, a: AuthContext, id: string, b: PriceBookInput): Promise<void> {
     const before = await this.get(id, tx)
+    await this.scope(tx, a, 'catalog.price_book.update', before.scopes, b.scopes ?? before.scopes)
     await tx.query(`SELECT 1 FROM price_books WHERE id = $1 FOR UPDATE`, [id])
     const merged: PriceBookInput = {
       ...b,
@@ -266,6 +291,7 @@ export class PriceBooksService {
   /** Xóa = ngừng + đổi tên "{DEL}" + bỏ hết dòng giá (máy bán nhận tombstone). Chặn khi có bảng khác lấy giá từ bảng này. */
   async remove(tx: DbClient, a: AuthContext, id: string): Promise<void> {
     const b = await this.get(id, tx)
+    await this.scope(tx, a, 'catalog.price_book.delete', b.scopes)
     const deps = await tx.query(
       `SELECT name FROM price_books WHERE base_price_book_id = $1 AND name NOT LIKE '%{DEL}%'`,
       [id],
@@ -399,6 +425,7 @@ export class PriceBooksService {
     if (!general) {
       const b = await this.get(id, tx)
       if (b.name.includes('{DEL}')) throw new DomainError('NOT_FOUND', 'Bảng giá đã bị xóa')
+      await this.scope(tx, a, 'catalog.price_book.update', b.scopes)
     }
     let changed = 0
     for (const it of items) {
@@ -475,6 +502,7 @@ export class PriceBooksService {
     sel: { productIds?: string[]; categoryId?: string; all?: boolean },
   ): Promise<number> {
     const b = await this.get(id, tx)
+    await this.scope(tx, a, 'catalog.price_book.update', b.scopes)
     const r = await tx.query<{ id: string; gp: string }>(
       `SELECT p.id, p.base_price::text AS gp FROM products p
        WHERE p.deleted_at IS NULL AND p.type <> 'COMBO'
@@ -517,6 +545,7 @@ export class PriceBooksService {
     const raw = (await tx.query(`SELECT * FROM price_books WHERE id = $1 FOR UPDATE`, [id])).rows[0]
     if (!raw) throw new DomainError('NOT_FOUND', 'Không tìm thấy bảng giá')
     if (!raw.base_source) throw new DomainError('VALIDATION_FAILED', 'Bảng giá chưa có công thức')
+    await this.scope(tx, a, 'catalog.price_book.update', (await this.get(id, tx)).scopes)
     const n = await this.updater.recompute(tx, raw, {
       addMissing: o.addMissing ?? raw.auto_add_products,
       costBranchId: o.costBranchId,
