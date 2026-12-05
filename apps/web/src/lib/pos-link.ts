@@ -1,5 +1,6 @@
 /** Mở màn hình bán hàng từ trang quản lý (KV01) — tách khỏi Shell để màn hóa đơn dùng chung (vòng 5). */
 import { useEffect, useState } from 'react'
+import { isNativeApp } from '@kiot/api-client'
 import { api } from './api'
 
 /**
@@ -11,6 +12,8 @@ export function guessPosUrl(
   loc: Pick<Location, 'protocol' | 'hostname' | 'port'> = window.location,
   env: string | undefined = import.meta.env.VITE_POS_URL,
 ): string {
+  // App điện thoại (CR-052): màn hình bán hàng nằm sẵn trong app — app-shell chuyển `/pos/#…` sang trang bán hàng.
+  if (isNativeApp()) return '/pos'
   if (env) return env
   const { protocol, hostname, port } = loc
   if (port === '8080' || port === '8090') return `${protocol}//${hostname}:${Number.parseInt(port, 10) + 1}`
@@ -22,6 +25,7 @@ export function usePosUrl(): string {
   const [url, setUrl] = useState(() => guessPosUrl())
   useEffect(() => {
     let stop = false
+    if (isNativeApp()) return
     fetch('/cau-hinh.json', { cache: 'no-cache' })
       .then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null))
       .then((c: { posUrl?: string } | null) => {
@@ -40,7 +44,8 @@ export function usePosUrl(): string {
  * (phần sau dấu #, không đi qua máy chủ). Máy bán đổi vé lấy phiên riêng — không gõ lại mật khẩu, không cần mã máy.
  */
 export async function openPos(base: string, branchId: string, extra: Record<string, string> = {}) {
-  const w = window.open('', '_blank')
+  // App điện thoại: không có thẻ mới — mở màn hình bán hàng ngay trong app.
+  const w = isNativeApp() ? null : window.open('', '_blank')
   let url = base.replace(/\/+$/, '')
   // Vòng 5 (KV-027): `sua=<hóa đơn>` / `chep=<hóa đơn>` — máy bán mở hóa đơn đó thành giỏ để sửa / sao chép.
   const more = Object.entries(extra)

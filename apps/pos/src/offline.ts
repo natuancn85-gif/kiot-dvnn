@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@kiot/api-client'
 import { api } from './api'
 import { db, getMeta, type QueuedInvoice, setMeta } from './db'
+import { backupQueue } from './native-store'
 
 const SEQ = 'deviceSeq'
 /** Hóa đơn chưa gửi quá lâu → nhắc đỏ "Kết nối mạng để gửi hóa đơn". */
@@ -38,6 +39,8 @@ export const offlineCode = (deviceCode: string, seq: number) =>
 
 export async function enqueue(q: Omit<QueuedInvoice, 'status' | 'createdAt' | 'attempts'>): Promise<void> {
   await db.queue.put({ ...q, status: 'PENDING', createdAt: new Date().toISOString(), attempts: 0 })
+  // App điện thoại: chép ngay ra bộ nhớ riêng của app trước khi báo bán xong (CR-052).
+  await backupQueue()
 }
 
 interface ResultItem {

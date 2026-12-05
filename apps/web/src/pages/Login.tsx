@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Store } from 'lucide-react'
 import { useNavigate } from 'react-router'
-import { ApiError } from '@kiot/api-client'
+import { ApiError, isNativeApp, serverBase } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField } from '@kiot/ui'
 import { api } from '../lib/api'
 import { goPos, usePosUrl } from '../lib/pos-link'
@@ -132,6 +132,12 @@ export function LoginPage() {
             <p className="w-muted" style={{ marginTop: 12, fontSize: 13 }}>
               Quên mật khẩu: nhờ Chủ cửa hàng đặt lại ở Thiết lập → Người dùng.
             </p>
+            {isNativeApp() && (
+              <p className="w-muted" style={{ marginTop: 8, fontSize: 13 }}>
+                Cửa hàng: {serverBase().replace(/^https?:\/\//, '')} ·{' '}
+                <a href="/?doi-dia-chi=1">Đổi địa chỉ cửa hàng</a>
+              </p>
+            )}
           </form>
         </Card>
       </div>

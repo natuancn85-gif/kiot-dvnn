@@ -5,7 +5,7 @@
  * S19: mở lại trang lúc mất mạng → dùng thông tin đăng nhập đã nhớ để bán offline tiếp.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, type BranchOfUser, type MeDto } from '@kiot/api-client'
+import { ApiError, isNativeApp, type BranchOfUser, type MeDto } from '@kiot/api-client'
 import { Button, Card, ErrorBanner, TextField, ToastProvider } from '@kiot/ui'
 import { api, deviceName, installId } from './api'
 import { flushBeforeSwitch } from './offline'
@@ -101,6 +101,11 @@ function Login({ onDone }: { onDone: () => void }) {
           >
             Vào bán hàng
           </Button>
+          {isNativeApp() && (
+            <p style={{ marginTop: 12, fontSize: 13, textAlign: 'center' }}>
+              <a href="/?quan-ly=1">Trang quản lý</a>
+            </p>
+          )}
         </form>
       </Card>
     </div>

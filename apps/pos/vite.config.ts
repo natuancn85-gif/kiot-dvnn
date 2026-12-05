@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // App điện thoại (CR-052, apps/mobile): giao diện nằm sẵn trong app, cập nhật theo bản app → không dùng service worker.
+      disable: process.env.KIOT_MOBILE === '1',
       registerType: 'autoUpdate',
       manifest: {
         name: 'Màn hình bán hàng',
