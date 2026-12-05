@@ -168,20 +168,26 @@ export class PlatformCancelPolicy implements CancelPolicyProvider {
     const who = await tx.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id = $1`, [
       actorId,
     ])
-    await this.notify.send(tx, {
-      template: DOC_CANCELLED_TEMPLATE,
-      branchId: doc.branchId,
-      userIds: [...owners.rows.map((x) => x.id), actorId],
-      data: {
-        docType: doc.docType,
-        docId: doc.docId,
-        code: doc.code,
-        action: info?.action ?? 'CANCEL',
-        reason: info?.reason ?? null,
-        actorId,
-        actorName: who.rows[0]?.display_name ?? '',
+    await this.notify.send(
+      tx,
+      {
+        template: DOC_CANCELLED_TEMPLATE,
+        branchId: doc.branchId,
+        // Người lập chứng từ cũng thấy (chứng từ của mình bị người khác hủy / sửa).
+        userIds: [...owners.rows.map((x) => x.id), actorId, ...(doc.createdBy ? [doc.createdBy] : [])],
+        data: {
+          docType: doc.docType,
+          docId: doc.docId,
+          code: doc.code,
+          action: info?.action ?? 'CANCEL',
+          reason: info?.reason ?? null,
+          actorId,
+          actorName: who.rows[0]?.display_name ?? '',
+        },
       },
-    })
+      // Cùng mã sự kiện: Chủ cửa hàng bấm "Đã xem" → hết cho cả người hủy / người lập.
+      `cancel:${doc.docId}:${info?.action ?? 'CANCEL'}`,
+    )
   }
 
   private async allowed(tx: Tx, actorId: string, doc: SavedDocRef, at: Date): Promise<void> {

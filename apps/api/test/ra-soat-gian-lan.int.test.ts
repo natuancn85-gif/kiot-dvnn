@@ -318,6 +318,12 @@ describe('CR-054 — chặn lỗ hổng gian lận', () => {
     expect(left.body.items.length).toBe(1)
     await T.api('POST', `/api/v1/platform/notifications/${left.body.items[0].id}/read`, { token: admin })
     expect((await unread()).body.items.length).toBe(0)
+    // Chủ bấm "Đã xem" → hết luôn cho người hủy (cùng sự kiện).
+    const mine = await q(
+      `SELECT read_at FROM notifications WHERE template = 'doc.cancelled' AND user_id = $1 AND data->>'docId' = $2`,
+      [T.ids.cashier, inv.docId],
+    )
+    expect(mine[0].read_at).not.toBeNull()
     // Chủ cửa hàng hủy → không báo.
     const inv2 = await sell()
     const own = await cmd(admin, `/api/v1/sales/invoices/${inv2.docId}/cancel`, { reason: 'chủ hủy' })
@@ -327,5 +333,86 @@ describe('CR-054 — chặn lỗ hổng gian lận', () => {
       [inv2.docId],
     )
     expect(n2.length).toBe(0)
+  })
+
+  it('[8] trả hàng, xuất hủy, kiểm kho: báo Chủ cửa hàng; nhân viên không tự tắt; xuất hủy / cân bằng kho cần người duyệt', async () => {
+    const alerts = (docId: string) =>
+      q(
+        `SELECT id, user_id, read_at, data FROM notifications WHERE template = 'doc.alert' AND data->>'docId' = $1`,
+        [docId],
+      )
+    // Trả hàng theo hóa đơn (thu ngân) → hoàn đúng giá đã mua dù gửi giá khác; báo chủ + thu ngân.
+    cashier = await T.token('thungan')
+    const inv = await cmd(cashier, '/api/v1/sales/invoices', {
+      lines: [{ productId, qty: '4' }],
+      payments: [{ method: 'CASH', amount: '44000' }],
+    })
+    expect(inv.status, JSON.stringify(inv.body)).toBe(201)
+    const rl = (
+      await T.api('GET', `/api/v1/sales/invoices/${inv.body.docId}/returnable`, {
+        token: cashier,
+        branch: T.ids.b1,
+      })
+    ).body.lines
+    const th = await cmd(cashier, '/api/v1/sales/returns', {
+      invoiceId: inv.body.docId,
+      lines: [{ invoiceLineId: rl[0].invoiceLineId, qty: '1', unitPrice: '999000' }],
+    })
+    expect(th.status, JSON.stringify(th.body)).toBe(201)
+    const refund = await q(`SELECT refund_amount::text AS r FROM sales_returns WHERE id = $1`, [
+      th.body.docId,
+    ])
+    expect(refund[0].r).toBe('11000.00')
+    const a1 = await alerts(th.body.docId)
+    expect(a1.map((x) => x.user_id).sort()).toEqual([T.ids.admin, T.ids.cashier].sort())
+    expect(a1[0].data).toMatchObject({ kind: 'RETURN', code: th.body.code })
+    // Thu ngân không tự tắt được; "đọc tất cả" cũng không; chủ bấm Đã xem → hết cho cả hai.
+    const own = a1.find((x) => x.user_id === T.ids.cashier)!
+    const self = await T.api('POST', `/api/v1/platform/notifications/${own.id}/read`, { token: cashier })
+    expect(self.status).toBe(403)
+    await T.api('POST', '/api/v1/platform/notifications/read-all', { token: cashier })
+    expect((await alerts(th.body.docId)).every((x) => x.read_at === null)).toBe(true)
+    const list = await T.api(
+      'GET',
+      '/api/v1/platform/notifications?unread=true&template=doc.cancelled,doc.alert',
+      {
+        token: admin,
+      },
+    )
+    const mineId = list.body.items.find((x: any) => x.data.docId === th.body.docId).id
+    const seen = await T.api('POST', `/api/v1/platform/notifications/${mineId}/read`, { token: admin })
+    expect(seen.status).toBe(204)
+    expect((await alerts(th.body.docId)).every((x) => x.read_at !== null)).toBe(true)
+
+    // Xuất hủy: nhân viên kho chỉ lưu tạm; hoàn thành cần quyền duyệt. Quản lý duyệt → báo chủ + quản lý + người lập.
+    const reasons = (await T.api('GET', '/api/v1/inventory/disposal-reasons', A)).body
+    const reasonId = (reasons.items ?? reasons)[0].id
+    const body = { warehouseId: w1, categoryId: reasonId, lines: [{ productId, qty: '7' }] }
+    const direct = await cmd(kho, '/api/v1/inventory/disposals', { ...body, action: 'complete' })
+    expect(direct.status, JSON.stringify(direct.body)).toBe(403)
+    const draft = await cmd(kho, '/api/v1/inventory/disposals', { ...body, action: 'draft' })
+    expect(draft.status, JSON.stringify(draft.body)).toBe(201)
+    const selfDone = await cmd(kho, `/api/v1/inventory/disposals/${draft.body.docId}/complete`, {})
+    expect(selfDone.status, JSON.stringify(selfDone.body)).toBe(403)
+    const manager = await T.token('quanly')
+    const done = await cmd(manager, `/api/v1/inventory/disposals/${draft.body.docId}/complete`, {})
+    expect(done.status, JSON.stringify(done.body)).toBeLessThan(300)
+    const a2 = await alerts(draft.body.docId)
+    expect(a2.length).toBe(3)
+    expect(a2[0].data).toMatchObject({ kind: 'DISPOSAL' })
+    // Chủ tự xuất hủy → không báo.
+    const ownerXh = await cmd(admin, '/api/v1/inventory/disposals', { ...body, action: 'complete' })
+    expect(ownerXh.status, JSON.stringify(ownerXh.body)).toBe(201)
+    expect((await alerts(ownerXh.body.docId)).length).toBe(0)
+
+    // Kiểm kho: nhân viên kho không cân bằng được (vai trò mẫu bỏ quyền hoàn thành); quản lý cân bằng → báo chủ.
+    const kk = { warehouseId: w1, lines: [{ productId, actualQty: '1' }] }
+    const khoKk = await cmd(kho, '/api/v1/inventory/stocktakes', { ...kk, action: 'complete' })
+    expect(khoKk.status, JSON.stringify(khoKk.body)).toBe(403)
+    const mgrKk = await cmd(manager, '/api/v1/inventory/stocktakes', { ...kk, action: 'complete' })
+    expect(mgrKk.status, JSON.stringify(mgrKk.body)).toBe(201)
+    const a3 = await alerts(mgrKk.body.docId)
+    expect(a3.map((x) => x.user_id).sort()).toEqual([T.ids.admin, T.ids.manager].sort())
+    expect(a3[0].data.summary).toContain('lệch giảm')
   })
 })

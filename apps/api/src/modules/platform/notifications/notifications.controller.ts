@@ -12,7 +12,7 @@ class NotificationQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
   @ApiPropertyOptional({ description: 'Chỉ 1 loại thông báo (vd. doc.cancelled — CR-054)' })
   @IsOptional()
-  @Matches(/^[a-zA-Z_.]{1,60}$/)
+  @Matches(/^[a-zA-Z_.,]{1,120}$/)
   template?: string
 }
 
@@ -41,6 +41,6 @@ export class NotificationsController {
   @Post(':id/read')
   @HttpCode(204)
   async read(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    await this.n.markRead(a.userId, id)
+    await this.n.markRead(a.userId, id, a.isOwner)
   }
 }

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router'
 import { api } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { usePage } from '../../lib/use-page'
-import { showNotification } from './notification-text'
+import { OWNER_ALERT_TEMPLATES, showNotification } from './notification-text'
 
 export { NOTIFICATION_TEXT, showNotification } from './notification-text'
 
@@ -14,8 +14,8 @@ export function useOpenNotification() {
   const nav = useNavigate()
   const branchName = (id: unknown) => s.me?.branches.find((b) => b.id === id)?.name ?? 'chi nhánh khác'
   const open = async (n: NotificationDto) => {
-    // CR-054: cảnh báo hủy / sửa chứng từ không tự hết khi bấm xem — chỉ hết khi bấm "Đã xem" ở dải cảnh báo đầu trang.
-    if (!n.readAt && n.template !== 'doc.cancelled')
+    // CR-054: cảnh báo cần Chủ cửa hàng xem không tự hết khi mở — chỉ hết khi Chủ cửa hàng bấm "Đã xem".
+    if (!n.readAt && !OWNER_ALERT_TEMPLATES.split(',').includes(n.template))
       await api
         .post(`/api/v1/platform/notifications/${n.id}/read`, undefined, { branch: false })
         .catch(() => {})
@@ -62,7 +62,10 @@ export function NotificationsPage() {
         onLoadMore={page.loadMore}
         empty="Chưa có thông báo"
         onRowClick={async (n) => {
-          page.setRows((r) => r.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)))
+          if (!OWNER_ALERT_TEMPLATES.split(',').includes(n.template))
+            page.setRows((r) =>
+              r.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)),
+            )
           await open(n)
         }}
         columns={[

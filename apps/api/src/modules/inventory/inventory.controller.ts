@@ -760,7 +760,7 @@ export class InventoryController {
     return this.issues.updateDraft(a, 'XH', id, b, ifMatch)
   }
   @Post('disposals/:id/complete')
-  @RequirePermission('inventory.disposal.create')
+  @RequirePermission('inventory.disposal.approve')
   @HttpCode(200)
   @ApiIdempotency()
   completeDisposal(
@@ -827,7 +827,7 @@ export class InventoryController {
     return this.issues.updateDraft(a, 'XD', id, b, ifMatch)
   }
   @Post('internal-issues/:id/complete')
-  @RequirePermission('inventory.internal_issue.create')
+  @RequirePermission('inventory.internal_issue.approve')
   @HttpCode(200)
   @ApiIdempotency()
   completeInternal(

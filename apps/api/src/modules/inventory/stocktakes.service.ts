@@ -10,7 +10,14 @@ import { type Decimal, toD, unitCost } from '@kiot/domain-core'
 import { type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { CatalogQuery } from '../catalog'
-import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes, idList } from '../platform'
+import {
+  AuditService,
+  type AuthContext,
+  NotificationService,
+  POSTING_ENGINE,
+  PlatformCodes,
+  idList,
+} from '../platform'
 import { detId, meta, need, prior, requireWarehouse, s } from './common'
 import { type StocktakeDoc, type StocktakeDocLine, stocktakeHandler } from './stocktake.handler'
 
@@ -64,6 +71,7 @@ export class StocktakesService implements OnModuleInit {
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
     private readonly codes: PlatformCodes,
     private readonly audit: AuditService,
+    private readonly notify: NotificationService,
   ) {}
 
   onModuleInit(): void {
@@ -269,7 +277,7 @@ export class StocktakesService implements OnModuleInit {
         createdBy: a.userId,
         source: 'web',
       }
-      return this.engine.post(stocktakeHandler, doc, meta(a, key))
+      return this.alert(a, doc.createdBy, await this.engine.post(stocktakeHandler, doc, meta(a, key)))
     }
     const old = await this.pool.query(`SELECT id FROM stocktakes WHERE client_uuid = $1`, [key])
     if (old.rows[0]) return this.result(old.rows[0].id as string)
@@ -521,6 +529,33 @@ export class StocktakesService implements OnModuleInit {
     }
   }
 
+  /** CR-054: người khác Chủ cửa hàng cân bằng kho → báo Chủ cửa hàng + người duyệt + người lập (hết khi Chủ cửa hàng xem). */
+  private async alert(a: AuthContext, createdBy: string | null, r: PostResult): Promise<PostResult> {
+    if (a.isOwner) return r
+    try {
+      const t = await this.pool.query<{ branch_id: string; inc: string; dec: string }>(
+        `SELECT branch_id, COALESCE(total_increase, 0)::text AS inc, COALESCE(total_decrease, 0)::text AS dec
+         FROM stocktakes WHERE id = $1`,
+        [r.docId],
+      )
+      const x = t.rows[0]
+      if (x)
+        await this.notify.ownerAlert(this.pool, {
+          kind: 'STOCKTAKE',
+          branchId: x.branch_id,
+          actorId: a.userId,
+          docType: 'KK',
+          docId: r.docId,
+          code: r.code,
+          summary: `lệch tăng ${toD(x.inc).toString()}, lệch giảm ${toD(x.dec).abs().toString()}`,
+          alsoUserIds: [createdBy],
+        })
+    } catch {
+      /* không gửi được cảnh báo không làm hỏng phiếu đã ghi sổ */
+    }
+    return r
+  }
+
   /** Hoàn thành = cân bằng kho (ghi số lệch theo tồn lúc đếm). */
   async complete(a: AuthContext, key: string, id: string, b: CompleteInput): Promise<PostResult> {
     need(a, 'inventory.stocktake.complete')
@@ -589,7 +624,7 @@ export class StocktakesService implements OnModuleInit {
       createdBy: x.created_by as string,
       source: 'web',
     }
-    return this.engine.post(stocktakeHandler, doc, meta(a, key))
+    return this.alert(a, doc.createdBy, await this.engine.post(stocktakeHandler, doc, meta(a, key)))
   }
 
   /** Hủy: phiếu tạm → chỉ đổi trạng thái; đã cân bằng → ghi đảo số lệch tại lúc hủy (thiếu tồn để trừ lại → chặn). */

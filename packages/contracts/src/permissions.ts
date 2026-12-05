@@ -25,8 +25,8 @@ export const PERMISSIONS = [
   'inventory.transfer_discrepancy.resolve',
   ...expand('inventory.stocktake', ['view', 'create', 'update', 'complete', 'cancel', 'merge', 'copy']),
   'inventory.stock.view',
-  ...expand('inventory.internal_issue', ['view', 'create', 'update', 'cancel']),
-  ...expand('inventory.disposal', ['view', 'create', 'update', 'cancel']),
+  ...expand('inventory.internal_issue', ['view', 'create', 'update', 'cancel', 'approve']),
+  ...expand('inventory.disposal', ['view', 'create', 'update', 'cancel', 'approve']),
   ...expand('inventory.negative_alert', ['view', 'resolve']),
   // Mua hàng
   ...expand('partners.supplier', ['view', 'create', 'update', 'delete', 'import', 'export', 'phone']),
@@ -264,7 +264,7 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
               create: [['inventory.stocktake.create', 'Phiếu kiểm kho']],
               update: [
                 ['inventory.stocktake.update', 'Phiếu kiểm kho'],
-                ['inventory.stocktake.complete', 'Hoàn thành phiếu'],
+                ['inventory.stocktake.complete', 'Duyệt (hoàn thành) phiếu'],
               ],
               delete: [['inventory.stocktake.cancel', 'Phiếu kiểm kho']],
               other: [
@@ -280,7 +280,10 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
             cols: {
               view: [['inventory.internal_issue.view', 'Phiếu xuất dùng nội bộ']],
               create: [['inventory.internal_issue.create', 'Phiếu xuất dùng nội bộ']],
-              update: [['inventory.internal_issue.update', 'Phiếu xuất dùng nội bộ']],
+              update: [
+                ['inventory.internal_issue.update', 'Phiếu xuất dùng nội bộ'],
+                ['inventory.internal_issue.approve', 'Duyệt (hoàn thành) phiếu'],
+              ],
               delete: [['inventory.internal_issue.cancel', 'Phiếu xuất dùng nội bộ']],
             },
           },
@@ -291,7 +294,10 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
             cols: {
               view: [['inventory.disposal.view', 'Phiếu xuất hủy']],
               create: [['inventory.disposal.create', 'Phiếu xuất hủy']],
-              update: [['inventory.disposal.update', 'Phiếu xuất hủy']],
+              update: [
+                ['inventory.disposal.update', 'Phiếu xuất hủy'],
+                ['inventory.disposal.approve', 'Duyệt (hoàn thành) phiếu'],
+              ],
               delete: [['inventory.disposal.cancel', 'Phiếu xuất hủy']],
             },
           },

@@ -33,7 +33,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import type { NotificationDto, Page } from '@kiot/api-client'
 import { Spinner, formatDateTime } from '@kiot/ui'
 import { showNotification, useOpenNotification } from '../features/platform/NotificationsPage'
-import { docCancelledText } from '../features/platform/notification-text'
+import { OWNER_ALERT_TEMPLATES, ownerAlertText } from '../features/platform/notification-text'
 import { api } from '../lib/api'
 import { type MenuGroup, type MenuItem, SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
@@ -55,7 +55,7 @@ function CancelAlerts() {
     try {
       const r = await api.get<Page<NotificationDto>>(
         '/api/v1/platform/notifications',
-        { unread: true, template: 'doc.cancelled', limit: 20 },
+        { unread: true, template: OWNER_ALERT_TEMPLATES, limit: 50 },
         { branch: false },
       )
       setItems(r.items)
@@ -66,10 +66,16 @@ function CancelAlerts() {
   useEffect(() => {
     void load()
     const t = setInterval(() => void load(), 60_000)
-    return () => clearInterval(t)
+    const changed = () => void load()
+    window.addEventListener('k-alerts-changed', changed)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('k-alerts-changed', changed)
+    }
   }, [load, loc.pathname])
   if (!items.length) return null
   const owner = !!s.me?.user.isOwner
+  // Chỉ Chủ cửa hàng bấm "Đã xem" được (máy chủ cũng chặn) — khi đó cảnh báo hết cho cả người làm.
   const seen = async (ids: string[]) => {
     for (const id of ids)
       await api
@@ -78,24 +84,32 @@ function CancelAlerts() {
     await load()
   }
   return (
-    <div className="w-cancel-alert" role="region" aria-label="Cảnh báo hủy chứng từ">
+    <div className="w-cancel-alert" role="region" aria-label="Cảnh báo cần chủ xem">
       <div className="w-cancel-alert__head">
         <strong>
+          <span aria-hidden="true">⚠ </span>
           {owner
-            ? `Cảnh báo: ${items.length} chứng từ bị nhân viên hủy / sửa — Chủ cửa hàng cần xem`
-            : `Cảnh báo: bạn đã hủy / sửa ${items.length} chứng từ — đã báo Chủ cửa hàng`}
+            ? `CẢNH BÁO: ${items.length} việc nhân viên đã làm cần Chủ cửa hàng xem`
+            : `CẢNH BÁO: ${items.length} việc của bạn đã báo Chủ cửa hàng — chỉ hết khi chủ xem`}
         </strong>
-        <button
-          type="button"
-          className="w-cancel-alert__btn"
-          onClick={() => void seen(items.map((x) => x.id))}
-        >
-          Đã xem tất cả
-        </button>
+        <span>
+          <Link to="/alerts" className="w-cancel-alert__btn">
+            Mở trang Cảnh báo
+          </Link>
+          {owner && (
+            <button
+              type="button"
+              className="w-cancel-alert__btn"
+              onClick={() => void seen(items.map((x) => x.id))}
+            >
+              Đã xem tất cả
+            </button>
+          )}
+        </span>
       </div>
       <ul>
         {items.slice(0, 5).map((n) => {
-          const t = docCancelledText(n.data)
+          const t = ownerAlertText(n)
           return (
             <li key={n.id}>
               <span>
@@ -103,21 +117,23 @@ function CancelAlerts() {
                 {t.detail ? ` — ${t.detail}` : ''} · {formatDateTime(n.createdAt)}
               </span>
               {t.to && (
-                <button
-                  type="button"
-                  className="w-cancel-alert__link"
-                  onClick={() => void open(n).then(load)}
-                >
+                <button type="button" className="w-cancel-alert__link" onClick={() => void open(n)}>
                   Xem
                 </button>
               )}
-              <button type="button" className="w-cancel-alert__link" onClick={() => void seen([n.id])}>
-                Đã xem
-              </button>
+              {owner && (
+                <button type="button" className="w-cancel-alert__link" onClick={() => void seen([n.id])}>
+                  Đã xem
+                </button>
+              )}
             </li>
           )
         })}
-        {items.length > 5 && <li>… và {items.length - 5} chứng từ khác</li>}
+        {items.length > 5 && (
+          <li>
+            … và {items.length - 5} việc khác — <Link to="/alerts">xem hết ở trang Cảnh báo</Link>
+          </li>
+        )}
       </ul>
     </div>
   )
@@ -222,6 +238,9 @@ function Bell() {
           <Link to="/notifications" className="w-bell-panel__all">
             Xem tất cả thông báo
           </Link>
+          <Link to="/alerts" className="w-bell-panel__all">
+            Cảnh báo cần chủ xem
+          </Link>
         </div>
       )}
     </div>
@@ -263,6 +282,7 @@ function useCrumb(menu: MenuGroup[], settings: MenuItem[]): string[] {
   for (const i of settings) consider(i.to, ['Thiết lập', i.label])
   if (pathname === '/account') return ['Tài khoản']
   if (pathname === '/notifications') return ['Thông báo']
+  if (pathname === '/alerts') return ['Cảnh báo']
   return best.crumb
 }
 

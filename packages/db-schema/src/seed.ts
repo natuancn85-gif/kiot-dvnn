@@ -102,7 +102,15 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
         name: 'Nhân viên kho',
         perms: all.filter(
           (p) =>
-            p.startsWith('inventory.') || p.startsWith('purchasing.receipt') || p === 'catalog.product.view',
+            // CR-054: nhân viên kho lập phiếu tạm; xuất hủy / xuất nội bộ / cân bằng kho cần người duyệt.
+            ![
+              'inventory.disposal.approve',
+              'inventory.internal_issue.approve',
+              'inventory.stocktake.complete',
+            ].includes(p) &&
+            (p.startsWith('inventory.') ||
+              p.startsWith('purchasing.receipt') ||
+              p === 'catalog.product.view'),
         ),
       },
     ]

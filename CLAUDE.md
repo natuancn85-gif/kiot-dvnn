@@ -148,6 +148,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   / `within_7_days` / `any_age`; mỗi lần hủy / sửa bởi người khác → thông báo `doc.cancelled` (dải cảnh báo đầu trang, chỉ tắt bằng "Đã xem").
   Chứng từ mới chi / thu quỹ phải kiểm `cashbook.payment.create` / `receipt.create` + `assertUsable(…, a)`. Bán nợ cần `sales.invoice.debt`.
   Hóa đơn offline: lý do gian lận mới thêm vào `RISKY_REVIEW` (báo ngay). Test có hủy bằng người khác chủ thì cấp quyền hủy cho người đó.
+  Việc nhạy cảm mới (làm mất hàng / tiền mà chủ có thể không biết) do người khác Chủ cửa hàng hoàn thành → gọi
+  `NotificationService.ownerAlert` (mẫu `doc.alert`, thêm `kind` + câu ở `notification-text.ts`); cảnh báo loại này chỉ Chủ cửa hàng
+  bấm "Đã xem" mới hết (trang `/alerts`). Xuất hủy / xuất nội bộ hoàn thành cần `….approve`, kiểm kho cần `inventory.stocktake.complete`.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`
