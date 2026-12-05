@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BranchDto, Page, PriceBookDto, PriceItemDto } from '@kiot/api-client'
 import {
   Badge,
@@ -14,6 +14,7 @@ import {
   TextField,
   formatMoney,
   formatQty,
+  useFitTable,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
@@ -80,19 +81,72 @@ const toForm = (b: PriceBookDto): Form => ({
   branchIds: b.scopes.filter((x) => x.type === 'BRANCH').map((x) => x.id),
 })
 
-function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolean; reloadKey: number }) {
-  const toast = useToast()
-  const [q, setQ] = useState('')
-  const [below, setBelow] = useState(false)
-  const [draft, setDraft] = useState<Record<string, string | null>>({})
+/** Bộ lọc hàng trong bảng giá — đặt ở cột trái dưới danh sách bảng giá (chủ dự án 05/12: tận dụng khoảng trống như KiotViet). */
+type ItemFilter = { q: string; cat: string; below: boolean }
+
+function Filters({ v, onChange }: { v: ItemFilter; onChange: (v: ItemFilter) => void }) {
   // H11 (KV-055): lọc nhóm hàng.
   const [cats, setCats] = useState<{ id: string; label: string }[]>([])
-  const [cat, setCat] = useState('')
   useEffect(() => {
     void loadCategories()
       .then((c) => setCats(flattenCategories(c)))
       .catch(() => setCats([]))
   }, [])
+  return (
+    <div className="w-side-filter">
+      <label className="w-side-filter__label" htmlFor="pb-q">
+        Tìm kiếm
+      </label>
+      <input
+        id="pb-q"
+        className="k-input"
+        placeholder="Tìm mã, tên hàng"
+        aria-label="Tìm hàng trong bảng giá"
+        value={v.q}
+        onChange={(e) => onChange({ ...v, q: e.target.value })}
+      />
+      <label className="w-side-filter__label" htmlFor="pb-cat">
+        Nhóm hàng
+      </label>
+      <select
+        id="pb-cat"
+        className="k-select"
+        aria-label="Nhóm hàng"
+        value={v.cat}
+        onChange={(e) => onChange({ ...v, cat: e.target.value })}
+      >
+        <option value="">Mọi nhóm hàng</option>
+        {cats.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+      <Checkbox
+        label="Hàng bán dưới giá vốn"
+        checked={v.below}
+        onChange={(below) => onChange({ ...v, below })}
+      />
+    </div>
+  )
+}
+
+function Items({
+  bookId,
+  canEdit,
+  reloadKey,
+  filter,
+}: {
+  bookId: string
+  canEdit: boolean
+  reloadKey: number
+  filter: ItemFilter
+}) {
+  const toast = useToast()
+  const { q, below, cat } = filter
+  const [draft, setDraft] = useState<Record<string, string | null>>({})
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useFitTable(wrapRef)
   const page = usePage<PriceItemDto>(
     (cursor) =>
       api.get<Page<PriceItemDto>>(`/api/v1/catalog/price-books/${bookId}/items`, {
@@ -109,27 +163,6 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
   return (
     <div>
       <div className="k-toolbar">
-        <input
-          className="k-input"
-          placeholder="Tìm mã, tên hàng"
-          aria-label="Tìm hàng trong bảng giá"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <select
-          className="k-select"
-          aria-label="Nhóm hàng"
-          value={cat}
-          onChange={(e) => setCat(e.target.value)}
-        >
-          <option value="">Mọi nhóm hàng</option>
-          {cats.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <Checkbox label="Hàng bán dưới giá vốn" checked={below} onChange={setBelow} />
         <div style={{ flex: 1 }} />
         {canEdit && (
           <Button
@@ -154,7 +187,7 @@ function Items({ bookId, canEdit, reloadKey }: { bookId: string; canEdit: boolea
         )}
       </div>
       <ErrorBanner error={page.error} />
-      <div className="k-table-wrap">
+      <div className="k-table-wrap" ref={wrapRef}>
         <table className="k-table">
           <thead>
             <tr>
@@ -239,6 +272,7 @@ export function PriceBooksPage() {
   const [err, setErr] = useState<unknown>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [del, setDel] = useState(false)
+  const [filter, setFilter] = useState<ItemFilter>({ q: '', cat: '', below: false })
   const load = async () =>
     setBooks((await api.get<{ items: PriceBookDto[] }>('/api/v1/catalog/price-books')).items)
   useEffect(() => {
@@ -307,31 +341,34 @@ export function PriceBooksPage() {
         }
       />
       <div className="w-split">
-        <div className="w-list">
-          <button
-            className={cur === GENERAL ? 'active' : ''}
-            onClick={() => {
-              setIsNew(false)
-              setCur(GENERAL)
-            }}
-          >
-            Bảng giá chung
-          </button>
-          {books.map((b) => (
+        <div className="w-side">
+          <div className="w-list">
             <button
-              key={b.id}
-              className={cur === b.id ? 'active' : ''}
+              className={cur === GENERAL ? 'active' : ''}
               onClick={() => {
                 setIsNew(false)
-                setCur(b.id)
+                setCur(GENERAL)
               }}
             >
-              <span style={{ color: b.effective ? undefined : 'var(--k-danger)' }}>{b.name}</span>
-              <span style={{ flex: 1 }} />
-              {b.isUpdating && <Badge tone="warning">đang cập nhật</Badge>}
-              <Badge>{b.itemCount}</Badge>
+              Bảng giá chung
             </button>
-          ))}
+            {books.map((b) => (
+              <button
+                key={b.id}
+                className={cur === b.id ? 'active' : ''}
+                onClick={() => {
+                  setIsNew(false)
+                  setCur(b.id)
+                }}
+              >
+                <span style={{ color: b.effective ? undefined : 'var(--k-danger)' }}>{b.name}</span>
+                <span style={{ flex: 1 }} />
+                {b.isUpdating && <Badge tone="warning">đang cập nhật</Badge>}
+                <Badge>{b.itemCount}</Badge>
+              </button>
+            ))}
+          </div>
+          {!isNew && cur && <Filters v={filter} onChange={setFilter} />}
         </div>
         <div>
           {(isNew || (cur !== GENERAL && book)) && (
@@ -544,7 +581,12 @@ export function PriceBooksPage() {
             </div>
           )}
           {!isNew && cur && (
-            <Items bookId={cur} canEdit={s.can('catalog.price_book.update')} reloadKey={reloadKey} />
+            <Items
+              bookId={cur}
+              canEdit={s.can('catalog.price_book.update')}
+              reloadKey={reloadKey}
+              filter={filter}
+            />
           )}
         </div>
       </div>

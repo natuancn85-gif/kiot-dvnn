@@ -2,7 +2,7 @@
  * Bảng danh sách dùng chung: chọn cột (nhớ theo bảng), phân trang con trỏ ("Xem thêm"), xuất file Excel (CSV UTF-8),
  * chọn dòng. Lọc đặt ở thanh công cụ phía trên (children).
  */
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, EmptyState, Spinner } from './basic'
 
 export interface Column<T> {
@@ -41,6 +41,40 @@ export interface DataTableProps<T> {
   /** KV-020: cột đang sắp xếp. */
   sort?: { key: string; dir: 'asc' | 'desc' }
   onSort?: (s: { key: string; dir: 'asc' | 'desc' }) => void
+}
+
+/**
+ * Bảng danh sách vừa khung màn hình (chủ dự án 05/12 — như KiotViet): tiêu đề trang, ô lọc, dòng tiêu đề cột và chân bảng
+ * đứng yên, chỉ các dòng cuộn. Đo khoảng cách từ đầu trang tới bảng rồi gán `--k-fit-top`; CSS `.k-table-wrap--fit` giới hạn
+ * chiều cao = phần màn hình còn lại (tối thiểu 20rem — màn nhỏ / nhiều thẻ phía trên thì trang cuộn như cũ). Bảng trong hộp
+ * thoại giữ nguyên.
+ */
+export function useFitTable(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof window === 'undefined' || el.closest('.k-modal')) return
+    el.classList.add('k-table-wrap--fit')
+    let raf = 0
+    const measure = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const top = el.getBoundingClientRect().top + window.scrollY
+        el.style.setProperty('--k-fit-top', `${Math.max(0, top)}px`)
+      })
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    // Ô lọc xuống dòng, thẻ tổng tải xong… làm bảng dời xuống → đo lại.
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    const page = el.closest('.k-page') ?? el.parentElement
+    if (ro && page) ro.observe(page)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', measure)
+      ro?.disconnect()
+      el.classList.remove('k-table-wrap--fit')
+    }
+  }, [ref])
 }
 
 const LS = (id: string) => `k.table.${id}.cols`
@@ -109,6 +143,8 @@ export function DataTable<T>(p: DataTableProps<T>) {
   const [hidden, setHidden] = useState<Set<string>>(() => loadHidden(p.id, p.columns as Column<unknown>[]))
   const [chooser, setChooser] = useState(false)
   const popRef = useRef<HTMLDivElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useFitTable(wrapRef)
   useEffect(() => {
     try {
       localStorage.setItem(LS(p.id), JSON.stringify([...hidden]))
@@ -191,7 +227,7 @@ export function DataTable<T>(p: DataTableProps<T>) {
           </Button>
         )}
       </div>
-      <div className="k-table-wrap">
+      <div className="k-table-wrap" ref={wrapRef}>
         <table className="k-table">
           <thead>
             <tr>

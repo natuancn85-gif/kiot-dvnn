@@ -301,6 +301,17 @@ textarea {
   width: 100%;
   border-collapse: collapse;
 }
+/* Bảng danh sách vừa khung màn hình (useFitTable): dòng tiêu đề cột + chân bảng đứng yên, chỉ các dòng cuộn. */
+.k-table-wrap--fit {
+  max-height: max(20rem, calc(100dvh - var(--k-fit-top, 14rem) - 1.1429rem));
+}
+.k-table-wrap--fit .k-table__foot {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  background: var(--k-surface);
+}
 .k-table th,
 .k-table td {
   padding: 0.6429rem 0.8571rem;
