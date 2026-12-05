@@ -244,6 +244,8 @@ export function Sell({
       })
       .catch(() => undefined)
   }, [online, branchId])
+  // CR-050: "Bán hàng · Xem tồn kho" — không có quyền thì ẩn số tồn trên màn hình bán.
+  const canSeeStock = me.user.isOwner || perms.has('sales.stock.view')
   const canChangeTime = perms.has('sales.invoice.change_time')
   const [sellers, setSellers] = useState<{ id: string; name: string }[]>([])
   const canChangeSeller = perms.has('sales.seller.change')
@@ -1045,7 +1047,7 @@ export function Sell({
           onPick={addProduct}
           onNotFound={(q) => toast.error(`Không tìm thấy hàng "${q}"`)}
           onCreate={perms.has('catalog.product.create') && online ? (q) => setNewProduct(q) : undefined}
-          stockOf={(p) => (catalog && p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
+          stockOf={(p) => (catalog && canSeeStock && p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
           pinned={pinned}
           onTogglePin={(id) =>
             setPinned((x) => {
@@ -1185,8 +1187,8 @@ export function Sell({
             {
               label: 'Báo cáo cuối ngày',
               onClick: () => setMenuDlg('eod'),
-              disabled: !online || !perms.has('report.end_of_day.view'),
-              title: !perms.has('report.end_of_day.view')
+              disabled: !online || !perms.has('report.end_of_day.summary'),
+              title: !perms.has('report.end_of_day.summary')
                 ? 'Chưa được cấp quyền xem báo cáo cuối ngày'
                 : undefined,
             },
@@ -1269,7 +1271,7 @@ export function Sell({
                       <td>{p?.code}</td>
                       <td>
                         {p?.fullName}
-                        {short && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
+                        {short && canSeeStock && <div className="p-warn">Tồn còn {formatQty(v.onHand)}</div>}
                         {v.outsideBook && <div className="p-warn">Ngoài bảng giá</div>}
                         {v.promotionName && <div className="p-promo">KM: {v.promotionName}</div>}
                         {p?.serialTracked && serialOn && (
@@ -1440,7 +1442,7 @@ export function Sell({
             catalog={catalog}
             pinned={pinned}
             priceOf={priceOf}
-            stockOf={(p) => (p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
+            stockOf={(p) => (canSeeStock && p.type !== 'SERVICE' ? catalog.available(wh, p) : null)}
             onPick={addProduct}
           />
         )}
@@ -2081,6 +2083,7 @@ export function Sell({
           catalog={catalog}
           price={detailOf ? priceOf(detailOf) : '0'}
           online={online}
+          showStock={canSeeStock}
           onClose={() => setDetailOf(null)}
         />
       )}

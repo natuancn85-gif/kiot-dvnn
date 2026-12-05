@@ -604,7 +604,7 @@ export function PromotionsPage() {
                 { value: '', label: 'Tất cả' },
               ]}
             />
-            {s.can('marketing.promotion.manage') && (
+            {s.can('marketing.promotion.create') && (
               <Button variant="primary" onClick={() => setForm({ promo: null })}>
                 + Khuyến mại
               </Button>
@@ -645,7 +645,7 @@ export function PromotionsPage() {
         }
         rows={rows}
         rowKey={(p) => p.id}
-        onRowClick={(p) => s.can('marketing.promotion.manage') && setForm({ promo: p })}
+        onRowClick={(p) => s.can('marketing.promotion.update') && setForm({ promo: p })}
         columns={[
           { key: 'code', title: 'Mã', width: 110 },
           { key: 'name', title: 'Tên chương trình' },
@@ -803,7 +803,8 @@ function VoucherCodes({
     setRows([])
     void load()
   }, [camp])
-  const canManage = s.can('marketing.voucher.manage')
+  const canIssue = s.can('marketing.voucher.issue')
+  const canCancel = s.can('marketing.voucher.delete')
   const issue = async (body: { count?: number; codes?: string[] }) => {
     setErr(null)
     try {
@@ -831,7 +832,7 @@ function VoucherCodes({
   return (
     <Modal open wide title={`Mã voucher — ${camp.name} (${formatMoney(camp.value)})`} onClose={onClose}>
       <ErrorBanner error={err} />
-      {canManage && (
+      {canIssue && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginBottom: 12 }}>
           <Field label="Phát hành ngẫu nhiên">
             <QtyInput
@@ -884,7 +885,7 @@ function VoucherCodes({
             title: '',
             width: 90,
             render: (v) =>
-              canManage &&
+              canCancel &&
               v.status === 'ISSUED' && (
                 <Button
                   size="sm"
@@ -929,7 +930,7 @@ export function VouchersPage() {
       <PageHeader
         title="Voucher"
         actions={
-          s.can('marketing.voucher.manage') && (
+          s.can('marketing.voucher.create') && (
             <Button variant="primary" onClick={() => setForm({ camp: null })}>
               + Đợt phát hành
             </Button>
@@ -974,7 +975,7 @@ export function VouchersPage() {
             title: '',
             width: 80,
             render: (c) =>
-              s.can('marketing.voucher.manage') && (
+              s.can('marketing.voucher.update') && (
                 <span onClick={(e) => e.stopPropagation()}>
                   <Button size="sm" onClick={() => setForm({ camp: c })}>
                     Sửa

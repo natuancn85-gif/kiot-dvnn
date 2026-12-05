@@ -264,7 +264,7 @@ export function CommissionPage() {
   useEffect(() => {
     void load()
   }, [s.branchId])
-  const manage = s.can('hr.commission.manage')
+  const manage = s.can('hr.commission.create|hr.commission.update|hr.commission.delete')
   return (
     <div className="k-page">
       <PageHeader

@@ -82,6 +82,21 @@ export class CashDocsService implements OnModuleInit {
       throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền thực hiện thao tác này', { missing })
   }
 
+  /** CR-050: có 1 trong các quyền (vd. phiếu thu nợ khách: quyền Sổ quỹ HOẶC quyền Thanh toán của Khách hàng). */
+  private needAny(a: AuthContext, ...keys: PermissionKey[]) {
+    if (!keys.some((k) => a.permissions.has(k)))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền thực hiện thao tác này', {
+        missing: keys,
+      })
+  }
+
+  /** Phiếu thu / chi gắn khách hoặc NCC = phiếu thanh toán nợ (KiotViet: Khách hàng · Thanh toán · Cập nhật / Hủy). */
+  private payKeys(partnerType: unknown, action: 'pay_update' | 'pay_cancel'): PermissionKey[] {
+    if (partnerType === 'CUSTOMER') return [`partners.customer.debt.${action}`]
+    if (partnerType === 'SUPPLIER') return [`partners.supplier.debt.${action}`]
+    return []
+  }
+
   private async buildCashDoc(a: AuthContext, clientUuid: string, b: CashDocInput): Promise<CashDoc> {
     const branchId = a.branchId!
     this.need(a, b.docType === 'PT' ? 'cashbook.receipt.create' : 'cashbook.payment.create')
@@ -164,8 +179,8 @@ export class CashDocsService implements OnModuleInit {
 
   /** Sửa phiếu thu/chi đã ghi = hủy + lập lại (mã .01). */
   async replaceCash(a: AuthContext, clientUuid: string, oldId: string, b: CashDocInput): Promise<PostResult> {
-    this.need(a, 'cashbook.voucher.update')
     const old = await this.get(oldId)
+    this.needAny(a, 'cashbook.voucher.update', ...this.payKeys(old.partnerType, 'pay_update'))
     if (old.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
     await this.funds.assertVisible(this.pool, old.fundId, a)
@@ -305,7 +320,16 @@ export class CashDocsService implements OnModuleInit {
         'VALIDATION_FAILED',
         'Phiếu thuộc chuyển tiền chi nhánh — hủy ở mục "Chuyển tiền chi nhánh" của Sổ quỹ',
       )
-    if (docType === 'PT' || docType === 'PC') this.need(a, 'cashbook.voucher.cancel')
+    if (docType === 'PT' || docType === 'PC')
+      this.needAny(a, 'cashbook.voucher.cancel', ...this.payKeys(row.partner_type, 'pay_cancel'))
+    else if (docType === 'DCN')
+      // CR-050: hủy phiếu điều chỉnh nợ là quyền riêng (KiotViet: Công nợ · Hủy điều chỉnh).
+      this.need(
+        a,
+        row.partner_type === 'SUPPLIER'
+          ? 'partners.supplier.debt.adjust_cancel'
+          : 'partners.customer.debt.adjust_cancel',
+      )
     else
       this.need(
         a,

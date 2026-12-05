@@ -20,13 +20,17 @@ describe('CR-040 phân quyền theo chi nhánh', () => {
     const r = await T.api('GET', '/api/v1/platform/permissions', A())
     expect(r.status).toBe(200)
     const sections = [...new Set(r.body.map((g: any) => g.sectionLabel))]
-    expect(sections.slice(0, 3)).toEqual(['Hệ thống', 'Hàng hóa', 'Giao dịch'])
+    // CR-050: thứ tự mục như KiotViet.
+    expect(sections.slice(0, 3)).toEqual(['Tổng quan', 'Hàng hóa', 'Mua hàng'])
     expect(r.body.every((g: any) => g.label !== g.group)).toBe(true)
     const keys = r.body.flatMap((g: any) => g.permissions.map((p: any) => p.key))
     expect(keys).not.toContain('platform.device.manage')
-    const hd = r.body.find((g: any) => g.group === 'sales.invoice')
-    expect(hd.section).toBe('transaction')
-    expect(hd.permissions.map((p: any) => p.label)).toContain('Xem DS')
+    const hd = r.body.find((g: any) => g.group === 'invoice')
+    expect(hd.section).toBe('orders')
+    expect(hd.permissions.find((p: any) => p.key === 'sales.invoice.view')).toMatchObject({
+      column: 'view',
+      label: 'Hóa đơn · Xem · Hóa đơn',
+    })
   })
 
   it('quyền riêng từng chi nhánh: CN1 thu ngân + xem lịch sử, CN2 nhân viên kho; lưu thành vai trò mới', async () => {

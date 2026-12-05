@@ -418,6 +418,9 @@ export class PurchasingController {
   @ApiIdempotency()
   create(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: CreateBody) {
     const { action, ...input } = b
+    // CR-050: "Hoàn thành" phiếu nhập là quyền riêng (KiotViet tách Thêm mới / Hoàn thành).
+    if (action === 'complete' && !a.isOwner && !a.permissions.has('purchasing.receipt.complete'))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn chưa được cấp quyền hoàn thành phiếu nhập hàng')
     return this.receipts.create(a, key, action, input)
   }
 
@@ -460,7 +463,7 @@ export class PurchasingController {
   }
 
   @Post('purchase-receipts/:id/complete')
-  @RequirePermission('purchasing.receipt.create')
+  @RequirePermission('purchasing.receipt.complete')
   @HttpCode(200)
   @ApiIdempotency()
   complete(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Param('id', UuidPipe) id: string) {
@@ -495,7 +498,7 @@ export class PurchasingController {
   }
 
   @Post('purchase-receipts/:id/copy')
-  @RequirePermission('purchasing.receipt.create')
+  @RequirePermission('purchasing.receipt.create', 'purchasing.receipt.copy')
   @ApiIdempotency()
   copy(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Param('id', UuidPipe) id: string) {
     return this.receipts.copy(a, key, id)
@@ -540,7 +543,7 @@ export class PurchasingController {
   async listCostTypes(@CurrentAuth() a: AuthContext, @Query('all') all?: string) {
     return {
       items: await this.costTypes.list(
-        all === 'true' && a.permissions.has('purchasing.cost_type.manage')
+        all === 'true' && a.permissions.has('purchasing.cost_type.view')
           ? {}
           : { branchId: a.branchId!, activeOnly: true },
       ),
@@ -549,13 +552,13 @@ export class PurchasingController {
   }
 
   @Post('cost-types')
-  @RequirePermission('purchasing.cost_type.manage')
+  @RequirePermission('purchasing.cost_type.create')
   async createCostType(@CurrentAuth() a: AuthContext, @Body() b: CostTypeBody) {
     return this.costTypes.get(await this.costTypes.create(a, b))
   }
 
   @Put('cost-types/:id')
-  @RequirePermission('purchasing.cost_type.manage')
+  @RequirePermission('purchasing.cost_type.update')
   async updateCostType(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -566,7 +569,7 @@ export class PurchasingController {
   }
 
   @Delete('cost-types/:id')
-  @RequirePermission('purchasing.cost_type.manage')
+  @RequirePermission('purchasing.cost_type.delete')
   @HttpCode(204)
   async removeCostType(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await this.costTypes.remove(a, id)

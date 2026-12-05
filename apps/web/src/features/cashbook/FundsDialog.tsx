@@ -1,5 +1,5 @@
 /**
- * Quản lý quỹ (tài khoản ngân hàng / ví) và loại thu chi — quyền cashbook.fund.manage.
+ * Quản lý quỹ (tài khoản ngân hàng / ví) và loại thu chi — quyền cashbook.fund.create|cashbook.fund.update.
  * CR-041: tài khoản có phạm vi "Toàn hệ thống" / chi nhánh và phân quyền từng tài khoản (người được thấy / dùng).
  */
 import { useEffect, useState } from 'react'

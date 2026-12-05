@@ -231,7 +231,7 @@ export class EmployeesService {
     await this.perms.assertBranchScope(
       tx,
       a,
-      'hr.employee.manage',
+      id ? 'hr.employee.update' : 'hr.employee.create',
       branchIds,
       ...(old ? [[...new Set([...old.branchIds, old.payBranchId])]] : []),
     )
@@ -387,7 +387,7 @@ export class EmployeesService {
   /** Xóa = ẩn khỏi danh sách (giữ lịch sử chấm công / phiếu lương); gỡ liên kết tài khoản. Còn nợ lương thì chặn. */
   async remove(a: AuthContext, id: string, owed: string): Promise<void> {
     const before = await this.requireAtBranch(id, a.branchId!)
-    await this.perms.assertBranchScope(this.pool, a, 'hr.employee.manage', [
+    await this.perms.assertBranchScope(this.pool, a, 'hr.employee.delete', [
       ...new Set([...before.branchIds, before.payBranchId]),
     ])
     if (owed !== '0')

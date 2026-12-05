@@ -52,13 +52,12 @@ export class SalesSetupService {
   ) {}
 
   /** CR-049: loại thu khác áp cho chi nhánh nào thì cần quyền ở mọi chi nhánh đó; không giới hạn = toàn chuỗi. */
-  private scope(a: AuthContext, ...scopes: (readonly string[] | null | undefined)[]) {
-    return this.perms.assertBranchScope(
-      this.pool,
-      a,
-      'sales.settings.manage',
-      ...scopes.map((s) => (s?.length ? s : null)),
-    )
+  private scope(
+    a: AuthContext,
+    key: 'sales.surcharge.create' | 'sales.surcharge.update',
+    ...scopes: (readonly string[] | null | undefined)[]
+  ) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
   }
 
   async surchargeTypes(branchId?: string | null, activeOnly = false): Promise<SurchargeTypeDto[]> {
@@ -79,7 +78,7 @@ export class SalesSetupService {
 
   async createSurcharge(a: AuthContext, b: SurchargeTypeInput): Promise<SurchargeTypeDto> {
     this.check(b)
-    await this.scope(a, b.branchIds)
+    await this.scope(a, 'sales.surcharge.create', b.branchIds)
     const id = newId()
     await withTx(this.pool, async (tx) => {
       const code =
@@ -121,7 +120,7 @@ export class SalesSetupService {
       [id],
     )
     if (!old.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy loại thu khác')
-    await this.scope(a, old.rows[0].branch_scope, b.branchIds)
+    await this.scope(a, 'sales.surcharge.update', old.rows[0].branch_scope, b.branchIds)
     await withTx(this.pool, async (tx) => {
       const r = await tx.query(
         `UPDATE surcharge_types SET name = $2, value = $3, value_ratio = $4, auto_apply = $5, refundable = $6, branch_scope = $7,

@@ -74,7 +74,7 @@ function InfoEditor({ d, onSaved }: { d: InvoiceDetail; onSaved: (x: InvoiceDeta
     setChannel(d.saleChannelId ?? '')
     setNote(d.note ?? '')
   }, [d])
-  const canEdit = d.status === 'COMPLETED' && s.can('sales.invoice.update')
+  const canEdit = d.status === 'COMPLETED' && s.can('sales.invoice.update_info')
   const canSeller = canEdit && s.can('sales.seller.change')
   const dirty = soldBy !== d.soldBy || channel !== (d.saleChannelId ?? '') || note !== (d.note ?? '')
   const sellerOpts = sellers.some((x) => x.id === d.soldBy)
@@ -433,7 +433,7 @@ function InvoiceDetailModal({
                 Sửa hóa đơn
               </Button>
             )}
-            {s.can('sales.invoice.create') && (
+            {s.can('sales.invoice.copy') && (
               <Button
                 title="Mở giỏ hàng mới ở màn hình bán hàng với cùng khách và hàng (giá theo bảng giá hiện tại)"
                 onClick={() => void openPos(posUrl, s.branchId!, { chep: d.id })}
@@ -444,11 +444,13 @@ function InvoiceDetailModal({
             {d.status === 'COMPLETED' && s.can('sales.return.create') && (
               <Button onClick={() => nav(`/returns/new?invoiceId=${d.id}`)}>Trả hàng</Button>
             )}
-            <PrintButton
-              docType="HD"
-              label="In lại"
-              data={(shop) => invoicePrintData(shop, d, { reprint: true })}
-            />
+            {s.can('sales.invoice.reprint') && (
+              <PrintButton
+                docType="HD"
+                label="In lại"
+                data={(shop) => invoicePrintData(shop, d, { reprint: true })}
+              />
+            )}
           </div>
           <ConfirmDialog
             open={cancel}

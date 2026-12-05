@@ -60,6 +60,16 @@ const METHOD_LABEL: Record<string, string> = {
   WALLET: 'Ví điện tử',
   QR: 'Quét mã QR',
 }
+/** CR-050: phiếu thu / chi gắn khách, NCC sửa / hủy được bằng quyền Thanh toán của khách / NCC (như KiotViet). */
+const canPay = (
+  s: { can(p: string): boolean },
+  partnerType: string | null | undefined,
+  act: 'pay_update' | 'pay_cancel',
+) =>
+  partnerType === 'CUSTOMER' || partnerType === 'SUPPLIER'
+    ? s.can(`partners.${partnerType === 'CUSTOMER' ? 'customer' : 'supplier'}.debt.${act}`)
+    : false
+
 const fundLabel = (f: FundDto) =>
   f.type === 'CASH' ? f.name : [f.name, f.bankName, f.accountNumber].filter(Boolean).join(' — ')
 
@@ -243,7 +253,7 @@ function CashDocForm({
           }}
           options={myTypes.map((t) => ({ value: t.id, label: t.name }))}
         />
-        {s.can('cashbook.fund.manage') && (
+        {s.can('cashbook.fund.create') && (
           <div className="k-form-grid__full k-inline-add">
             <TextField
               label={docType === 'PT' ? 'Thêm loại thu mới' : 'Thêm loại chi mới'}
@@ -537,7 +547,7 @@ function VoucherDetail({
         />
         {doc &&
           doc.status !== 'CANCELLED' &&
-          s.can('cashbook.voucher.cancel') &&
+          (s.can('cashbook.voucher.cancel') || canPay(s, doc.partnerType, 'pay_cancel')) &&
           doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' && (
             <Button variant="danger" onClick={() => setCancel(true)}>
               Hủy phiếu
@@ -545,7 +555,7 @@ function VoucherDetail({
           )}
         {doc &&
           doc.status !== 'CANCELLED' &&
-          s.can('cashbook.voucher.update') &&
+          (s.can('cashbook.voucher.update') || canPay(s, doc.partnerType, 'pay_update')) &&
           doc.relatedDocType !== 'FUND_TRANSFER' &&
           doc.relatedDocType !== 'FUND_BRANCH_TRANSFER' &&
           doc.allocationMode === 'NONE' && (
@@ -717,7 +727,7 @@ export function CashbookPage() {
         title="Sổ quỹ"
         actions={
           <>
-            {s.can('cashbook.fund.manage') && (
+            {s.can('cashbook.fund.create|cashbook.fund.update') && (
               <Button onClick={() => setManage(true)}>Quỹ & loại thu chi</Button>
             )}
             {s.can('cashbook.payment.create') && active.length > 1 && (
@@ -775,7 +785,7 @@ export function CashbookPage() {
                 label: [f.name, f.accountNumber].filter(Boolean).join(' — '),
               }))}
             />
-            {s.can('cashbook.fund.manage') && (
+            {s.can('cashbook.fund.create') && (
               <Button size="sm" onClick={() => setNewFund(true)}>
                 + Thêm
               </Button>

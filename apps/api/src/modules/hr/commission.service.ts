@@ -54,13 +54,12 @@ export class CommissionService {
   ) {}
 
   /** CR-048: bảng áp cho chi nhánh nào thì chỉ người có quyền ở mọi chi nhánh đó sửa được (toàn chuỗi → mọi chi nhánh). */
-  private scope(a: AuthContext, ...scopes: (readonly string[] | null | undefined)[]) {
-    return this.perms.assertBranchScope(
-      this.pool,
-      a,
-      'hr.commission.manage',
-      ...scopes.map((s) => (s?.length ? s : null)),
-    )
+  private scope(
+    a: AuthContext,
+    key: 'hr.commission.create' | 'hr.commission.update' | 'hr.commission.delete',
+    ...scopes: (readonly string[] | null | undefined)[]
+  ) {
+    return this.perms.assertBranchScope(this.pool, a, key, ...scopes.map((s) => (s?.length ? s : null)))
   }
 
   /** Xem 1 bảng: chỉ bảng áp cho chi nhánh đang làm (như danh sách). */
@@ -155,8 +154,8 @@ export class CommissionService {
   private async save(a: AuthContext, b: CommissionTableInput, id: string | null): Promise<string> {
     const items = this.normalize(b)
     const tid = id ?? newId()
-    if (id) await this.scope(a, (await this.get(id)).branchIds, b.branchIds)
-    else await this.scope(a, b.branchIds)
+    if (id) await this.scope(a, 'hr.commission.update', (await this.get(id)).branchIds, b.branchIds)
+    else await this.scope(a, 'hr.commission.create', b.branchIds)
     await withTx(this.pool, async (tx) => {
       const pids = items.flatMap((i) => (i.productId ? [i.productId] : []))
       const cids = items.flatMap((i) => (i.categoryId ? [i.categoryId] : []))
@@ -221,7 +220,7 @@ export class CommissionService {
 
   async remove(a: AuthContext, id: string) {
     const t = await this.get(id)
-    await this.scope(a, t.branchIds)
+    await this.scope(a, 'hr.commission.delete', t.branchIds)
     if (t.employeeCount > 0)
       throw new DomainError(
         'ENTITY_IN_USE',

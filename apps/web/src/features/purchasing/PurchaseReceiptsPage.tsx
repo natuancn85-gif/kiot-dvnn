@@ -296,7 +296,7 @@ function ReceiptDetail({
                 Hủy phiếu
               </Button>
             )}
-            {s.can('purchasing.receipt.create') && (
+            {s.can('purchasing.receipt.copy') && (
               <Button
                 onClick={async () => {
                   try {
@@ -427,7 +427,7 @@ export function PurchaseReceiptsPage() {
         title="Phiếu nhập hàng"
         actions={
           <>
-            {s.can('purchasing.cost_type.manage') && (
+            {s.can('purchasing.cost_type.view') && (
               <Button onClick={() => setCostTypes(true)}>Chi phí nhập</Button>
             )}
             {s.can('purchasing.receipt.create') && (

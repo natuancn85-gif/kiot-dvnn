@@ -264,7 +264,7 @@ export class FundsService implements OnModuleInit, FundResolver {
     await this.perms.assertBranchScope(
       this.pool,
       a,
-      'cashbook.fund.manage',
+      'cashbook.fund.create',
       b.allBranches ? null : b.branchIds,
     )
     const id = newId()
@@ -316,7 +316,7 @@ export class FundsService implements OnModuleInit, FundResolver {
             : null
       const willAll = isCash ? false : (b.allBranches ?? f.allBranches)
       const newScope = isCash ? oldScope : willAll ? null : (b.branchIds ?? oldScope)
-      await this.perms.assertBranchScope(tx, a, 'cashbook.fund.manage', oldScope, newScope)
+      await this.perms.assertBranchScope(tx, a, 'cashbook.fund.update', oldScope, newScope)
       if (!isCash)
         await this.assertName(
           tx,

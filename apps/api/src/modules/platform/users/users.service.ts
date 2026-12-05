@@ -63,7 +63,11 @@ const toDto = (x: Record<string, unknown>): UserDto => ({
   status: x.status as string,
   isOwner: x.is_owner as boolean,
   twoFactorEnabled: x.tfa as boolean,
-  branchRoles: x.branch_roles as BranchRoleDto[],
+  // CR-050: khóa quyền cũ (đã tách) còn trong CSDL không trả ra, để màn hình lưu lại không bị báo "Quyền không tồn tại".
+  branchRoles: (x.branch_roles as BranchRoleDto[]).map((b) => ({
+    ...b,
+    overrides: b.overrides.filter((o) => isPermissionKey(o.key)),
+  })),
 })
 
 @Injectable()

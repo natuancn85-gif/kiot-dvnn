@@ -94,7 +94,7 @@ export class PrintTemplatesController {
       branchId === a.branchId
         ? { member: true, permissions: a.permissions }
         : await this.perms.branchAccess(this.pool, a.userId, branchId, false)
-    if (!acc.member || !acc.permissions.has('platform.print_template.manage'))
+    if (!acc.member || !acc.permissions.has('platform.print_template.update'))
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền sửa mẫu in của chi nhánh này', {
         branchId,
       })
@@ -175,7 +175,7 @@ export class PrintTemplatesController {
   }
 
   @Post()
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   async create(@CurrentAuth() a: AuthContext, @Body() b: TemplateDto) {
     await this.assertManage(a, b.branchId ?? null)
     const id = newId()
@@ -219,7 +219,7 @@ export class PrintTemplatesController {
   }
 
   @Put(':id')
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   async update(
     @CurrentAuth() a: AuthContext,
     @Param('id', UuidPipe) id: string,
@@ -256,7 +256,7 @@ export class PrintTemplatesController {
 
   /** Đặt lại về mẫu gốc. */
   @Post(':id/reset')
-  @RequirePermission('platform.print_template.manage')
+  @RequirePermission('platform.print_template.update')
   @HttpCode(200)
   async reset(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await withTx(this.pool, async (tx) => {

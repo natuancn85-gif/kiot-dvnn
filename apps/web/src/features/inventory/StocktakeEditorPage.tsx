@@ -296,7 +296,7 @@ export function StocktakeEditorPage() {
           <div style={{ display: 'flex', gap: 8 }}>
             <Button onClick={() => nav('/stocktakes')}>Danh sách</Button>
             <PrintButton docType="KK" data={(shop) => stocktakePrintData(shop, d)} />
-            {s.can('inventory.stocktake.create') && (
+            {s.can('inventory.stocktake.copy') && (
               <Button
                 onClick={async () => {
                   try {

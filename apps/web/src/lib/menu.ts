@@ -18,7 +18,7 @@ export const MAIN_MENU: MenuGroup[] = [
     items: [
       { label: 'Danh sách hàng hóa', to: '/products', perm: 'catalog.product.view' },
       { label: 'Thiết lập giá', to: '/price-books', perm: 'catalog.price_book.view' },
-      { label: 'Tồn kho', to: '/inventory/stock', perm: 'catalog.product.view' },
+      { label: 'Tồn kho', to: '/inventory/stock', perm: 'inventory.stock.view' },
       { label: 'Thẻ kho', to: '/inventory/stock-card', perm: 'catalog.product.view' },
       { label: 'Chuyển hàng', to: '/transfers', perm: 'inventory.transfer.view' },
       { label: 'Kiểm kho', to: '/stocktakes', perm: 'inventory.stocktake.view' },
@@ -68,12 +68,20 @@ export const MAIN_MENU: MenuGroup[] = [
   {
     label: 'Báo cáo',
     items: [
-      { label: 'Cuối ngày', to: '/reports/end-of-day', perm: 'report.end_of_day.view' },
-      { label: 'Bán hàng', to: '/reports/sales', perm: 'report.sales.view' },
-      { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.inventory.view' },
-      { label: 'Công nợ', to: '/reports/debt', perm: 'report.debt.view' },
-      { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.profit.view' },
-      { label: 'Kết quả kinh doanh', to: '/reports/business-result', perm: 'report.profit.view' },
+      {
+        label: 'Cuối ngày',
+        to: '/reports/end-of-day',
+        perm: 'report.end_of_day.sales|report.end_of_day.cash|report.end_of_day.products|report.end_of_day.summary',
+      },
+      {
+        label: 'Bán hàng',
+        to: '/reports/sales',
+        perm: 'report.sales.time|report.sales.branch|report.sales.staff|report.product.sales|report.channel.sales',
+      },
+      { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.product.stock' },
+      { label: 'Công nợ', to: '/reports/debt', perm: 'report.customer.debt|report.supplier.debt' },
+      { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.sales.profit|report.product.profit' },
+      { label: 'Kết quả kinh doanh', to: '/reports/business-result', perm: 'report.finance.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },
       {
         label: 'Bán âm kho khi đồng bộ',
@@ -103,7 +111,7 @@ export const SETTINGS_MENU: MenuItem[] = [
   { label: 'Vai trò & quyền', to: '/settings/roles', perm: 'platform.role.view' },
   { label: 'Chi nhánh', to: '/settings/branches', perm: 'platform.branch.view' },
   { label: 'Kho hàng', to: '/settings/warehouses', perm: 'platform.warehouse.view' },
-  { label: 'Mẫu in', to: '/settings/print-templates', perm: 'platform.print_template.manage' },
+  { label: 'Mẫu in', to: '/settings/print-templates', perm: 'platform.print_template.update' },
   { label: 'Lịch sử thao tác', to: '/settings/audit-logs', perm: 'platform.audit.view' },
 ]
 

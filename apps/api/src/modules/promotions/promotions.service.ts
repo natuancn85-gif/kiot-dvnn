@@ -142,7 +142,7 @@ export class PromotionsService {
 
   async create(a: AuthContext, b: PromotionInput): Promise<PromotionDto> {
     const id = newId()
-    await this.scope(a, 'marketing.promotion.manage', b.branchIds)
+    await this.scope(a, 'marketing.promotion.create', b.branchIds)
     await withTx(this.pool, async (tx) => {
       const c = await this.check(tx, b)
       await tx.query(`SELECT pg_advisory_xact_lock(hashtext('promotion-code'))`)
@@ -183,7 +183,7 @@ export class PromotionsService {
     const before = await this.get(id)
     if (b.kind !== before.kind)
       throw new DomainError('VALIDATION_FAILED', 'Không đổi được loại khuyến mại — tạo chương trình mới')
-    await this.scope(a, 'marketing.promotion.manage', before.branchIds, b.branchIds)
+    await this.scope(a, 'marketing.promotion.update', before.branchIds, b.branchIds)
     await withTx(this.pool, async (tx) => {
       const c = await this.check(tx, b)
       await tx.query(
@@ -259,7 +259,7 @@ export class PromotionsService {
     const cid = id ?? newId()
     await this.scope(
       a,
-      'marketing.voucher.manage',
+      id ? 'marketing.voucher.update' : 'marketing.voucher.create',
       ...(id ? [(await this.campaign(id)).branchIds] : []),
       b.branchIds,
     )
@@ -333,7 +333,7 @@ export class PromotionsService {
     b: { count?: number; codes?: string[] },
   ): Promise<VoucherDto[]> {
     const camp = await this.campaign(campaignId)
-    await this.scope(a, 'marketing.voucher.manage', camp.branchIds)
+    await this.scope(a, 'marketing.voucher.issue', camp.branchIds)
     const want = b.codes?.map((c) => c.trim().toUpperCase()).filter(Boolean) ?? []
     const n = want.length || b.count || 0
     if (n < 1 || n > 1000) throw new DomainError('VALIDATION_FAILED', 'Phát hành 1 – 1.000 mã mỗi lần')
@@ -405,7 +405,7 @@ export class PromotionsService {
       )
     ).rows[0]
     if (!c) throw new DomainError('NOT_FOUND', 'Không tìm thấy voucher')
-    await this.scope(a, 'marketing.voucher.manage', c.branch_ids)
+    await this.scope(a, 'marketing.voucher.delete', c.branch_ids)
     const r = await this.pool.query(
       `UPDATE vouchers SET status = 'CANCELLED' WHERE id = $1 AND status = 'ISSUED' RETURNING code, campaign_id`,
       [id],

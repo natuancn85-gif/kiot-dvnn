@@ -271,7 +271,7 @@ function Detail({
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
             <PrintButton docType="CH" data={(shop) => transferPrintData(shop, d)} />
-            {d.direction === 'out' && s.can('inventory.transfer.create') && (
+            {d.direction === 'out' && s.can('inventory.transfer.copy') && (
               <Button
                 onClick={() =>
                   void act(async () => {

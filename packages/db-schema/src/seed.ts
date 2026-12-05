@@ -80,7 +80,14 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
       'partners.customer.view',
       'partners.customer.create',
       'catalog.product.view',
-      'report.end_of_day.view',
+      'report.end_of_day.sales',
+      'report.end_of_day.cash',
+      'report.end_of_day.products',
+      'report.end_of_day.summary',
+      'sales.stock.view',
+      'sales.return.reprint',
+      'partners.customer.phone',
+      'partners.points.view',
       'cashbook.fund.view',
     ]
     const roles = [

@@ -180,7 +180,9 @@ function ReturnDetailModal({
             </tbody>
           </table>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-            <PrintButton docType="TH" data={(shop) => returnPrintData(shop, d)} />
+            {s.can('sales.return.reprint') && (
+              <PrintButton docType="TH" data={(shop) => returnPrintData(shop, d)} />
+            )}
             {d.status === 'COMPLETED' && (
               <ChangeTimeButton
                 docType="TH"

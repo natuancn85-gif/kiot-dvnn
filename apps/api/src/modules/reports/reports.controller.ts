@@ -5,13 +5,22 @@
 import { Controller, Get, Query } from '@nestjs/common'
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger'
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator'
-import { DOC_TYPES } from '@kiot/contracts'
+import { DOC_TYPES, type PermissionKey } from '@kiot/contracts'
 import { type AuthContext, BranchScope, CurrentAuth, IsUuidStr } from '../platform'
 import { ReportsService } from './reports.service'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const BRANCH_LIST = /^(all|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99})$/i
 const GROUPS = ['day', 'branch', 'product', 'category', 'staff', 'channel'] as const
+/** CR-050: mỗi kiểu xem của báo cáo bán hàng = 1 ô quyền như KiotViet. */
+const SALES_GROUP_PERMISSION: Record<(typeof GROUPS)[number], PermissionKey> = {
+  day: 'report.sales.time',
+  branch: 'report.sales.branch',
+  staff: 'report.sales.staff',
+  product: 'report.product.sales',
+  category: 'report.product.sales',
+  channel: 'report.channel.sales',
+}
 class DashboardQuery {
   @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
   @IsOptional()
@@ -125,9 +134,10 @@ export class ReportsController {
   @Get('end-of-day')
   @BranchScope()
   async endOfDay(@CurrentAuth() a: AuthContext, @Query() q: EndOfDayQuery) {
-    const sc = await this.reports.scope(a, 'report.end_of_day.view', q.branchId)
+    const view = q.view ?? 'summary'
+    const sc = await this.reports.scope(a, `report.end_of_day.${view}` as PermissionKey, q.branchId)
     const d = this.reports.checkDay(q.date, 'date')
-    switch (q.view ?? 'summary') {
+    switch (view) {
       case 'sales':
         return this.reports.endOfDaySales(sc, d, q.userId)
       case 'products':
@@ -158,7 +168,7 @@ export class ReportsController {
   @Get('sales')
   @BranchScope()
   async sales(@CurrentAuth() a: AuthContext, @Query() q: SalesQuery) {
-    const sc = await this.reports.scope(a, 'report.sales.view', q.branchIds)
+    const sc = await this.reports.scope(a, SALES_GROUP_PERMISSION[q.groupBy ?? 'day'], q.branchIds)
     return this.reports.sales(sc, {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
@@ -172,7 +182,7 @@ export class ReportsController {
   @Get('stock-movement')
   @BranchScope()
   async stockMovement(@CurrentAuth() a: AuthContext, @Query() q: StockMovementQuery) {
-    const sc = await this.reports.scope(a, 'report.inventory.view', q.branchIds)
+    const sc = await this.reports.scope(a, 'report.product.stock', q.branchIds)
     return this.reports.stockMovement(sc, {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
@@ -181,15 +191,23 @@ export class ReportsController {
     })
   }
 
-  /** Lợi nhuận: cùng số liệu với báo cáo bán hàng, theo quyền report.profit.view (giá vốn vẫn cần cost.view). */
+  /**
+   * Lợi nhuận: cùng số liệu với báo cáo bán hàng. Theo hàng / nhóm hàng = "Báo cáo hàng hóa · Lợi nhuận"; theo thời gian /
+   * chi nhánh / nhân viên = "Báo cáo bán hàng · Lợi nhuận" (CR-050). Giá vốn vẫn cần cost.view.
+   */
   @Get('profit')
   @BranchScope()
   async profit(@CurrentAuth() a: AuthContext, @Query() q: SalesQuery) {
-    const sc = await this.reports.scope(a, 'report.profit.view', q.branchIds)
+    const g = q.groupBy ?? 'product'
+    const sc = await this.reports.scope(
+      a,
+      g === 'product' || g === 'category' ? 'report.product.profit' : 'report.sales.profit',
+      q.branchIds,
+    )
     return this.reports.sales(sc, {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
-      groupBy: q.groupBy ?? 'product',
+      groupBy: g,
       ...(q.q?.trim() ? { q: q.q.trim() } : {}),
       ...(q.categoryId ? { categoryId: q.categoryId } : {}),
     })
@@ -199,7 +217,7 @@ export class ReportsController {
   @Get('business-result')
   @BranchScope()
   async businessResult(@CurrentAuth() a: AuthContext, @Query() q: BusinessResultQuery) {
-    const sc = await this.reports.scope(a, 'report.profit.view', q.branchIds)
+    const sc = await this.reports.scope(a, 'report.finance.view', q.branchIds)
     return this.reports.businessResult(sc, {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),

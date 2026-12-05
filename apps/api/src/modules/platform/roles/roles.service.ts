@@ -87,7 +87,7 @@ export class RolesService {
       id: x.id,
       name: x.name,
       isSystem: x.is_system,
-      permissions: x.permissions,
+      permissions: (x.permissions as string[]).filter(isPermissionKey), // CR-050: bỏ khóa cũ đã tách
       userCount: x.user_count,
     }))
   }
