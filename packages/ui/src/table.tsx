@@ -60,6 +60,9 @@ export function useFitTable(ref: RefObject<HTMLElement | null>): void {
       raf = requestAnimationFrame(() => {
         const top = el.getBoundingClientRect().top + window.scrollY
         el.style.setProperty('--k-fit-top', `${Math.max(0, top)}px`)
+        // Dòng tổng (sums) đứng yên ngay dưới dòng tiêu đề cột.
+        const head = el.querySelector('thead')
+        if (head) el.style.setProperty('--k-fit-head', `${head.getBoundingClientRect().height}px`)
       })
     }
     measure()

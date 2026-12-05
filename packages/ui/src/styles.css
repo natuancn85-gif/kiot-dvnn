@@ -305,6 +305,11 @@ textarea {
 .k-table-wrap--fit {
   max-height: max(20rem, calc(100dvh - var(--k-fit-top, 14rem) - 1.1429rem));
 }
+.k-table-wrap--fit tr.k-row--sum td {
+  position: sticky;
+  top: var(--k-fit-head, 2.8571rem);
+  z-index: 1;
+}
 .k-table-wrap--fit .k-table__foot {
   position: sticky;
   bottom: 0;
