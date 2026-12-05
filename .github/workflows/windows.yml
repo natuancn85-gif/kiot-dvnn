@@ -107,6 +107,9 @@ jobs:
           $o = powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\KiotDVNN\trang-thai.ps1 | Out-String
           Write-Host $o
           if ($o -notmatch 'KiotDVNN-MayChu' -or $o -notmatch 'Sao lưu gần nhất') { throw 'trang-thai.ps1 không in đủ' }
+          # Tên miền thử là giả nên "Vào từ xa" ✖ → trang-thai.ps1 thoát mã 1 là đúng.
+          if ($o -notmatch '✖ Vào từ xa') { throw 'trang-thai.ps1 phải báo không vào được từ xa' }
+          exit 0
       - name: Cài lại (cập nhật — dữ liệu giữ nguyên)
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\goi\kiot-windows\cai-dat.ps1" -KhongHoi
