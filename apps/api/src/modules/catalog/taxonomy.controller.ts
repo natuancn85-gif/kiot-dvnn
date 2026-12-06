@@ -9,6 +9,7 @@ import {
   type AuthContext,
   CurrentAuth,
   IsUuidStr,
+  PermissionService,
   RequirePermission,
   Trim,
   UuidPipe,
@@ -44,6 +45,7 @@ export class TaxonomyController {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly audit: AuditService,
+    private readonly perms: PermissionService,
   ) {}
 
   // ───────────── Nhóm hàng ─────────────
@@ -224,11 +226,28 @@ export class TaxonomyController {
   @Put('brands/:id')
   @RequirePermission('catalog.product.update')
   async updateBrand(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: NameDto) {
-    const r = await this.pool.query(
-      `UPDATE brands SET name = $2, updated_by = $3, updated_at = now() WHERE id = $1 AND deleted_at IS NULL`,
-      [id, b.name.trim(), a.userId],
-    )
-    if (!r.rowCount) throw new DomainError('NOT_FOUND', 'Không tìm thấy thương hiệu')
+    await withTx(this.pool, async (tx) => {
+      const old = (
+        await tx.query<{ name: string }>(
+          `SELECT name FROM brands WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+          [id],
+        )
+      ).rows[0]
+      if (!old) throw new DomainError('NOT_FOUND', 'Không tìm thấy thương hiệu')
+      await tx.query(`UPDATE brands SET name = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [
+        id,
+        b.name.trim(),
+        a.userId,
+      ])
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'UPDATE',
+        entityType: 'brand',
+        entityId: id,
+        before: { name: old.name },
+        after: { name: b.name.trim() },
+      })
+    })
     return { id, name: b.name.trim() }
   }
 
@@ -237,21 +256,37 @@ export class TaxonomyController {
   @HttpCode(204)
   async deleteBrand(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await withTx(this.pool, async (tx) => {
+      // Khóa dòng thương hiệu TRƯỚC khi đếm (CR-056): hàng đang lưu với thương hiệu này (ProductsService.assertBrandUsable
+      // giữ FOR SHARE) phải xong trước → không còn cảnh vừa xóa thương hiệu vừa có hàng mới gắn vào.
+      const cur = (
+        await tx.query<{ name: string }>(
+          `SELECT name FROM brands WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+          [id],
+        )
+      ).rows[0]
+      if (!cur) throw new DomainError('NOT_FOUND', 'Không tìm thấy thương hiệu')
       const n = (
         await tx.query(`SELECT count(*)::int AS n FROM products WHERE brand_id = $1 AND deleted_at IS NULL`, [
           id,
         ])
       ).rows[0].n
-      if (n) throw new DomainError('ENTITY_IN_USE', `Thương hiệu đang gắn với ${n} hàng hóa`)
-      await tx.query(
-        `UPDATE brands SET deleted_at = now(), updated_by = $2, updated_at = now() WHERE id = $1`,
+      if (n)
+        throw new DomainError(
+          'ENTITY_IN_USE',
+          `Thương hiệu "${cur.name}" đang gắn với ${n} hàng hóa — vào Hàng hóa, lọc theo thương hiệu này, đổi sang thương hiệu khác (hoặc bỏ trống) rồi xóa lại`,
+          { products: n },
+        )
+      const r = await tx.query<{ name: string }>(
+        `UPDATE brands SET deleted_at = now(), updated_by = $2, updated_at = now() WHERE id = $1 RETURNING name`,
         [id, a.userId],
       )
+      if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy thương hiệu')
       await this.audit.write(tx, a, {
         module: 'catalog',
         action: 'DELETE',
         entityType: 'brand',
         entityId: id,
+        before: { name: r.rows[0].name },
       })
     })
   }
@@ -267,21 +302,60 @@ export class TaxonomyController {
   @RequirePermission('catalog.product.update')
   async createShelf(@CurrentAuth() a: AuthContext, @Body() b: NameDto) {
     const id = newId()
-    await this.pool.query(`INSERT INTO shelves(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`, [
-      id,
-      b.name.trim(),
-      a.userId,
-    ])
+    await withTx(this.pool, async (tx) => {
+      await tx.query(`INSERT INTO shelves(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`, [
+        id,
+        b.name.trim(),
+        a.userId,
+      ])
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'CREATE',
+        entityType: 'shelf',
+        entityId: id,
+        entityCode: b.name.trim(),
+      })
+    })
     return { id, name: b.name.trim() }
   }
 
   @Delete('shelves/:id')
   @RequirePermission('catalog.product.update')
   @HttpCode(204)
-  async deleteShelf(@Param('id', UuidPipe) id: string) {
+  async deleteShelf(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     await withTx(this.pool, async (tx) => {
-      await tx.query(`DELETE FROM product_shelves WHERE shelf_id = $1`, [id])
+      // Khóa dòng vị trí trước → đếm số hàng đang gắn cho đúng, rồi mới gỡ (CR-056: có lịch sử thao tác).
+      const shelf = (
+        await tx.query<{ name: string }>(`SELECT name FROM shelves WHERE id = $1 FOR UPDATE`, [id])
+      ).rows[0]
+      if (!shelf) throw new DomainError('NOT_FOUND', 'Không tìm thấy vị trí')
+      // Vị trí dùng chung cả chuỗi, còn hàng gắn vị trí theo từng chi nhánh (CR-056): chi nhánh khác đang dùng thì người xóa
+      // phải có quyền sửa hàng hóa ở chi nhánh đó — không gỡ nhầm vị trí hàng của chi nhánh mình không quản lý.
+      if (!a.isOwner) {
+        const others = await tx.query<{ branch_id: string; name: string; n: number }>(
+          `SELECT ps.branch_id, b.name, count(*)::int AS n FROM product_shelves ps JOIN branches b ON b.id = ps.branch_id
+           WHERE ps.shelf_id = $1 AND ps.branch_id <> $2 GROUP BY ps.branch_id, b.name ORDER BY b.name`,
+          [id, a.branchId],
+        )
+        for (const o of others.rows) {
+          const acc = await this.perms.branchAccess(this.pool, a.userId, o.branch_id, false)
+          if (!acc.member || !acc.permissions.has('catalog.product.update'))
+            throw new DomainError(
+              'BRANCH_SCOPE_DENIED',
+              `Vị trí "${shelf.name}" đang gắn với ${o.n} hàng ở chi nhánh ${o.name} — cần quyền sửa hàng hóa ở chi nhánh đó, hoặc nhờ Chủ cửa hàng xóa`,
+              { branchId: o.branch_id, products: o.n },
+            )
+        }
+      }
+      const used = await tx.query(`DELETE FROM product_shelves WHERE shelf_id = $1`, [id])
       await tx.query(`DELETE FROM shelves WHERE id = $1`, [id])
+      await this.audit.write(tx, a, {
+        module: 'catalog',
+        action: 'DELETE',
+        entityType: 'shelf',
+        entityId: id,
+        before: { name: shelf.name, products: used.rowCount ?? 0 },
+      })
     })
   }
 }

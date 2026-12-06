@@ -17,6 +17,7 @@ import {
   pageLimit,
   type Page,
 } from '../platform'
+import { assertGeneralPriceScope } from './general-price-scope'
 import { PriceBookUpdater } from './price-updater'
 import { type BaseSource, type FormulaType, type Rounding, applyFormula, computeLevels } from './pricing'
 import { productMatchSql } from './search-sql'
@@ -233,9 +234,10 @@ export class PriceBooksService {
   }
 
   async update(tx: DbClient, a: AuthContext, id: string, b: PriceBookInput): Promise<void> {
+    // CR-058 (PB3): khóa bảng giá TRƯỚC khi đọc bản cũ — 2 người sửa cùng lúc phải lần lượt.
+    await tx.query(`SELECT 1 FROM price_books WHERE id = $1 FOR UPDATE`, [id])
     const before = await this.get(id, tx)
     await this.scope(tx, a, 'catalog.price_book.update', before.scopes, b.scopes ?? before.scopes)
-    await tx.query(`SELECT 1 FROM price_books WHERE id = $1 FOR UPDATE`, [id])
     const merged: PriceBookInput = {
       ...b,
       baseSource: b.baseSource === undefined ? before.baseSource : b.baseSource,
@@ -441,6 +443,8 @@ export class PriceBooksService {
         ).rows[0]
         if (!old) throw new DomainError('NOT_FOUND', 'Không tìm thấy hàng hóa', { productId: it.productId })
         if (toD(old.p).eq(it.price)) continue
+        // CR-058 (PB1): giá bán chung áp cho mọi chi nhánh → cần quyền ở mọi chi nhánh.
+        if (!changed) await assertGeneralPriceScope(this.perms, tx, a, 'catalog.price_book.update')
         await tx.query(
           `UPDATE products SET base_price = $2, updated_by = $3, updated_at = now() WHERE id = $1`,
           [it.productId, it.price, a.userId],
@@ -546,6 +550,18 @@ export class PriceBooksService {
     if (!raw) throw new DomainError('NOT_FOUND', 'Không tìm thấy bảng giá')
     if (!raw.base_source) throw new DomainError('VALIDATION_FAILED', 'Bảng giá chưa có công thức')
     await this.scope(tx, a, 'catalog.price_book.update', (await this.get(id, tx)).scopes)
+    // CR-058 (PB2): công thức theo giá vốn / giá nhập cuối đọc số của `costBranchId` → cần quyền xem giá vốn Ở CHI NHÁNH ĐÓ
+    // (không thì lập bảng giá "theo giá vốn" là đọc được giá vốn của chi nhánh bất kỳ).
+    if ((raw.base_source === 'COST' || raw.base_source === 'LAST_PURCHASE') && o.costBranchId && !a.isOwner) {
+      const perms =
+        o.costBranchId === a.branchId
+          ? a.permissions
+          : (await this.perms.branchAccess(tx, a.userId, o.costBranchId, false)).permissions
+      if (!perms.has('cost.view'))
+        throw new DomainError('PERMISSION_DENIED', 'Cần quyền xem giá vốn ở chi nhánh lấy giá', {
+          missing: ['cost.view'],
+        })
+    }
     const n = await this.updater.recompute(tx, raw, {
       addMissing: o.addMissing ?? raw.auto_add_products,
       costBranchId: o.costBranchId,

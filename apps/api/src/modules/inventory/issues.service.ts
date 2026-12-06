@@ -9,7 +9,7 @@ import { DomainError, type PermissionKey } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { type PostResult, type PostingEngine, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { CatalogQuery, serialsForLines } from '../catalog'
+import { CatalogQuery, serialsForLines, productMatchSql } from '../catalog'
 import {
   AuditService,
   type AuthContext,
@@ -19,6 +19,9 @@ import {
   PlatformCodes,
   SettingsService,
   idList,
+  textMatchSql,
+  assertOwnBackDoc,
+  ownDocSql,
 } from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import { ISSUE_TABLES, type IssueDoc, type IssueKind, issueHandler, writeIssue } from './issue.handler'
@@ -88,8 +91,14 @@ export class IssuesService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', `Không tìm thấy ${t.label.toLowerCase()}`)
     return x
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: Record<string, unknown> & { branch_id: string }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    // CR-059: phiếu của mình = mình lập / mình xuất / mình nhận.
+    assertOwnBackDoc(
+      a,
+      [x.created_by, x.disposed_by, x.issued_by, x.receiver_user_id] as (string | null)[],
+      'phiếu xuất',
+    )
   }
   private async result(k: IssueKind, id: string): Promise<PostResult> {
     const x = await this.row(k, id)
@@ -397,6 +406,13 @@ export class IssuesService implements OnModuleInit {
         entityId: id,
         entityCode: x.code,
         branchId: a.branchId,
+        // CR-058 (I1): ghi cả giá trị cũ — đổi người chịu trách nhiệm sau khi hoàn thành phải lần lại được.
+        before: {
+          note: x.note ?? null,
+          handledBy: x[t.handledByCol] ?? null,
+          categoryId: x[t.categoryCol] ?? null,
+          ...(k === 'XD' ? { receiverUserId: x.receiver_user_id ?? null } : {}),
+        },
         after: b,
       })
     })
@@ -437,12 +453,12 @@ export class IssuesService implements OnModuleInit {
          AND ($2::date IS NULL OR (d.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (d.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR d.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR d.code ILIKE '%' || $5 || '%' OR d.note ILIKE '%' || $5 || '%'
+         AND ($5::text IS NULL OR ${textMatchSql(['d.code', 'd.note'], '$5')}
               OR EXISTS (SELECT 1 FROM ${t.lines} l JOIN products p ON p.id = l.product_id
-                         WHERE l.${t.fk} = d.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
+                         WHERE l.${t.fk} = d.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR d.${t.categoryCol} = ANY($6))
          AND ($7::text IS NULL OR (d.txn_time, d.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid[] IS NULL OR d.created_by = ANY($9))
+         AND ($9::uuid[] IS NULL OR d.created_by = ANY($9))${ownDocSql(a, ['d.created_by', `d.${t.handledByCol}`])}
          AND ($10::uuid[] IS NULL OR d.${t.handledByCol} = ANY($10))
          ${k === 'XD' ? 'AND ($11::uuid[] IS NULL OR d.receiver_user_id = ANY($11))' : 'AND ($11::uuid[] IS NULL OR TRUE)'}
        ORDER BY d.txn_time DESC, d.id DESC LIMIT $8`,

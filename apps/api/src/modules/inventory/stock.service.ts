@@ -10,13 +10,14 @@ import { StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { CatalogQuery, ProductsService } from '../catalog'
 import { PartnerDirectory } from '../partners'
-import type { AuthContext } from '../platform'
+import { type AuthContext, PermissionService } from '../platform'
 
 @Injectable()
 export class StockService {
   constructor(
     @Inject(DB_POOL) private readonly pool: DbPool,
     private readonly products: ProductsService,
+    private readonly perms: PermissionService,
   ) {}
 
   /**
@@ -145,13 +146,18 @@ export class StockService {
       `SELECT w.id, w.name, w.branch_id, b.name AS branch_name FROM warehouses w JOIN branches b ON b.id = w.branch_id
        ORDER BY b.name, w.name`,
     )
-    const showCost = a.permissions.has('cost.view')
     const branches = [...new Set(rows.map((r) => r.branchId))].filter((b) => !allowed || allowed.has(b))
     const costs = new Map<string, { avgCost: Decimal; value: Decimal; isRecalculating: boolean }>()
-    if (showCost)
-      for (const b of branches)
+    // CR-058 (C1): giá vốn từng chi nhánh theo quyền xem giá vốn ở CHÍNH chi nhánh đó.
+    for (const b of branches) {
+      const showCost =
+        a.isOwner || b === a.branchId
+          ? a.permissions.has('cost.view')
+          : (await this.perms.branchAccess(this.pool, a.userId, b, false)).permissions.has('cost.view')
+      if (showCost)
         for (const c of await StockQuery.branchCost(this.pool, { branchId: b, productIds: [baseId] }))
           costs.set(b, c)
+    }
     const base = (await CatalogQuery.getProductsForDocument(this.pool, [baseId], a.branchId!)).get(baseId)!
     const mm = (
       await this.pool.query<{ min_qty: string | null; max_qty: string | null }>(

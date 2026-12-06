@@ -145,6 +145,23 @@ export class UsersService {
         'BRANCH_SCOPE_DENIED',
         'Người dùng này còn làm ở chi nhánh bạn không quản lý — nhờ Chủ cửa hàng sửa',
       )
+    // CR-058 (kiểm toán 06/12/2026, U4): không sửa / đặt lại mật khẩu / ngừng / xóa tài khoản có quyền mà mình không có —
+    // nếu không, người chỉ có quyền "sửa người dùng" đổi mật khẩu của quản lý rồi đăng nhập bằng tài khoản đó.
+    if (userId !== a.userId)
+      for (const { branch_id } of tb.rows) {
+        const mine =
+          branch_id === a.branchId
+            ? a.permissions
+            : (await this.perms.branchAccess(tx, a.userId, branch_id, false)).permissions
+        const theirs = (await this.perms.branchAccess(tx, userId, branch_id, false)).permissions
+        const extra = [...theirs].filter((k) => !mine.has(k))
+        if (extra.length)
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            'Tài khoản này có quyền mà bạn không có — chỉ Chủ cửa hàng hoặc người có đủ các quyền đó mới sửa được',
+            { missing: extra.slice(0, 20) },
+          )
+      }
     return t
   }
 
@@ -232,6 +249,12 @@ export class UsersService {
       ],
     )
     await this.writeBranchRoles(tx, a, id, b.branchRoles, true)
+    // CR-059: người bị giới hạn nhóm hàng tạo tài khoản mới → tài khoản mới mang đúng giới hạn đó (không tự mở rộng).
+    await tx.query(
+      `INSERT INTO user_product_group_scopes(user_id, category_id)
+       SELECT $1, category_id FROM user_product_group_scopes WHERE user_id = $2 AND NOT $3::bool`,
+      [id, a.userId, a.isOwner],
+    )
     await this.audit.write(tx, a, {
       module: 'platform',
       action: 'CREATE',
@@ -423,9 +446,28 @@ export class UsersService {
     })
   }
 
+  /** Nhóm hàng người dùng được gán (gồm nhóm con); trống = không giới hạn. */
+  private async ownGroupTree(db: DbClient, userId: string): Promise<string[]> {
+    const r = await db.query<{ id: string }>(
+      `WITH RECURSIVE t AS (
+         SELECT category_id AS id FROM user_product_group_scopes WHERE user_id = $1
+         UNION SELECT c.id FROM categories c JOIN t ON c.parent_id = t.id)
+       SELECT id FROM t`,
+      [userId],
+    )
+    return r.rows.map((x) => x.id)
+  }
+
   async setProductGroups(tx: DbClient, a: AuthContext, id: string, categoryIds: string[]): Promise<void> {
     await this.assertCanEdit(tx, a, id, 'platform.user.permission')
     const before = (await this.get(id)).productGroupIds
+    // CR-059: người đang bị giới hạn nhóm hàng chỉ gán được nhóm nằm trong phạm vi của mình, không bỏ trống (= tất cả).
+    const mine = a.isOwner ? [] : await this.ownGroupTree(tx, a.userId)
+    if (mine.length && (!categoryIds.length || categoryIds.some((c) => !mine.includes(c))))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Bạn đang bị giới hạn nhóm hàng — chỉ gán được các nhóm hàng trong phạm vi của mình',
+      )
     await tx.query(`DELETE FROM user_product_group_scopes WHERE user_id = $1`, [id])
     if (categoryIds.length)
       await tx.query(
@@ -492,9 +534,10 @@ export class UsersService {
         `INSERT INTO user_access_windows(id, user_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4,$5)`,
         [newId(), id, w.weekday, w.startTime, w.endTime],
       )
-    if (src.productGroupIds.length)
+    // Người tạo bị giới hạn nhóm hàng: `create` đã gán giới hạn của người tạo — không chép phạm vi (rộng hơn) của tài khoản mẫu.
+    if (src.productGroupIds.length && (a.isOwner || !(await this.ownGroupTree(tx, a.userId)).length))
       await tx.query(
-        `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[])`,
+        `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
         [id, src.productGroupIds],
       )
     if (src.customerStaffIds.length)

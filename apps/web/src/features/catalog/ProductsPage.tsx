@@ -257,7 +257,7 @@ function ProductDetail({
             tabs={[
               { key: 'info', label: 'Thông tin' },
               { key: 'stock', label: 'Tồn kho' },
-              { key: 'card', label: 'Thẻ kho' },
+              ...(s.can('inventory.stock.view') ? [{ key: 'card' as const, label: 'Thẻ kho' }] : []),
               ...(p.isSerialTracked && !p.masterUnitId
                 ? [{ key: 'serial' as const, label: 'Serial/IMEI' }]
                 : []),
@@ -640,11 +640,12 @@ const SORT_PARAM: Record<string, string> = {
   createdAt: 'created',
 }
 
-type BulkAct = 'deactivate' | 'activate' | 'category' | 'delete'
+type BulkAct = 'deactivate' | 'activate' | 'category' | 'brand' | 'delete'
 const BULK_LABEL: Record<BulkAct, string> = {
   deactivate: 'Ngừng kinh doanh',
   activate: 'Cho kinh doanh',
   category: 'Đổi nhóm hàng',
+  brand: 'Đổi thương hiệu',
   delete: 'Xóa hàng',
 }
 
@@ -655,13 +656,21 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const [act, setAct] = useState<BulkAct | null>(null)
   const [cats, setCats] = useState<{ id: string; name: string; level: number }[]>([])
   const [catId, setCatId] = useState('')
+  const [brands, setBrands] = useState<NamedDto[] | null>(null)
+  const [brandId, setBrandId] = useState('')
   useEffect(() => {
     if (act === 'category' && !cats.length) void loadCategories().then(setCats)
+    // Mỗi lần mở "Đổi thương hiệu": tải lại danh sách (thương hiệu vừa thêm / xóa ở chỗ khác) và bỏ lựa chọn lần trước.
+    if (act === 'brand') {
+      setBrandId('')
+      void api.get<{ items: NamedDto[] }>('/api/v1/catalog/brands').then((r) => setBrands(r.items))
+    }
   }, [act])
   const can: Record<BulkAct, boolean> = {
     deactivate: s.can('catalog.product.update'),
     activate: s.can('catalog.product.update'),
     category: s.can('catalog.product.update'),
+    brand: s.can('catalog.product.update'),
     delete: s.can('catalog.product.delete'),
   }
   const acts = (Object.keys(BULK_LABEL) as BulkAct[]).filter((k) => can[k])
@@ -673,6 +682,12 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
         categoryId: catId,
       })
       toast.success(`Đã đổi nhóm ${r.updated} hàng`)
+    } else if (act === 'brand') {
+      const r = await api.post<{ updated: number }>('/api/v1/catalog/products/set-brand', {
+        ids,
+        brandId: brandId || null,
+      })
+      toast.success(`Đã đổi thương hiệu ${r.updated} hàng`)
     } else {
       let ok = 0
       const loi: string[] = []
@@ -718,24 +733,42 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
             ? 'Hàng đã có giao dịch sẽ không xóa được — dùng Ngừng kinh doanh.'
             : act === 'deactivate' || act === 'activate'
               ? 'Áp dụng cho toàn hệ thống (mọi chi nhánh).'
-              : undefined
+              : act === 'brand'
+                ? 'Để trống = bỏ thương hiệu của các hàng đã chọn.'
+                : undefined
         }
         extra={
-          act === 'category' && (
+          act === 'brand' ? (
             <select
               className="k-select"
-              aria-label="Nhóm hàng mới"
-              value={catId}
-              onChange={(e) => setCatId(e.target.value)}
+              aria-label="Thương hiệu mới"
+              value={brandId}
+              onChange={(e) => setBrandId(e.target.value)}
             >
-              <option value="">— chọn nhóm hàng —</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {'— '.repeat(Math.max(0, c.level - 1))}
-                  {c.name}
+              <option value="">— không thương hiệu —</option>
+              {(brands ?? []).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
                 </option>
               ))}
             </select>
+          ) : (
+            act === 'category' && (
+              <select
+                className="k-select"
+                aria-label="Nhóm hàng mới"
+                value={catId}
+                onChange={(e) => setCatId(e.target.value)}
+              >
+                <option value="">— chọn nhóm hàng —</option>
+                {cats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {'— '.repeat(Math.max(0, c.level - 1))}
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )
           )
         }
         confirmText={act ? BULK_LABEL[act] : 'Đồng ý'}

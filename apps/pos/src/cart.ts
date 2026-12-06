@@ -244,19 +244,24 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
   })
   const quote = calc(surcharges.map((s) => toD(s.amount)))
   // Giới hạn giảm giá (thiết lập max_discount_ratio) khi không có quyền sales.discount.limit — như máy chủ.
-  const maxRatio = toD(String(c.setting<number>('max_discount_ratio')))
-  if (!x.permissions.has('sales.discount.limit') && maxRatio.lt(100)) {
+  // CR-057: mặc định 0 = không có quyền thì không được giảm. Giỏ mở từ phiếu đặt giữ giảm giá đã chốt (máy chủ kiểm lại).
+  const maxRatio = toD(String(c.setting<number>('max_discount_ratio') ?? 0))
+  const over = (m: string) =>
+    maxRatio.isZero()
+      ? `${m}: bạn không có quyền giảm giá`
+      : `${m}: giảm giá vượt ${maxRatio.toString()}% cho phép`
+  if (!x.permissions.has('sales.discount.limit') && !d.order) {
     quote.lines.forEach((q, i) => {
       if (
         !allRows[i]?.promotionId &&
         q.lineAmount.gt(0) &&
         q.lineDiscount.div(q.lineAmount).times(100).gt(maxRatio)
       )
-        errors.push(`Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`)
+        errors.push(over(`Dòng ${i + 1}`))
     })
     const base = quote.totalGoods.minus(quote.lineDiscountTotal)
     if (!docPromotionId && base.gt(0) && quote.docDiscount.div(base).times(100).gt(maxRatio))
-      errors.push(`Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
+      errors.push(over('Giảm giá hóa đơn'))
   }
   const views: CartLineView[] = allRows.map((r, i) => {
     const q = quote.lines[i]!

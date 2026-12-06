@@ -235,6 +235,63 @@ describe('S10 — công nợ phải thu', () => {
       allocationMode: 'AUTO_OLDEST',
     })
     expect(pc.body.code).toBe('DEBT_LIMIT_EXCEEDED')
+    // CR-056: lập phiếu nhỏ (trong hạn mức) rồi SỬA nâng số tiền vượt hạn mức → cũng bị chặn; sửa giảm thì được.
+    const small = await cmd('POST', '/api/v1/cashbook/cash-docs', {
+      docType: 'PC',
+      fundId: cash1,
+      voucherTypeId: types['Chi khác'],
+      amount: '100000',
+      partnerType: 'CUSTOMER',
+      partnerId: c.id,
+      allocationMode: 'AUTO_OLDEST',
+    })
+    expect(small.status, JSON.stringify(small.body)).toBe(201)
+    const up = await cmd('POST', `/api/v1/cashbook/cash-docs/${small.body.docId}/replace`, {
+      docType: 'PC',
+      fundId: cash1,
+      voucherTypeId: types['Chi khác'],
+      amount: '1000000',
+      partnerType: 'CUSTOMER',
+      partnerId: c.id,
+      allocationMode: 'AUTO_OLDEST',
+    })
+    expect(up.body.code).toBe('DEBT_LIMIT_EXCEEDED')
+    const down = await cmd('POST', `/api/v1/cashbook/cash-docs/${small.body.docId}/replace`, {
+      docType: 'PC',
+      fundId: cash1,
+      voucherTypeId: types['Chi khác'],
+      amount: '50000',
+      partnerType: 'CUSTOMER',
+      partnerId: c.id,
+      allocationMode: 'AUTO_OLDEST',
+    })
+    expect(down.status, JSON.stringify(down.body)).toBeLessThan(300)
+    const undo = await cmd('POST', `/api/v1/cashbook/cash-docs/${down.body.docId}/cancel`, {
+      reason: 'dọn test',
+    })
+    expect(undo.status, JSON.stringify(undo.body)).toBeLessThan(300)
+    // CR-056: 2 phiếu chi 300.000 bấm CÙNG LÚC (nợ 4,5 tr, hạn mức 5 tr): từng phiếu thì lọt, cả hai thì vượt → chỉ 1 phiếu thành.
+    for (let i = 0; i < 4; i++) {
+      const pair = await Promise.all(
+        [0, 1].map(() =>
+          cmd('POST', '/api/v1/cashbook/cash-docs', {
+            docType: 'PC',
+            fundId: cash1,
+            voucherTypeId: types['Chi khác'],
+            amount: '300000',
+            partnerType: 'CUSTOMER',
+            partnerId: c.id,
+            allocationMode: 'AUTO_OLDEST',
+          }),
+        ),
+      )
+      const ok = pair.filter((x) => x.status === 201)
+      expect(ok.length, pair.map((x) => `${x.status} ${x.body.code}`).join(' | ')).toBe(1)
+      expect(pair.find((x) => x.status !== 201)!.body.code).toBe('DEBT_LIMIT_EXCEEDED')
+      expect(await debtOf(c.id)).toBe('4800000')
+      await cmd('POST', `/api/v1/cashbook/cash-docs/${ok[0]!.body.docId}/cancel`, { reason: 'dọn test' })
+      expect(await debtOf(c.id)).toBe('4500000')
+    }
     await T.api('PUT', '/api/v1/platform/settings', {
       ...H(),
       body: [{ scope: 'SYSTEM', key: 'debt_limit_mode', value: 'WARN' }],
@@ -251,6 +308,156 @@ describe('S10 — công nợ phải thu', () => {
     expect(warn.status, JSON.stringify(warn.body)).toBe(201)
     expect(warn.body.warnings.map((w: any) => w.code)).toContain('DEBT_LIMIT_EXCEEDED')
     expect((await CustomerQuery.getForSale(T.t.pool, c.id, T.ids.b1)).overDebtLimit).toBe(true)
+    await check()
+  })
+
+  it('CR-056: quyền sửa phiếu sổ quỹ không đủ để gỡ phần trừ nợ của phiếu thu nợ', async () => {
+    const c = await customer({ name: 'Khách thu nợ CR-056' })
+    await invoice(c.id, '800000')
+    const pt = await collect(c.id, '500000')
+    expect(pt.status, JSON.stringify(pt.body)).toBe(201)
+    expect(await debtOf(c.id)).toBe('300000')
+    const role = await T.api('POST', '/api/v1/platform/roles', {
+      ...H(),
+      body: {
+        name: 'VT sửa phiếu quỹ',
+        permissions: ['cashbook.fund.view', 'cashbook.receipt.create', 'cashbook.voucher.update'],
+      },
+    })
+    expect(role.status, JSON.stringify(role.body)).toBe(201)
+    const u = await T.api('POST', '/api/v1/platform/users', {
+      ...H(),
+      body: {
+        username: 'suaphieu056',
+        password: 'mat-khau-8',
+        displayName: 'Sửa phiếu',
+        branchRoles: [{ branchId: T.ids.b1, roleId: role.body.id }],
+      },
+    })
+    expect(u.status, JSON.stringify(u.body)).toBe(201)
+    const token = await T.token('suaphieu056', 'mat-khau-8')
+    const body = {
+      docType: 'PT',
+      fundId: cash1,
+      voucherTypeId: types.DEBT_COLLECTION,
+      amount: '500000',
+      partnerType: 'CUSTOMER',
+      partnerId: c.id,
+      allocationMode: 'NONE',
+    }
+    const strip = await cmd('POST', `/api/v1/cashbook/cash-docs/${pt.body.docId}/replace`, body, { token })
+    expect(strip.status, JSON.stringify(strip.body)).toBe(403)
+    const other = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${pt.body.docId}/replace`,
+      { ...body, partnerType: 'OTHER', partnerId: null, payerPayeeName: 'Ai đó' },
+      { token },
+    )
+    expect(other.status, JSON.stringify(other.body)).toBe(403)
+    expect(await debtOf(c.id)).toBe('300000')
+    // Lượt 3: quyền Sổ quỹ vẫn sửa được SỐ TIỀN phiếu thu nợ, nhưng Chủ cửa hàng nhận báo động ngay.
+    const n0 = (
+      await q(`SELECT count(*)::int AS n FROM notifications WHERE template = 'cashbook.debt_voucher_changed'`)
+    )[0].n
+    const amt = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${pt.body.docId}/replace`,
+      { ...body, amount: '400000', allocationMode: 'AUTO_OLDEST' },
+      { token },
+    )
+    // người này không có quyền thanh toán nợ (debt.pay) → không lập được bản mới có phân bổ
+    expect(amt.status).toBe(403)
+    await q(
+      `INSERT INTO role_permissions(role_id, permission_key) VALUES ($1, 'partners.customer.debt.pay'), ($1, 'cashbook.voucher.cancel')`,
+      [role.body.id],
+    )
+    const token2 = await T.token('suaphieu056', 'mat-khau-8')
+    // Phiếu do chính người này lập (thiết lập mặc định: chỉ sửa / hủy chứng từ của mình).
+    const own = await cmd(
+      'POST',
+      '/api/v1/cashbook/cash-docs',
+      { ...body, amount: '100000', allocationMode: 'AUTO_OLDEST' },
+      { token: token2 },
+    )
+    expect(own.status, JSON.stringify(own.body)).toBe(201)
+    expect(await debtOf(c.id)).toBe('200000')
+    const amt2 = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${own.body.docId}/replace`,
+      { ...body, amount: '10000', allocationMode: 'AUTO_OLDEST' },
+      { token: token2 },
+    )
+    expect(amt2.status, JSON.stringify(amt2.body)).toBe(200)
+    expect(await debtOf(c.id)).toBe('290000')
+    const al = await q(
+      `SELECT user_id, data FROM notifications WHERE template = 'cashbook.debt_voucher_changed' ORDER BY created_at DESC`,
+    )
+    expect(al.length).toBe(n0 + 1)
+    expect(al[0].user_id).toBe(T.ids.admin)
+    expect(al[0].data).toMatchObject({ action: 'update', oldAmount: '100000', newAmount: '10000' })
+    // Hủy bằng quyền Sổ quỹ → cũng báo động; lập lại để thử tiếp.
+    const cx = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${amt2.body.docId}/cancel`,
+      { reason: 'thử báo động' },
+      { token: token2 },
+    )
+    expect(cx.status, JSON.stringify(cx.body)).toBeLessThan(300)
+    expect(
+      (
+        await q(
+          `SELECT count(*)::int AS n FROM notifications WHERE template = 'cashbook.debt_voucher_changed'`,
+        )
+      )[0].n,
+    ).toBe(n0 + 2)
+    // Người CHỈ có quyền công nợ không sửa / hủy được phiếu sổ quỹ thuần có ghi tên khách.
+    const plain = await cmd('POST', '/api/v1/cashbook/cash-docs', { ...body, amount: '70000' })
+    expect(plain.status, JSON.stringify(plain.body)).toBe(201)
+    const role2 = await T.api('POST', '/api/v1/platform/roles', {
+      ...H(),
+      body: {
+        name: 'VT chỉ công nợ',
+        permissions: [
+          'cashbook.fund.view',
+          'cashbook.receipt.create',
+          'partners.customer.debt.pay',
+          'partners.customer.debt.pay_update',
+          'partners.customer.debt.pay_cancel',
+        ],
+      },
+    })
+    expect(role2.status, JSON.stringify(role2.body)).toBe(201)
+    const u2 = await T.api('POST', '/api/v1/platform/users', {
+      ...H(),
+      body: {
+        username: 'congno056',
+        password: 'mat-khau-8',
+        displayName: 'Chỉ công nợ',
+        branchRoles: [{ branchId: T.ids.b1, roleId: role2.body.id }],
+      },
+    })
+    expect(u2.status, JSON.stringify(u2.body)).toBe(201)
+    const debtOnly = await T.token('congno056', 'mat-khau-8')
+    const e1 = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${plain.body.docId}/replace`,
+      { ...body, amount: '1' },
+      { token: debtOnly },
+    )
+    expect(e1.status).toBe(403)
+    const e2 = await cmd(
+      'POST',
+      `/api/v1/cashbook/cash-docs/${plain.body.docId}/cancel`,
+      { reason: 'x' },
+      { token: debtOnly },
+    )
+    expect(e2.status).toBe(403)
+    await cmd('POST', `/api/v1/cashbook/cash-docs/${plain.body.docId}/cancel`, { reason: 'dọn' })
+    expect(await debtOf(c.id)).toBe('300000')
+    // Chủ cửa hàng (đủ quyền) vẫn sửa được.
+    const byOwner = await cmd('POST', `/api/v1/cashbook/cash-docs/${pt.body.docId}/replace`, body)
+    expect(byOwner.status, JSON.stringify(byOwner.body)).toBe(200)
+    expect(await debtOf(c.id)).toBe('800000')
     await check()
   })
 

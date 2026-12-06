@@ -427,7 +427,7 @@ export class ProductImportExportService {
   }
 
   /** Xuất hàng hóa (cùng cột với file mẫu → sửa rồi import lại được). */
-  async export(ids?: string[]): Promise<Buffer> {
+  async export(ids?: string[], categoryIds: string[] | null = null): Promise<Buffer> {
     const r = await this.pool.query(
       `WITH RECURSIVE cp AS (
          SELECT id, name::text AS path FROM categories WHERE parent_id IS NULL
@@ -438,8 +438,9 @@ export class ProductImportExportService {
        FROM products p JOIN cp ON cp.id = p.category_id LEFT JOIN brands b ON b.id = p.brand_id
        LEFT JOIN products base ON base.id = p.master_unit_id
        WHERE p.deleted_at IS NULL AND ($1::uuid[] IS NULL OR p.id = ANY($1) OR p.master_unit_id = ANY($1))
+         AND ($2::uuid[] IS NULL OR p.category_id = ANY($2))
        ORDER BY COALESCE(base.code, p.code), p.master_unit_id NULLS FIRST, p.conversion_value`,
-      [ids?.length ? ids : null],
+      [ids?.length ? ids : null, categoryIds],
     )
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('Hàng hóa')

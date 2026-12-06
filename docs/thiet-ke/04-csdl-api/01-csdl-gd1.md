@@ -127,6 +127,10 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 CR-050: chỉ áp dụng khi bật `product_group_scope_enabled`; không có dòng = Tất cả nhóm hàng; có dòng → danh sách hàng / tìm nhanh / chi tiết hàng chỉ hàng thuộc các nhóm này (gồm nhóm con).
 
 **`user_customer_staff_scopes`** (CR-050, migration 0029): `user_id uuid NN → users` · `target_user_id uuid NN → users`. PK (`user_id`, `target_user_id`).
+
+**`products`** (CR-058, migration 0030): thêm chỉ mục duy nhất `products_code_lower_uq` trên `lower(code)` — mã hàng không trùng khác hoa / thường (chỉ tạo khi dữ liệu hiện có chưa trùng).
+
+**`role_permissions`, `user_permission_overrides`** (CR-059, migration 0031): thêm dòng `inventory.other_staff.view` cho vai trò / quyền lẻ đang xem được phiếu nhập, kho, sổ quỹ; thêm `purchasing.price.view` cho ai đang xem được phiếu nhập / trả hàng nhập (không đổi cấu trúc).
 Khi bật `owner_manager_mode`: người có `partners.customer.other_staff` thấy khách do những người này phụ trách (không có dòng = Tất cả).
 
 ### 1.10 `sessions`
@@ -928,7 +932,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | `product_group_scope_enabled` | SYSTEM | false | |
 | `owner_manager_mode` (quản lý theo người phụ trách) | SYSTEM | false | |
 | `transfer_overdue_days` | SYSTEM | 3 | 03 B5 |
-| `shift_diff_threshold` | SYSTEM | 50000 | 04 C5 |
+| `shift_diff_threshold` | SYSTEM | 50000 | 04 C5 — vượt ngưỡng → quản lý xác nhận; lệch ≠ 0 luôn phải ghi lý do (CR-055) |
 | `period_lock_monthly` | SYSTEM | true | |
 | `loyalty_enabled` | SYSTEM | false | Gói 3 (CR-021): tích điểm cho khách có hồ sơ |
 | `loyalty_earn_amount` | SYSTEM | 100000 | số đồng khách trả cho hàng tích điểm = 1 điểm (≥ 1.000) |

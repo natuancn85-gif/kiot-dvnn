@@ -335,6 +335,24 @@ describe('S19 — nhận hóa đơn offline', () => {
     await check()
   })
 
+  it('CR-057: máy tự khai "giá gốc" thấp không khớp giá nào của hệ thống → báo ngay cho Chủ cửa hàng', async () => {
+    const p = await product('50000')
+    await receive(p, '10', '20000')
+    // Thu ngân bán 20.000 và khai luôn giá gốc 20.000 (giá thật 50.000, chưa từng có giá 20.000).
+    const [r] = await send(item([{ productId: p, qty: '1', price: '20000', basePrice: '20000' }]))
+    expect(r.status).toBe('ACCEPTED')
+    const codes = r.warnings.map((w: any) => w.code)
+    expect(codes).toContain('BASE_PRICE_UNKNOWN')
+    expect(codes).not.toContain('PRICE_CHANGED')
+    const n = await q(
+      `SELECT data FROM notifications WHERE template = 'offline.risky' AND user_id = $1 AND data->>'invoiceId' = $2`,
+      [T.ids.admin, r.invoiceId],
+    )
+    expect(n).toHaveLength(1)
+    expect(n[0].data.reasons.join(';')).toMatch(/máy khai giá gốc 20000 không khớp/)
+    await check()
+  })
+
   it('đổi giá trong lúc máy offline → giữ giá cũ, cờ "cần xem", không sửa tiền', async () => {
     const p = await product('50000')
     await receive(p, '10', '20000')

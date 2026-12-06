@@ -602,13 +602,15 @@ export function InvoicesPage() {
       <PageHeader
         title="Hóa đơn"
         actions={
-          <Button
-            disabled={!page.rows.length}
-            title="Mỗi dòng hàng 1 dòng (mã hàng, SL, giá, giảm giá) cho các hóa đơn đang hiện"
-            onClick={() => void exportLines()}
-          >
-            Xuất file chi tiết
-          </Button>
+          s.can('sales.invoice.export') && (
+            <Button
+              disabled={!page.rows.length}
+              title="Mỗi dòng hàng 1 dòng (mã hàng, SL, giá, giảm giá) cho các hóa đơn đang hiện"
+              onClick={() => void exportLines()}
+            >
+              Xuất file chi tiết
+            </Button>
+          )
         }
       />
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 12 }}>
@@ -624,7 +626,7 @@ export function InvoicesPage() {
         hasMore={page.hasMore}
         onLoadMore={page.loadMore}
         onRowClick={(x) => setOpen(x.id)}
-        exportName="hoa-don"
+        exportName={s.can('sales.invoice.export') ? 'hoa-don' : undefined}
         toolbar={
           <>
             <input

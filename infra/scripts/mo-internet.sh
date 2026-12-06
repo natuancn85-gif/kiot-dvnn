@@ -20,7 +20,8 @@ if [ "${MO_DU_DEMO:-}" != 1 ]; then
   for U in admin quanly thungan; do
     R=$(curl -fsS -m 10 -X POST "http://localhost:${CONG_QUAN_LY:-8080}/api/v1/auth/login" -H 'content-type: application/json' \
       --data "{\"username\":\"$U\",\"password\":\"123456\"}" 2>/dev/null || true)
-    TOK=$(printf '%s' "$R" | grep -oE '"accessToken":"[^"]+"' | cut -d'"' -f4)
+    # `|| true`: chung.sh bật pipefail — không có token (mật khẩu đã đổi) thì grep trả 1 làm script thoát im lặng
+    TOK=$(printf '%s' "$R" | grep -oE '"accessToken":"[^"]+"' | cut -d'"' -f4 || true)
     if [ -n "$TOK" ] || printf '%s' "$R" | grep -q TWO_FACTOR_REQUIRED; then
       [ -n "$TOK" ] && curl -fsS -m 10 -o /dev/null -X POST "http://localhost:${CONG_QUAN_LY:-8080}/api/v1/auth/logout" \
         -H "authorization: Bearer $TOK" 2>/dev/null || true

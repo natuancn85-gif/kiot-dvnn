@@ -386,7 +386,7 @@ export class TimekeepingService {
   }
 
   /** Bỏ chấm công 1 ô (về "chưa chấm công"). */
-  async removeAttendance(a: AuthContext, id: string) {
+  async removeAttendance(a: AuthContext, id: string, mine: Set<string> | null = null) {
     await withTx(this.pool, async (tx) => {
       const r = await tx.query(
         `SELECT employee_id, to_char(work_date, 'YYYY-MM-DD') AS d, branch_id FROM attendances WHERE id = $1 FOR UPDATE`,
@@ -396,6 +396,11 @@ export class TimekeepingService {
       if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy dòng chấm công')
       if (x.branch_id !== a.branchId)
         throw new DomainError('BRANCH_SCOPE_DENIED', 'Chấm công của chi nhánh khác')
+      if (mine && !mine.has(x.employee_id))
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Tài khoản chỉ xem thông tin của mình — không xóa chấm công của người khác',
+        )
       await this.assertNotLocked(tx, x.employee_id, x.d)
       await tx.query(`DELETE FROM attendances WHERE id = $1`, [id])
       await this.audit.write(tx, a, {

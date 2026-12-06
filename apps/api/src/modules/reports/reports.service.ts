@@ -74,6 +74,22 @@ export class ReportsService {
     return resolveScope(this.pool, this.perms, a, perm, branchIds)
   }
 
+  /**
+   * CR-059: quyền "xem giao dịch bán hàng của nhân viên khác" xét ở TỪNG chi nhánh của báo cáo (không lấy theo chi nhánh đang
+   * làm) — thiếu ở 1 chi nhánh thì báo cáo chỉ gồm số liệu của mình.
+   */
+  async seesOtherStaff(a: AuthContext, sc: ReportScope): Promise<boolean> {
+    if (a.isOwner) return true
+    for (const b of sc.branchIds) {
+      const perms =
+        b === a.branchId
+          ? a.permissions
+          : (await this.perms.branchAccess(this.pool, a.userId, b, false)).permissions
+      if (!perms.has('sales.other_staff.view')) return false
+    }
+    return true
+  }
+
   /** S18: còn yêu cầu tính lại giá vốn chạy nền ở chi nhánh trong phạm vi → giá vốn / lợi nhuận có thể chưa cuối cùng. */
   private async recalculating(sc: ReportScope): Promise<boolean> {
     const r = await this.pool.query(`SELECT 1 FROM cost_recalc_queue WHERE branch_id = ANY($1) LIMIT 1`, [

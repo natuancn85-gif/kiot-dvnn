@@ -35,11 +35,13 @@ import {
   SettingsService,
   idList,
   seesOtherStaff,
+  textMatchSql,
 } from '../platform'
 import { invoiceHandler } from './invoice.handler'
 import { type InvoiceInput, InvoicesService } from './invoices.service'
+import { SalesAlerts } from './sales-alerts'
 import { ShiftsService } from './shifts.service'
-import { type ReturnDoc, type ReturnLine, returnHandler } from './return.handler'
+import { type ReturnDoc, type ReturnLine, maxCashRefund, returnHandler } from './return.handler'
 
 export interface ReturnLineInput {
   /** Trả theo hóa đơn: dòng hóa đơn gốc. Trả nhanh: bỏ trống, điền productId + unitPrice. */
@@ -129,6 +131,7 @@ export class ReturnsService implements OnModuleInit {
     private readonly funds: FundsService,
     private readonly invoices: InvoicesService,
     private readonly shifts: ShiftsService,
+    private readonly alerts: SalesAlerts,
   ) {}
 
   onModuleInit(): void {
@@ -161,6 +164,35 @@ export class ReturnsService implements OnModuleInit {
         [id],
       )
     ).rows
+  }
+
+  /**
+   * CR-057: hóa đơn đã được trả / hoàn tới đâu (chỉ tính phiếu trả còn hiệu lực).
+   * - `surchargeRefunded`: thu khác đã hoàn theo loại → lần trả sau chỉ hoàn phần còn lại.
+   * - `nonMoney`: phần hóa đơn trả bằng voucher / điểm — không phải tiền, không bao giờ hoàn ra tiền hay ghi có.
+   * - `priorValue`: giá trị các phiếu trả trước (hàng trả + thu khác hoàn − giảm trừ).
+   */
+  private async refundState(invoiceId: string) {
+    const sur = await this.pool.query<{ surcharge_type_id: string; amount: string }>(
+      `SELECT s.surcharge_type_id, SUM(s.amount)::text AS amount FROM sales_return_surcharges s
+       JOIN sales_returns r ON r.id = s.sales_return_id
+       WHERE r.invoice_id = $1 AND r.status = 'COMPLETED' GROUP BY s.surcharge_type_id`,
+      [invoiceId],
+    )
+    const m = await this.pool.query<{ total: string; non_money: string; prior: string }>(
+      `SELECT i.total::text,
+         COALESCE((SELECT SUM(amount) FROM invoice_payments WHERE invoice_id = i.id AND method IN ('VOUCHER','POINTS','COUPON')), 0)::text AS non_money,
+         COALESCE((SELECT SUM(total_return + surcharge_refund - discount) FROM sales_returns
+                   WHERE invoice_id = i.id AND status = 'COMPLETED'), 0)::text AS prior
+       FROM invoices i WHERE i.id = $1`,
+      [invoiceId],
+    )
+    return {
+      surchargeRefunded: new Map(sur.rows.map((x) => [x.surcharge_type_id, toD(x.amount)])),
+      total: toD(m.rows[0]?.total ?? '0'),
+      nonMoney: toD(m.rows[0]?.non_money ?? '0'),
+      priorValue: toD(m.rows[0]?.prior ?? '0'),
+    }
   }
 
   /** Quá số ngày cho phép trả (thiết lập return_days, return_overdue_rule): cảnh báo hoặc chặn. */
@@ -196,6 +228,7 @@ export class ReturnsService implements OnModuleInit {
        JOIN surcharge_types t ON t.id = s.surcharge_type_id WHERE s.invoice_id = $1`,
       [invoiceId],
     )
+    const state = await this.refundState(invoiceId)
     let warnings: Warning[] = []
     try {
       warnings = await this.periodCheck(inv)
@@ -242,12 +275,19 @@ export class ReturnsService implements OnModuleInit {
           soldSerials: sold.rows.filter((x) => x.line_id === l.id).map((x) => x.serial),
         }
       }),
-      surcharges: sur.rows.map((r) => ({
-        surchargeTypeId: r.surcharge_type_id as string,
-        name: r.name as string,
-        amount: s(r.amount as string),
-        refundable: r.refundable as boolean,
-      })),
+      // CR-057: số còn hoàn được = đã thu − đã hoàn ở các phiếu trả trước.
+      surcharges: sur.rows.map((r) => {
+        const left = D.max(
+          toD(r.amount as string).minus(state.surchargeRefunded.get(r.surcharge_type_id as string) ?? 0),
+          0,
+        )
+        return {
+          surchargeTypeId: r.surcharge_type_id as string,
+          name: r.name as string,
+          amount: s(left),
+          refundable: (r.refundable as boolean) && left.gt(0),
+        }
+      }),
       warnings,
     }
   }
@@ -274,10 +314,15 @@ export class ReturnsService implements OnModuleInit {
       throw new DomainError('VALIDATION_FAILED', 'Kho nhận trả không hợp lệ')
     const customerId = inv ? inv.customer_id : (b.customerId ?? null)
     let customerName: string | null = null
+    let customerDebt = new D(0)
+    let customerPoints: Decimal | null = null
     if (customerId) {
       const c = await CustomerQuery.getForSale(this.pool, customerId, branchId)
       customerName = c.name
+      customerDebt = toD(c.debt)
+      customerPoints = toD(c.points)
     }
+    const state = inv ? await this.refundState(inv.id) : null
     const taxMode = inv ? inv.tax_mode : await this.taxMode()
     const lines: ReturnLine[] = []
     if (inv) {
@@ -458,8 +503,18 @@ export class ReturnsService implements OnModuleInit {
         const o = orig.rows.find((r) => r.surcharge_type_id === x.surchargeTypeId)
         if (!o || !o.refundable) throw new DomainError('VALIDATION_FAILED', 'Thu khác này không được hoàn')
         const amt = money(x.amount)
-        if (amt.isNegative() || amt.gt(o.amount))
-          throw new DomainError('VALIDATION_FAILED', 'Hoàn thu khác vượt số đã thu')
+        // CR-057: trừ phần đã hoàn ở các phiếu trả trước — không hoàn 1 khoản thu khác nhiều lần.
+        const refunded = state?.surchargeRefunded.get(x.surchargeTypeId) ?? new D(0)
+        const already = surcharges
+          .filter((y) => y.surchargeTypeId === x.surchargeTypeId)
+          .reduce((t, y) => t.plus(y.amount), new D(0))
+        if (amt.isNegative() || amt.plus(already).plus(refunded).gt(o.amount))
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            refunded.gt(0)
+              ? `Hoàn thu khác vượt số còn hoàn được (đã thu ${toD(o.amount).toString()}, đã hoàn ${refunded.toString()} ở phiếu trả trước)`
+              : 'Hoàn thu khác vượt số đã thu',
+          )
         if (amt.gt(0)) {
           surcharges.push({ surchargeTypeId: x.surchargeTypeId, amount: s(amt) })
           surchargeRefund = surchargeRefund.plus(amt)
@@ -468,9 +523,35 @@ export class ReturnsService implements OnModuleInit {
     }
     const totalReturn = lines.reduce((t, l) => t.plus(l.refundGross), new D(0))
     const fee = money(nn(b.returnFee) ?? 0)
-    const discount = money(nn(b.discount) ?? 0)
+    let discount = money(nn(b.discount) ?? 0)
     if (fee.isNegative() || discount.isNegative())
       throw new DomainError('VALIDATION_FAILED', 'Phí trả / giảm trừ không được âm')
+    // CR-057: phần hóa đơn trả bằng voucher / điểm không phải tiền → không hoàn ra tiền, không ghi có cho khách.
+    // Tổng giá trị các phiếu trả của hóa đơn không vượt (tổng hóa đơn − phần voucher / điểm); phần vượt đưa vào giảm trừ.
+    if (state?.nonMoney.gt(0)) {
+      const cap = D.max(state.total.minus(state.nonMoney).minus(state.priorValue), 0)
+      const value = totalReturn.plus(surchargeRefund).minus(discount)
+      if (value.gt(cap)) {
+        const cut = money(value.minus(cap))
+        discount = money(discount.plus(cut))
+        warnings.push({
+          code: 'NON_CASH_NOT_REFUNDED',
+          message: `Hóa đơn ${inv!.code} có ${state.nonMoney.toString()} đ trả bằng voucher / điểm — phần này không hoàn tiền (đã trừ ${cut.toString()} đ)`,
+        })
+      }
+    }
+    // CR-058 (R3): khách đã tiêu số điểm tích từ hàng trả lại → điểm sẽ âm; không chặn trả hàng, nhưng báo người lập phiếu.
+    const pointsBack = lines.reduce<Decimal>((t, l) => t.plus(l.points ?? 0), new D(0))
+    if (customerPoints && pointsBack.gt(customerPoints))
+      warnings.push({
+        code: 'POINTS_NEGATIVE',
+        message: `Phiếu trả trừ ${pointsBack.toString()} điểm nhưng khách chỉ còn ${customerPoints.toString()} điểm — điểm của khách sẽ âm, trừ dần vào lần tích sau`,
+      })
+    if (surchargeRefund.gt(0))
+      warnings.push({
+        code: 'SURCHARGE_REFUNDED',
+        message: `Phiếu trả này hoàn ${surchargeRefund.toString()} đ thu khác — hệ thống báo cho Chủ cửa hàng`,
+      })
     const payable = money(totalReturn.minus(discount).minus(fee).plus(surchargeRefund))
     return {
       doc: {
@@ -499,8 +580,11 @@ export class ReturnsService implements OnModuleInit {
         createdBy: a.userId,
         source: a.deviceId ? 'pos' : 'web',
         blockOverdraft: (await this.settings.get<boolean>('block_cash_overdraft')) === true,
+        debtFirst: true,
       } as ReturnDoc,
       warnings,
+      customerDebt,
+      invoiceCode: inv?.code ?? null,
     }
   }
 
@@ -530,7 +614,7 @@ export class ReturnsService implements OnModuleInit {
       let fundId = cashFund
       if (p.method !== 'CASH') {
         if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản cho ${p.method}`)
-        fundId = (await this.funds.assertUsable(this.pool, p.fundId, a.branchId!)).id
+        fundId = (await this.funds.assertUsable(this.pool, p.fundId, a.branchId!, a)).id
       }
       const same = out.find((x) => x.method === p.method && x.fundId === fundId)
       if (same) same.amount = s(toD(same.amount).plus(amt))
@@ -541,7 +625,7 @@ export class ReturnsService implements OnModuleInit {
 
   /** Tính thử (không ghi): tiền hoàn từng dòng + tổng; đổi hàng → kèm số hóa đơn mới + chênh lệch. */
   async quote(a: AuthContext, b: ReturnInput) {
-    const { doc, warnings } = await this.buildDoc(
+    const { doc, warnings, customerDebt } = await this.buildDoc(
       a,
       '00000000-0000-4000-8000-000000000000',
       b,
@@ -568,6 +652,8 @@ export class ReturnsService implements OnModuleInit {
         isFinal: l.isFinal,
       })),
       totals: doc.totals,
+      /** CR-057: tiền tối đa được chi ra cho khách (khách còn nợ → trừ nợ trước). */
+      maxCashRefund: s(this.maxCash(doc, customerDebt, ex ? D.min(doc.totals.payable, ex.payable) : 0)),
       exchange: ex,
       /** > 0: khách trả thêm; < 0: hoàn khách. */
       difference: ex ? s(toD(ex.payable).minus(doc.totals.payable)) : null,
@@ -583,8 +669,18 @@ export class ReturnsService implements OnModuleInit {
     )
     if (done.rows[0]?.response) return done.rows[0].response
     const type: ReturnDoc['type'] = b.exchange ? 'EXCHANGE' : b.invoiceId ? 'BY_INVOICE' : 'QUICK'
-    const { doc, warnings } = await this.buildDoc(a, key, b, type)
+    const { doc, warnings, customerDebt, invoiceCode } = await this.buildDoc(a, key, b, type)
     const payable = toD(doc.totals.payable)
+    const alert = async (r: PostResult) => {
+      if (toD(doc.totals.surchargeRefund).gt(0))
+        await this.alerts.surchargeRefund(a.userId, doc.branchId, {
+          code: r.code,
+          returnId: r.docId,
+          invoiceCode,
+          amount: doc.totals.surchargeRefund,
+          customerName: doc.customerName,
+        })
+    }
     const meta = {
       clientUuid: key,
       actorId: a.userId,
@@ -594,10 +690,16 @@ export class ReturnsService implements OnModuleInit {
       requireShift: await this.shifts.isRequired(a),
     }
     if (!b.exchange) {
-      const refunds = b.refunds?.length ? b.refunds : [{ method: 'CASH' as const, amount: s(payable) }]
+      // CR-057: không gửi `refunds` → hoàn tiền mặt tới mức được chi (khách còn nợ: trừ nợ trước). Gửi mảng (kể cả rỗng) =
+      // người lập tự chọn số hoàn; phần chưa hoàn ghi có cho khách.
+      const refunds = Array.isArray(b.refunds)
+        ? b.refunds
+        : [{ method: 'CASH' as const, amount: s(this.maxCash(doc, customerDebt, 0)) }]
       doc.payments = await this.payments(a, refunds)
       doc.totals.paid = s(doc.payments.reduce((t, p) => t.plus(p.amount), new D(0)))
+      this.assertCash(doc, customerDebt)
       const r = await this.engine.post(returnHandler, doc, meta)
+      await alert(r)
       return warnings.length ? { ...r, warnings: [...r.warnings, ...warnings] } : r
     }
     // Đổi hàng: tiền hàng trả bù trừ tiền hàng mới bằng 1 cặp phiếu chi / thu tiền mặt cùng số (cùng quỹ tiền mặt, triệt tiêu);
@@ -615,10 +717,11 @@ export class ReturnsService implements OnModuleInit {
     const y = toD(exQuote.payable)
     const offset = D.min(payable, y)
     const extraPay = (b.exchange.payments ?? []).filter((p) => toD(p.amount).gt(0))
+    doc.exchangeOffset = s(offset)
     const refunds = b.refunds?.length
       ? b.refunds
       : payable.gt(y)
-        ? [{ method: 'CASH' as const, amount: s(payable.minus(y)) }]
+        ? [{ method: 'CASH' as const, amount: s(this.maxCash(doc, customerDebt, offset)) }]
         : []
     doc.payments = await this.payments(a, [
       ...(offset.gt(0) ? [{ method: 'CASH' as const, amount: s(offset) }] : []),
@@ -640,6 +743,7 @@ export class ReturnsService implements OnModuleInit {
     })
     sale.doc.exchangeReturnId = key
     sale.doc.note = sale.doc.note ?? `Đổi hàng`
+    this.assertCash(doc, customerDebt)
     const r = await this.engine.postMany(
       [
         { handler: returnHandler as never, doc },
@@ -647,8 +751,26 @@ export class ReturnsService implements OnModuleInit {
       ],
       meta,
     )
+    await alert(r)
+    await this.alerts.discount(a.userId, sale.doc, { code: r.related?.[0]?.code ?? r.code, docId: invKey })
     const all = [...warnings, ...sale.warn]
     return all.length ? { ...r, warnings: [...r.warnings, ...all] } : r
+  }
+
+  /** CR-057: tiền tối đa được chi ra — khách đang nợ thì tiền trả hàng trừ nợ trước, còn dư mới chi. */
+  private maxCash(doc: ReturnDoc, customerDebt: Decimal, offset: Decimal | string | number): Decimal {
+    return maxCashRefund(doc.totals.payable, offset, doc.customerId ? customerDebt : 0)
+  }
+
+  /** Chặn sớm với câu dễ hiểu (bộ ghi sổ kiểm lại sau khi khóa số dư khách). */
+  private assertCash(doc: ReturnDoc, customerDebt: Decimal) {
+    const max = this.maxCash(doc, customerDebt, doc.exchangeOffset ?? 0)
+    const out = toD(doc.totals.paid).minus(doc.exchangeOffset ?? 0)
+    if (out.gt(max))
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Khách đang nợ ${customerDebt.toString()} đ — tiền trả hàng trừ nợ trước, chỉ được chi ra tối đa ${max.toString()} đ`,
+      )
   }
 
   /** Hủy phiếu trả (QĐ-11 = B): nhập lại → trừ kho lại (chặn nếu tồn không đủ), đảo công nợ / phiếu chi tại lúc hủy. */
@@ -702,7 +824,7 @@ export class ReturnsService implements OnModuleInit {
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%')
+         AND ($5::text IS NULL OR ${textMatchSql(['r.code', 'i.code', 'c.name'], '$5')})
          AND ($6::uuid IS NULL OR r.invoice_id = $6)
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
          AND ($9::uuid IS NULL OR r.customer_id = $9)

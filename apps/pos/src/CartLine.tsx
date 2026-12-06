@@ -34,11 +34,14 @@ export function LinePriceBox({
   view: v,
   index,
   canEditPrice,
+  canDiscount = true,
   onChange,
 }: {
   view: CartLineView
   index: number
   canEditPrice: boolean
+  /** CR-057: không có quyền giảm giá → không hiện ô giảm giá / giá bán. */
+  canDiscount?: boolean
   onChange: (p: Partial<DraftLine>) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -93,7 +96,8 @@ export function LinePriceBox({
               <b>{formatMoney(v.unitPrice)}</b>
             )}
           </label>
-          <div className="p-price__row">
+          {!canDiscount && <div className="k-muted p-small">Tài khoản này không có quyền giảm giá.</div>}
+          <div className="p-price__row" hidden={!canDiscount}>
             <span>Giảm giá</span>
             <span className="p-disc">
               {l.discountIsRatio && !l.salePrice ? (
@@ -132,7 +136,7 @@ export function LinePriceBox({
               </button>
             </span>
           </div>
-          <label className="p-price__row">
+          <label className="p-price__row" hidden={!canDiscount}>
             <span>Giá bán</span>
             <PriceInput
               aria-label={`Giá bán dòng ${n}`}
@@ -150,7 +154,9 @@ export function LinePriceBox({
               }}
             />
           </label>
-          <div className="k-muted p-small">Giảm giá tính cho cả dòng. Enter / Esc để đóng.</div>
+          {canDiscount && (
+            <div className="k-muted p-small">Giảm giá tính cho cả dòng. Enter / Esc để đóng.</div>
+          )}
         </div>
       )}
     </div>

@@ -296,6 +296,8 @@ export class BranchesService {
         'VALIDATION_FAILED',
         'Không ngừng hoạt động kho mặc định — chọn kho mặc định khác trước',
       )
+    // CR-058 (W1): ngừng kho cũng kiểm như xóa kho — còn tồn / còn phiếu chuyển đang đi thì chặn.
+    if (b.status === 'INACTIVE' && before.status !== 'INACTIVE') await this.assertWarehouseIdle(tx, id)
     if (b.isDefault === false && before.isDefault)
       throw new DomainError('VALIDATION_FAILED', 'Chọn kho khác làm mặc định thay vì bỏ mặc định')
     if (b.isDefault && !before.isDefault)
@@ -328,19 +330,31 @@ export class BranchesService {
   }
 
   /** Xóa kho (01 A2 [ĐX]): chỉ khi mọi hàng tồn = 0; kho mặc định không xóa. Xóa = ẩn (giữ thẻ kho). */
-  async removeWarehouse(tx: DbClient, a: AuthContext, id: string): Promise<void> {
-    const w = await this.getWarehouse(id, tx)
-    if (w.isDefault) throw new DomainError('VALIDATION_FAILED', 'Không xóa kho mặc định của chi nhánh')
+  private async assertWarehouseIdle(tx: DbClient, id: string): Promise<void> {
     await tx.query(`SELECT 1 FROM warehouses WHERE id = $1 FOR UPDATE`, [id])
     const n = await StockQuery.nonZeroCount(tx, id)
     if (n > 0)
       throw new DomainError(
         'WAREHOUSE_HAS_STOCK',
-        `Kho còn ${n} mặt hàng có tồn khác 0 — kiểm kho đưa về 0 trước khi xóa`,
-        {
-          items: n,
-        },
+        `Kho còn ${n} mặt hàng có tồn khác 0 — kiểm kho đưa về 0 trước khi xóa / ngừng`,
+        { items: n },
       )
+    const t = await tx.query<{ code: string }>(
+      `SELECT code FROM transfers WHERE status = 'IN_TRANSIT' AND (from_warehouse_id = $1 OR to_warehouse_id = $1) LIMIT 3`,
+      [id],
+    )
+    if (t.rowCount)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Kho còn phiếu chuyển đang đi (${t.rows.map((x) => x.code).join(', ')}) — nhận / hủy phiếu chuyển trước`,
+      )
+  }
+
+  async removeWarehouse(tx: DbClient, a: AuthContext, id: string): Promise<void> {
+    const w = await this.getWarehouse(id, tx)
+    if (w.isDefault) throw new DomainError('VALIDATION_FAILED', 'Không xóa kho mặc định của chi nhánh')
+    await tx.query(`SELECT 1 FROM warehouses WHERE id = $1 FOR UPDATE`, [id])
+    await this.assertWarehouseIdle(tx, id)
     await tx.query(
       `UPDATE warehouses SET status = 'INACTIVE', allows_direct_sale = false, updated_by = $2, updated_at = now() WHERE id = $1`,
       [id, a.userId],

@@ -33,7 +33,7 @@ import {
 } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines } from '../catalog'
+import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines, productMatchSql } from '../catalog'
 import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
 import {
@@ -46,8 +46,10 @@ import {
   SettingsService,
   idList,
   isUuid,
+  textMatchSql,
 } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
+import { SalesAlerts } from './sales-alerts'
 import { ShiftsService } from './shifts.service'
 
 export interface SaleLineInput {
@@ -162,6 +164,7 @@ export class InvoicesService implements OnModuleInit {
     private readonly shifts: ShiftsService,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
+    private readonly alerts: SalesAlerts,
   ) {}
 
   onModuleInit(): void {
@@ -394,6 +397,8 @@ export class InvoicesService implements OnModuleInit {
     // Gói 5: hóa đơn từ phiếu đặt giữ giá đã chốt trên phiếu đặt (không cần quyền sửa giá).
     const orderPrices = nn(b.orderId) ? await this.orderPrices(b.orderId!) : null
     const canOverDiscount = a.permissions.has('sales.discount.limit')
+    // CR-057: giảm giá đã chốt trên phiếu đặt được giữ khi giao (người giao không cần quyền giảm giá).
+    const orderDisc = nn(b.orderId) && !canOverDiscount ? await this.orderDiscounts(b.orderId!) : null
     const lines = b.lines.map((l, i) => {
       const p = products.get(l.productId)!
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
@@ -453,21 +458,29 @@ export class InvoicesService implements OnModuleInit {
       return { surchargeTypeId: t.id, name: t.name, amount, refundable: t.refundable }
     })
     const r = calc(surcharges.map((x) => x.amount))
-    // Giới hạn giảm giá theo quyền (thiết lập max_discount_ratio).
-    if (!canOverDiscount && maxRatio.lt(100)) {
+    // Giảm giá theo quyền (CR-057): không có quyền "Giảm giá hóa đơn" → chỉ được giảm tới max_discount_ratio (mặc định 0 = không
+    // được giảm). Khuyến mại của hệ thống và giảm giá đã chốt trên phiếu đặt không tính.
+    if (!canOverDiscount) {
+      const over = (m: string) =>
+        maxRatio.isZero()
+          ? `${m}: bạn không có quyền giảm giá`
+          : `${m}: giảm giá vượt ${maxRatio.toString()}% cho phép`
       for (const [i, x] of r.lines.entries())
         if (
           !lines[i]!.l.promotionId &&
           x.lineAmount.gt(0) &&
-          x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio)
+          x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio) &&
+          !orderDisc?.lines.get(lines[i]!.p.id)?.gte(x.lineDiscount)
         )
-          throw new DomainError(
-            'PERMISSION_DENIED',
-            `Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`,
-          )
+          throw new DomainError('PERMISSION_DENIED', over(`Dòng ${i + 1}`))
       const base = r.totalGoods.minus(r.lineDiscountTotal)
-      if (!b.promotionId && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
-        throw new DomainError('PERMISSION_DENIED', `Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
+      if (
+        !b.promotionId &&
+        base.gt(0) &&
+        r.docDiscount.div(base).times(100).gt(maxRatio) &&
+        !orderDisc?.doc.gte(r.docDiscount)
+      )
+        throw new DomainError('PERMISSION_DENIED', over('Giảm giá hóa đơn'))
     }
     const quote: QuoteResult = {
       taxMode,
@@ -523,7 +536,12 @@ export class InvoicesService implements OnModuleInit {
   ) {
     const branchId = a.branchId!
     this.need(a, 'sales.invoice.create')
-    if (b.soldBy && b.soldBy !== a.userId) this.need(a, 'sales.seller.change')
+    if (b.soldBy && b.soldBy !== a.userId) {
+      this.need(a, 'sales.seller.change')
+      // CR-058 (S3): người bán (tính doanh thu / hoa hồng) phải đang làm ở chi nhánh này.
+      if (!(await this.sellerInBranch(b.soldBy, branchId)))
+        throw new DomainError('VALIDATION_FAILED', 'Người bán không làm ở chi nhánh này')
+    }
     const warehouseId = await this.defaultWarehouse(branchId, b.warehouseId)
     let customer: Awaited<ReturnType<typeof CustomerQuery.getForSale>> | null = null
     if (b.customerId) {
@@ -621,7 +639,7 @@ export class InvoicesService implements OnModuleInit {
       b,
       payable,
       !!customer,
-      { allowVoucher: true, replacingId, deposit },
+      { allowVoucher: true, replacingId, deposit, viewer: a },
     )
     // Gói 3: tích điểm (khách có hồ sơ, đã bật) — chia điểm xuống dòng để trả hàng trừ lại đúng dòng.
     const pointsUsed = pays
@@ -695,9 +713,12 @@ export class InvoicesService implements OnModuleInit {
     // Hạn mức nợ (06): chỉ khi hóa đơn làm khách nợ thêm; không áp cho hóa đơn offline (S19).
     const warn: { code: string; message: string }[] = [...quote.warnings]
     if (customer && debt.gt(0)) {
+      const block = (await this.settings.get<string>('debt_limit_mode')) === 'BLOCK'
+      // CR-058 (S8): chế độ chặn → bộ ghi sổ kiểm lại hạn mức sau khi khóa số dư khách.
+      if (block && customer.debtLimit !== null) doc.debtLimitBlock = customer.debtLimit
       const c = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
       if (c.exceeded) {
-        if ((await this.settings.get<string>('debt_limit_mode')) === 'BLOCK')
+        if (block)
           throw new DomainError('DEBT_LIMIT_EXCEEDED', c.reason ?? 'Vượt hạn mức nợ', {
             debtAfter: c.debtAfter.toString(),
           })
@@ -732,7 +753,13 @@ export class InvoicesService implements OnModuleInit {
     b: InvoiceInput,
     payable: Decimal,
     hasCustomer: boolean,
-    opt: { allowVoucher?: boolean; replacingId?: string | null; deposit?: Decimal } = {},
+    opt: {
+      allowVoucher?: boolean
+      replacingId?: string | null
+      deposit?: Decimal
+      /** CR-059: người lập (online) — tài khoản "chỉ người được chọn" phải có tên người này. Offline không truyền. */
+      viewer?: AuthContext
+    } = {},
   ) {
     const collect = money(nn(b.collectOldDebt) ?? 0)
     if (collect.gt(0) && !hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
@@ -837,7 +864,7 @@ export class InvoicesService implements OnModuleInit {
         isCash = true
       } else {
         if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cho ${p.method}`)
-        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId)
+        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId, opt.viewer)
         fundId = f.id
         isCash = f.type === 'CASH'
       }
@@ -933,6 +960,7 @@ export class InvoicesService implements OnModuleInit {
     if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done
     const { doc, warn } = await this.buildDoc(a, key, b)
     const r = await this.engine.post(invoiceHandler, doc, { ...(await this.meta(a, key)), bodyHash })
+    await this.alerts.discount(a.userId, doc, r)
     const out = warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
     return saleTime ? this.applySaleTime(a, key, out, saleTime) : out
   }
@@ -1002,7 +1030,34 @@ export class InvoicesService implements OnModuleInit {
       ...(await this.meta(a, key)),
       bodyHash,
     })
+    await this.alerts.discount(a.userId, doc, r)
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+  }
+
+  /** Người bán hợp lệ: tài khoản đang hoạt động, là Chủ cửa hàng hoặc có vai trò ở chi nhánh. */
+  async sellerInBranch(userId: string, branchId: string): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return false
+    const ok = await this.pool.query(
+      `SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+         AND (u.is_owner OR EXISTS (SELECT 1 FROM user_branch_roles r WHERE r.user_id = u.id AND r.branch_id = $2))`,
+      [userId, branchId],
+    )
+    return !!ok.rowCount
+  }
+
+  /** CR-057: giảm giá đã chốt trên phiếu đặt — theo hàng (Σ giảm giá dòng) và cả phiếu. */
+  private async orderDiscounts(orderId: string): Promise<{ lines: Map<string, Decimal>; doc: Decimal }> {
+    const r = await this.pool.query<{ product_id: string; d: string }>(
+      `SELECT product_id, SUM(line_discount)::text AS d FROM order_lines WHERE order_id = $1 GROUP BY product_id`,
+      [orderId],
+    )
+    const o = await this.pool.query<{ discount: string }>(`SELECT discount::text FROM orders WHERE id = $1`, [
+      orderId,
+    ])
+    return {
+      lines: new Map(r.rows.map((x) => [x.product_id, toD(x.d)])),
+      doc: toD(o.rows[0]?.discount ?? '0'),
+    }
   }
 
   /** Gói 5: giá đã chốt trên phiếu đặt (theo hàng). */
@@ -1130,12 +1185,8 @@ export class InvoicesService implements OnModuleInit {
     const soldBy = b.soldBy ?? (old.sold_by as string)
     if (soldBy !== old.sold_by) {
       this.need(a, 'sales.seller.change')
-      const ok = await this.pool.query(
-        `SELECT 1 FROM users u WHERE u.id = $1 AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
-           AND (u.is_owner OR EXISTS (SELECT 1 FROM user_branch_roles r WHERE r.user_id = u.id AND r.branch_id = $2))`,
-        [soldBy, old.branch_id],
-      )
-      if (!ok.rowCount) throw new DomainError('VALIDATION_FAILED', 'Người bán không làm ở chi nhánh này')
+      if (!(await this.sellerInBranch(soldBy, old.branch_id as string)))
+        throw new DomainError('VALIDATION_FAILED', 'Người bán không làm ở chi nhánh này')
     }
     const channelId =
       b.saleChannelId === undefined ? ((old.sale_channel_id as string) ?? null) : b.saleChannelId
@@ -1304,13 +1355,13 @@ export class InvoicesService implements OnModuleInit {
          AND ($2::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR i.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%' OR c.phone LIKE '%' || $5 || '%')
+         AND ($5::text IS NULL OR ${textMatchSql(['i.code', 'c.name', 'c.phone'], '$5')})
          AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid[] IS NULL OR i.sold_by = ANY($7))
          AND ($8::text[] IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = ANY($8)))
          AND ($9::text IS NULL OR i.source = $9)
          AND (NOT i.branch_id = ANY($10::uuid[]) OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($13::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
-               WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $13 || '%' OR pr.name ILIKE '%' || $13 || '%')))
+               WHERE il.invoice_id = i.id AND ${productMatchSql('pr', '$13')}))
          AND ($14::uuid[] IS NULL OR i.sale_channel_id = ANY($14))
          AND ($15::uuid[] IS NULL OR i.cashier_id = ANY($15))
          AND ($16::text IS NULL OR ($16 = 'yes') = EXISTS (SELECT 1 FROM sales_returns sr
@@ -1407,6 +1458,8 @@ export class InvoicesService implements OnModuleInit {
     const x = await this.row(id)
     if (x.branch_id !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Hóa đơn thuộc chi nhánh khác')
+    // CR-058 (S9): không có quyền xem giao dịch của nhân viên khác → chỉ mở được hóa đơn của mình (như danh sách).
+    assertOwnDoc(a, [x.sold_by as string, x.cashier_id as string], 'hóa đơn')
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(
       `SELECT l.*, p.code AS pcode, p.full_name, p.unit_name FROM invoice_lines l JOIN products p ON p.id = l.product_id
@@ -1464,7 +1517,7 @@ export class InvoicesService implements OnModuleInit {
             id: cust.id as string,
             code: cust.code as string,
             name: cust.name as string,
-            phone: (cust.phone as string) ?? null,
+            phone: (cust.phone as string) ?? null, // chủ dự án 06/12: SĐT khách trên chứng từ không che
           }
         : null,
       priceBookId: (x.price_book_id as string) ?? null,

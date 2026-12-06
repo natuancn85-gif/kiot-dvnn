@@ -22,6 +22,13 @@ export interface SerialRow {
   updatedAt: string
 }
 
+/**
+ * CR-058 (SR1): serial chỉ hiện trong chi nhánh đang làm (Chủ cửa hàng xem hết) — serial đang ở kho của chi nhánh,
+ * hoặc đã ra khỏi kho (bán / trả NCC) bằng chứng từ của chi nhánh.
+ */
+const MINE = `($4::uuid IS NULL OR w.branch_id = $4 OR (s.warehouse_id IS NULL AND EXISTS (
+  SELECT 1 FROM posted_documents d WHERE d.doc_type = s.last_doc_type AND d.doc_id = s.last_doc_id AND d.branch_id = $4)))`
+
 @Injectable()
 export class SerialsService {
   constructor(
@@ -42,12 +49,14 @@ export class SerialsService {
               s.updated_at
        FROM product_serials s LEFT JOIN warehouses w ON w.id = s.warehouse_id
        WHERE s.product_id = $1 AND ($2::text IS NULL OR s.status = $2) AND ($3::text IS NULL OR s.serial ILIKE '%' || $3 || '%')
+         AND ${MINE}
        ORDER BY s.status = 'IN_STOCK' DESC, s.updated_at DESC LIMIT 1000`,
-      [p.baseProductId, q.status || null, q.q?.trim() || null],
+      [p.baseProductId, q.status || null, q.q?.trim() || null, a.isOwner ? null : a.branchId],
     )
     const c = await this.pool.query<{ status: string; n: number }>(
-      `SELECT status, count(*)::int AS n FROM product_serials WHERE product_id = $1 GROUP BY status`,
-      [p.baseProductId],
+      `SELECT s.status, count(*)::int AS n FROM product_serials s LEFT JOIN warehouses w ON w.id = s.warehouse_id
+        WHERE s.product_id = $1 AND ${MINE.replaceAll('$4', '$2')} GROUP BY s.status`,
+      [p.baseProductId, a.isOwner ? null : a.branchId],
     )
     return {
       items: r.rows.map((x) => ({

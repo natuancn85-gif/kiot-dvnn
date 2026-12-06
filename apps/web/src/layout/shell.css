@@ -746,6 +746,33 @@ body {
   box-shadow: var(--k-shadow);
   overflow: hidden;
 }
+.w-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-self: start;
+  position: sticky;
+  top: 6rem;
+}
+/* Ô lọc ở cột trái (dưới danh sách) — như KiotViet */
+.w-side-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5714rem;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid var(--k-border-soft);
+  border-radius: 1rem;
+  box-shadow: var(--k-shadow);
+}
+.w-side-filter__label {
+  font-size: 0.9286rem;
+  font-weight: 600;
+  color: var(--k-muted);
+}
+.w-side-filter__label:not(:first-child) {
+  margin-top: 0.2857rem;
+}
 .w-list button {
   display: flex;
   width: 100%;
@@ -1368,6 +1395,7 @@ button.w-bell {
 .w-main .k-stat,
 .w-main .k-report-sum,
 .w-main .k-sum-cards > .k-card,
+.w-main .w-side-filter,
 .w-main .w-list {
   /* Không dùng backdrop-filter ở đây: nó biến thẻ thành khung chứa của hộp thoại (position: fixed) bên trong */
   background: var(--w-glass);

@@ -17,7 +17,13 @@ export {
   requireBranch,
 } from './auth/decorators'
 export { PermissionService, type BranchAccess } from './permissions/permission.service'
-export { assertOwnDoc, seesOtherStaff } from './permissions/other-staff'
+export {
+  assertOwnBackDoc,
+  assertOwnDoc,
+  ownDocSql,
+  seesOtherBackStaff,
+  seesOtherStaff,
+} from './permissions/other-staff'
 // Thiết lập, nhật ký, thông báo, sự kiện
 export { SettingsService, type SettingDto } from './settings/settings.service'
 export { assertTxnTimeChangeable } from './settings/txn-time-lock'

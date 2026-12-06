@@ -17,6 +17,7 @@ import {
   POSTING_ENGINE,
   idList,
   seesOtherStaff,
+  textMatchSql,
 } from '../platform'
 import { InvoicesService, type SaleLineInput, detId, nn, s } from './invoices.service'
 import { type OrderDoc, type OrderLine, insertOrderLines, orderHandler } from './order.handler'
@@ -193,7 +194,7 @@ export class OrdersService implements OnModuleInit {
       if (m === 'CASH') fundId = await this.funds.cashFund(this.pool, branchId)
       else {
         if (!b.deposit.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cọc (${m})`)
-        fundId = (await this.funds.assertUsable(this.pool, b.deposit.fundId, branchId)).id
+        fundId = (await this.funds.assertUsable(this.pool, b.deposit.fundId, branchId, a)).id
       }
       deposit = {
         amount: s(money(b.deposit.amount)),
@@ -253,7 +254,7 @@ export class OrdersService implements OnModuleInit {
     await withTx(this.pool, async (tx) => {
       const u = await tx.query(
         `UPDATE orders SET total_goods = $2, line_discount_total = $3, discount = $4, discount_ratio = $5, total = $6,
-           price_book_id = $7, expected_at = $8, receiver_name = $9, receiver_phone = $10, delivery_address = $11, note = $12,
+           price_book_id = $7, expected_at = $8, receiver_name = $9, receiver_phone = CASE WHEN $10::text LIKE '%*%' THEN receiver_phone ELSE $10 END, delivery_address = $11, note = $12,
            updated_by = $13, updated_at = now()
          WHERE id = $1 AND status = 'OPEN' AND deposit_used = 0
            AND NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = $1 AND delivered_qty > 0)`,
@@ -369,6 +370,8 @@ export class OrdersService implements OnModuleInit {
     FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.created_by`
 
   private summary(r: Record<string, unknown>): OrderSummaryDto {
+    // Chủ dự án 06/12: SĐT khách trên chứng từ không che.
+    const tel = (v: unknown) => (v as string | null) ?? null
     const status = r.status as OrderSummaryDto['status']
     return {
       id: r.id as string,
@@ -386,7 +389,7 @@ export class OrdersService implements OnModuleInit {
       depositUsed: s(r.deposit_used as string),
       note: (r.note as string | null) ?? null,
       createdByName: (r.created_by_name as string | null) ?? null,
-      phone: (r.contact_phone as string | null) ?? null,
+      phone: tel(r.contact_phone),
       invoiceCodes: (r.invoice_codes as string | null) ?? null,
       /** H11 (KV-063): số ngày chờ = từ lúc đặt tới nay (phiếu còn xử lý), tính theo ngày giờ VN. */
       waitDays: status === 'OPEN' ? (r.wait_days as number) : null,
@@ -451,9 +454,8 @@ export class OrdersService implements OnModuleInit {
     const methods = idList(q.method)
     if (methods) add('o.deposit_method = ANY(?::text[])', methods)
     if (q.q?.trim()) {
-      params.push(`%${q.q.trim()}%`)
-      const n = `$${params.length}`
-      where.push(`(o.code ILIKE ${n} OR c.name ILIKE ${n} OR c.phone ILIKE ${n})`)
+      params.push(q.q.trim())
+      where.push(textMatchSql(['o.code', 'c.name', 'c.phone'], `$${params.length}::text`))
     }
     params.push(Math.min(q.limit ?? 200, 500))
     const r = await this.pool.query(

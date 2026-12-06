@@ -136,8 +136,8 @@ const META: Record<SettingKey, Meta> = {
   },
   max_discount_ratio: {
     section: 'orders',
-    label: 'Giảm giá tối đa (%)',
-    hint: 'Áp cho người không có quyền "Giảm giá vượt giới hạn".',
+    label: 'Giảm giá tối đa cho người không có quyền giảm giá (%)',
+    hint: 'Áp cho người không được tích quyền "Giảm giá hóa đơn". Để 0 = không được giảm giá.',
   },
   return_days: { section: 'orders', label: 'Thời hạn trả hàng (ngày)', hint: 'Tính từ ngày lập hóa đơn.' },
   return_overdue_rule: {

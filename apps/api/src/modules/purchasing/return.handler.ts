@@ -128,6 +128,23 @@ export const purchaseReturnHandler: DocumentHandler<PurchaseReturnDoc> = {
   checkConstraints: (_d, plan, snap, ctx) => checkStockAvailable(plan, snap, ctx.source),
 
   async saveDocument(tx, d, a) {
+    // CR-059: chi phí hoàn kiểm lại SAU khi khóa phiếu nhập — 2 phiếu trả cùng lúc không cùng hoàn hết 1 khoản chi phí.
+    if (d.receiptId && toD(d.refundableCosts).gt(0)) {
+      await tx.query(`SELECT 1 FROM purchase_receipts WHERE id = $1 FOR UPDATE`, [d.receiptId])
+      const r = await tx.query<{ total: string; used: string }>(
+        `SELECT (SELECT COALESCE(SUM(value), 0) FROM purchase_receipt_costs
+                  WHERE receipt_id = $1 AND refundable AND is_supplier_expense)::text AS total,
+                (SELECT COALESCE(SUM(refundable_costs), 0) FROM purchase_returns
+                  WHERE purchase_receipt_id = $1 AND status = 'COMPLETED')::text AS used`,
+        [d.receiptId],
+      )
+      const left = toD(r.rows[0]!.total).minus(r.rows[0]!.used)
+      if (toD(d.refundableCosts).gt(left))
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `Chi phí hoàn tối đa còn ${(left.isNegative() ? toD(0) : left).toString()} đ — vừa có phiếu trả khác của phiếu nhập này`,
+        )
+    }
     await tx.query(
       `INSERT INTO purchase_returns(id, code, branch_id, status, txn_time, posted_at, created_by, note, source, client_uuid, version,
          warehouse_id, purchase_receipt_id, supplier_id, total_return, refundable_costs, supplier_paid, paid_fund_id, paid_method,

@@ -188,6 +188,9 @@ export function Sell({
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   /** CR-035: chi nhánh bật quản lý Serial/IMEI (thiết lập theo chi nhánh, đồng bộ xuống máy bán). */
   const serialOn = catalog?.setting<boolean>('serial_tracking_enabled') === true
+  // CR-057: không có quyền "Giảm giá hóa đơn" và mức giảm tối đa = 0 → ẩn ô giảm giá (máy chủ cũng chặn).
+  const canDiscountPerm =
+    perms.has('sales.discount.limit') || (catalog?.setting<number>('max_discount_ratio') ?? 0) > 0
   const [syncing, setSyncing] = useState(false)
   const [syncErr, setSyncErr] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<DraftInvoice[]>([])
@@ -1371,6 +1374,7 @@ export function Sell({
                           view={v}
                           index={i}
                           canEditPrice={perms.has('sales.price.edit')}
+                          canDiscount={canDiscountPerm || !!draft.order}
                           onChange={(x) => setLine(l.lineId, x)}
                         />
                       </td>
@@ -1499,7 +1503,10 @@ export function Sell({
             <span>Tổng tiền hàng</span>
             <span data-testid="total-goods">{formatMoney(view?.quote.totalGoods.toString())}</span>
           </div>
-          <div className="p-row">
+          <div
+            className="p-row"
+            hidden={!canDiscountPerm && !draft.order && !toD(draft.discount || '0').gt(0)}
+          >
             <span>Giảm giá</span>
             <span className="p-disc">
               {draft.discountIsRatio ? (

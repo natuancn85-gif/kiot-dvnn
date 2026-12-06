@@ -10,7 +10,14 @@ import { GENERAL_PRICE_BOOK, sheetNumber, toD } from '@kiot/domain-core'
 import { CashQuery, type PostResult, type PostingEngine, StockQuery, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery, PriceBookUpdater, PriceBooksService, PriceSources, serialsForLines } from '../catalog'
+import {
+  CatalogQuery,
+  PriceBookUpdater,
+  PriceBooksService,
+  PriceSources,
+  serialsForLines,
+  productMatchSql,
+} from '../catalog'
 import { PartnerDirectory } from '../partners'
 import {
   AuditService,
@@ -22,6 +29,9 @@ import {
   SettingsService,
   idList,
   assertXlsxSafe,
+  textMatchSql,
+  assertOwnBackDoc,
+  ownDocSql,
 } from '../platform'
 import { type ReceiptCostInput, type ReceiptLineInput, computeReceipt } from './calc'
 import { type PurchaseDoc, purchaseReceiptHandler, writeReceipt } from './handler'
@@ -139,7 +149,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
     )
     let payment: PurchaseDoc['payment'] = null
     if (b.payment && amounts.paid.gt(0)) {
-      const f = await this.funds.assertUsable(this.pool, b.payment.fundId, branchId)
+      const f = await this.funds.assertUsable(this.pool, b.payment.fundId, branchId, a)
       payment = {
         fundId: f.id,
         fundIsCash: f.type === 'CASH',
@@ -191,8 +201,10 @@ export class PurchaseReceiptsService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu nhập')
     return x as Record<string, unknown> & { id: string; code: string; status: string; branch_id: string }
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: { branch_id: string; created_by?: unknown; received_by?: unknown }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    // CR-059: không có quyền xem giao dịch của nhân viên khác → chỉ thao tác phiếu của mình.
+    assertOwnBackDoc(a, [x.created_by as string, x.received_by as string], 'phiếu nhập hàng')
   }
 
   /** Dữ liệu nhập của 1 phiếu đã lưu (để hoàn thành phiếu tạm / sao chép). */
@@ -585,12 +597,11 @@ export class PurchaseReceiptsService implements OnModuleInit {
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR s.code ILIKE '%' || $5 || '%'
-              OR r.supplier_invoice_no ILIKE '%' || $5 || '%'
+         AND ($5::text IS NULL OR ${textMatchSql(['r.code', 's.name', 's.code', 'r.supplier_invoice_no'], '$5')}
               OR EXISTS (SELECT 1 FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id
-                         WHERE l.receipt_id = r.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
+                         WHERE l.receipt_id = r.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR r.supplier_id = ANY($6))
-         AND ($7::uuid[] IS NULL OR r.created_by = ANY($7))
+         AND ($7::uuid[] IS NULL OR r.created_by = ANY($7))${ownDocSql(a, ['r.created_by', 'r.received_by'])}
          AND ($8::uuid[] IS NULL OR r.received_by = ANY($8))
          AND ($9::text IS NULL OR r.supplier_invoice_no ILIKE '%' || $9 || '%')`
     const params = [
@@ -670,6 +681,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
     const x = await this.row(id)
     if (x.branch_id !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnBackDoc(a, [x.created_by as string, x.received_by as string], 'phiếu nhập hàng')
     const showCost = a.permissions.has('cost.view')
     const sup = x.supplier_id
       ? await PartnerDirectory.get(this.pool, 'SUPPLIER', x.supplier_id as string)

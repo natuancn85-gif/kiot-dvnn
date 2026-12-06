@@ -14,6 +14,7 @@ export {
   type ReviewReason,
 } from './offline-invoice.builder'
 export { OfflineInvoiceDto, OfflineInvoiceBodyDto, TempCustomerDto } from './offline-invoice.dto'
+export { SalesAlerts, manualDiscountOf } from './sales-alerts'
 export { SalesSetupService, type SurchargeTypeDto, type SaleChannelDto } from './sales-setup.service'
 export {
   invoiceHandler,

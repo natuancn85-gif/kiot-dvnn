@@ -369,14 +369,19 @@ export class HrController {
 
   @Put('attendances')
   @RequirePermission('hr.timekeeping.update')
-  saveAttendance(@CurrentAuth() a: AuthContext, @Body() b: AttendanceIn) {
+  async saveAttendance(@CurrentAuth() a: AuthContext, @Body() b: AttendanceIn) {
+    await this.assertMine(a, [b.employeeId])
     return this.time.saveAttendance(a, b)
   }
 
   @Post('attendances/bulk')
   @HttpCode(200)
   @RequirePermission('hr.timekeeping.create')
-  saveMany(@CurrentAuth() a: AuthContext, @Body() b: AttendanceManyIn) {
+  async saveMany(@CurrentAuth() a: AuthContext, @Body() b: AttendanceManyIn) {
+    await this.assertMine(
+      a,
+      (b.items ?? []).map((x) => x.employeeId),
+    )
     return this.time.saveMany(a, b.items)
   }
 
@@ -384,7 +389,7 @@ export class HrController {
   @HttpCode(204)
   @RequirePermission('hr.timekeeping.delete')
   async removeAttendance(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    await this.time.removeAttendance(a, id)
+    await this.time.removeAttendance(a, id, await this.mine(a))
   }
 
   // ───────────── Hoa hồng ─────────────
@@ -439,6 +444,25 @@ export class HrController {
   }
 
   /** CR-050 "Không được xem chấm công, lương của nhân viên khác": id hồ sơ nhân viên của chính mình; null = xem hết. */
+  /** CR-058 (HR1): tài khoản "chỉ xem thông tin của mình" không lập / sửa / chốt / trả bảng lương (bảng lương là của nhiều người). */
+  private notOwnOnly(a: AuthContext) {
+    if (ownOnly(a))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Tài khoản chỉ xem thông tin của mình — không thao tác được trên bảng lương',
+      )
+  }
+
+  /** CR-058 (HR1): "chỉ xem thông tin của mình" → chỉ chấm công cho chính mình. */
+  private async assertMine(a: AuthContext, employeeIds: string[]) {
+    const mine = await this.mine(a)
+    if (mine && employeeIds.some((id) => !mine.has(id)))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Tài khoản chỉ xem thông tin của mình — không chấm công cho người khác',
+      )
+  }
+
   private async mine(a: AuthContext): Promise<Set<string> | null> {
     if (!ownOnly(a)) return null
     const all = await this.employees.list(a.branchId!)
@@ -448,6 +472,7 @@ export class HrController {
   @Post('paysheets')
   @RequirePermission('hr.paysheet.create')
   createPaysheet(@CurrentAuth() a: AuthContext, @Body() b: PaysheetIn) {
+    this.notOwnOnly(a)
     return this.payroll.create(a, b)
   }
 
@@ -455,6 +480,7 @@ export class HrController {
   @HttpCode(200)
   @RequirePermission('hr.paysheet.update')
   recalc(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    this.notOwnOnly(a)
     return this.payroll.recalc(a, id)
   }
 
@@ -462,6 +488,7 @@ export class HrController {
   @HttpCode(200)
   @RequirePermission('hr.paysheet.lock')
   lock(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    this.notOwnOnly(a)
     return this.payroll.lock(a, id)
   }
 
@@ -469,6 +496,7 @@ export class HrController {
   @HttpCode(204)
   @RequirePermission('hr.paysheet.delete')
   async cancel(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    this.notOwnOnly(a)
     await this.payroll.cancel(a, id)
   }
 
@@ -483,12 +511,14 @@ export class HrController {
     @Param('id', UuidPipe) id: string,
     @Body() b: PayIn,
   ) {
+    this.notOwnOnly(a)
     return this.payroll.pay(a, key, id, b)
   }
 
   @Put('payslips/:id')
   @RequirePermission('hr.paysheet.update')
   updatePayslip(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: PayslipIn) {
+    this.notOwnOnly(a)
     return this.payroll.updateSlip(a, id, b)
   }
 }

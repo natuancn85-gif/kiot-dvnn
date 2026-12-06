@@ -82,6 +82,7 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   hoặc `POST /auth/pos-session` (sau đăng nhập / đổi chi nhánh); máy tìm theo `installId` (localStorage `kiot.pos.installId`), chưa có → tự tạo M….
   Đổi chi nhánh = cùng máy chuyển `branch_id`, phiên mới, phiên cũ đóng; còn hóa đơn offline chờ gửi → gửi xong mới đổi. Vé `typ: 'handoff'` không dùng làm token.
 - Ca làm việc (từ G2–G4 — CR-018): `shift_required` mặc định tắt (chủ dự án 03/12); máy bán chỉ hiện nút ca khi chi nhánh bật hoặc đang có ca mở.
+  Kết ca lệch tiền (≠ 0) bắt buộc lý do ≥ `SHIFT_REASON_MIN` ký tự (CR-055); `shift_diff_threshold` chỉ còn đánh dấu ca cần quản lý xác nhận.
   Test cần ca thì tự bật thiết lập. Giờ bán chọn tay: `InvoicesService.create` ghi sổ rồi `engine.changeTxnTime` (không tự đặt `txn_time`).
 - Khuyến mại (từ Gói 2 — CR-020): chỉ tính bằng `applyPromotions` (domain-core) ở cả máy bán và máy chủ; khuyến mại = giảm giá dòng / hóa đơn /
   dòng tặng giảm 100% mang `promotionId`, rồi `computeInvoice` như thường. Máy chủ bỏ hiệu lực khuyến mại gửi lên và áp lại (online); hóa đơn offline giữ
@@ -144,6 +145,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   (`restrict_users` + `cash_fund_users`) — lọc / kiểm bằng `FundsService.list(…, viewer)` / `assertUsable(…, viewer)`. Chuyển tiền giữa chi nhánh
   = `BranchTransfersService` (phiếu chi gửi → nhận = phiếu thu vào tiền mặt chi nhánh nhận, id phiếu thu sinh sẵn); phiếu có
   `related_doc_type = 'FUND_BRANCH_TRANSFER'` không hủy / sửa tay. Sổ quỹ nhận `branchIds` (xét `cashbook.fund.view` từng chi nhánh) + `fundType`.
+  CR-056: dòng `fund_branch_transfers` chỉ ghi / đổi trạng thái trong giao dịch của bộ ghi sổ (`CashDoc.branchTransfer` → `saveDocument`,
+  hủy ở `onCancelled`, UPDATE có điều kiện) — không bọc `withTx` ngoài rồi gọi bộ ghi sổ. Sửa phiếu chi cũng kiểm hạn mức nợ (`debtLimit(doc, old)`).
+  Hạn mức nợ chế độ chặn kiểm lần cuối SAU khóa trong `cashDocHandler.checkConstraints` (`blockDebtLimit`). Sửa phiếu gỡ phần công nợ cần
+  `partners.*.debt.pay_update`. Hàng gắn thương hiệu qua `assertBrandUsable` (FOR SHARE); xóa thương hiệu khóa FOR UPDATE trước khi đếm.
+  Quyền sửa / hủy phiếu thu chi qua `needVoucher` (phiếu không tính nợ: chỉ quyền Sổ quỹ; phiếu nợ làm bằng quyền Sổ quỹ → thông báo
+  `cashbook.debt_voucher_changed` cho Chủ cửa hàng). Xóa hàng / bỏ đơn vị quy đổi dùng chung `softDelete` + `assertNotInCombo`; sửa / xóa hàng
+  khóa trước bằng `lockFamily`; danh mục hàng tham chiếu (nhóm, thương hiệu, thành phần combo) đọc `FOR SHARE` khi lưu.
+- Bán hàng (CR-057): giảm giá tay cần quyền `sales.discount.limit` (`max_discount_ratio` mặc định 0 = không quyền thì không giảm);
+  hóa đơn có giảm giá tay / bán dưới giá → `SalesAlerts.discount` báo Chủ cửa hàng (đường lập hóa đơn mới phải gọi). Hóa đơn offline:
+  "giá gốc" máy khai phải khớp `price_history`, không khớp → `BASE_PRICE_UNKNOWN` (báo ngay). Trả hàng: số đã hoàn đọc `refundState`
+  (thu khác không hoàn trùng; phần voucher / điểm không hoàn ra tiền); khách còn nợ → trừ nợ trước (`maxCashRefund`, kiểm sau khóa);
+  `refunds: []` = không chi tiền.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`
@@ -171,6 +184,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   chỉ bật ở dịch vụ `viec-nen`. Biến môi trường mới cho app → thêm vào `infra/compose.yml` (khối `x-app`) + `infra/.env.example`. Route mới mà Chủ
   cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
   `checkDraftVersion` sau khi khóa dòng phiếu.
+- Kiểm toán (CR-058): quyền / giá vốn của chi nhánh KHÁC chi nhánh đang làm luôn xét bằng `PermissionService.branchAccess` ở chính
+  chi nhánh đó. Sửa người dùng: quyền của họ phải nằm trong quyền của mình (`assertCanEdit`). Đổi giá bán chung →
+  `assertGeneralPriceScope`. Trả hàng nhập có trần giá / trần chi phí hoàn. Kiểm sau khóa đặt trong `checkConstraints`
+  (vd. `SaleDoc.debtLimitBlock`). Tìm ở danh sách chứng từ dùng `textMatchSql` + `productMatchSql`. Thao tác đổi dữ liệu phải
+  `audit.write` có `before`.
+- CR-059 (chủ dự án 06/12): "xem giao dịch của nhân viên khác" áp cho MỌI chứng từ, 2 quyền: bán hàng `sales.other_staff.view`
+  (`assertOwnDoc` / `seesOtherStaff`), nhập hàng + kho + sổ quỹ `inventory.other_staff.view` (`ownDocSql(a, [cột người])` ở danh
+  sách, `assertOwnBackDoc` khi mở / sửa / hủy) — loại chứng từ mới phải làm cả hai chỗ. SĐT khách trên chứng từ không che (chỉ che
+  ở danh sách / chi tiết khách theo CR-050). Thẻ kho cần `inventory.stock.view` ở chi nhánh của kho. Giá nhập trả ra qua
+  `hidePurchasePrices` (`purchasing.price.view`). Thanh toán qua tài khoản quỹ: `assertUsable(…, a)` (trừ hóa đơn offline). Đồng bộ
+  máy bán cần quyền bán hàng. Migration cấp sẵn quyền: chỉ cấp quyền MỚI tách ra, không cấp thêm quyền cũ cho ai. Không giữ kết nối
+  pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

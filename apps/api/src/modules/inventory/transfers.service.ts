@@ -11,7 +11,7 @@ import { DomainError } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { type PostResult, type PostingEngine, chuanSerial } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { CatalogQuery, serialsForLines } from '../catalog'
+import { CatalogQuery, serialsForLines, productMatchSql } from '../catalog'
 import {
   AuditService,
   type AuthContext,
@@ -22,6 +22,9 @@ import {
   checkDraftVersion,
   draftUpdatedAt,
   idList,
+  textMatchSql,
+  assertOwnBackDoc,
+  ownDocSql,
 } from '../platform'
 import { detId, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import {
@@ -79,6 +82,9 @@ export class TransfersService implements OnModuleInit {
   private sender(a: AuthContext, x: Row) {
     if (x.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Chỉ chi nhánh chuyển được thao tác việc này')
+    // CR-059: bên chuyển — không có quyền xem giao dịch của nhân viên khác thì chỉ thao tác phiếu mình lập / mình chuyển.
+    // Bên nhận không xét: hàng đang tới chi nhánh thì ai có quyền nhận cũng nhận được.
+    assertOwnBackDoc(a, [x.created_by as string, x.sent_by as string], 'phiếu chuyển hàng')
   }
   /** Bên nhận. */
   private receiver(a: AuthContext, x: Row) {
@@ -559,11 +565,11 @@ export class TransfersService implements OnModuleInit {
               AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $3)
          AND ($4::date IS NULL OR (CASE WHEN $11::text = 'received' THEN t.received_at ELSE t.txn_time END
               AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $4)
-         AND ($10::uuid[] IS NULL OR t.created_by = ANY($10))
+         AND ($10::uuid[] IS NULL OR t.created_by = ANY($10))${ownDocSql(a, ['t.created_by', 't.sent_by', 't.received_by'], `(t.to_branch_id = $1 AND t.status = 'IN_TRANSIT')`)}
          AND ($5::text IS NULL OR t.status = ANY(string_to_array($5, ',')))
-         AND ($6::text IS NULL OR t.code ILIKE '%' || $6 || '%' OR t.note ILIKE '%' || $6 || '%'
+         AND ($6::text IS NULL OR ${textMatchSql(['t.code', 't.note'], '$6')}
               OR EXISTS (SELECT 1 FROM transfer_lines l JOIN products p ON p.id = l.product_id
-                         WHERE l.transfer_id = t.id AND (p.code ILIKE '%' || $6 || '%' OR p.full_name ILIKE '%' || $6 || '%')))
+                         WHERE l.transfer_id = t.id AND ${productMatchSql('p', '$6')}))
          AND ($7::bool IS NULL OR t.has_discrepancy = $7)
          AND ($8::text IS NULL OR (t.txn_time, t.id) < (split_part($8, '|', 1)::timestamptz, split_part($8, '|', 2)::uuid))
        ORDER BY t.txn_time DESC, t.id DESC LIMIT $9`,
@@ -654,6 +660,13 @@ export class TransfersService implements OnModuleInit {
     const x = r.rows[0] as Row | undefined
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu chuyển hàng')
     this.party(a, x)
+    // CR-059: phiếu của nhân viên khác chỉ mở được khi có quyền — trừ phiếu đang tới chi nhánh mình (để nhận hàng).
+    if (!(x.to_branch_id === a.branchId && x.status === 'IN_TRANSIT'))
+      assertOwnBackDoc(
+        a,
+        [x.created_by as string, x.sent_by as string, x.received_by as string],
+        'phiếu chuyển hàng',
+      )
     if (x.status === 'DRAFT') this.sender(a, x)
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(

@@ -61,6 +61,9 @@ interface Quote {
   totals: { totalReturn: string; payable: string }
   exchange: { payable: string } | null
   difference: string | null
+  /** CR-057: tiền tối đa được chi ra (khách còn nợ → trừ nợ trước). */
+  maxCashRefund?: string
+  warnings?: { code: string; message: string }[]
 }
 
 export function ReturnScreen({
@@ -186,6 +189,11 @@ export function ReturnScreen({
     }
   }, [body])
   const diff = quote ? toD(quote.difference ?? toD(quote.totals.payable).neg().toString()) : toD(0)
+  // CR-057: số thật sự chi ra cho khách (khách còn nợ → phần còn lại trừ vào nợ).
+  const cashOut =
+    diff.gt(0) || !quote?.maxCashRefund || toD(quote.maxCashRefund).gt(diff.abs())
+      ? diff.abs()
+      : toD(quote.maxCashRefund)
   const submit = async () => {
     if (busy) return
     if (!body?.lines.length) return toast.error('Nhập số lượng hàng trả trước khi hoàn tất')
@@ -198,11 +206,13 @@ export function ReturnScreen({
       // Đổi hàng khách trả thêm: tiền khách đưa (trống = đúng số) — máy chủ tính tiền thừa.
       const pay = diff.gt(0) ? [{ method: 'CASH', amount: given || diff.toString() }] : undefined
       const send = body.exchange && pay ? { ...body, exchange: { ...body.exchange, payments: pay } } : body
-      const r = await api.command<{ code: string; related?: { code: string }[] }>(
-        '/api/v1/sales/returns',
-        send,
-        key,
-      )
+      const r = await api.command<{
+        code: string
+        related?: { code: string }[]
+        warnings?: { code: string; message: string }[]
+      }>('/api/v1/sales/returns', send, key)
+      for (const w of r.warnings ?? [])
+        if (w.code === 'SURCHARGE_REFUNDED' || w.code === 'NON_CASH_NOT_REFUNDED') toast.error(w.message)
       onDone(r.related?.length ? `${r.code} + ${r.related[0]!.code}` : r.code)
     } catch (e) {
       setErr(e)
@@ -266,8 +276,19 @@ export function ReturnScreen({
       )}
       <div className="p-row p-row--big">
         <span>{diff.gt(0) ? 'Khách trả thêm' : 'Hoàn khách (tiền mặt)'}</span>
-        <span data-testid="return-diff">{formatMoney(diff.abs().toString())}</span>
+        <span data-testid="return-diff">{formatMoney(cashOut.toString())}</span>
       </div>
+      {!diff.gt(0) && cashOut.lt(diff.abs()) && (
+        <div className="p-row p-small">
+          <span>Khách đang còn nợ — trừ vào nợ</span>
+          <b>{formatMoney(diff.abs().minus(cashOut).toString())}</b>
+        </div>
+      )}
+      {quote?.warnings?.map((w) => (
+        <div key={w.code} className="p-row p-small" role="alert">
+          ⚠ {w.message}
+        </div>
+      ))}
       {diff.gt(0) && (
         <div className="p-row">
           <span>Khách đưa</span>

@@ -173,7 +173,11 @@ class EInvoiceIssueIn {
   buyer?: EInvoiceBuyerIn
 }
 class EInvoiceRetryIn {
-  @ApiPropertyOptional({ type: EInvoiceBuyerIn }) @IsOptional() @ValidateNested() @Type(() => EInvoiceBuyerIn) buyer?: EInvoiceBuyerIn
+  @ApiPropertyOptional({ type: EInvoiceBuyerIn })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => EInvoiceBuyerIn)
+  buyer?: EInvoiceBuyerIn
 }
 const E_STATUSES = ['NOT_ISSUED', 'PROCESSING', 'ISSUED', 'ERROR'] as const
 class EInvoiceListQuery {
@@ -308,7 +312,11 @@ export class AccountingController {
 
   @Put('einvoice/accounts/:id')
   @RequirePermission('accounting.einvoice.config')
-  updateAccount(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: EInvoiceAccountIn) {
+  updateAccount(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: EInvoiceAccountIn,
+  ) {
     return this.einv.updateAccount(a, id, b)
   }
 

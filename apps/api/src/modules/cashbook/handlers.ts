@@ -48,11 +48,24 @@ export interface CashDoc extends DocBase {
   allocations: AllocationInput[]
   /** Chặn chi vượt tồn quỹ tiền mặt (thiết lập block_cash_overdraft) — đọc trước khi ghi. */
   blockOverdraft: boolean
+  /** Thiết lập debt_limit_mode = BLOCK (đọc trước khi ghi) → kiểm hạn mức nợ của khách SAU khi khóa số dư (CR-056). */
+  blockDebtLimit?: boolean
   /** Chuyển quỹ: dòng thu vào quỹ nhận (cùng chi nhánh). */
   transfer?: { toFundId: string; inVoucherTypeId: string } | null
   relatedDocType?: string | null
   relatedDocId?: string | null
+  /**
+   * Chuyển tiền giữa chi nhánh (CR-041, sửa CR-056): dòng `fund_branch_transfers` được ghi CÙNG giao dịch với phiếu
+   * (trong `saveDocument`) → không còn cảnh có phiếu chi mà thiếu phiếu chuyển, hay đã thu mà phiếu vẫn "Đang chuyển".
+   */
+  branchTransfer?:
+    | { op: 'SEND'; toBranchId: string; toFundId: string; receiveDocId: string; note: string | null }
+    | { op: 'RECEIVE'; transferId: string }
+    | null
 }
+
+/** related_doc_type của phiếu chi gửi / phiếu thu nhận trong chuyển tiền giữa chi nhánh (CR-041). */
+export const BRANCH_TRANSFER_DOC = 'FUND_BRANCH_TRANSFER'
 
 const isDebtPartner = (t?: string | null): t is 'CUSTOMER' | 'SUPPLIER' =>
   t === 'CUSTOMER' || t === 'SUPPLIER'
@@ -133,7 +146,74 @@ const onCancelled =
        WHERE id = $1 AND version = $2`,
       [saved.docId, saved.version, info.at, info.reason, info.replacedByDocId ?? null],
     )
+    if (table !== 'cash_docs') return
+    // Phiếu chi gửi của chuyển tiền chi nhánh: phiếu chuyển sang "Đã hủy" trong CÙNG giao dịch ghi đảo (CR-056).
+    // UPDATE có điều kiện: chi nhánh nhận vừa bấm "Nhận" (đã RECEIVED) → không dòng nào đổi → chặn, cả lệnh hủy lùi lại.
+    const done = await tx.query(
+      `UPDATE fund_branch_transfers SET status = 'CANCELLED', cancelled_at = $2, cancel_reason = $3, updated_at = now()
+       WHERE send_doc_id = $1 AND status = 'SENT'`,
+      [saved.docId, info.at, info.reason],
+    )
+    if (done.rowCount) return
+    const t = (
+      await tx.query<{ code: string; status: string }>(
+        `SELECT code, status FROM fund_branch_transfers WHERE send_doc_id = $1 OR receive_doc_id = $1`,
+        [saved.docId],
+      )
+    ).rows[0]
+    if (t && t.status !== 'CANCELLED')
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Phiếu ${t.code} đã được nhận — muốn trả lại thì lập phiếu chuyển ngược về`,
+      )
   }
+
+/** Ghi dòng phiếu chuyển tiền chi nhánh trong giao dịch của bộ ghi sổ (CR-056). */
+async function saveBranchTransfer(
+  tx: Parameters<DocumentHandler<CashDoc>['saveDocument']>[0],
+  d: CashDoc,
+  a: { id: string; txnTime: Date },
+) {
+  const bt = d.branchTransfer
+  if (!bt) return
+  if (bt.op === 'SEND') {
+    // Khóa tư vấn giữ mã CTQ không trùng (nhả khi giao dịch ghi sổ kết thúc).
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext('cashbook:fund_branch_transfers'))`)
+    const n = (
+      await tx.query<{ n: string }>(
+        `SELECT COALESCE(MAX(substring(code FROM '^CTQ(\\d+)$')::int), 0) + 1 AS n FROM fund_branch_transfers`,
+      )
+    ).rows[0]!.n
+    await tx.query(
+      `INSERT INTO fund_branch_transfers(id, code, from_branch_id, to_branch_id, from_fund_id, to_fund_id, amount, status, note,
+         send_doc_id, receive_doc_id, sent_by, sent_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'SENT',$8,$9,$10,$11,$12)`,
+      [
+        a.id,
+        `CTQ${String(n).padStart(6, '0')}`,
+        d.branchId,
+        bt.toBranchId,
+        d.fundId,
+        bt.toFundId,
+        d.amount,
+        bt.note,
+        a.id,
+        bt.receiveDocId,
+        d.createdBy,
+        a.txnTime,
+      ],
+    )
+    return
+  }
+  // Nhận: UPDATE có điều kiện — phiếu vừa bị hủy / đã nhận bởi lệnh khác → không dòng nào đổi → phiếu thu lùi lại.
+  const r = await tx.query(
+    `UPDATE fund_branch_transfers SET status = 'RECEIVED', to_fund_id = $2, received_by = $3, received_at = $4, updated_at = now()
+     WHERE id = $1 AND status = 'SENT' AND receive_doc_id = $5 AND to_branch_id = $6`,
+    [bt.transferId, d.fundId, d.createdBy, a.txnTime, a.id, d.branchId],
+  )
+  if (!r.rowCount)
+    throw new DomainError('VALIDATION_FAILED', 'Phiếu chuyển tiền đã hủy hoặc đã được nhận — tải lại trang')
+}
 
 export function cashDocHandler(docType: 'PT' | 'PC'): DocumentHandler<CashDoc> {
   return {
@@ -198,8 +278,21 @@ export function cashDocHandler(docType: 'PT' | 'PC'): DocumentHandler<CashDoc> {
       }
       return plan
     },
-    checkConstraints(): Violation[] {
-      return []
+    checkConstraints(d, _plan, snap): Violation[] {
+      // CR-056: hạn mức nợ kiểm trên số dư ĐÃ KHÓA → 2 phiếu chi cùng lúc cho 1 khách không cùng lọt hạn mức.
+      // Sửa phiếu: số dư lúc này đã đảo phiếu cũ, nên sửa giảm tiền không bị chặn oan.
+      if (!d.blockDebtLimit || d.partnerType !== 'CUSTOMER' || !d.partnerId || debtSign(d) !== 1) return []
+      const p = snap.partner('CUSTOMER', d.partnerId)
+      if (p.debtLimit === null) return []
+      const after = toD(p.debt).plus(d.amount)
+      if (!after.gt(p.debtLimit)) return []
+      return [
+        {
+          code: 'DEBT_LIMIT_EXCEEDED',
+          message: `Nợ sau giao dịch ${after.toString()} vượt hạn mức ${p.debtLimit.toString()}`,
+          details: { debtAfter: after.toString() },
+        },
+      ]
     },
     async saveDocument(tx, d, a) {
       await tx.query(
@@ -227,6 +320,7 @@ export function cashDocHandler(docType: 'PT' | 'PC'): DocumentHandler<CashDoc> {
           `INSERT INTO cash_doc_allocations(id, cash_doc_id, target_doc_type, target_doc_id, amount) VALUES (gen_random_uuid(),$1,$2,$3,$4)`,
           [a.id, x.docType, x.docId, x.amount],
         )
+      await saveBranchTransfer(tx, d, a)
     },
     onCancelled: onCancelled('cash_docs') as DocumentHandler<CashDoc>['onCancelled'],
   }

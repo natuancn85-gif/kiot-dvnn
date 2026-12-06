@@ -170,8 +170,8 @@ export class PromotionsController {
 
   @Get('voucher-campaigns/:id/vouchers')
   @RequirePermission('marketing.voucher.view')
-  async vouchers(@Param('id', UuidPipe) id: string) {
-    return { items: await this.svc.vouchers(id), nextCursor: null }
+  async vouchers(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return { items: await this.svc.vouchers(id, a), nextCursor: null }
   }
 
   @Post('voucher-campaigns/:id/vouchers')

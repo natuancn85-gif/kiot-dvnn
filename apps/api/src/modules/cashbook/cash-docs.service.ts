@@ -14,11 +14,18 @@ import {
 } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { CustomerQuery, PartnerDirectory } from '../partners'
-import { type AuthContext, POSTING_ENGINE, SettingsService } from '../platform'
+import {
+  type AuthContext,
+  NotificationService,
+  POSTING_ENGINE,
+  SettingsService,
+  assertOwnBackDoc,
+} from '../platform'
 import { FundsService } from './funds.service'
 import {
   type AllocationInput,
   type AllocationMode,
+  BRANCH_TRANSFER_DOC,
   type CashDoc,
   type CashMethod,
   type CashPartnerType,
@@ -46,10 +53,11 @@ export interface CashDocInput {
   /** Chứng từ gốc của phiếu (vd. 'PAYSLIP' — chi lương từ module Nhân viên, CR-038). Không nhận từ API sổ quỹ. */
   relatedDocType?: string | null
   relatedDocId?: string | null
+  /** Chỉ BranchTransfersService truyền (CR-056) — không nhận từ API sổ quỹ. */
+  branchTransfer?: CashDoc['branchTransfer']
 }
 
-/** related_doc_type của phiếu chi gửi / phiếu thu nhận trong chuyển tiền giữa chi nhánh (CR-041). */
-export const BRANCH_TRANSFER_DOC = 'FUND_BRANCH_TRANSFER'
+export { BRANCH_TRANSFER_DOC }
 
 const HANDLERS = { PT: cashDocHandler('PT'), PC: cashDocHandler('PC') }
 const TABLE_OF: Record<string, string> = {
@@ -66,6 +74,7 @@ export class CashDocsService implements OnModuleInit {
     @Inject(POSTING_ENGINE) private readonly engine: PostingEngine,
     private readonly funds: FundsService,
     private readonly settings: SettingsService,
+    private readonly notify: NotificationService,
   ) {}
 
   onModuleInit(): void {
@@ -90,6 +99,58 @@ export class CashDocsService implements OnModuleInit {
       })
   }
 
+  /**
+   * CR-056 — quyền sửa / hủy phiếu thu chi tách theo loại phiếu:
+   * - Phiếu CÓ tính công nợ (khách / NCC, có phân bổ): quyền Thanh toán · Cập nhật / Hủy của khách / NCC, HOẶC quyền Sổ quỹ.
+   *   Dùng quyền Sổ quỹ mà không có quyền Thanh toán → vẫn làm được nhưng trả `true` để báo động cho Chủ cửa hàng.
+   * - Phiếu KHÔNG tính công nợ (phiếu sổ quỹ thuần, kể cả có ghi tên khách): chỉ quyền Sổ quỹ — quyền công nợ không đủ.
+   */
+  private needVoucher(
+    a: AuthContext,
+    action: 'update' | 'cancel',
+    partnerType: unknown,
+    allocationMode: unknown,
+  ): boolean {
+    const book = `cashbook.voucher.${action}` as PermissionKey
+    const debt =
+      (partnerType === 'CUSTOMER' || partnerType === 'SUPPLIER') &&
+      !!allocationMode &&
+      allocationMode !== 'NONE'
+    if (!debt) {
+      this.need(a, book)
+      return false
+    }
+    const pay = this.payKeys(partnerType, action === 'update' ? 'pay_update' : 'pay_cancel')
+    this.needAny(a, book, ...pay)
+    return !a.isOwner && !pay.some((k) => a.permissions.has(k))
+  }
+
+  /** Báo động: phiếu công nợ bị sửa / hủy bằng quyền Sổ quỹ (người làm không có quyền Thanh toán nợ) → Chủ cửa hàng xem ngay. */
+  private async alertDebtVoucher(
+    a: AuthContext,
+    action: 'update' | 'cancel',
+    d: { code: string; oldAmount: string; newAmount?: string; partnerName: string | null; reason?: string },
+  ) {
+    const owners = (
+      await this.pool.query<{ id: string }>(
+        `SELECT id FROM users WHERE is_owner AND deleted_at IS NULL AND status = 'ACTIVE'`,
+      )
+    ).rows.map((x) => x.id)
+    const by = (
+      await this.pool.query<{ display_name: string | null }>(`SELECT display_name FROM users WHERE id = $1`, [
+        a.userId,
+      ])
+    ).rows[0]?.display_name
+    await this.notify
+      .send(this.pool, {
+        template: 'cashbook.debt_voucher_changed',
+        branchId: a.branchId!,
+        userIds: owners,
+        data: { action, by: by ?? null, ...d },
+      })
+      .catch(() => 0)
+  }
+
   /** Phiếu thu / chi gắn khách hoặc NCC = phiếu thanh toán nợ (KiotViet: Khách hàng · Thanh toán · Cập nhật / Hủy). */
   private payKeys(partnerType: unknown, action: 'pay_update' | 'pay_cancel'): PermissionKey[] {
     if (partnerType === 'CUSTOMER') return [`partners.customer.debt.${action}`]
@@ -112,7 +173,9 @@ export class CashDocsService implements OnModuleInit {
     let payer = b.payerPayeeName ?? null
     if (b.partnerType === 'CUSTOMER' || b.partnerType === 'SUPPLIER') {
       if (!b.partnerId) throw new DomainError('VALIDATION_FAILED', 'Chọn đối tác')
-      const p = await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, branchId)
+      const p = await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, branchId, {
+        allowInactive: true,
+      })
       payer ??= p.name
       if (mode !== 'NONE') {
         const t = b.partnerType === 'SUPPLIER' ? 'supplier' : 'customer'
@@ -139,8 +202,10 @@ export class CashDocsService implements OnModuleInit {
       allocationMode: mode,
       allocations: b.allocations ?? [],
       blockOverdraft: await this.settings.get<boolean>('block_cash_overdraft'),
+      blockDebtLimit: (await this.settings.get<string>('debt_limit_mode')) === 'BLOCK',
       relatedDocType: b.relatedDocType ?? null,
       relatedDocId: b.relatedDocId ?? null,
+      branchTransfer: b.branchTransfer ?? null,
       note: b.note ?? null,
       clientUuid,
       createdBy: a.userId,
@@ -159,9 +224,31 @@ export class CashDocsService implements OnModuleInit {
   }
 
   /** Phiếu làm khách nợ thêm (phiếu chi trả tiền cho khách, có tính công nợ) → kiểm hạn mức nợ (06): chặn / cảnh báo theo thiết lập. */
-  private async debtLimit(doc: CashDoc): Promise<Warning[]> {
+  private async debtLimit(
+    doc: CashDoc,
+    old?: {
+      docType: 'PT' | 'PC'
+      partnerType: string | null
+      partnerId: string | null
+      amount: string
+      allocationMode: string
+    },
+  ): Promise<Warning[]> {
     if (doc.partnerType !== 'CUSTOMER' || !doc.partnerId || debtSign(doc) !== 1) return []
-    const c = await CustomerQuery.checkDebtLimit(this.pool, doc.partnerId, doc.amount)
+    // Sửa phiếu (CR-056): phiếu cũ sẽ được ghi đảo → chỉ xét phần nợ TĂNG THÊM so với phiếu cũ của cùng khách.
+    let extra = toD(doc.amount)
+    if (old && old.partnerType === 'CUSTOMER' && old.partnerId === doc.partnerId)
+      extra = extra.minus(
+        toD(old.amount).times(
+          debtSign({
+            docType: old.docType,
+            partnerType: 'CUSTOMER',
+            allocationMode: old.allocationMode as AllocationMode,
+          }),
+        ),
+      )
+    if (!extra.gt(0)) return []
+    const c = await CustomerQuery.checkDebtLimit(this.pool, doc.partnerId, extra.toString())
     if (!c.exceeded) return []
     if ((await this.settings.get<string>('debt_limit_mode')) === 'BLOCK')
       throw new DomainError('DEBT_LIMIT_EXCEEDED', c.reason ?? 'Vượt hạn mức nợ', {
@@ -180,7 +267,8 @@ export class CashDocsService implements OnModuleInit {
   /** Sửa phiếu thu/chi đã ghi = hủy + lập lại (mã .01). */
   async replaceCash(a: AuthContext, clientUuid: string, oldId: string, b: CashDocInput): Promise<PostResult> {
     const old = await this.get(oldId)
-    this.needAny(a, 'cashbook.voucher.update', ...this.payKeys(old.partnerType, 'pay_update'))
+    assertOwnBackDoc(a, [old.createdBy], 'phiếu thu chi') // CR-059
+    const alert = this.needVoucher(a, 'update', old.partnerType, old.allocationMode)
     if (old.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
     await this.funds.assertVisible(this.pool, old.fundId, a)
@@ -196,7 +284,36 @@ export class CashDocsService implements OnModuleInit {
         'Phiếu chuyển tiền chi nhánh: hủy ở mục "Chuyển tiền chi nhánh"',
       )
     const doc = await this.buildCashDoc(a, clientUuid, b)
-    return this.engine.replace(HANDLERS[doc.docType], oldId, doc, this.meta(a, clientUuid))
+    // CR-056: phiếu cũ có tính công nợ mà bản sửa gỡ phần công nợ đó (đổi sang "không tính nợ" / đổi đối tác) → cần quyền
+    // Thanh toán · Cập nhật của khách / NCC; quyền sửa phiếu sổ quỹ không đủ để xóa một lần thu / trả nợ.
+    const oldSign = debtSign({
+      docType: old.docType,
+      partnerType: old.partnerType as CashPartnerType | null,
+      allocationMode: old.allocationMode as AllocationMode,
+    })
+    if (oldSign !== 0 && (debtSign(doc) === 0 || doc.partnerId !== old.partnerId))
+      this.need(a, ...this.payKeys(old.partnerType, 'pay_update'))
+    // CR-058 (CB1): chỉ có quyền Thanh toán nợ (không có quyền sửa phiếu Sổ quỹ) → bản sửa phải vẫn là phiếu công nợ của
+    // cùng loại đối tác; không dùng quyền công nợ để biến phiếu thành loại nằm ngoài phạm vi quyền đó.
+    if (
+      !a.isOwner &&
+      !a.permissions.has('cashbook.voucher.update') &&
+      (debtSign(doc) === 0 || doc.partnerType !== old.partnerType)
+    )
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Bạn chỉ có quyền sửa phiếu thanh toán nợ — không đổi phiếu sang loại khác được',
+      )
+    const warn = await this.debtLimit(doc, old)
+    const r = await this.engine.replace(HANDLERS[doc.docType], oldId, doc, this.meta(a, clientUuid))
+    if (alert)
+      await this.alertDebtVoucher(a, 'update', {
+        code: r.code,
+        oldAmount: toD(old.amount).toString(),
+        newAmount: toD(doc.amount).toString(),
+        partnerName: old.payerPayeeName,
+      })
+    return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
   }
 
   /** Chuyển quỹ trong chi nhánh (tiền mặt ↔ ngân hàng / ví): 1 phiếu chi + 1 phiếu thu tự động, cùng hủy. */
@@ -250,7 +367,9 @@ export class CashDocsService implements OnModuleInit {
       a,
       b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.adjust' : 'partners.customer.debt.adjust',
     )
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const doc: PaymentDiscountDoc = {
       id: clientUuid, // id chứng từ = Idempotency-Key → gửi lại cùng khóa cho cùng nội dung (12 §2.3)
       branchId: a.branchId!,
@@ -282,7 +401,9 @@ export class CashDocsService implements OnModuleInit {
       a,
       b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.adjust' : 'partners.customer.debt.adjust',
     )
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const doc: DebtAdjustmentDoc = {
       id: clientUuid, // id chứng từ = Idempotency-Key → gửi lại cùng khóa cho cùng nội dung (12 §2.3)
       branchId: a.branchId!,
@@ -310,7 +431,7 @@ export class CashDocsService implements OnModuleInit {
   ) {
     const row = (
       await this.pool.query(
-        `SELECT branch_id, partner_type${docType === 'PT' || docType === 'PC' ? ', related_doc_type, fund_id' : ''} FROM ${TABLE_OF[docType]} WHERE id = $1`,
+        `SELECT branch_id, partner_type${docType === 'PT' || docType === 'PC' ? ', related_doc_type, related_doc_id, fund_id, allocation_mode, code, amount::text AS amt, payer_payee_name, status' : ''} FROM ${TABLE_OF[docType]} WHERE id = $1`,
         [id],
       )
     ).rows[0]
@@ -320,8 +441,9 @@ export class CashDocsService implements OnModuleInit {
         'VALIDATION_FAILED',
         'Phiếu thuộc chuyển tiền chi nhánh — hủy ở mục "Chuyển tiền chi nhánh" của Sổ quỹ',
       )
+    let alert = false
     if (docType === 'PT' || docType === 'PC')
-      this.needAny(a, 'cashbook.voucher.cancel', ...this.payKeys(row.partner_type, 'pay_cancel'))
+      alert = !internal && this.needVoucher(a, 'cancel', row.partner_type, row.allocation_mode)
     else if (docType === 'DCN')
       // CR-050: hủy phiếu điều chỉnh nợ là quyền riêng (KiotViet: Công nợ · Hủy điều chỉnh).
       this.need(
@@ -338,13 +460,26 @@ export class CashDocsService implements OnModuleInit {
     if (row.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
     if (!internal && row.fund_id) await this.funds.assertVisible(this.pool, row.fund_id as string, a)
-    return this.engine.cancel(docType, id, {
+    // CR-056: phiếu chuyển quỹ (tiền mặt ↔ ngân hàng / ví) — hủy là rút tiền khỏi quỹ NHẬN, nên phải được dùng cả quỹ nhận
+    // (related_doc_id = quỹ nhận), như lúc lập.
+    if (!internal && row.related_doc_type === 'FUND_TRANSFER' && row.related_doc_id)
+      await this.funds.assertVisible(this.pool, row.related_doc_id as string, a)
+    const wasPosted = row.status !== 'CANCELLED'
+    const r = await this.engine.cancel(docType, id, {
       clientUuid,
       actorId: a.userId,
       reason,
       cancelLinkedVouchers: true,
       deviceId: a.deviceId,
     })
+    if (alert && wasPosted)
+      await this.alertDebtVoucher(a, 'cancel', {
+        code: row.code as string,
+        oldAmount: toD(row.amt as string).toString(),
+        partnerName: (row.payer_payee_name as string) ?? null,
+        reason,
+      })
+    return r
   }
 
   /**
@@ -411,7 +546,9 @@ export class CashDocsService implements OnModuleInit {
     b: { partnerType: 'CUSTOMER' | 'SUPPLIER'; partnerId: string; amount: string },
   ) {
     this.need(a, b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.pay' : 'partners.customer.debt.pay')
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const open = await PartnerQuery.openDocuments(this.pool, { type: b.partnerType, partnerId: b.partnerId })
     const debits = open
       .filter((d) => d.side === 'DEBIT')

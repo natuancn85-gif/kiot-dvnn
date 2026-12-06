@@ -9,8 +9,17 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, toD, unitCost } from '@kiot/domain-core'
 import { type PostResult, type PostingEngine, StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
-import { CatalogQuery } from '../catalog'
-import { AuditService, type AuthContext, POSTING_ENGINE, PlatformCodes, idList } from '../platform'
+import { CatalogQuery, productMatchSql } from '../catalog'
+import {
+  AuditService,
+  type AuthContext,
+  POSTING_ENGINE,
+  PlatformCodes,
+  idList,
+  textMatchSql,
+  assertOwnBackDoc,
+  ownDocSql,
+} from '../platform'
 import { detId, meta, need, prior, requireWarehouse, s } from './common'
 import { type StocktakeDoc, type StocktakeDocLine, stocktakeHandler } from './stocktake.handler'
 
@@ -76,8 +85,9 @@ export class StocktakesService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu kiểm kho')
     return x
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: { branch_id: string; created_by?: unknown }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnBackDoc(a, [x.created_by as string], 'phiếu kiểm kho') // CR-059
   }
   private draftOnly(x: Row) {
     if (x.status !== 'DRAFT')
@@ -112,9 +122,24 @@ export class StocktakesService implements OnModuleInit {
       items.map((i) => i.productId),
       a.branchId!,
     )
+    // CR-058 (K1): giá vốn đầu kỳ gõ tay chỉ dành cho hàng CHƯA có tồn / giá vốn ở chi nhánh. Hàng đang bán mà nhập "đầu kỳ"
+    // với giá tự gõ là đổi được giá vốn bình quân (tức đổi lợi nhuận báo cáo) → chỉ Chủ cửa hàng làm được.
+    const priced = items.filter((i) => i.openingUnitCost !== undefined && i.openingUnitCost !== null)
+    const used = new Set<string>()
+    if (isOpening && priced.length && !a.isOwner)
+      for (const c of await StockQuery.branchCost(db, {
+        branchId: a.branchId!,
+        productIds: [...new Set(priced.map((i) => products.get(i.productId)!.baseProductId))],
+      }))
+        if (!c.onHand.isZero() || !c.avgCost.isZero()) used.add(c.productId)
     return items.map((i, n) => {
       const p = products.get(i.productId)!
       if (p.deleted) throw new DomainError('VALIDATION_FAILED', `Dòng ${n + 1}: hàng ${p.code} đã bị xóa`)
+      if (i.openingUnitCost !== undefined && i.openingUnitCost !== null && used.has(p.baseProductId))
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          `Dòng ${n + 1}: ${p.code} đã có tồn / giá vốn ở chi nhánh — giá vốn đầu kỳ chỉ nhập cho hàng chưa có giao dịch. Cần chỉnh giá vốn thì nhờ Chủ cửa hàng`,
+        )
       if (p.type !== 'GOODS')
         throw new DomainError(
           'VALIDATION_FAILED',
@@ -158,6 +183,9 @@ export class StocktakesService implements OnModuleInit {
       ).map((r) => [r.productId, r.onHand.toString()]),
     )
     let nextNo = Math.max(0, ...[...existing.values()].map((l) => l.line_no))
+    // CR-058 (K2): sửa đè số đã đếm (của mình hay của người khác) → ghi lịch sử kèm số cũ.
+    const changed: { productId: string; before: string | null; after: string | null; countedBy: unknown }[] =
+      []
     for (const r of resolved) {
       const now = new Date()
       const current = cur.get(r.baseId) ?? '0'
@@ -186,6 +214,13 @@ export class StocktakesService implements OnModuleInit {
         }
       }
       const opening = r.openingUnitCost !== undefined ? r.openingUnitCost : (line?.opening_unit_cost ?? null)
+      if (line && line.actual_qty !== null && (actual === null || !toD(actual).eq(line.actual_qty)))
+        changed.push({
+          productId: r.baseId,
+          before: line.actual_qty,
+          after: actual,
+          countedBy: line.counted_by,
+        })
       if (line)
         await tx.query(
           `UPDATE stocktake_lines SET actual_qty = $2, snapshot_system_qty = $3, counted_at = $4, counted_by = $5,
@@ -213,6 +248,21 @@ export class StocktakesService implements OnModuleInit {
         })
       }
     }
+    if (changed.length)
+      await this.audit.write(tx, a, {
+        module: 'inventory',
+        action: 'UPDATE',
+        entityType: 'stocktake',
+        entityId: x.id,
+        entityCode: x.code,
+        branchId: x.branch_id,
+        before: {
+          counts: changed
+            .slice(0, 200)
+            .map((c) => ({ productId: c.productId, qty: c.before, countedBy: c.countedBy })),
+        },
+        after: { counts: changed.slice(0, 200).map((c) => ({ productId: c.productId, qty: c.after })) },
+      })
   }
 
   private async touch(tx: DbClient, id: string) {
@@ -706,12 +756,12 @@ export class StocktakesService implements OnModuleInit {
          AND ($2::date IS NULL OR (k.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (k.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR k.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR k.code ILIKE '%' || $5 || '%' OR k.note ILIKE '%' || $5 || '%'
+         AND ($5::text IS NULL OR ${textMatchSql(['k.code', 'k.note'], '$5')}
               OR EXISTS (SELECT 1 FROM stocktake_lines l JOIN products p ON p.id = l.product_id
-                         WHERE l.stocktake_id = k.id AND (p.code ILIKE '%' || $5 || '%' OR p.full_name ILIKE '%' || $5 || '%')))
+                         WHERE l.stocktake_id = k.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR k.warehouse_id = ANY($6))
          AND ($7::text IS NULL OR (k.txn_time, k.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid[] IS NULL OR k.created_by = ANY($9))
+         AND ($9::uuid[] IS NULL OR k.created_by = ANY($9))${ownDocSql(a, ['k.created_by'])}
        ORDER BY k.txn_time DESC, k.id DESC LIMIT $8`,
       [
         a.branchId,

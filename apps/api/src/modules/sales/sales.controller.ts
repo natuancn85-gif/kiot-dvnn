@@ -525,7 +525,7 @@ export class SalesController {
 
   /** KV-043: file chi tiết (mỗi dòng hàng 1 dòng) cho các hóa đơn đang xem. */
   @Get('invoices/export-lines')
-  @RequirePermission('sales.invoice.view')
+  @RequirePermission('sales.invoice.view', 'sales.invoice.export') // CR-059: quyền "Xuất file" có tác dụng thật
   exportLines(@CurrentAuth() a: AuthContext, @Query() q: InvoiceLinesQuery) {
     return this.invoices.exportLines(a, [...new Set(q.ids.split(','))], q.branchIds)
   }

@@ -543,8 +543,18 @@ export class PayrollService {
     const extraBonus = moneyStr(b.extraBonus, 'Thưởng khác')
     const extraDeduction = moneyStr(b.extraDeduction, 'Giảm trừ khác')
     await withTx(this.pool, async (tx) => {
-      const r = await tx.query(`SELECT paysheet_id, code FROM payslips WHERE id = $1`, [slipId])
+      const r = await tx.query(
+        `SELECT p.paysheet_id, p.code, p.extra_bonus::text AS xb, p.extra_deduction::text AS xd, p.note, e.user_id
+           FROM payslips p LEFT JOIN employees e ON e.id = p.employee_id WHERE p.id = $1`,
+        [slipId],
+      )
       if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu lương')
+      // CR-058 (HR1): không tự thêm thưởng / bớt giảm trừ cho phiếu lương của chính mình (trừ Chủ cửa hàng).
+      if (!a.isOwner && r.rows[0].user_id && r.rows[0].user_id === a.userId)
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Không tự sửa phiếu lương của chính mình — nhờ Chủ cửa hàng hoặc người quản lý khác',
+        )
       const s = await this.lockSheet(tx, r.rows[0].paysheet_id, a.branchId!)
       if (s.status !== 'DRAFT')
         throw new DomainError('DOC_STATUS_INVALID', 'Bảng lương đã chốt — không sửa được')
@@ -560,6 +570,7 @@ export class PayrollService {
         entityType: 'payslip',
         entityId: slipId,
         entityCode: r.rows[0].code,
+        before: { extraBonus: r.rows[0].xb, extraDeduction: r.rows[0].xd, note: r.rows[0].note ?? null },
         after: { extraBonus, extraDeduction, note: b.note ?? null },
       })
     })
@@ -598,6 +609,17 @@ export class PayrollService {
     await withTx(this.pool, async (tx) => {
       const s = await this.lockSheet(tx, id, a.branchId!)
       if (s.status === 'CANCELLED') return
+      // CR-058 (HR2): kiểm "đã trả" lại SAU khi khóa — giữ khóa từng phiếu lương (chung với `pay`) để không ai trả chen vào.
+      const ids = (
+        await tx.query<{ id: string }>(`SELECT id FROM payslips WHERE paysheet_id = $1 ORDER BY id`, [id])
+      ).rows.map((x) => x.id)
+      for (const sid of ids) await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`payslip:${sid}`])
+      const paidNow = await this.cash.paidByRelated('PAYSLIP', ids)
+      if ([...paidNow.values()].some((v) => !toD(v).isZero()))
+        throw new DomainError(
+          'DOC_STATUS_INVALID',
+          'Bảng lương vừa có phiếu chi lương — hủy các phiếu chi lương ở Sổ quỹ trước',
+        )
       await tx.query(
         `UPDATE paysheets SET status = 'CANCELLED', cancelled_at = now(), cancelled_by = $2, updated_at = now() WHERE id = $1`,
         [id, a.userId],
@@ -634,6 +656,12 @@ export class PayrollService {
         await c.query(`SELECT pg_advisory_lock(hashtext($1))`, [`payslip:${slip.id}`])
         const done = await c.query<{ code: string }>(`SELECT code FROM cash_docs WHERE id = $1`, [docKey])
         if (!done.rows[0]) {
+          // CR-058 (HR2): bảng lương có thể vừa bị hủy trong lúc chờ khóa.
+          const st = await c.query<{ status: string }>(`SELECT status FROM paysheets WHERE id = $1`, [
+            sheetId,
+          ])
+          if (st.rows[0]?.status !== 'LOCKED')
+            throw new DomainError('DOC_STATUS_INVALID', 'Bảng lương vừa bị hủy / mở lại — tải lại trang')
           const paid = (await this.cash.paidByRelated('PAYSLIP', [slip.id])).get(slip.id) ?? '0'
           const remaining = toD(slip.total).minus(paid)
           if (toD(amount).gt(remaining))
