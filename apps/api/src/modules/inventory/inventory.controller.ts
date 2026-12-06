@@ -606,7 +606,7 @@ export class InventoryController {
   }
 
   @Get('stock-card')
-  @RequirePermission('catalog.product.view')
+  @RequirePermission('catalog.product.view', 'inventory.stock.view') // CR-061: thẻ kho cần quyền "Tồn kho"
   stockCard(@CurrentAuth() a: AuthContext, @Query() q: StockCardQueryDto) {
     return this.stock.stockCard(a, q)
   }

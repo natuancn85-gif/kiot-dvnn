@@ -14,7 +14,14 @@ import {
   UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { dropPhoneIfHidden, maskPage, maskPartner } from './phone-mask'
+import {
+  dropDebtFilters,
+  dropPhoneIfHidden,
+  hideDebt,
+  hideDebtPage,
+  maskPage,
+  maskPartner,
+} from './phone-mask'
 import {
   ApiBearerAuth,
   ApiBody,
@@ -167,17 +174,18 @@ export class SuppliersController {
   async list(@CurrentAuth() a: AuthContext, @Query() q: SupplierQuery) {
     const branchId = q.branchId ?? a.branchId!
     await this.assertBranch(a, branchId)
-    return maskPage(
+    const f = dropDebtFilters(a, 'supplier', q)
+    return hideDebtPage(
       a,
       'supplier',
-      await this.suppliers.list(branchId, { ...q, withDebt: q.withDebt === 'true' }),
+      maskPage(a, 'supplier', await this.suppliers.list(branchId, { ...f, withDebt: f.withDebt === 'true' })),
     )
   }
 
   @Get('suppliers/export')
   @RequirePermission('partners.supplier.export')
   async export(@CurrentAuth() a: AuthContext) {
-    return new StreamableFile(await this.suppliers.export(a.branchId!), {
+    return new StreamableFile(await this.suppliers.export(a, a.branchId!), {
       type: XLSX,
       disposition: 'attachment; filename="nha-cung-cap.xlsx"',
     })
@@ -197,7 +205,7 @@ export class SuppliersController {
   @Get('suppliers/:id')
   @RequirePermission('partners.supplier.view')
   async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return maskPartner(a, 'supplier', await this.own(a, id))
+    return hideDebt(a, 'supplier', maskPartner(a, 'supplier', await this.own(a, id)))
   }
 
   @Post('suppliers')

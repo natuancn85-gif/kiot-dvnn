@@ -7,7 +7,7 @@ import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
 import { businessDate, sheetNumber, toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
-import { maskPhone } from './phone-mask'
+import { canSeeDebt, hideDebt, maskPartner, maskPhone } from './phone-mask'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import { assertPartnerDeletable } from './delete-rule'
 import {
@@ -625,7 +625,8 @@ export class CustomersService {
     let cursor: string | undefined
     do {
       const p = await this.list(a, branchIds, { ...q, cursor, limit: '500' })
-      items.push(...p.items)
+      // CR-061: file xuất theo đúng quyền như danh sách — che SĐT, bỏ số nợ khi không có quyền.
+      items.push(...p.items.map((x) => hideDebt(a, 'customer', maskPartner(a, 'customer', x))))
       cursor = p.nextCursor ?? undefined
     } while (cursor)
     const wb = new ExcelJS.Workbook()
@@ -651,7 +652,7 @@ export class CustomersService {
         c.debtLimit ?? '',
         c.note ?? '',
         c.branchName,
-        c.debt,
+        canSeeDebt(a, 'customer') ? c.debt : '',
         c.totalInvoiced,
         c.points,
         c.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng',

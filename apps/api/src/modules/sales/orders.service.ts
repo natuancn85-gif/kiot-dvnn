@@ -472,6 +472,9 @@ export class OrdersService implements OnModuleInit {
     if (!o) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu đặt hàng')
     if (!a.isOwner && o.branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu đặt thuộc chi nhánh khác')
+    // CR-061: cùng điều kiện với danh sách — phiếu của người khác chỉ mở được khi đang xử lý (để lập hóa đơn giao).
+    if (o.status !== 'OPEN')
+      assertOwnDoc(a, [o.created_by as string | null, o.sold_by as string | null], 'phiếu đặt hàng')
     const lines = await this.pool.query(
       `SELECT l.*, p.code, p.full_name, p.unit_name FROM order_lines l JOIN products p ON p.id = l.product_id
        WHERE l.order_id = $1 ORDER BY l.line_no`,

@@ -14,7 +14,14 @@ import {
   UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { dropPhoneIfHidden, maskPage, maskPartner } from './phone-mask'
+import {
+  dropDebtFilters,
+  dropPhoneIfHidden,
+  hideDebt,
+  hideDebtPage,
+  maskPage,
+  maskPartner,
+} from './phone-mask'
 import {
   ApiBearerAuth,
   ApiBody,
@@ -348,11 +355,12 @@ export class CustomersController {
   @Get('customers')
   @RequirePermission('partners.customer.view')
   async list(@CurrentAuth() a: AuthContext, @Query() q: CustomerListQuery) {
+    const f = dropDebtFilters(a, 'customer', q)
     const r = await this.customers.list(a, await this.branches(a, q.branchId), {
-      ...q,
-      withDebt: q.withDebt === 'true',
+      ...f,
+      withDebt: f.withDebt === 'true',
     })
-    return maskPage(a, 'customer', r)
+    return hideDebtPage(a, 'customer', maskPage(a, 'customer', r))
   }
 
   /** Tìm khách cho màn hình bán / thu nợ: CHỈ chi nhánh đang làm việc (06 nghiệm thu 2). */
@@ -365,7 +373,8 @@ export class CustomersController {
 
   @Get('customers/export')
   @RequirePermission('partners.customer.export')
-  async export(@CurrentAuth() a: AuthContext, @Query() q: CustomerListQuery) {
+  async export(@CurrentAuth() a: AuthContext, @Query() q0: CustomerListQuery) {
+    const q = dropDebtFilters(a, 'customer', q0)
     return new StreamableFile(
       await this.customers.export(a, await this.branches(a, q.branchId), {
         ...q,
@@ -389,7 +398,7 @@ export class CustomersController {
   @Get('customers/:id')
   @RequirePermission('partners.customer.view')
   async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return maskPartner(a, 'customer', await this.own(a, id))
+    return hideDebt(a, 'customer', maskPartner(a, 'customer', await this.own(a, id)))
   }
 
   @Post('customers')

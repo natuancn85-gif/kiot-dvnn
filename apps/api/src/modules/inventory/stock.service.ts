@@ -8,7 +8,7 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, toD } from '@kiot/domain-core'
 import { StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
-import { CatalogQuery, ProductsService } from '../catalog'
+import { CatalogQuery, ProductsService, assertProductInScope, productsInScope } from '../catalog'
 import { PartnerDirectory } from '../partners'
 import { type AuthContext, PermissionService } from '../platform'
 
@@ -25,8 +25,11 @@ export class StockService {
    * cho dòng phiếu xuất hủy / xuất dùng nội bộ và bảng giá. Giá vốn chỉ trả khi có quyền `cost.view`. Chỉ đọc.
    */
   async hints(a: AuthContext, productIds: string[]) {
-    const ids = [...new Set(productIds)].slice(0, 200)
+    // CR-061: chỉ hàng thuộc nhóm được xem; số tồn chỉ trả khi có quyền "Tồn kho".
+    const scope = await productsInScope(this.pool, a, [...new Set(productIds)].slice(0, 200))
+    const ids = [...scope]
     if (!ids.length) return { items: [] }
+    const showStock = a.isOwner || a.permissions.has('inventory.stock.view')
     const prods = await this.pool.query<{ id: string; base: string; conv: string }>(
       `SELECT id, COALESCE(master_unit_id, id) AS base, conversion_value::text AS conv FROM products WHERE id = ANY($1)`,
       [ids],
@@ -40,10 +43,14 @@ export class StockService {
         const c = by.get(x.base)
         return {
           productId: x.id,
-          onHand: toD(c?.onHand.toString() ?? 0)
-            .div(x.conv)
-            .toDecimalPlaces(4)
-            .toString(),
+          ...(showStock
+            ? {
+                onHand: toD(c?.onHand.toString() ?? 0)
+                  .div(x.conv)
+                  .toDecimalPlaces(4)
+                  .toString(),
+              }
+            : {}),
           ...(showCost
             ? {
                 unitCost: toD(c?.avgCost.toString() ?? 0)
@@ -138,6 +145,7 @@ export class StockService {
 
   /** Tồn 1 hàng theo chi nhánh → kho (các chi nhánh người dùng được xem). Hàng đơn vị quy đổi → hàng cơ bản. */
   async breakdown(a: AuthContext, productId: string) {
+    await assertProductInScope(this.pool, a, productId) // CR-061
     const p = (await CatalogQuery.getProductsForDocument(this.pool, [productId], a.branchId!)).get(productId)!
     const baseId = p.baseProductId
     const rows = await StockQuery.onHand(this.pool, { productIds: [baseId] })
@@ -217,6 +225,7 @@ export class StockService {
       limit?: string
     },
   ) {
+    await assertProductInScope(this.pool, a, q.productId) // CR-061
     const p = (await CatalogQuery.getProductsForDocument(this.pool, [q.productId], a.branchId!)).get(
       q.productId,
     )!

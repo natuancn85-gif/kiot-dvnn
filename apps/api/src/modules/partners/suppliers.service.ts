@@ -9,6 +9,7 @@ import { type Decimal, toD } from '@kiot/domain-core'
 import { PartnerQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import { assertPartnerDeletable } from './delete-rule'
+import { canSeeDebt, maskPartner } from './phone-mask'
 import {
   AuditService,
   type AuthContext,
@@ -415,12 +416,13 @@ export class SuppliersService {
     'Ghi chú',
   ] as const
 
-  async export(branchId: string): Promise<Buffer> {
+  async export(a: AuthContext, branchId: string): Promise<Buffer> {
     const r = await this.pool.query(
       `${SELECT} WHERE s.branch_id = $1 AND s.deleted_at IS NULL ORDER BY s.code`,
       [branchId],
     )
-    const list = await this.withDebt(r.rows.map(toDto))
+    // CR-061: file xuất theo đúng quyền như danh sách — che SĐT, bỏ số nợ khi không có quyền.
+    const list = (await this.withDebt(r.rows.map(toDto))).map((x) => maskPartner(a, 'supplier', x))
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('Nhà cung cấp')
     ws.addRow([...SuppliersService.COLUMNS, 'Nợ cần trả', 'Trạng thái'])
@@ -439,7 +441,7 @@ export class SuppliersService {
         s.contactName ?? '',
         s.groupName ?? '',
         s.note ?? '',
-        s.debt,
+        canSeeDebt(a, 'supplier') ? s.debt : '',
         s.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng',
       ])
     ws.columns.forEach((c) => (c.width = 18))
