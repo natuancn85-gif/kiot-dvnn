@@ -14,7 +14,13 @@ import {
 } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { CustomerQuery, PartnerDirectory } from '../partners'
-import { type AuthContext, NotificationService, POSTING_ENGINE, SettingsService } from '../platform'
+import {
+  type AuthContext,
+  NotificationService,
+  POSTING_ENGINE,
+  SettingsService,
+  assertOwnDoc,
+} from '../platform'
 import { FundsService } from './funds.service'
 import {
   type AllocationInput,
@@ -261,6 +267,7 @@ export class CashDocsService implements OnModuleInit {
   /** Sửa phiếu thu/chi đã ghi = hủy + lập lại (mã .01). */
   async replaceCash(a: AuthContext, clientUuid: string, oldId: string, b: CashDocInput): Promise<PostResult> {
     const old = await this.get(oldId)
+    assertOwnDoc(a, [old.createdBy], 'phiếu thu chi') // CR-059
     const alert = this.needVoucher(a, 'update', old.partnerType, old.allocationMode)
     if (old.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')

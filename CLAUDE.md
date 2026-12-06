@@ -187,8 +187,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Kiểm toán (CR-058): quyền / giá vốn của chi nhánh KHÁC chi nhánh đang làm luôn xét bằng `PermissionService.branchAccess` ở chính
   chi nhánh đó. Sửa người dùng: quyền của họ phải nằm trong quyền của mình (`assertCanEdit`). Đổi giá bán chung →
   `assertGeneralPriceScope`. Trả hàng nhập có trần giá / trần chi phí hoàn. Kiểm sau khóa đặt trong `checkConstraints`
-  (vd. `SaleDoc.debtLimitBlock`). SĐT khách trả ra ở chứng từ cũng che bằng `canSeePhone` / `maskPhone`. Tìm ở danh sách chứng từ
-  dùng `textMatchSql` + `productMatchSql`. Thao tác đổi dữ liệu phải `audit.write` có `before`.
+  (vd. `SaleDoc.debtLimitBlock`). Tìm ở danh sách chứng từ dùng `textMatchSql` + `productMatchSql`. Thao tác đổi dữ liệu phải
+  `audit.write` có `before`.
+- CR-059 (chủ dự án 06/12): "xem giao dịch của nhân viên khác" (`sales.other_staff.view`) áp cho MỌI chứng từ (bán, nhập, kho, sổ
+  quỹ) — danh sách thêm `ownDocSql(a, [cột người])`, mở / sửa / hủy gọi `assertOwnDoc`; loại chứng từ mới phải làm cả hai. SĐT khách
+  trên chứng từ không che (chỉ che ở danh sách / chi tiết khách theo CR-050). Thẻ kho cần `inventory.stock.view` ở chi nhánh của kho.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

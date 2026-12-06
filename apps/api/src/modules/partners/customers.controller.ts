@@ -608,9 +608,7 @@ export class CustomersController {
   async members(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: MembersQuery) {
     await this.groups.getAt(a, id)
     return {
-      items: (await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' })).map(
-        (x) => maskPartner(a, 'customer', x),
-      ),
+      items: await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' }),
       nextCursor: null,
     }
   }

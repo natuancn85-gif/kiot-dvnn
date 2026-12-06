@@ -568,6 +568,10 @@ export class ProductsService {
     const dup = lower.find((c, i) => lower.indexOf(c) !== i)
     if (dup) throw new DomainError('DUPLICATE_VALUE', `Mã hàng "${cs[lower.indexOf(dup)]}" bị nhập 2 lần`)
     if (!cs.length) return
+    // CR-059: khóa theo từng mã (không phân biệt hoa / thường) tới hết giao dịch → 2 người tạo "sp01" / "SP01" cùng lúc phải
+    // lần lượt, kể cả khi chỉ mục duy nhất `lower(code)` chưa tạo được vì dữ liệu cũ đã trùng.
+    for (const c of [...new Set(lower)].sort())
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext('product-code:' || $1))`, [c])
     const r = await tx.query<{ code: string; name: string }>(
       `SELECT code, full_name AS name FROM products WHERE lower(code) = ANY($1::text[]) AND NOT (id = ANY($2::uuid[])) LIMIT 1`,
       [lower, existingIds],

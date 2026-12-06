@@ -257,7 +257,7 @@ function ProductDetail({
             tabs={[
               { key: 'info', label: 'Thông tin' },
               { key: 'stock', label: 'Tồn kho' },
-              { key: 'card', label: 'Thẻ kho' },
+              ...(s.can('inventory.stock.view') ? [{ key: 'card' as const, label: 'Thẻ kho' }] : []),
               ...(p.isSerialTracked && !p.masterUnitId
                 ? [{ key: 'serial' as const, label: 'Serial/IMEI' }]
                 : []),

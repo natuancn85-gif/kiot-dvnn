@@ -12,7 +12,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError, type PermissionKey } from '@kiot/contracts'
 import { toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool } from '../../db.provider'
-import { type AuthContext, NotificationService, PermissionService, newId } from '../platform'
+import { type AuthContext, NotificationService, PermissionService, newId, textMatchSql } from '../platform'
 import { BRANCH_TRANSFER_DOC, CashDocsService } from './cash-docs.service'
 import { FundsService } from './funds.service'
 
@@ -114,8 +114,7 @@ export class BranchTransfersService {
        WHERE (($2::text IS NULL OR $2 = 'OUT') AND t.from_branch_id = ANY($1::uuid[])
               OR ($2::text IS NULL OR $2 = 'IN') AND t.to_branch_id = ANY($1::uuid[]))
          AND ($3::text[] IS NULL OR t.status = ANY($3))
-         AND ($4::text IS NULL OR t.code ILIKE '%' || $4 || '%' OR t.note ILIKE '%' || $4 || '%'
-              OR sd.code ILIKE '%' || $4 || '%' OR rd.code ILIKE '%' || $4 || '%')
+         AND ($4::text IS NULL OR ${textMatchSql(['t.code', 't.note', 'sd.code', 'rd.code'], '$4')})
        ORDER BY t.sent_at DESC, t.code DESC LIMIT $5`,
       [
         q.branchIds,

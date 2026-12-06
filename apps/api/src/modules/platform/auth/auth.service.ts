@@ -152,13 +152,43 @@ export class AuthService {
   ): Promise<LoginResult> {
     const k = input.username.toLowerCase()
     const prev = this.loginQueue.get(k) ?? Promise.resolve()
-    const run = prev.catch(() => undefined).then(() => this.loginOne(input, meta))
+    const run = prev.catch(() => undefined).then(() => this.loginLocked(k, input, meta))
     const tail = run.catch(() => undefined)
     this.loginQueue.set(k, tail)
     void tail.then(() => {
       if (this.loginQueue.get(k) === tail) this.loginQueue.delete(k)
     })
     return run
+  }
+
+  /**
+   * CR-059: chạy nhiều bản API thì hàng đợi trong 1 bản chưa đủ → thêm khóa tư vấn CSDL theo tên đăng nhập (giữ trên 1 kết nối
+   * riêng trong lúc kiểm). Không lấy được khóa (bản API khác đang kiểm cùng tên) → trả kết nối, chờ rồi thử lại; hết lượt thì
+   * báo thử lại — không giữ kết nối trong lúc chờ nên không làm cạn pool.
+   */
+  private async loginLocked(
+    k: string,
+    input: { username: string; password: string; deviceCode?: string; otp?: string },
+    meta: { ip?: string; userAgent?: string },
+  ): Promise<LoginResult> {
+    for (let i = 0; i < 20; i++) {
+      const c = await this.pool.connect()
+      let got = false
+      try {
+        got = (
+          await c.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(hashtext($1)) AS ok`, [`login:${k}`])
+        ).rows[0]!.ok
+        if (got) return await this.loginOne(input, meta)
+      } finally {
+        if (got) await c.query(`SELECT pg_advisory_unlock(hashtext($1))`, [`login:${k}`]).catch(() => {})
+        c.release()
+      }
+      await new Promise((r) => setTimeout(r, 150))
+    }
+    throw new DomainError(
+      'UNAUTHENTICATED',
+      'Tài khoản đang được đăng nhập ở nơi khác — thử lại sau vài giây',
+    )
   }
 
   private async loginOne(

@@ -20,6 +20,8 @@ import {
   SettingsService,
   idList,
   textMatchSql,
+  assertOwnDoc,
+  ownDocSql,
 } from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
 import { ISSUE_TABLES, type IssueDoc, type IssueKind, issueHandler, writeIssue } from './issue.handler'
@@ -89,8 +91,14 @@ export class IssuesService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', `Không tìm thấy ${t.label.toLowerCase()}`)
     return x
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: Record<string, unknown> & { branch_id: string }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    // CR-059: phiếu của mình = mình lập / mình xuất / mình nhận.
+    assertOwnDoc(
+      a,
+      [x.created_by, x.disposed_by, x.issued_by, x.receiver_user_id] as (string | null)[],
+      'phiếu xuất',
+    )
   }
   private async result(k: IssueKind, id: string): Promise<PostResult> {
     const x = await this.row(k, id)
@@ -450,7 +458,7 @@ export class IssuesService implements OnModuleInit {
                          WHERE l.${t.fk} = d.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR d.${t.categoryCol} = ANY($6))
          AND ($7::text IS NULL OR (d.txn_time, d.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid[] IS NULL OR d.created_by = ANY($9))
+         AND ($9::uuid[] IS NULL OR d.created_by = ANY($9))${ownDocSql(a, ['d.created_by', `d.${t.handledByCol}`])}
          AND ($10::uuid[] IS NULL OR d.${t.handledByCol} = ANY($10))
          ${k === 'XD' ? 'AND ($11::uuid[] IS NULL OR d.receiver_user_id = ANY($11))' : 'AND ($11::uuid[] IS NULL OR TRUE)'}
        ORDER BY d.txn_time DESC, d.id DESC LIMIT $8`,

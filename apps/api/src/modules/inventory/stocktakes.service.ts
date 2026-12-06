@@ -17,6 +17,8 @@ import {
   PlatformCodes,
   idList,
   textMatchSql,
+  assertOwnDoc,
+  ownDocSql,
 } from '../platform'
 import { detId, meta, need, prior, requireWarehouse, s } from './common'
 import { type StocktakeDoc, type StocktakeDocLine, stocktakeHandler } from './stocktake.handler'
@@ -83,8 +85,9 @@ export class StocktakesService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu kiểm kho')
     return x
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: { branch_id: string; created_by?: unknown }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnDoc(a, [x.created_by as string], 'phiếu kiểm kho') // CR-059
   }
   private draftOnly(x: Row) {
     if (x.status !== 'DRAFT')
@@ -758,7 +761,7 @@ export class StocktakesService implements OnModuleInit {
                          WHERE l.stocktake_id = k.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR k.warehouse_id = ANY($6))
          AND ($7::text IS NULL OR (k.txn_time, k.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid[] IS NULL OR k.created_by = ANY($9))
+         AND ($9::uuid[] IS NULL OR k.created_by = ANY($9))${ownDocSql(a, ['k.created_by'])}
        ORDER BY k.txn_time DESC, k.id DESC LIMIT $8`,
       [
         a.branchId,

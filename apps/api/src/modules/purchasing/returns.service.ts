@@ -18,7 +18,15 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { PartnerDirectory } from '../partners'
-import { type AuthContext, POSTING_ENGINE, SettingsService, idList } from '../platform'
+import {
+  type AuthContext,
+  POSTING_ENGINE,
+  SettingsService,
+  idList,
+  assertOwnDoc,
+  ownDocSql,
+  textMatchSql,
+} from '../platform'
 import { PurchaseQuery } from './purchase.query'
 import { type PurchaseReturnDoc, purchaseReturnDebtChange, purchaseReturnHandler } from './return.handler'
 
@@ -427,10 +435,14 @@ export class PurchaseReturnsService implements OnModuleInit {
 
   async cancel(a: AuthContext, key: string, id: string, reason: string, cancelLinkedVouchers = true) {
     this.need(a, 'purchasing.return.cancel')
-    const r = await this.pool.query(`SELECT branch_id FROM purchase_returns WHERE id = $1`, [id])
+    const r = await this.pool.query(
+      `SELECT branch_id, created_by, returned_by FROM purchase_returns WHERE id = $1`,
+      [id],
+    )
     if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
     if (r.rows[0].branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnDoc(a, [r.rows[0].created_by, r.rows[0].returned_by], 'phiếu trả hàng nhập') // CR-059
     return this.engine.cancel('THN', id, { clientUuid: key, actorId: a.userId, reason, cancelLinkedVouchers })
   }
 
@@ -462,10 +474,10 @@ export class PurchaseReturnsService implements OnModuleInit {
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR s.name ILIKE '%' || $5 || '%' OR pr.code ILIKE '%' || $5 || '%')
+         AND ($5::text IS NULL OR ${textMatchSql(['r.code', 's.name', 'pr.code'], '$5')})
          AND ($6::uuid[] IS NULL OR r.supplier_id = ANY($6))
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
-         AND ($9::uuid[] IS NULL OR r.created_by = ANY($9))
+         AND ($9::uuid[] IS NULL OR r.created_by = ANY($9))${ownDocSql(a, ['r.created_by', 'r.returned_by'])}
          AND ($10::uuid[] IS NULL OR r.returned_by = ANY($10))
        ORDER BY r.txn_time DESC, r.id DESC LIMIT $8`,
       [
@@ -525,6 +537,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
     if (x.branch_id !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnDoc(a, [x.created_by, x.returned_by], 'phiếu trả hàng nhập') // CR-059
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(
       `SELECT l.*, p.code AS pcode, p.full_name, p.unit_name FROM purchase_return_lines l JOIN products p ON p.id = l.product_id

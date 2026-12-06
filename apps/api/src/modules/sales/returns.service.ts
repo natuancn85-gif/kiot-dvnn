@@ -27,7 +27,7 @@ import {
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
-import { CustomerQuery, canSeePhone, maskPhone } from '../partners'
+import { CustomerQuery } from '../partners'
 import {
   assertOwnDoc,
   type AuthContext,
@@ -35,6 +35,7 @@ import {
   SettingsService,
   idList,
   seesOtherStaff,
+  textMatchSql,
 } from '../platform'
 import { invoiceHandler } from './invoice.handler'
 import { type InvoiceInput, InvoicesService } from './invoices.service'
@@ -252,9 +253,7 @@ export class ReturnsService implements OnModuleInit {
               id: cust.id as string,
               code: cust.code as string,
               name: cust.name as string,
-              phone: canSeePhone(a, 'customer')
-                ? ((cust.phone as string) ?? null)
-                : maskPhone(cust.phone as string | null),
+              phone: (cust.phone as string) ?? null,
             }
           : null,
         taxMode: inv.tax_mode,
@@ -825,7 +824,7 @@ export class ReturnsService implements OnModuleInit {
          AND ($2::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (r.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR r.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR r.code ILIKE '%' || $5 || '%' OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%')
+         AND ($5::text IS NULL OR ${textMatchSql(['r.code', 'i.code', 'c.name'], '$5')})
          AND ($6::uuid IS NULL OR r.invoice_id = $6)
          AND ($7::text IS NULL OR (r.txn_time, r.id) < (split_part($7, '|', 1)::timestamptz, split_part($7, '|', 2)::uuid))
          AND ($9::uuid IS NULL OR r.customer_id = $9)

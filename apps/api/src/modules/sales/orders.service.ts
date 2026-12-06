@@ -9,7 +9,7 @@ import { GENERAL_PRICE_BOOK, money, toD } from '@kiot/domain-core'
 import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CustomerQuery, canSeePhone, maskPhone } from '../partners'
+import { CustomerQuery } from '../partners'
 import {
   AuditService,
   assertOwnDoc,
@@ -17,6 +17,7 @@ import {
   POSTING_ENGINE,
   idList,
   seesOtherStaff,
+  textMatchSql,
 } from '../platform'
 import { InvoicesService, type SaleLineInput, detId, nn, s } from './invoices.service'
 import { type OrderDoc, type OrderLine, insertOrderLines, orderHandler } from './order.handler'
@@ -368,10 +369,9 @@ export class OrdersService implements OnModuleInit {
         WHERE i.order_id = o.id AND i.status <> 'CANCELLED') AS invoice_codes
     FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.created_by`
 
-  private summary(r: Record<string, unknown>, a: AuthContext): OrderSummaryDto {
-    // CR-058 (S7): SĐT theo quyền "Xem điện thoại" của khách hàng.
-    const tel = (v: unknown) =>
-      canSeePhone(a, 'customer') ? ((v as string | null) ?? null) : maskPhone(v as string | null)
+  private summary(r: Record<string, unknown>): OrderSummaryDto {
+    // Chủ dự án 06/12: SĐT khách trên chứng từ không che.
+    const tel = (v: unknown) => (v as string | null) ?? null
     const status = r.status as OrderSummaryDto['status']
     return {
       id: r.id as string,
@@ -454,16 +454,15 @@ export class OrdersService implements OnModuleInit {
     const methods = idList(q.method)
     if (methods) add('o.deposit_method = ANY(?::text[])', methods)
     if (q.q?.trim()) {
-      params.push(`%${q.q.trim()}%`)
-      const n = `$${params.length}`
-      where.push(`(o.code ILIKE ${n} OR c.name ILIKE ${n} OR c.phone ILIKE ${n})`)
+      params.push(q.q.trim())
+      where.push(textMatchSql(['o.code', 'c.name', 'c.phone'], `$${params.length}::text`))
     }
     params.push(Math.min(q.limit ?? 200, 500))
     const r = await this.pool.query(
       `${OrdersService.SELECT} WHERE ${where.join(' AND ')} ORDER BY o.txn_time DESC LIMIT $${params.length}`,
       params,
     )
-    return r.rows.map((x) => this.summary(x, a))
+    return r.rows.map((x) => this.summary(x))
   }
 
   async get(a: AuthContext, id: string): Promise<OrderDetailDto> {
@@ -485,15 +484,13 @@ export class OrdersService implements OnModuleInit {
       [id],
     )
     return {
-      ...this.summary(o, a),
+      ...this.summary(o),
       warehouseId: o.warehouse_id as string,
       priceBookId: (o.price_book_id as string | null) ?? null,
       saleChannelId: (o.sale_channel_id as string | null) ?? null,
       soldBy: o.sold_by as string,
       receiverName: (o.receiver_name as string | null) ?? null,
-      receiverPhone: canSeePhone(a, 'customer')
-        ? ((o.receiver_phone as string | null) ?? null)
-        : maskPhone(o.receiver_phone as string | null),
+      receiverPhone: (o.receiver_phone as string | null) ?? null,
       deliveryAddress: (o.delivery_address as string | null) ?? null,
       totalGoods: s(o.total_goods as string),
       lineDiscountTotal: s(o.line_discount_total as string),

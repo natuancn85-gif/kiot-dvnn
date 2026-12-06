@@ -563,6 +563,11 @@ export class ProductsController {
           throw new DomainError('BRANCH_SCOPE_DENIED', 'Kho thuộc chi nhánh bạn không được xem')
       }
     }
+    // CR-059 (chủ dự án 06/12): thẻ kho chỉ người được cấp quyền "Tồn kho" mới xem — xét ở chi nhánh của kho đang xem.
+    if (!a.isOwner && !perms.has('inventory.stock.view'))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền xem thẻ kho', {
+        missing: ['inventory.stock.view'],
+      })
     const page = await StockQuery.stockCard(this.pool, {
       productId: p.masterUnitId ?? p.id,
       warehouseId: q.warehouseId,

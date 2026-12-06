@@ -426,3 +426,48 @@ describe('V1 — mã voucher chưa dùng không lộ cho người chỉ có quy�
     expect(full.items.some((v: any) => v.code.includes('*'))).toBe(false)
   })
 })
+
+describe('CR-059 — "xem giao dịch của nhân viên khác" áp cho nhập hàng, kho, sổ quỹ', () => {
+  it('không có quyền: không thấy / không mở phiếu nhập của người khác; có quyền thì thấy', async () => {
+    const p = await product('Hàng OT1', '10000')
+    const wh = (await q(`SELECT id FROM warehouses WHERE branch_id = $1 AND is_default`, [T.ids.b1]))[0].id
+    const rec = ok(
+      await cmd(admin, T.ids.b1, '/api/v1/purchasing/purchase-receipts', {
+        action: 'complete',
+        warehouseId: wh,
+        lines: [{ productId: p.id, qty: '2', unitPrice: '5000' }],
+      }),
+    )
+    const PN = '/api/v1/purchasing/purchase-receipts'
+    const x = await userWith(['purchasing.receipt.view'])
+    const U = { token: x.token, branch: T.ids.b1 }
+    const list = ok(await T.api('GET', PN, U), 200)
+    expect(list.items.some((r: any) => r.id === rec.docId)).toBe(false)
+    denied(await T.api('GET', `${PN}/${rec.docId}`, U))
+    const y = await userWith(['purchasing.receipt.view', 'sales.other_staff.view'])
+    const V = { token: y.token, branch: T.ids.b1 }
+    expect(ok(await T.api('GET', PN, V), 200).items.some((r: any) => r.id === rec.docId)).toBe(true)
+    ok(await T.api('GET', `${PN}/${rec.docId}`, V), 200)
+  })
+
+  it('thẻ kho trong chi tiết hàng cần quyền "Tồn kho"', async () => {
+    const p = await product('Hàng thẻ kho', '10000')
+    const x = await userWith(['catalog.product.view'])
+    await q(
+      `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted) VALUES ($1,$2,'inventory.stock.view',false)
+       ON CONFLICT (user_id, branch_id, permission_key) DO UPDATE SET granted = false`,
+      [x.id, T.ids.b1],
+    )
+    const again = ok(
+      await T.login((await q(`SELECT username FROM users WHERE id = $1`, [x.id]))[0].username, PW),
+      200,
+    )
+    denied(
+      await T.api('GET', `/api/v1/catalog/products/${p.id}/stock-card`, {
+        token: again.accessToken,
+        branch: T.ids.b1,
+      }),
+    )
+    ok(await T.api('GET', `/api/v1/catalog/products/${p.id}/stock-card`, A()), 200)
+  })
+})

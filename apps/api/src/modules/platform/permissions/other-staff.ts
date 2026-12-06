@@ -21,3 +21,16 @@ export function assertOwnDoc(
     `Đây là ${what} của nhân viên khác — cần quyền "Xem, chỉnh sửa giao dịch của nhân viên khác"`,
   )
 }
+
+/**
+ * CR-059: điều kiện SQL cho danh sách chứng từ — không có quyền xem giao dịch của nhân viên khác thì chỉ thấy phiếu mình
+ * lập / mình phụ trách (`cols` = các cột người). `orSql` = ngoại lệ (vd. phiếu chuyển đang tới chi nhánh mình).
+ * Trả chuỗi rỗng khi được xem hết. `a.userId` lấy từ phiên đăng nhập, kiểm đúng dạng uuid trước khi ghép.
+ */
+export function ownDocSql(a: AuthContext, cols: readonly string[], orSql?: string): string {
+  if (seesOtherStaff(a)) return ''
+  if (!/^[0-9a-f-]{36}$/i.test(a.userId))
+    throw new DomainError('UNAUTHENTICATED', 'Phiên đăng nhập không hợp lệ')
+  const mine = `'${a.userId}'::uuid IN (${cols.join(', ')})`
+  return ` AND (${orSql ? `${mine} OR ${orSql}` : mine})`
+}

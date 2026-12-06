@@ -30,6 +30,8 @@ import {
   idList,
   assertXlsxSafe,
   textMatchSql,
+  assertOwnDoc,
+  ownDocSql,
 } from '../platform'
 import { type ReceiptCostInput, type ReceiptLineInput, computeReceipt } from './calc'
 import { type PurchaseDoc, purchaseReceiptHandler, writeReceipt } from './handler'
@@ -199,8 +201,10 @@ export class PurchaseReceiptsService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu nhập')
     return x as Record<string, unknown> & { id: string; code: string; status: string; branch_id: string }
   }
-  private own(a: AuthContext, x: { branch_id: string }) {
+  private own(a: AuthContext, x: { branch_id: string; created_by?: unknown; received_by?: unknown }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    // CR-059: không có quyền xem giao dịch của nhân viên khác → chỉ thao tác phiếu của mình.
+    assertOwnDoc(a, [x.created_by as string, x.received_by as string], 'phiếu nhập hàng')
   }
 
   /** Dữ liệu nhập của 1 phiếu đã lưu (để hoàn thành phiếu tạm / sao chép). */
@@ -597,7 +601,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
               OR EXISTS (SELECT 1 FROM purchase_receipt_lines l JOIN products p ON p.id = l.product_id
                          WHERE l.receipt_id = r.id AND ${productMatchSql('p', '$5')}))
          AND ($6::uuid[] IS NULL OR r.supplier_id = ANY($6))
-         AND ($7::uuid[] IS NULL OR r.created_by = ANY($7))
+         AND ($7::uuid[] IS NULL OR r.created_by = ANY($7))${ownDocSql(a, ['r.created_by', 'r.received_by'])}
          AND ($8::uuid[] IS NULL OR r.received_by = ANY($8))
          AND ($9::text IS NULL OR r.supplier_invoice_no ILIKE '%' || $9 || '%')`
     const params = [
@@ -677,6 +681,7 @@ export class PurchaseReceiptsService implements OnModuleInit {
     const x = await this.row(id)
     if (x.branch_id !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
+    assertOwnDoc(a, [x.created_by as string, x.received_by as string], 'phiếu nhập hàng')
     const showCost = a.permissions.has('cost.view')
     const sup = x.supplier_id
       ? await PartnerDirectory.get(this.pool, 'SUPPLIER', x.supplier_id as string)

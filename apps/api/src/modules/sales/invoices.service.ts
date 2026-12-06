@@ -33,8 +33,8 @@ import {
 } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines } from '../catalog'
-import { CustomerQuery, canSeePhone, maskPhone } from '../partners'
+import { CatalogQuery, PriceBooksService, PriceQuery, serialsForLines, productMatchSql } from '../catalog'
+import { CustomerQuery } from '../partners'
 import { PromotionQuery } from '../promotions'
 import {
   AuditService,
@@ -46,6 +46,7 @@ import {
   SettingsService,
   idList,
   isUuid,
+  textMatchSql,
 } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
 import { SalesAlerts } from './sales-alerts'
@@ -1348,13 +1349,13 @@ export class InvoicesService implements OnModuleInit {
          AND ($2::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= $2)
          AND ($3::date IS NULL OR (i.txn_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <= $3)
          AND ($4::text IS NULL OR i.status = ANY(string_to_array($4, ',')))
-         AND ($5::text IS NULL OR i.code ILIKE '%' || $5 || '%' OR c.name ILIKE '%' || $5 || '%' OR c.phone LIKE '%' || $5 || '%')
+         AND ($5::text IS NULL OR ${textMatchSql(['i.code', 'c.name', 'c.phone'], '$5')})
          AND ($6::uuid IS NULL OR i.customer_id = $6) AND ($7::uuid[] IS NULL OR i.sold_by = ANY($7))
          AND ($8::text[] IS NULL OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method = ANY($8)))
          AND ($9::text IS NULL OR i.source = $9)
          AND (NOT i.branch_id = ANY($10::uuid[]) OR i.sold_by = $11 OR i.cashier_id = $11 OR upper(i.code) = upper($5))
          AND ($13::text IS NULL OR EXISTS (SELECT 1 FROM invoice_lines il JOIN products pr ON pr.id = il.product_id
-               WHERE il.invoice_id = i.id AND (pr.code ILIKE '%' || $13 || '%' OR pr.name ILIKE '%' || $13 || '%')))
+               WHERE il.invoice_id = i.id AND ${productMatchSql('pr', '$13')}))
          AND ($14::uuid[] IS NULL OR i.sale_channel_id = ANY($14))
          AND ($15::uuid[] IS NULL OR i.cashier_id = ANY($15))
          AND ($16::text IS NULL OR ($16 = 'yes') = EXISTS (SELECT 1 FROM sales_returns sr
@@ -1510,10 +1511,7 @@ export class InvoicesService implements OnModuleInit {
             id: cust.id as string,
             code: cust.code as string,
             name: cust.name as string,
-            // CR-058 (S7): SĐT khách theo quyền "Xem điện thoại".
-            phone: canSeePhone(a, 'customer')
-              ? ((cust.phone as string) ?? null)
-              : maskPhone(cust.phone as string | null),
+            phone: (cust.phone as string) ?? null, // chủ dự án 06/12: SĐT khách trên chứng từ không che
           }
         : null,
       priceBookId: (x.price_book_id as string) ?? null,

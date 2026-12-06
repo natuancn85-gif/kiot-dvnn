@@ -31,6 +31,8 @@ import {
   isUuid,
   RequirePermission,
   UuidPipe,
+  assertOwnDoc,
+  seesOtherStaff,
 } from '../platform'
 import { BranchTransfersService } from './branch-transfers.service'
 import { CashDocsService } from './cash-docs.service'
@@ -487,7 +489,8 @@ export class CashbookController {
       q: q.q,
       status: q.status,
       businessResult: q.businessResult === undefined ? undefined : q.businessResult === 'true',
-      createdBy: q.createdBy,
+      // CR-059: không có quyền xem giao dịch của nhân viên khác → sổ quỹ chỉ hiện phiếu mình lập.
+      createdBy: seesOtherStaff(a) ? q.createdBy : a.userId,
       partnerType: q.partnerType,
       cursor: q.cursor,
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
@@ -619,6 +622,7 @@ export class CashbookController {
     if (d.branchId !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
     await this.funds.assertVisible(this.pool, d.fundId, a)
+    assertOwnDoc(a, [d.createdBy], 'phiếu thu chi') // CR-059
     return d
   }
 
@@ -633,6 +637,7 @@ export class CashbookController {
     @Body() b: CancelDto,
   ) {
     const d = await this.docs.get(id)
+    assertOwnDoc(a, [d.createdBy], 'phiếu thu chi') // CR-059
     return this.docs.cancel(a, key, d.docType, id, b.reason)
   }
 
