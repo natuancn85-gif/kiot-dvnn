@@ -56,7 +56,7 @@ import {
 } from '../platform'
 import { CostTypesService } from './cost-types.service'
 import { PurchaseReceiptsService } from './receipts.service'
-import { hidePurchasePrices } from './price-view'
+import { hidePurchasePrices, seesPurchasePrice } from './price-view'
 import { PurchaseReturnsService } from './returns.service'
 
 const MONEY = { maxScale: 0 }
@@ -355,15 +355,23 @@ export class PurchasingController {
   // ───────────── Trả hàng nhập (S13) ─────────────
   @Get('purchase-receipts/:id/returnable')
   @RequirePermission('purchasing.return.create')
-  returnable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.returns.returnable(a, id)
+  async returnable(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    const r = await this.returns.returnable(a, id)
+    if (seesPurchasePrice(a)) return r
+    // CR-060: không có quyền xem giá nhập → không trả giá (null = lúc lập phiếu trả máy chủ tự lấy giá nhập của phiếu gốc).
+    return {
+      ...r,
+      refundableCostTotal: '0',
+      lines: r.lines.map((l) => ({ ...l, returnPrice: null })),
+      priceHidden: true,
+    }
   }
 
   @Post('purchase-returns/preview')
   @RequirePermission('purchasing.return.create')
   @HttpCode(200)
-  previewReturn(@CurrentAuth() a: AuthContext, @Body() b: PurchaseReturnBody) {
-    return this.returns.preview(a, b)
+  async previewReturn(@CurrentAuth() a: AuthContext, @Body() b: PurchaseReturnBody) {
+    return hidePurchasePrices(a, await this.returns.preview(a, b))
   }
 
   @Post('purchase-returns')
@@ -508,6 +516,11 @@ export class PurchasingController {
   @RequirePermission('purchasing.receipt.create', 'purchasing.receipt.copy')
   @ApiIdempotency()
   copy(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Param('id', UuidPipe) id: string) {
+    // CR-060: phiếu chép là phiếu tạm mang nguyên giá của phiếu cũ → cần quyền xem giá nhập.
+    if (!seesPurchasePrice(a))
+      throw new DomainError('PERMISSION_DENIED', 'Sao chép phiếu nhập cần quyền "Xem và sửa giá nhập"', {
+        missing: ['purchasing.price.view'],
+      })
     return this.receipts.copy(a, key, id)
   }
 
@@ -515,7 +528,7 @@ export class PurchasingController {
   @RequirePermission('purchasing.receipt.update')
   async info(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: InfoBody) {
     await this.receipts.updateInfo(a, id, b)
-    return this.receipts.get(a, id)
+    return hidePurchasePrices(a, await this.receipts.get(a, id))
   }
 
   @Get('purchase-receipts/:id/versions')

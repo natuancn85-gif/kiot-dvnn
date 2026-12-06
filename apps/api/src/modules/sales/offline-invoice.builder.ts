@@ -280,6 +280,16 @@ export class OfflineInvoiceBuilder {
       r.payable,
       !!customer,
     )
+    // CR-060: tài khoản "chỉ người được chọn" — hóa đơn offline vẫn nhận (QĐ-03) nhưng gắn "cần xem" + báo Chủ cửa hàng.
+    for (const p of pays) {
+      if (!p.fundId || p.fundIsCash) continue
+      const problem = await this.invoices.fundProblem(p.fundId, {
+        userId: o.cashierId,
+        isOwner: u.rows[0].is_owner,
+      })
+      if (problem)
+        flag('FUND_NOT_ALLOWED', `Người bán không được phân quyền dùng tài khoản nhận tiền — ${problem}`)
+    }
     if (!customer && debt.gt(0))
       throw new DomainError('WALKIN_DEBT_NOT_ALLOWED', 'Khách lẻ trả thiếu (QĐ-13) — dữ liệu hỏng')
     // Gói 3: tích điểm cho hóa đơn offline của khách có hồ sơ (điểm không phải tiền — máy chủ tính được).

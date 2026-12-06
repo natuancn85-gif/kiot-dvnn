@@ -510,7 +510,7 @@ export function PurchaseReturnEditorPage() {
             name: l.name,
             remaining: l.remaining,
             qty: '',
-            price: l.returnPrice,
+            price: l.returnPrice ?? '',
             serialTracked: l.isSerialTracked,
             conv: l.conversionValue,
           })),

@@ -578,6 +578,8 @@ export class ProductsController {
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
     })
     const showCost = perms.has('cost.view')
+    // CR-060: giá giao dịch của phiếu nhập / trả hàng nhập là giá nhập → cần quyền "Xem và sửa giá nhập" ở chi nhánh của kho.
+    const showBuyPrice = a.isOwner || perms.has('purchasing.price.view')
     const extra = await this.stockCardExtra(p.masterUnitId ?? p.id, page.items)
     return {
       items: page.items.map((m) => ({
@@ -593,7 +595,10 @@ export class ProductsController {
         partnerType: m.partnerType,
         partnerId: m.partnerId,
         partnerName: (m.partnerId && extra.partners.get(m.partnerId)) ?? null,
-        txnPrice: extra.prices.get(m.docId) ?? null,
+        txnPrice:
+          !showBuyPrice && (m.docType === 'PN' || m.docType === 'THN')
+            ? null
+            : (extra.prices.get(m.docId) ?? null),
         ...(showCost ? { unitCost: m.unitCost.toString(), valueChange: m.valueChange.toString() } : {}),
       })),
       nextCursor: page.nextCursor,

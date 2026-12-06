@@ -50,6 +50,7 @@ export const RISKY_REVIEW = new Set([
   'NO_SHIFT',
   'DEBT_ON_MERGED_CUSTOMER',
   'SELLER_NOT_MEMBER',
+  'FUND_NOT_ALLOWED',
 ])
 /** CR-058 (S6): giờ bán (máy khai) cách lúc gửi quá mức này → "cần xem" (máy mất mạng lâu bất thường hoặc lùi giờ). */
 export const OFFLINE_OLD_SALE_MS = 24 * 60 * 60_000

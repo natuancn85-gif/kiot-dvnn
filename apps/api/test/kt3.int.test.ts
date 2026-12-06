@@ -382,3 +382,30 @@ describe('KT3 — máy offline nửa ngày, 2 chi nhánh, 3 máy bán', () => {
     await check()
   })
 })
+
+describe('CR-060 — hóa đơn offline trả qua tài khoản "chỉ người được chọn"', () => {
+  it('thu ngân không có tên trong tài khoản → hóa đơn vẫn nhận, gắn "cần xem" FUND_NOT_ALLOWED', async () => {
+    const w = (await q(`SELECT id FROM warehouses WHERE branch_id = $1 AND is_default`, [T.ids.b1]))[0].id
+    const p = await product('Hàng CR060 offline', '50000')
+    await receive(A(), w, p, '5', '30000')
+    const bank = ok(
+      await T.api('POST', '/api/v1/cashbook/funds', {
+        ...A(),
+        body: {
+          type: 'BANK',
+          name: `NH CR060 ${randomUUID().slice(0, 4)}`,
+          branchIds: [T.ids.b1],
+          restrictUsers: true,
+          userIds: [T.ids.admin],
+        },
+      }),
+    )
+    const inv = offline(new Date(Date.now() - 60_000), [{ productId: p, qty: '1', price: '50000' }])
+    inv.invoice.payments = [{ method: 'BANK_TRANSFER', amount: '50000', fundId: bank.id } as any]
+    const [res] = await sync(inv)
+    expect(res.status, JSON.stringify(res)).toBe('ACCEPTED')
+    const review = ok(await T.api('GET', '/api/v1/sync/offline-issues?kind=REVIEW', A()), 200).items
+    const r = review.find((i: any) => i.invoiceId === res.invoiceId)
+    expect(r.reasons.join(' ')).toMatch(/không được phân quyền dùng tài khoản/)
+  })
+})
