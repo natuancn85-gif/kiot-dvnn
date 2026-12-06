@@ -32,7 +32,6 @@ import {
   RequirePermission,
   UuidPipe,
   assertOwnBackDoc,
-  seesOtherBackStaff,
 } from '../platform'
 import { BranchTransfersService } from './branch-transfers.service'
 import { CashDocsService } from './cash-docs.service'
@@ -428,6 +427,23 @@ export class CashbookController {
    * Phạm vi sổ quỹ: chi nhánh (1 — `branchId`, hoặc nhiều — `branchIds`, CR-041: xét quyền xem sổ quỹ từng chi nhánh;
    * `all` bỏ qua chi nhánh không có quyền), quỹ dùng ở các chi nhánh đó mà người này được phân quyền, lọc loại quỹ.
    */
+  /** Chi nhánh trong phạm vi mà người xem được phiếu của nhân viên khác; null = mọi chi nhánh (không lọc). */
+  private async ownOnly(
+    a: AuthContext,
+    branchIds: string[],
+  ): Promise<{ userId: string; exceptBranchIds: string[] } | undefined> {
+    if (a.isOwner) return undefined
+    const sees: string[] = []
+    for (const b of branchIds) {
+      const perms =
+        b === a.branchId
+          ? a.permissions
+          : (await this.perms.branchAccess(this.pool, a.userId, b, false)).permissions
+      if (perms.has('inventory.other_staff.view')) sees.push(b)
+    }
+    return sees.length === branchIds.length ? undefined : { userId: a.userId, exceptBranchIds: sees }
+  }
+
   private async scope(a: AuthContext, q: VoucherQuery) {
     const branchIds = await this.branchScope(a, q.branchIds, q.branchId)
     const visible = (await this.funds.list(branchIds, true, a)).filter(
@@ -489,8 +505,9 @@ export class CashbookController {
       q: q.q,
       status: q.status,
       businessResult: q.businessResult === undefined ? undefined : q.businessResult === 'true',
-      // CR-059: không có quyền xem giao dịch của nhân viên khác → sổ quỹ chỉ hiện phiếu mình lập.
-      createdBy: seesOtherBackStaff(a) ? q.createdBy : a.userId,
+      createdBy: q.createdBy,
+      // CR-059 / CR-061: không có quyền xem phiếu của nhân viên khác → chỉ phiếu mình lập; quyền xét ở TỪNG chi nhánh của sổ quỹ.
+      ownOnly: await this.ownOnly(a, s.branchIds),
       partnerType: q.partnerType,
       cursor: q.cursor,
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,

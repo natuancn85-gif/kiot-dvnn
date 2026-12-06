@@ -195,6 +195,7 @@ Khối DM · `name text NN UNIQUE`.
 | `weight` | qty | NULL | | gram |
 | `allows_sale` | boolean | NN | true | bán trực tiếp |
 | `is_reward_point` | boolean | NN | true | (GĐ2) |
+| `allow_fraction_qty` | boolean | NN | false | CR-063: được bán số lượng lẻ (hàng cân / đo); đơn vị kg, lít, mét… bật sẵn |
 | `is_lot_tracked`, `lot_required` | boolean | NN | false | QĐ-10, QĐ-16 |
 | `is_serial_tracked`, `serial_required` | boolean | NN | false | |
 | `is_manufactured` | boolean | NN | false | (GĐ2) |

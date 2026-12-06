@@ -29,6 +29,7 @@ import {
   useToast,
 } from '@kiot/ui'
 import { api } from './api'
+import { flushPosEvents, posEvent } from './pos-events'
 import {
   type CartView,
   type PaymentInput,
@@ -331,6 +332,10 @@ export function Sell({
 
   // ───────────── Hóa đơn dở (tab) ─────────────
   const draft = drafts.find((d) => d.id === active)
+  // CR-063: có mạng lại → gửi các việc in tạm tính còn chờ.
+  useEffect(() => {
+    if (online) void flushPosEvents()
+  }, [online])
   const save = useCallback((d: DraftInvoice) => {
     const next = { ...d, updatedAt: new Date().toISOString() }
     setDrafts((x) => x.map((y) => (y.id === d.id ? next : y)))
@@ -630,8 +635,33 @@ export function Sell({
   }
   const setLine = (lineId: string, p: Partial<DraftLine>) =>
     draft && save({ ...draft, lines: draft.lines.map((l) => (l.lineId === lineId ? { ...l, ...p } : l)) })
-  const removeLine = (lineId: string) =>
-    draft && save({ ...draft, lines: draft.lines.filter((l) => l.lineId !== lineId) })
+  const removeLine = (lineId: string) => {
+    if (!draft) return
+    const lines = draft.lines.filter((l) => l.lineId !== lineId)
+    // CR-063: đã in tạm tính rồi xóa hết hàng trong giỏ = bỏ giỏ hàng.
+    if (!lines.length && draft.provisional) {
+      posEvent({ kind: 'CART_DISCARDED', total: draft.provisional.total, lines: draft.provisional.lines })
+      save({ ...draft, lines, provisional: undefined })
+    } else save({ ...draft, lines })
+  }
+  /** CR-063: đóng giỏ hàng đã in tạm tính mà không lập hóa đơn → báo Chủ cửa hàng. */
+  const discardTab = async (id: string) => {
+    const d = drafts.find((x) => x.id === id)
+    if (d?.provisional && d.lines.length)
+      posEvent({ kind: 'CART_DISCARDED', total: d.provisional.total, lines: d.provisional.lines })
+    await closeTab(id)
+  }
+  /** CR-063: hóa đơn lập ra thấp hơn phiếu tạm tính đã in. */
+  const paidAfterProvisional = (d: DraftInvoice, code: string, payableNow: string) => {
+    if (d.provisional && toD(payableNow).lt(d.provisional.total))
+      posEvent({
+        kind: 'PAID_LESS',
+        total: d.provisional.total,
+        finalTotal: payableNow,
+        invoiceCode: code,
+        lines: d.provisional.lines,
+      })
+  }
   const focusQty = (lineId: string | undefined) =>
     lineId &&
     setTimeout(() => {
@@ -752,6 +782,7 @@ export function Sell({
       for (const w of r.warnings ?? []) toast.show(w.message)
       setLastInvoice(r.docId)
       lsSet('lastInvoice', r.docId)
+      paidAfterProvisional(draft, r.code, expected ?? view.quote.payable.toString())
       resetPay(draft.id)
       await closeTab(draft.id)
       if (autoPrint) void printInvoice(r.docId).catch(() => toast.error('In lỗi — bấm Ctrl+P để in lại'))
@@ -833,6 +864,16 @@ export function Sell({
   /** In tạm tính (KV-015): cho khách xem trước khi trả tiền — chưa lập hóa đơn. */
   const printProvisional = () => {
     if (!draft || !view || !draft.lines.length) return toast.show('Giỏ hàng trống')
+    const lines = [...view.lines, ...view.gifts].slice(0, 200).map((l) => ({
+      code: l.product?.code ?? '',
+      name: (l.product?.name ?? '').slice(0, 300),
+      qty: l.line.qty || '0',
+    }))
+    const total = view.quote.payable.toString()
+    // Giữ số lớn nhất đã in: in 500 rồi bớt hàng, in lại 300 → vẫn so với 500.
+    if (!draft.provisional || toD(total).gt(draft.provisional.total))
+      save({ ...draft, provisional: { total, lines } })
+    posEvent({ kind: 'PROVISIONAL_PRINT', total, lines })
     void printProvisionalDoc(shop, printInput(draft, view, draft.title)).catch((e) =>
       toast.error(errorText(e)),
     )
@@ -965,6 +1006,7 @@ export function Sell({
       if (over.length) toast.show(`Vượt tồn trên máy (${over.join(', ')}) — vẫn bán, máy chủ sẽ báo quản lý`)
       setLastInvoice(key)
       lsSet('lastInvoice', key)
+      paidAfterProvisional(draft, code, view.quote.payable.toString())
       resetPay(draft.id)
       await closeTab(draft.id)
       void queue.refresh()
@@ -1084,7 +1126,7 @@ export function Sell({
                 onClick={(e) => {
                   e.stopPropagation()
                   if (d.lines.length) setAskClose({ id: d.id, title: d.title, n: d.lines.length })
-                  else void closeTab(d.id)
+                  else void discardTab(d.id)
                 }}
               >
                 ✕
@@ -1967,7 +2009,7 @@ export function Sell({
         onConfirm={async () => {
           const id = askClose?.id
           setAskClose(null)
-          if (id) await closeTab(id)
+          if (id) await discardTab(id)
         }}
       />
       <PickOrderDialog

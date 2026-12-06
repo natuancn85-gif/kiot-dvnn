@@ -60,6 +60,8 @@ export interface DraftInvoice {
   order?: { id: string; code: string; depositLeft: string }
   /** Idempotency-Key của lần Thanh toán đang chờ (gửi lại khi mạng chập chờn → 1 hóa đơn). */
   payKey?: string
+  /** CR-063: giỏ đã in tạm tính (tổng tiền + hàng lúc in) — bỏ giỏ / lập hóa đơn thấp hơn thì báo Chủ cửa hàng. */
+  provisional?: { total: string; lines: { code: string; name: string; qty: string }[] }
   updatedAt: string
 }
 export interface QueuedInvoice {

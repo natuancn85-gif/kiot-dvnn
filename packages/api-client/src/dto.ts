@@ -223,6 +223,7 @@ export interface ProductDto {
   weight: string | null
   allowsSale: boolean
   isRewardPoint: boolean
+  allowFractionQty?: boolean
   isLotTracked: boolean
   lotRequired: boolean
   isSerialTracked: boolean

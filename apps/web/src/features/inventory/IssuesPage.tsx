@@ -453,13 +453,13 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
   const key = useMemo(() => crypto.randomUUID(), [])
   // H11 (KV-059): tồn + giá vốn từng dòng lúc lập phiếu (giá vốn theo quyền), giá trị = giá vốn × SL (chỉ hiển thị).
   const showCost = s.can('cost.view')
-  const [hints, setHints] = useState<Record<string, { onHand: string; unitCost?: string }>>({})
+  const [hints, setHints] = useState<Record<string, { onHand?: string; unitCost?: string }>>({})
   const idsKey = [...new Set(lines.map((l) => l.productId))].sort().join(',')
   useEffect(() => {
     const need = idsKey.split(',').filter((x) => x && !hints[x])
     if (!need.length) return
     void api
-      .get<{ items: { productId: string; onHand: string; unitCost?: string }[] }>(
+      .get<{ items: { productId: string; onHand?: string; unitCost?: string }[] }>(
         '/api/v1/inventory/stock-hints',
         { ids: need.join(',') },
       )
@@ -705,7 +705,9 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
                 )}
               </td>
               <td>{l.unitName}</td>
-              <td className="k-num">{hints[l.productId] ? formatQty(hints[l.productId]!.onHand) : ''}</td>
+              <td className="k-num">
+                {hints[l.productId]?.onHand !== undefined ? formatQty(hints[l.productId]!.onHand) : ''}
+              </td>
               <td className="k-num">
                 <QtyInput
                   aria-label={`SL ${l.code}`}

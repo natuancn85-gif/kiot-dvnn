@@ -297,6 +297,8 @@ export async function seed(databaseUrl: string, log: (m: string) => void = () =>
           admin,
         ],
       )
+      // CR-063: hàng cân (kg) được bán số lượng lẻ.
+      if (unit === 'kg') await q(`UPDATE products SET allow_fraction_qty = true WHERE id = $1`, [id])
       for (const [u, conv, p] of units ?? [])
         await q(
           `INSERT INTO products(id, code, name, full_name, category_id, brand_id, master_unit_id, unit_name, conversion_value, base_price, created_by)

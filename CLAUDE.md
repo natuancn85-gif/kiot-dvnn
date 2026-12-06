@@ -205,6 +205,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
 - CR-060: route mới của nhập hàng / trả hàng nhập trả ra tiền phải qua `hidePurchasePrices` (kể cả kết quả của lệnh sửa); giá giao
   dịch phiếu nhập ở thẻ kho theo `purchasing.price.view`. Hóa đơn offline vượt phân quyền tài khoản quỹ → lý do `FUND_NOT_ALLOWED`.
+- CR-061 (nguyên tắc chủ dự án 06/12): kết quả chỉ trả khi người xem thỏa ĐỦ MỌI điều kiện — quyền của mục, chi nhánh của dữ
+  liệu (xét ở chính chi nhánh đó), "của nhân viên khác", nhóm hàng được xem (`assertProductInScope` / `productsInScope` cho mọi
+  đường trả số liệu của hàng), quyền riêng của từng số liệu (SĐT `maskPartner`, công nợ `hideDebt`, giá vốn, giá nhập, tồn kho).
+  Đường xuất file / đường thứ hai tới cùng dữ liệu phải qua cùng các kiểm đó. Sửa người dùng / vai trò: không đụng được tài khoản
+  nhiều quyền hơn HOẶC ít bị giới hạn hơn mình (`assertNotLessRestricted`); quyền thêm lẫn bỏ khỏi vai trò đều phải là quyền mình có.
+- CR-062 (bán hàng): mức giảm giá "được giữ" từ chứng từ khác (phiếu đặt…) phải chia theo phần giao lần này, không dùng lại
+  nguyên mức cho từng hóa đơn. Hóa đơn offline: mã khuyến mại máy khai phải khớp `InvoicesService.promotionAllowance` (lệch →
+  `PROMOTION_NOT_MATCHED`); thu ngân ghi trên hóa đơn khác người gửi → quyền xét ở cả hai người.
+- CR-063 (chủ dự án 06/12): số lượng lẻ chỉ bán / trả cho hàng có `products.allow_fraction_qty` (hàng mới đơn vị cân / đo bật sẵn;
+  máy bán `allowFraction`; offline → `FRACTION_QTY`). Trả hàng giữ quà tặng → `giftCut` trừ tiền quà. Máy bán báo in tạm tính /
+  bỏ giỏ / lập thấp hơn qua `POST /sales/pos-events` (`pos-events.ts`, giữ hàng đợi khi mất mạng). Cảnh báo mới cho Chủ cửa hàng:
+  thêm `OwnerAlertKind` + câu ở `notification-text.ts` và `apps/pos/src/OwnerAlerts.tsx`.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

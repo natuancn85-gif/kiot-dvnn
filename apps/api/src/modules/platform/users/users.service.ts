@@ -162,7 +162,52 @@ export class UsersService {
             { missing: extra.slice(0, 20) },
           )
       }
+    if (userId !== a.userId) await this.assertNotLessRestricted(tx, a, userId)
     return t
+  }
+
+  private async ownWindows(db: DbClient, userId: string) {
+    const r = await db.query<{ weekday: number; s: string; e: string }>(
+      `SELECT weekday, to_char(start_time, 'HH24:MI') AS s, to_char(end_time, 'HH24:MI') AS e
+       FROM user_access_windows WHERE user_id = $1`,
+      [userId],
+    )
+    return r.rows
+  }
+
+  /** Khung giờ `w` nằm trọn trong 1 khung giờ của `mine`. */
+  private static within(
+    w: { weekday: number; s: string; e: string },
+    mine: { weekday: number; s: string; e: string }[],
+  ): boolean {
+    return mine.some((m) => m.weekday === w.weekday && m.s <= w.s && w.e <= m.e)
+  }
+
+  /**
+   * CR-061: "cao hơn mình" xét cả GIỚI HẠN — người đang bị giới hạn nhóm hàng / khung giờ truy cập không sửa (đặt lại mật khẩu,
+   * đổi quyền…) được tài khoản ít bị giới hạn hơn mình (nếu không: đổi mật khẩu của người đó rồi đăng nhập để thoát giới hạn).
+   */
+  private async assertNotLessRestricted(tx: DbClient, a: AuthContext, userId: string): Promise<void> {
+    const deny = (what: string) =>
+      new DomainError(
+        'PERMISSION_DENIED',
+        `Tài khoản này ít bị giới hạn hơn bạn (${what}) — chỉ Chủ cửa hàng hoặc người không bị giới hạn mới sửa được`,
+      )
+    const groups = await this.ownGroupTree(tx, a.userId)
+    if (groups.length) {
+      const theirs = await tx.query<{ category_id: string }>(
+        `SELECT category_id FROM user_product_group_scopes WHERE user_id = $1`,
+        [userId],
+      )
+      if (!theirs.rows.length || theirs.rows.some((x) => !groups.includes(x.category_id)))
+        throw deny('nhóm hàng được xem')
+    }
+    const windows = await this.ownWindows(tx, a.userId)
+    if (windows.length) {
+      const theirs = await this.ownWindows(tx, userId)
+      if (!theirs.length || theirs.some((w) => !UsersService.within(w, windows)))
+        throw deny('khung giờ truy cập')
+    }
   }
 
   async list(
@@ -253,6 +298,13 @@ export class UsersService {
     await tx.query(
       `INSERT INTO user_product_group_scopes(user_id, category_id)
        SELECT $1, category_id FROM user_product_group_scopes WHERE user_id = $2 AND NOT $3::bool`,
+      [id, a.userId, a.isOwner],
+    )
+    // CR-061: tương tự với khung giờ truy cập của người tạo.
+    await tx.query(
+      `INSERT INTO user_access_windows(id, user_id, weekday, start_time, end_time)
+       SELECT gen_random_uuid(), $1, weekday, start_time, end_time FROM user_access_windows
+       WHERE user_id = $2 AND NOT $3::bool`,
       [id, a.userId, a.isOwner],
     )
     await this.audit.write(tx, a, {
@@ -430,6 +482,23 @@ export class UsersService {
   ): Promise<void> {
     await this.assertCanEdit(tx, a, id, 'platform.user.permission')
     const before = (await this.get(id)).accessWindows
+    // CR-061: người đang có khung giờ truy cập chỉ đặt được khung giờ nằm trong khung giờ của mình, không bỏ trống.
+    const mine = a.isOwner ? [] : await this.ownWindows(tx, a.userId)
+    if (
+      mine.length &&
+      (!windows.length ||
+        windows.some(
+          (w) =>
+            !UsersService.within(
+              { weekday: w.weekday, s: w.startTime.slice(0, 5), e: w.endTime.slice(0, 5) },
+              mine,
+            ),
+        ))
+    )
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Bạn đang bị giới hạn khung giờ truy cập — chỉ đặt được khung giờ nằm trong khung giờ của mình',
+      )
     await tx.query(`DELETE FROM user_access_windows WHERE user_id = $1`, [id])
     for (const w of windows)
       await tx.query(
@@ -529,7 +598,9 @@ export class UsersService {
         overrides: x.overrides,
       })),
     })
-    for (const w of src.accessWindows)
+    // Người tạo có khung giờ truy cập: `create` đã gán khung giờ của người tạo — không chép khung giờ (rộng hơn) của mẫu.
+    const limited = !a.isOwner && (await this.ownWindows(tx, a.userId)).length > 0
+    for (const w of limited ? [] : src.accessWindows)
       await tx.query(
         `INSERT INTO user_access_windows(id, user_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4,$5)`,
         [newId(), id, w.weekday, w.startTime, w.endTime],
@@ -540,10 +611,21 @@ export class UsersService {
         `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
         [id, src.productGroupIds],
       )
-    if (src.customerStaffIds.length)
+    // Người tạo đang bị giới hạn "khách của nhân viên nào": tài khoản mới mang giới hạn của người tạo, không chép của mẫu.
+    const mine = a.isOwner
+      ? []
+      : (
+          await tx.query<{ t: string }>(
+            `SELECT target_user_id AS t FROM user_customer_staff_scopes WHERE user_id = $1`,
+            [a.userId],
+          )
+        ).rows.map((x) => x.t)
+    const staff = mine.length ? [a.userId, ...mine] : src.customerStaffIds
+    if (staff.length)
       await tx.query(
-        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
-        [id, src.customerStaffIds],
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id)
+         SELECT $1, x FROM unnest($2::uuid[]) x WHERE x <> $1 ON CONFLICT DO NOTHING`,
+        [id, staff],
       )
     return id
   }

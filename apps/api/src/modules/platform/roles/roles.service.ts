@@ -71,7 +71,7 @@ export class RolesService {
     if (extra.length)
       throw new DomainError(
         'PERMISSION_DENIED',
-        'Không đưa vào vai trò quyền mà chính bạn không có — nhờ Chủ cửa hàng',
+        'Không thêm vào / bỏ khỏi vai trò quyền mà chính bạn không có — nhờ Chủ cửa hàng',
         { keys: extra },
       )
   }
@@ -143,7 +143,13 @@ export class RolesService {
       tx,
       a,
       id,
-      (b.permissions ?? []).filter((k) => !before.permissions.includes(k)),
+      // CR-061: cả quyền THÊM lẫn quyền BỎ đều phải là quyền mình đang có (không hạ quyền của người cao hơn mình).
+      b.permissions
+        ? [
+            ...b.permissions.filter((k) => !before.permissions.includes(k)),
+            ...before.permissions.filter((k) => !b.permissions!.includes(k)),
+          ]
+        : [],
     )
     if (b.name !== undefined)
       await tx.query(`UPDATE roles SET name = $2, updated_by = $3, updated_at = now() WHERE id = $1`, [

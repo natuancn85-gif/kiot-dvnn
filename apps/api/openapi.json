@@ -9722,6 +9722,45 @@
         ]
       }
     },
+    "/api/v1/sales/pos-events": {
+      "post": {
+        "operationId": "SalesController_posEvent",
+        "parameters": [
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosEventBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales/invoices/quote": {
       "post": {
         "operationId": "SalesController_quote",
@@ -17931,6 +17970,10 @@
           "isRewardPoint": {
             "type": "boolean"
           },
+          "allowFractionQty": {
+            "type": "boolean",
+            "description": "CR-063: cho bán số lượng lẻ (hàng cân / đo) — mặc định tắt"
+          },
           "isLotTracked": {
             "type": "boolean"
           },
@@ -19082,7 +19125,7 @@
           },
           "onHand": {
             "type": "string",
-            "description": "Tồn ở chi nhánh, theo đơn vị của hàng"
+            "description": "Tồn ở chi nhánh, theo đơn vị của hàng — chỉ có khi có quyền \"Tồn kho\""
           },
           "lastPrice": {
             "type": "string",
@@ -19092,7 +19135,6 @@
         },
         "required": [
           "productId",
-          "onHand",
           "lastPrice"
         ]
       },
@@ -19547,6 +19589,65 @@
           "name",
           "kind",
           "rules"
+        ]
+      },
+      "PosEventLine": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "qty"
+        ]
+      },
+      "PosEventBody": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "id sự kiện do máy sinh (gửi lại không báo trùng)"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PROVISIONAL_PRINT",
+              "CART_DISCARDED",
+              "PAID_LESS"
+            ]
+          },
+          "total": {
+            "type": "string",
+            "description": "Tổng tiền trên phiếu tạm tính"
+          },
+          "finalTotal": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoiceCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosEventLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "total"
         ]
       },
       "SaleLineDto": {

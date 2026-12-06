@@ -161,8 +161,9 @@ export class PriceBooksController {
 
   @Get('price-books/compare')
   @RequirePermission('catalog.price_book.view')
-  compare(@Query() q: CompareQuery) {
+  compare(@CurrentAuth() a: AuthContext, @Query() q: CompareQuery) {
     return this.books.compare(
+      a,
       q.ids
         .split(',')
         .map((x) => x.trim())

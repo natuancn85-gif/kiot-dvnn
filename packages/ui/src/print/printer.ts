@@ -16,10 +16,15 @@ export function printHtml(html: string): void {
   doc.write(html)
   doc.close()
   setTimeout(() => {
+    // Khung in lấy tiêu điểm để mở hộp in; in xong phải trả lại ô đang gõ, nếu không phím tắt bấm ngay sau đó
+    // (vd. F9 sau "In tạm tính") rơi vào khung in và bị mất.
+    const back = document.activeElement as HTMLElement | null
     try {
       f.contentWindow?.focus()
       f.contentWindow?.print()
     } finally {
+      window.focus()
+      if (back && back !== document.body && back.isConnected) back.focus({ preventScroll: true })
       setTimeout(() => f.remove(), 1000)
     }
   }, 50)

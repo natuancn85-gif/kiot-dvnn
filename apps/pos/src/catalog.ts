@@ -44,6 +44,8 @@ export interface PosProduct {
   imageUrl: string | null
   /** Đang kinh doanh ở chi nhánh + cho bán trực tiếp. */
   sellable: boolean
+  /** CR-063: được bán số lượng lẻ (hàng cân / đo). */
+  allowFraction: boolean
   /** CR-035: hàng theo dõi Serial/IMEI (chỉ có tác dụng khi chi nhánh bật `serial_tracking_enabled`). */
   serialTracked: boolean
   serialRequired: boolean
@@ -196,6 +198,7 @@ export class Catalog {
         barcodes: codes,
         imageUrl: strOrNull(p.image_url),
         sellable: active && p.allows_sale === true,
+        allowFraction: p.allow_fraction_qty === true,
         serialTracked: p.is_serial_tracked === true,
         serialRequired: p.serial_required === true,
         search: fold(`${str(p.code)} ${str(p.full_name) || str(p.name)} ${codes.join(' ')}`),

@@ -648,6 +648,8 @@ export const CashQuery = {
       status?: 'COMPLETED' | 'CANCELLED'
       businessResult?: boolean
       createdBy?: string | string[]
+      /** CR-061: chỉ phiếu do `userId` lập, trừ các chi nhánh `exceptBranchIds` (ở đó được xem phiếu của người khác). */
+      ownOnly?: { userId: string; exceptBranchIds: string[] }
       partnerType?: string | string[]
       cursor?: string
       limit?: number
@@ -666,6 +668,7 @@ export const CashQuery = {
          AND ($11::bool IS NULL OR v.business_result = $11)
          AND ($12::uuid[] IS NULL OR v.created_by = ANY($12))
          AND ($13::text[] IS NULL OR ('OTHER' = ANY($13) AND v.partner_type IS NULL) OR v.partner_type = ANY($13))
+         AND ($14::uuid IS NULL OR v.created_by = $14 OR v.branch_id = ANY($15::uuid[]))
        ORDER BY v.seq DESC LIMIT $9`,
       [
         q.fundIds,
@@ -681,6 +684,8 @@ export const CashQuery = {
         q.businessResult ?? null,
         asList(q.createdBy),
         asList(q.partnerType),
+        q.ownOnly?.userId ?? null,
+        q.ownOnly?.exceptBranchIds ?? [],
       ],
     )
     const rows = r.rows.slice(0, limit)

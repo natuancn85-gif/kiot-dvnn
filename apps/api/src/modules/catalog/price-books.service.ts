@@ -19,6 +19,7 @@ import {
 } from '../platform'
 import { assertGeneralPriceScope } from './general-price-scope'
 import { PriceBookUpdater } from './price-updater'
+import { allowedCategoryIds } from './product-group-scope'
 import { type BaseSource, type FormulaType, type Rounding, applyFormula, computeLevels } from './pricing'
 import { productMatchSql } from './search-sql'
 
@@ -334,6 +335,7 @@ export class PriceBooksService {
     const limit = pageLimit(q.limit)
     const cur = decodeCursor<{ code: string }>(q.cursor)
     const general = id === GENERAL_PRICE_BOOK
+    const allowed = await allowedCategoryIds(this.pool, a) // CR-061: nhóm hàng được xem
     const r = await this.pool.query(
       `SELECT p.id, p.code, p.full_name, p.unit_name, p.base_price::text AS gp, COALESCE(p.master_unit_id, p.id) AS base_id,
          p.conversion_value::text AS conv, ${general ? 'p.base_price::text' : 'i.price::text'} AS price
@@ -343,6 +345,8 @@ export class PriceBooksService {
          AND ($3::uuid IS NULL OR p.category_id IN (WITH RECURSIVE t AS (SELECT id FROM categories WHERE id = $3
                UNION ALL SELECT c.id FROM categories c JOIN t ON c.parent_id = t.id) SELECT id FROM t))
          AND ($4::text IS NULL OR p.code > $4)
+         AND ($6::uuid[] IS NULL OR COALESCE(p.category_id,
+               (SELECT m.category_id FROM products m WHERE m.id = p.master_unit_id)) = ANY($6))
          ${general || !q.onlyInBook ? '' : 'AND i.product_id IS NOT NULL'}
        ORDER BY p.code LIMIT $5`,
       [
@@ -351,6 +355,7 @@ export class PriceBooksService {
         q.categoryId ?? null,
         cur?.code ?? null,
         q.belowCost ? 1000 : limit + 1,
+        allowed,
       ],
     )
     let rows = r.rows.map((x) => ({
@@ -580,7 +585,7 @@ export class PriceBooksService {
   }
 
   /** Xem song song tối đa 5 bảng (có thể gồm 'GENERAL'). */
-  async compare(ids: string[], q: { q?: string; cursor?: string; limit?: string }) {
+  async compare(a: AuthContext, ids: string[], q: { q?: string; cursor?: string; limit?: string }) {
     if (!ids.length || ids.length > 5) throw new DomainError('VALIDATION_FAILED', 'Chọn từ 1 đến 5 bảng giá')
     const limit = pageLimit(q.limit)
     const cur = decodeCursor<{ code: string }>(q.cursor)
@@ -592,8 +597,10 @@ export class PriceBooksService {
        FROM products p WHERE p.deleted_at IS NULL AND p.type <> 'COMBO'
          AND ($2::text IS NULL OR ${productMatchSql('p', '$2')})
          AND ($3::text IS NULL OR p.code > $3)
+         AND ($5::uuid[] IS NULL OR COALESCE(p.category_id,
+               (SELECT m.category_id FROM products m WHERE m.id = p.master_unit_id)) = ANY($5))
        ORDER BY p.code LIMIT $4`,
-      [books, q.q?.trim() || null, cur?.code ?? null, limit + 1],
+      [books, q.q?.trim() || null, cur?.code ?? null, limit + 1, await allowedCategoryIds(this.pool, a)],
     )
     const more = r.rows.length > limit
     const page = r.rows.slice(0, limit)

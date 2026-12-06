@@ -422,4 +422,91 @@ describe('CR-054 — chặn lỗ hổng gian lận', () => {
     expect(a3.map((x) => x.user_id).sort()).toEqual([T.ids.admin, T.ids.manager].sort())
     expect(a3[0].data.summary).toContain('lệch giảm')
   })
+  it('[9] CR-062: hóa đơn offline gắn mã khuyến mại cho phần giảm giá tay → "cần xem" + báo ngay chủ', async () => {
+    const promo = await T.api('POST', '/api/v1/promotions', {
+      ...A,
+      body: {
+        name: `KM RS ${randomUUID().slice(0, 6)}`,
+        kind: 'PRODUCT_DISCOUNT',
+        branchIds: null,
+        rules: { items: [{ productId, discountRatio: '10' }] },
+      },
+    })
+    expect(promo.status, JSON.stringify(promo.body)).toBe(201)
+    const s = await posSession()
+    const send = sender(s.accessToken)
+    const withPromo = (seq: number, ratio: string) => {
+      const it = offlineItem(s.device.code, seq, '11000', '11000')
+      const line = { ...it.invoice.lines[0]!, lineDiscountRatio: ratio, promotionId: promo.body.id }
+      const r = computeInvoice({
+        lines: [{ qty: '10', unitPrice: '11000', lineDiscountRatio: ratio, vatRate: '0' }],
+        taxMode: 'NONE',
+        cashRounding: 'NONE',
+      })
+      return {
+        ...it,
+        invoice: {
+          ...it.invoice,
+          lines: [line],
+          payments: [{ method: 'CASH', amount: r.payable.toString() }],
+          computed: {
+            payable: r.payable.toString(),
+            total: r.total.toString(),
+            preTaxTotal: r.preTaxTotal.toString(),
+            vatTotal: r.vatTotal.toString(),
+          },
+        },
+      }
+    }
+    // Đúng mức chương trình (10%) → không bị gắn cờ.
+    const fair = (await send(withPromo(1, '10'))).body[0]
+    expect(fair.status, JSON.stringify(fair)).toBe('ACCEPTED')
+    expect(codes(fair)).not.toContain('PROMOTION_NOT_MATCHED')
+    expect(codes(fair)).not.toContain('DISCOUNT_OVER_LIMIT')
+    // Gắn mã khuyến mại nhưng giảm 50% → báo ngay.
+    const forged = (await send(withPromo(2, '50'))).body[0]
+    expect(forged.status, JSON.stringify(forged)).toBe('ACCEPTED')
+    expect(codes(forged)).toContain('PROMOTION_NOT_MATCHED')
+    const n = await q(
+      `SELECT 1 FROM notifications WHERE template = 'offline.risky' AND user_id = $1 AND data->>'code' = $2`,
+      [T.ids.admin, forged.code],
+    )
+    expect(n.length).toBe(1)
+    await T.api('DELETE', `/api/v1/promotions/${promo.body.id}`, A)
+    await q(`UPDATE promotions SET status = 'INACTIVE' WHERE id = $1`, [promo.body.id]).catch(() => undefined)
+  })
+
+  it('[10] CR-062: giảm giá chốt trên phiếu đặt chỉ giữ theo phần giao — giao lẻ 1 cái không được giảm cả mức của phiếu', async () => {
+    const p = (
+      await T.api('POST', '/api/v1/catalog/products', {
+        ...A,
+        body: { name: 'Hàng đặt RS', categoryId: catId, unitName: 'Cái', basePrice: '10000' },
+      })
+    ).body.id
+    const pn = await cmd(admin, '/api/v1/purchasing/purchase-receipts', {
+      action: 'complete',
+      warehouseId: w1,
+      lines: [{ productId: p, qty: '20', unitPrice: '5000' }],
+    })
+    expect(pn.status, JSON.stringify(pn.body)).toBe(201)
+    // Chủ lập phiếu đặt 10 cái, giảm dòng 30% (30.000đ cho cả 10 cái).
+    const order = await cmd(admin, '/api/v1/sales/orders', {
+      lines: [{ productId: p, qty: '10', lineDiscountRatio: '30' }],
+    })
+    expect(order.status, JSON.stringify(order.body)).toBe(201)
+    // Thu ngân (không có quyền giảm giá quá 10%) giao 1 cái, giảm 10.000đ (100%) "theo phiếu đặt" → chặn.
+    const all = await cmd(cashier, '/api/v1/sales/invoices', {
+      orderId: order.body.docId,
+      lines: [{ productId: p, qty: '1', lineDiscount: '10000' }],
+      payments: [{ method: 'CASH', amount: '0' }],
+    })
+    expect(all.status, JSON.stringify(all.body)).toBe(403)
+    // Giao 1 cái giảm đúng phần của nó (3.000đ) → được.
+    const fair = await cmd(cashier, '/api/v1/sales/invoices', {
+      orderId: order.body.docId,
+      lines: [{ productId: p, qty: '1', lineDiscount: '3000' }],
+      payments: [{ method: 'CASH', amount: '7000' }],
+    })
+    expect(fair.status, JSON.stringify(fair.body)).toBe(201)
+  })
 })

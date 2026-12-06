@@ -125,6 +125,10 @@ class ProductDtoIn {
     string | null
   @ApiPropertyOptional() @IsOptional() @IsBoolean() allowsSale?: boolean
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isRewardPoint?: boolean
+  @ApiPropertyOptional({ description: 'CR-063: cho bán số lượng lẻ (hàng cân / đo) — mặc định tắt' })
+  @IsOptional()
+  @IsBoolean()
+  allowFractionQty?: boolean
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isLotTracked?: boolean
   @ApiPropertyOptional() @IsOptional() @IsBoolean() lotRequired?: boolean
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isSerialTracked?: boolean

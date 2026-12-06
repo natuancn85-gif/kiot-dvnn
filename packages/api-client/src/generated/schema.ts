@@ -2452,6 +2452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales/pos-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesController_posEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales/invoices/quote": {
         parameters: {
             query?: never;
@@ -4585,6 +4601,8 @@ export interface components {
             weight?: string | null;
             allowsSale?: boolean;
             isRewardPoint?: boolean;
+            /** @description CR-063: cho bán số lượng lẻ (hàng cân / đo) — mặc định tắt */
+            allowFractionQty?: boolean;
             isLotTracked?: boolean;
             lotRequired?: boolean;
             isSerialTracked?: boolean;
@@ -4900,8 +4918,8 @@ export interface components {
         };
         ProductHintDto: {
             productId: string;
-            /** @description Tồn ở chi nhánh, theo đơn vị của hàng */
-            onHand: string;
+            /** @description Tồn ở chi nhánh, theo đơn vị của hàng — chỉ có khi có quyền "Tồn kho" */
+            onHand?: string;
             /** @description Đơn giá nhập gần nhất ở chi nhánh */
             lastPrice: string | null;
         };
@@ -5032,6 +5050,22 @@ export interface components {
             /** @description Quy tắc theo loại: tiers / items / buyGet */
             rules: Record<string, never>;
             note?: string | null;
+        };
+        PosEventLine: {
+            code: string;
+            name: string;
+            qty: string;
+        };
+        PosEventBody: {
+            /** @description id sự kiện do máy sinh (gửi lại không báo trùng) */
+            id: string;
+            /** @enum {string} */
+            kind: "PROVISIONAL_PRINT" | "CART_DISCARDED" | "PAID_LESS";
+            /** @description Tổng tiền trên phiếu tạm tính */
+            total: string;
+            finalTotal?: string | null;
+            invoiceCode?: string | null;
+            lines?: components["schemas"]["PosEventLine"][];
         };
         SaleLineDto: {
             productId: string;
@@ -10716,6 +10750,30 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SalesController_posEvent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosEventBody"];
+            };
+        };
+        responses: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

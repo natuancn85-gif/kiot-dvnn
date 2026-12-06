@@ -70,7 +70,13 @@ export class OfflineInvoiceBuilder {
     if (!u.rows[0]) throw new DomainError('VALIDATION_FAILED', 'Thu ngân trên hóa đơn không tồn tại')
     const acc = await this.perms.branchAccess(this.pool, o.cashierId, branchId, u.rows[0].is_owner)
     if (!acc.member) flag('CASHIER_NOT_MEMBER', 'Thu ngân không thuộc chi nhánh này')
-    const can = (p: string) => acc.permissions.has(p)
+    // CR-062: hóa đơn ghi tên thu ngân KHÁC người đang gửi (máy cho phép khi người đó từng đăng nhập máy này) → quyền sửa giá /
+    // giảm giá / bán nợ phải có ở CẢ HAI người. Trước đây thu ngân ghi tên quản lý vào hóa đơn offline là mượn được quyền.
+    const sender =
+      a.userId === o.cashierId
+        ? null
+        : await this.perms.branchAccess(this.pool, a.userId, branchId, a.isOwner === true)
+    const can = (p: string) => acc.permissions.has(p) && (!sender || sender.permissions.has(p))
 
     const warehouseId = await this.invoices.defaultWarehouse(branchId, b.warehouseId)
     let customer: Awaited<ReturnType<typeof CustomerQuery.getForSale>> | null = null
@@ -182,6 +188,8 @@ export class OfflineInvoiceBuilder {
       const tag = `Dòng ${i + 1} (${p.code})`
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
         flag('PRODUCT_INACTIVE', `${tag}: hàng đã ngừng bán ở chi nhánh`)
+      if (!x.q.isInteger() && !p.allowFractionQty)
+        flag('FRACTION_QTY', `${tag}: bán số lượng lẻ ${x.q.toString()} cho hàng không được bán lẻ số lượng`)
       const curBase = bookPrices.get(p.id) ?? p.basePrice
       if (!toD(curBase).eq(x.base)) {
         if (everPrice(p.id, x.base))
@@ -219,6 +227,39 @@ export class OfflineInvoiceBuilder {
       )
       if (manual.div(r.totalGoods).times(100).gt(maxRatio))
         flag('DISCOUNT_OVER_LIMIT', noDiscount('Tổng giảm giá (dòng + hóa đơn)'))
+    }
+
+    // CR-062: mã khuyến mại máy khai phải đúng mức chương trình của hệ thống lúc bán — khai mã khuyến mại (kể cả đã hết hạn)
+    // cho phần giảm giá tay / hàng "tặng" tự cho là lọt mọi kiểm giảm giá ở trên.
+    if (!can('sales.discount.limit')) {
+      const gift = (i: number) =>
+        nn(lines[i]!.l.lineDiscountRatio) !== null && toD(lines[i]!.l.lineDiscountRatio!).eq(100)
+      let claimed = isPromo(b.promotionId) ? toD(r.docDiscount) : toD(0)
+      const claimedGifts = new Map<string, ReturnType<typeof toD>>()
+      for (const [i, x] of lines.entries()) {
+        if (!isPromo(x.l.promotionId)) continue
+        if (gift(i)) claimedGifts.set(x.l.productId, (claimedGifts.get(x.l.productId) ?? toD(0)).plus(x.q))
+        else claimed = claimed.plus(r.lines[i]!.lineDiscount)
+      }
+      if (claimed.gt(0) || claimedGifts.size) {
+        const sold = new Date(o.offline.deviceSoldAt)
+        const real = await this.invoices.promotionAllowance(
+          branchId,
+          { ...b, lines: b.lines, surcharges: b.surcharges } as InvoiceInput,
+          Number.isNaN(sold.getTime()) ? new Date() : sold,
+        )
+        if (claimed.gt(real.amount))
+          flag(
+            'PROMOTION_NOT_MATCHED',
+            `Máy khai giảm ${claimed.toString()} đ theo khuyến mại, chương trình của hệ thống lúc bán chỉ giảm ${real.amount.toString()} đ`,
+          )
+        for (const [pid, q] of claimedGifts)
+          if (q.gt(real.gifts.get(pid) ?? 0))
+            flag(
+              'PROMOTION_NOT_MATCHED',
+              `Máy khai tặng ${q.toString()} ${products.get(pid)?.code ?? ''} theo khuyến mại, chương trình của hệ thống lúc bán chỉ tặng ${(real.gifts.get(pid) ?? toD(0)).toString()}`,
+            )
+      }
     }
 
     // Thu khác: loại phải còn (để ghi hoàn được hay không); số tiền giữ của máy.
@@ -340,6 +381,21 @@ export class OfflineInvoiceBuilder {
       soldBy = o.cashierId
     }
 
+    if (
+      sender &&
+      review.some((x) =>
+        [
+          'PRICE_EDIT_NO_PERMISSION',
+          'DISCOUNT_OVER_LIMIT',
+          'DEBT_NO_PERMISSION',
+          'PROMOTION_NOT_MATCHED',
+        ].includes(x.code),
+      )
+    )
+      flag(
+        'SENT_BY_OTHER',
+        'Hóa đơn ghi tên thu ngân khác với người gửi lên — quyền sửa giá / giảm giá / bán nợ xét theo cả hai người',
+      )
     const doc: SaleDoc = {
       id: key,
       branchId,

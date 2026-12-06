@@ -15,3 +15,4 @@ export {
 } from './pricing'
 export { serialsForLines, type SerialLineIn } from './serial-rules'
 export { productMatchSql, productRankSql } from './search-sql'
+export { assertProductInScope, productsInScope } from './product-group-scope'
