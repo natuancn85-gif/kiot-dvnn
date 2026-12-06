@@ -210,6 +210,9 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   đường trả số liệu của hàng), quyền riêng của từng số liệu (SĐT `maskPartner`, công nợ `hideDebt`, giá vốn, giá nhập, tồn kho).
   Đường xuất file / đường thứ hai tới cùng dữ liệu phải qua cùng các kiểm đó. Sửa người dùng / vai trò: không đụng được tài khoản
   nhiều quyền hơn HOẶC ít bị giới hạn hơn mình (`assertNotLessRestricted`); quyền thêm lẫn bỏ khỏi vai trò đều phải là quyền mình có.
+- CR-062 (bán hàng): mức giảm giá "được giữ" từ chứng từ khác (phiếu đặt…) phải chia theo phần giao lần này, không dùng lại
+  nguyên mức cho từng hóa đơn. Hóa đơn offline: mã khuyến mại máy khai phải khớp `InvoicesService.promotionAllowance` (lệch →
+  `PROMOTION_NOT_MATCHED`); thu ngân ghi trên hóa đơn khác người gửi → quyền xét ở cả hai người.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
