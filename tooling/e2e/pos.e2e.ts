@@ -81,10 +81,15 @@ test.beforeAll(async () => {
   await call('PUT', '/api/v1/platform/settings', [
     { scope: 'SYSTEM', key: 'vat_enabled', value: true },
     { scope: 'SYSTEM', key: 'vat_default_rate', value: 8 },
+    // CR-057: thu ngân không có quyền "Giảm giá hóa đơn" → cho giảm tay tới 100% để thử ô giảm giá trên máy bán.
+    { scope: 'SYSTEM', key: 'max_discount_ratio', value: 100 },
   ])
 })
 test.afterAll(async () => {
-  await call('PUT', '/api/v1/platform/settings', [{ scope: 'SYSTEM', key: 'vat_enabled', value: false }])
+  await call('PUT', '/api/v1/platform/settings', [
+    { scope: 'SYSTEM', key: 'vat_enabled', value: false },
+    { scope: 'SYSTEM', key: 'max_discount_ratio', value: 0 },
+  ])
   await ctx.dispose()
 })
 
