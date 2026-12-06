@@ -481,6 +481,16 @@ export class InvoicesService implements OnModuleInit {
         !orderDisc?.doc.gte(r.docDiscount)
       )
         throw new DomainError('PERMISSION_DENIED', over('Giảm giá hóa đơn'))
+      // CR-054 (chạy thử 05/12/2026): giảm dòng 10% rồi giảm hóa đơn 10% nữa = 19% → tính gộp phần giảm tay. Giảm giá đã chốt
+      // trên phiếu đặt (orderDisc) đã xét ở 2 kiểm trên, không tính gộp.
+      if (!b.promotionId && !orderDisc) {
+        const manual = r.lines.reduce(
+          (t, x, i) => (lines[i]!.l.promotionId ? t : t.plus(x.lineDiscount)),
+          toD(r.docDiscount),
+        )
+        if (r.totalGoods.gt(0) && manual.div(r.totalGoods).times(100).gt(maxRatio))
+          throw new DomainError('PERMISSION_DENIED', over('Tổng giảm giá (dòng + hóa đơn)'))
+      }
     }
     const quote: QuoteResult = {
       taxMode,
@@ -712,6 +722,12 @@ export class InvoicesService implements OnModuleInit {
     }
     // Hạn mức nợ (06): chỉ khi hóa đơn làm khách nợ thêm; không áp cho hóa đơn offline (S19).
     const warn: { code: string; message: string }[] = [...quote.warnings]
+    // CR-054 (rà gian lận): bán nợ cần quyền riêng — trước đây thu ngân tự tạo khách rồi bán nợ không giới hạn.
+    if (customer && debt.gt(0) && !a.isOwner && !a.permissions.has('sales.invoice.debt'))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        `Bạn không có quyền bán nợ — khách còn thiếu ${debt.toString()}đ, thu đủ tiền hoặc nhờ quản lý`,
+      )
     if (customer && debt.gt(0)) {
       const block = (await this.settings.get<string>('debt_limit_mode')) === 'BLOCK'
       // CR-058 (S8): chế độ chặn → bộ ghi sổ kiểm lại hạn mức sau khi khóa số dư khách.

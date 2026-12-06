@@ -533,7 +533,10 @@ export class PostingEngine {
     snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, saved.branchId)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
-    await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)
+    await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime, {
+      action: 'CANCEL',
+      reason: meta.reason,
+    })
     // Phiếu đảo thuộc ca đang mở của NGƯỜI HỦY (ca cũ đã đóng giữ nguyên).
     const shiftId = await this.providers.shift.resolve(tx, {
       actorId: meta.actorId,
@@ -646,7 +649,9 @@ export class PostingEngine {
     snap.allowNegativeStock = await this.providers.stockPolicy.allowNegative(tx, saved.branchId)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, saved.txnTime)
     await this.providers.periodLock.assertOpen(tx, saved.branchId, snap.txnTime)
-    await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime)
+    await this.providers.cancelPolicy.check(tx, meta.actorId, saved, snap.txnTime, {
+      action: 'REPLACE',
+    })
     const shiftId = await this.shiftOf(tx, meta, snap.txnTime)
     const rev = buildReversalPlan(
       orig,

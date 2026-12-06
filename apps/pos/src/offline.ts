@@ -33,6 +33,15 @@ export async function nextSeq(): Promise<number> {
   })
 }
 
+/** Trả lại số vừa lấy khi hóa đơn không lưu được (chỉ khi chưa ai lấy số sau đó và hàng đợi không có số này). */
+export async function releaseSeq(n: number): Promise<void> {
+  await db.transaction('rw', db.meta, db.queue, async () => {
+    const cur = Number.parseInt((await getMeta(SEQ)) ?? '0', 10)
+    const used = await db.queue.where('deviceSeq').equals(n).count()
+    if (cur === n && !used) await setMeta(SEQ, String(n - 1))
+  })
+}
+
 export const offlineCode = (deviceCode: string, seq: number) =>
   `HDO-${deviceCode}-${String(seq).padStart(6, '0')}`
 

@@ -11,6 +11,7 @@ import { CODE_SEQUENCES, DOC_TYPES, DomainError, formatCode } from '@kiot/contra
 import { businessDate } from '@kiot/domain-core'
 import {
   type AuditSink,
+  type CancelInfo,
   type CancelPolicyProvider,
   type CodeProvider,
   type PeriodLockProvider,
@@ -22,6 +23,7 @@ import {
   dbPeriodLock,
   noShift,
 } from '@kiot/posting-engine'
+import { NotificationService } from '../notifications/notification.service'
 import { PermissionService } from '../permissions/permission.service'
 
 export type CodeRule = 'SEQUENTIAL' | 'TIME' | 'RANDOM'
@@ -133,7 +135,7 @@ export const daysBetween = (fromDate: string, toDate: string): number =>
   (Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000
 
 /**
- * Luật "chứng từ của mình" cho người không có quyền hủy theo tuổi (thu ngân, nhân viên kho):
+ * Luật "chứng từ của mình" cho người chỉ có quyền `platform.doc_cancel.own_shift` (CR-054):
  * mặc định = cùng ngày kinh doanh. S16 (kết ca) thay bằng "trong ca đang mở" qua setOwnDocRule.
  */
 export type OwnDocRule = (tx: Tx, actorId: string, doc: SavedDocRef, at: Date) => Promise<boolean>
@@ -144,16 +146,51 @@ export const sameBusinessDayRule: OwnDocRule = async (_tx, _a, doc, at) =>
 export class PlatformCancelPolicy implements CancelPolicyProvider {
   private ownDocRule: OwnDocRule = sameBusinessDayRule
 
-  constructor(private readonly perms: PermissionService) {}
+  constructor(
+    private readonly perms: PermissionService,
+    private readonly notify: NotificationService,
+  ) {}
 
   setOwnDocRule(rule: OwnDocRule): void {
     this.ownDocRule = rule
   }
 
-  async check(tx: Tx, actorId: string, doc: SavedDocRef, at: Date): Promise<void> {
+  async check(tx: Tx, actorId: string, doc: SavedDocRef, at: Date, info?: CancelInfo): Promise<void> {
     const u = await tx.query<{ is_owner: boolean }>(`SELECT is_owner FROM users WHERE id = $1`, [actorId])
     if (!u.rows[0]) throw new DomainError('PERMISSION_DENIED', 'Người thao tác không tồn tại')
     if (u.rows[0].is_owner) return
+    await this.allowed(tx, actorId, doc, at)
+    // CR-054: người khác Chủ cửa hàng hủy / sửa → báo ngay Chủ cửa hàng + chính người hủy (cùng giao dịch: hủy lỗi thì
+    // không báo). Thông báo này không bị "Đánh dấu đã đọc tất cả" xóa — phải bấm "Đã xem" ở dải cảnh báo đầu trang.
+    const owners = await tx.query<{ id: string }>(
+      `SELECT id FROM users WHERE is_owner AND deleted_at IS NULL AND status = 'ACTIVE'`,
+    )
+    const who = await tx.query<{ display_name: string }>(`SELECT display_name FROM users WHERE id = $1`, [
+      actorId,
+    ])
+    await this.notify.send(
+      tx,
+      {
+        template: DOC_CANCELLED_TEMPLATE,
+        branchId: doc.branchId,
+        // Người lập chứng từ cũng thấy (chứng từ của mình bị người khác hủy / sửa).
+        userIds: [...owners.rows.map((x) => x.id), actorId, ...(doc.createdBy ? [doc.createdBy] : [])],
+        data: {
+          docType: doc.docType,
+          docId: doc.docId,
+          code: doc.code,
+          action: info?.action ?? 'CANCEL',
+          reason: info?.reason ?? null,
+          actorId,
+          actorName: who.rows[0]?.display_name ?? '',
+        },
+      },
+      // Cùng mã sự kiện: Chủ cửa hàng bấm "Đã xem" → hết cho cả người hủy / người lập.
+      `cancel:${doc.docId}:${info?.action ?? 'CANCEL'}`,
+    )
+  }
+
+  private async allowed(tx: Tx, actorId: string, doc: SavedDocRef, at: Date): Promise<void> {
     const acc = await this.perms.branchAccess(tx, actorId, doc.branchId, false)
     if (!acc.member)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không làm việc ở chi nhánh của chứng từ này')
@@ -167,6 +204,13 @@ export class PlatformCancelPolicy implements CancelPolicyProvider {
         { docCode: doc.code, ageDays: age },
       )
     }
+    if (!acc.permissions.has('platform.doc_cancel.own_shift'))
+      // CR-054 (chủ dự án 05/12/2026): hủy / sửa chứng từ đã hoàn thành mặc định chỉ Chủ cửa hàng — tránh thu tiền rồi hủy.
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Chỉ Chủ cửa hàng (hoặc người được cấp quyền hủy chứng từ) được hủy / sửa chứng từ đã hoàn thành',
+        { docCode: doc.code },
+      )
     if (doc.createdBy !== actorId)
       // Không phải chuyện tuổi chứng từ → mã quyền (thử 10 tài khoản 03/12: trước đây trả CANCEL_NOT_ALLOWED_AGE)
       throw new DomainError('PERMISSION_DENIED', 'Chỉ được hủy/sửa chứng từ do chính mình lập', {
@@ -183,6 +227,9 @@ export class PlatformCancelPolicy implements CancelPolicyProvider {
     )
   }
 }
+
+/** CR-054: thông báo hủy / sửa chứng từ (dải cảnh báo đầu trang). */
+export const DOC_CANCELLED_TEMPLATE = 'doc.cancelled'
 
 export const platformPeriodLock: PeriodLockProvider = dbPeriodLock
 export const platformAuditSink: AuditSink = dbAudit

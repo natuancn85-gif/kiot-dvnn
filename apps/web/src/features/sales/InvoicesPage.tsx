@@ -40,6 +40,7 @@ import { usePage } from '../../lib/use-page'
 import { usePriceBookOptions } from '../../lib/filter-options'
 import { INVOICE_STATUS, type InvoiceDetail, type InvoiceListItem, METHOD } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
+import { DOC_CANCEL } from '../../lib/doc-cancel'
 
 type Opt = { id: string; name: string }
 /** Danh sách người bán + kênh bán của chi nhánh (cho bộ lọc và ô sửa trong chi tiết). */
@@ -408,7 +409,7 @@ function InvoiceDetailModal({
                 }}
               />
             )}
-            {d.status === 'COMPLETED' && s.can('sales.invoice.cancel') && (
+            {d.status === 'COMPLETED' && s.can('sales.invoice.cancel') && s.can(DOC_CANCEL) && (
               <Button
                 variant="danger"
                 disabled={issued}
@@ -418,7 +419,7 @@ function InvoiceDetailModal({
                 Hủy hóa đơn
               </Button>
             )}
-            {d.status === 'COMPLETED' && s.can('sales.invoice.update') && (
+            {d.status === 'COMPLETED' && s.can('sales.invoice.update') && s.can(DOC_CANCEL) && (
               <Button
                 disabled={issued || liveReturns > 0}
                 title={

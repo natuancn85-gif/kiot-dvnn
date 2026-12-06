@@ -368,7 +368,7 @@ describe('S10 — công nợ phải thu', () => {
     // người này không có quyền thanh toán nợ (debt.pay) → không lập được bản mới có phân bổ
     expect(amt.status).toBe(403)
     await q(
-      `INSERT INTO role_permissions(role_id, permission_key) VALUES ($1, 'partners.customer.debt.pay'), ($1, 'cashbook.voucher.cancel')`,
+      `INSERT INTO role_permissions(role_id, permission_key) VALUES ($1, 'partners.customer.debt.pay'), ($1, 'cashbook.voucher.cancel'), ($1, 'platform.doc_cancel.own_shift')`,
       [role.body.id],
     )
     const token2 = await T.token('suaphieu056', 'mat-khau-8')

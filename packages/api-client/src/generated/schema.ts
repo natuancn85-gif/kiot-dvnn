@@ -6834,6 +6834,8 @@ export interface operations {
                 unread?: string;
                 cursor?: string;
                 limit?: string;
+                /** @description Chỉ 1 loại thông báo (vd. doc.cancelled — CR-054) */
+                template?: string;
             };
             header?: never;
             path?: never;

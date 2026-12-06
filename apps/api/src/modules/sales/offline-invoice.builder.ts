@@ -211,6 +211,15 @@ export class OfflineInvoiceBuilder {
       r.docDiscount.div(base).times(100).gt(maxRatio)
     )
       flag('DISCOUNT_OVER_LIMIT', noDiscount('Giảm giá hóa đơn'))
+    else if (!can('sales.discount.limit') && !isPromo(b.promotionId) && r.totalGoods.gt(0)) {
+      // CR-054: giảm dòng + giảm hóa đơn tính gộp (như bán online).
+      const manual = r.lines.reduce(
+        (t, x, i) => (isPromo(lines[i]!.l.promotionId) ? t : t.plus(x.lineDiscount)),
+        toD(r.docDiscount),
+      )
+      if (manual.div(r.totalGoods).times(100).gt(maxRatio))
+        flag('DISCOUNT_OVER_LIMIT', noDiscount('Tổng giảm giá (dòng + hóa đơn)'))
+    }
 
     // Thu khác: loại phải còn (để ghi hoàn được hay không); số tiền giữ của máy.
     const st = (b.surcharges ?? []).length
@@ -305,6 +314,8 @@ export class OfflineInvoiceBuilder {
       : null
     if (earned) for (const [i, x] of saleLines.entries()) x.pointsEarned = s(earned.lines[i]!)
     // Ghi nợ offline được (chủ dự án chốt 01/12/2026) — vượt hạn mức → cần xem, không chặn.
+    if (customer && debt.gt(0) && !can('sales.invoice.debt'))
+      flag('DEBT_NO_PERMISSION', 'Bán nợ khi không có quyền "Bán nợ"')
     if (customer && debt.gt(0)) {
       const chk = await CustomerQuery.checkDebtLimit(this.pool, customer.id, debt.toString())
       if (chk.exceeded) flag('DEBT_LIMIT_EXCEEDED', chk.reason ?? 'Vượt hạn mức nợ')

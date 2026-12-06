@@ -914,7 +914,7 @@ CREATE TRIGGER trg_<t>_tomb AFTER DELETE ON <t> FOR EACH ROW EXECUTE FUNCTION wr
 | Khóa | Phạm vi | Mặc định | Nguồn |
 |---|---|---|---|
 | `code_rule` | SYSTEM | 'SEQUENTIAL' | 01 A3 |
-| `return_days`, `return_overdue_rule` | SYSTEM | 7, 'WARN' | |
+| `return_days`, `return_overdue_rule` | SYSTEM | 7, 'BLOCK' | CR-054: mặc định chặn trả hàng quá hạn |
 | `allow_sell_reserved` | SYSTEM | false | |
 | `print_quote`, `confirm_before_pay` | SYSTEM | true, false | |
 | `surcharge_enabled` | SYSTEM | true | |
