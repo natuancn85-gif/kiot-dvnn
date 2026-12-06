@@ -9,7 +9,7 @@ import { GENERAL_PRICE_BOOK, money, toD } from '@kiot/domain-core'
 import type { PostResult, PostingEngine } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import { FundsService } from '../cashbook'
-import { CustomerQuery } from '../partners'
+import { CustomerQuery, canSeePhone, maskPhone } from '../partners'
 import {
   AuditService,
   assertOwnDoc,
@@ -253,7 +253,7 @@ export class OrdersService implements OnModuleInit {
     await withTx(this.pool, async (tx) => {
       const u = await tx.query(
         `UPDATE orders SET total_goods = $2, line_discount_total = $3, discount = $4, discount_ratio = $5, total = $6,
-           price_book_id = $7, expected_at = $8, receiver_name = $9, receiver_phone = $10, delivery_address = $11, note = $12,
+           price_book_id = $7, expected_at = $8, receiver_name = $9, receiver_phone = CASE WHEN $10::text LIKE '%*%' THEN receiver_phone ELSE $10 END, delivery_address = $11, note = $12,
            updated_by = $13, updated_at = now()
          WHERE id = $1 AND status = 'OPEN' AND deposit_used = 0
            AND NOT EXISTS (SELECT 1 FROM order_lines WHERE order_id = $1 AND delivered_qty > 0)`,
@@ -368,7 +368,10 @@ export class OrdersService implements OnModuleInit {
         WHERE i.order_id = o.id AND i.status <> 'CANCELLED') AS invoice_codes
     FROM orders o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.created_by`
 
-  private summary(r: Record<string, unknown>): OrderSummaryDto {
+  private summary(r: Record<string, unknown>, a: AuthContext): OrderSummaryDto {
+    // CR-058 (S7): SĐT theo quyền "Xem điện thoại" của khách hàng.
+    const tel = (v: unknown) =>
+      canSeePhone(a, 'customer') ? ((v as string | null) ?? null) : maskPhone(v as string | null)
     const status = r.status as OrderSummaryDto['status']
     return {
       id: r.id as string,
@@ -386,7 +389,7 @@ export class OrdersService implements OnModuleInit {
       depositUsed: s(r.deposit_used as string),
       note: (r.note as string | null) ?? null,
       createdByName: (r.created_by_name as string | null) ?? null,
-      phone: (r.contact_phone as string | null) ?? null,
+      phone: tel(r.contact_phone),
       invoiceCodes: (r.invoice_codes as string | null) ?? null,
       /** H11 (KV-063): số ngày chờ = từ lúc đặt tới nay (phiếu còn xử lý), tính theo ngày giờ VN. */
       waitDays: status === 'OPEN' ? (r.wait_days as number) : null,
@@ -460,7 +463,7 @@ export class OrdersService implements OnModuleInit {
       `${OrdersService.SELECT} WHERE ${where.join(' AND ')} ORDER BY o.txn_time DESC LIMIT $${params.length}`,
       params,
     )
-    return r.rows.map((x) => this.summary(x))
+    return r.rows.map((x) => this.summary(x, a))
   }
 
   async get(a: AuthContext, id: string): Promise<OrderDetailDto> {
@@ -482,13 +485,15 @@ export class OrdersService implements OnModuleInit {
       [id],
     )
     return {
-      ...this.summary(o),
+      ...this.summary(o, a),
       warehouseId: o.warehouse_id as string,
       priceBookId: (o.price_book_id as string | null) ?? null,
       saleChannelId: (o.sale_channel_id as string | null) ?? null,
       soldBy: o.sold_by as string,
       receiverName: (o.receiver_name as string | null) ?? null,
-      receiverPhone: (o.receiver_phone as string | null) ?? null,
+      receiverPhone: canSeePhone(a, 'customer')
+        ? ((o.receiver_phone as string | null) ?? null)
+        : maskPhone(o.receiver_phone as string | null),
       deliveryAddress: (o.delivery_address as string | null) ?? null,
       totalGoods: s(o.total_goods as string),
       lineDiscountTotal: s(o.line_discount_total as string),

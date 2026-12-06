@@ -27,7 +27,7 @@ import {
 import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
-import { CustomerQuery } from '../partners'
+import { CustomerQuery, canSeePhone, maskPhone } from '../partners'
 import {
   assertOwnDoc,
   type AuthContext,
@@ -252,7 +252,9 @@ export class ReturnsService implements OnModuleInit {
               id: cust.id as string,
               code: cust.code as string,
               name: cust.name as string,
-              phone: (cust.phone as string) ?? null,
+              phone: canSeePhone(a, 'customer')
+                ? ((cust.phone as string) ?? null)
+                : maskPhone(cust.phone as string | null),
             }
           : null,
         taxMode: inv.tax_mode,
@@ -314,10 +316,12 @@ export class ReturnsService implements OnModuleInit {
     const customerId = inv ? inv.customer_id : (b.customerId ?? null)
     let customerName: string | null = null
     let customerDebt = new D(0)
+    let customerPoints: Decimal | null = null
     if (customerId) {
       const c = await CustomerQuery.getForSale(this.pool, customerId, branchId)
       customerName = c.name
       customerDebt = toD(c.debt)
+      customerPoints = toD(c.points)
     }
     const state = inv ? await this.refundState(inv.id) : null
     const taxMode = inv ? inv.tax_mode : await this.taxMode()
@@ -537,6 +541,13 @@ export class ReturnsService implements OnModuleInit {
         })
       }
     }
+    // CR-058 (R3): khách đã tiêu số điểm tích từ hàng trả lại → điểm sẽ âm; không chặn trả hàng, nhưng báo người lập phiếu.
+    const pointsBack = lines.reduce<Decimal>((t, l) => t.plus(l.points ?? 0), new D(0))
+    if (customerPoints && pointsBack.gt(customerPoints))
+      warnings.push({
+        code: 'POINTS_NEGATIVE',
+        message: `Phiếu trả trừ ${pointsBack.toString()} điểm nhưng khách chỉ còn ${customerPoints.toString()} điểm — điểm của khách sẽ âm, trừ dần vào lần tích sau`,
+      })
     if (surchargeRefund.gt(0))
       warnings.push({
         code: 'SURCHARGE_REFUNDED',

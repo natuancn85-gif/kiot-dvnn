@@ -145,6 +145,23 @@ export class UsersService {
         'BRANCH_SCOPE_DENIED',
         'Người dùng này còn làm ở chi nhánh bạn không quản lý — nhờ Chủ cửa hàng sửa',
       )
+    // CR-058 (kiểm toán 06/12/2026, U4): không sửa / đặt lại mật khẩu / ngừng / xóa tài khoản có quyền mà mình không có —
+    // nếu không, người chỉ có quyền "sửa người dùng" đổi mật khẩu của quản lý rồi đăng nhập bằng tài khoản đó.
+    if (userId !== a.userId)
+      for (const { branch_id } of tb.rows) {
+        const mine =
+          branch_id === a.branchId
+            ? a.permissions
+            : (await this.perms.branchAccess(tx, a.userId, branch_id, false)).permissions
+        const theirs = (await this.perms.branchAccess(tx, userId, branch_id, false)).permissions
+        const extra = [...theirs].filter((k) => !mine.has(k))
+        if (extra.length)
+          throw new DomainError(
+            'PERMISSION_DENIED',
+            'Tài khoản này có quyền mà bạn không có — chỉ Chủ cửa hàng hoặc người có đủ các quyền đó mới sửa được',
+            { missing: extra.slice(0, 20) },
+          )
+      }
     return t
   }
 

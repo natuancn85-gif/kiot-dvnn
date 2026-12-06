@@ -112,6 +112,11 @@ export interface SaleDoc {
   /** Gói 3: điểm tích / điểm đổi (khách có hồ sơ). */
   pointsEarned?: string
   pointsUsed?: string
+  /**
+   * CR-058 (S8): hạn mức nợ của khách khi thiết lập đang ở chế độ CHẶN — bộ ghi sổ kiểm lại trên số dư ĐÃ KHÓA
+   * (2 quầy cùng ghi nợ 1 khách không cùng lọt). Hóa đơn offline không đặt.
+   */
+  debtLimitBlock?: string | null
   /** Gói 5 (CR-023): phiếu đặt hàng của hóa đơn (thanh toán DEPOSIT = trừ cọc). */
   orderId?: string | null
   /** Hóa đơn đổi hàng (S13): phiếu trả đi kèm — ghi liên kết sales_returns.exchange_invoice_id sau khi có hóa đơn. */
@@ -284,6 +289,15 @@ export const invoiceHandler: DocumentHandler<SaleDoc> = {
           code: 'POINTS_NOT_ENOUGH',
           message: `Khách chỉ còn ${have.toString()} điểm — không đổi được ${used.toString()} điểm`,
           details: { points: have.toString() },
+        })
+    }
+    if (d.customerId && d.debtLimitBlock && toD(d.totals.debt).gt(0)) {
+      const after = toD(snap.partner('CUSTOMER', d.customerId).debt).plus(d.totals.debt)
+      if (after.gt(d.debtLimitBlock))
+        v.push({
+          code: 'DEBT_LIMIT_EXCEEDED',
+          message: `Nợ sau giao dịch ${after.toString()} vượt hạn mức ${d.debtLimitBlock}`,
+          details: { debtAfter: after.toString() },
         })
     }
     return v

@@ -10,3 +10,4 @@ export {
   type GroupCondition,
   type GroupDto,
 } from './customer-groups.service'
+export { canSeePhone, maskPhone } from './phone-mask'

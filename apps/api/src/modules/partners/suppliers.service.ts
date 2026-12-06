@@ -511,6 +511,15 @@ export class SuppliersService {
                 `INSERT INTO supplier_groups(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`,
                 [groupId, r.group, a.userId],
               )
+              // CR-058 (P3): nhóm tự tạo khi nhập Excel cũng ghi lịch sử thao tác.
+              await this.audit.write(c, a, {
+                module: 'partners',
+                action: 'CREATE',
+                entityType: 'supplier_group',
+                entityId: groupId,
+                entityCode: r.group,
+                after: { name: r.group, source: 'import' },
+              })
             }
           }
           const ex = r.data.code

@@ -9,6 +9,7 @@ import { DomainError } from '@kiot/contracts'
 import { StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbPool, withTx } from '../../db.provider'
 import {
+  AuditService,
   type AuthContext,
   type DeliveredEvent,
   EventBus,
@@ -57,6 +58,7 @@ export class NegativeAlertsService implements OnModuleInit {
     private readonly bus: EventBus,
     private readonly codes: PlatformCodes,
     private readonly notify: NotificationService,
+    private readonly audit: AuditService,
   ) {}
 
   onModuleInit(): void {
@@ -231,6 +233,15 @@ export class NegativeAlertsService implements OnModuleInit {
         throw new DomainError('BRANCH_SCOPE_DENIED', 'Cảnh báo thuộc chi nhánh khác')
       throw new DomainError('DOC_STATUS_INVALID', 'Cảnh báo đã xử lý rồi')
     }
+    // CR-058 (NA1): xử lý cảnh báo bán âm kho có ghi lịch sử thao tác.
+    await this.audit.write(this.pool, a, {
+      module: 'inventory',
+      action: 'UPDATE',
+      entityType: 'negative_stock_alert',
+      entityId: id,
+      branchId: a.branchId,
+      after: { status: 'RESOLVED', note: b.note, relatedDocType: b.relatedDocType ?? null },
+    })
     return { id, status: 'RESOLVED' as const }
   }
 }

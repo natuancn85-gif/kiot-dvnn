@@ -167,7 +167,9 @@ export class CashDocsService implements OnModuleInit {
     let payer = b.payerPayeeName ?? null
     if (b.partnerType === 'CUSTOMER' || b.partnerType === 'SUPPLIER') {
       if (!b.partnerId) throw new DomainError('VALIDATION_FAILED', 'Chọn đối tác')
-      const p = await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, branchId)
+      const p = await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, branchId, {
+        allowInactive: true,
+      })
       payer ??= p.name
       if (mode !== 'NONE') {
         const t = b.partnerType === 'SUPPLIER' ? 'supplier' : 'customer'
@@ -284,6 +286,17 @@ export class CashDocsService implements OnModuleInit {
     })
     if (oldSign !== 0 && (debtSign(doc) === 0 || doc.partnerId !== old.partnerId))
       this.need(a, ...this.payKeys(old.partnerType, 'pay_update'))
+    // CR-058 (CB1): chỉ có quyền Thanh toán nợ (không có quyền sửa phiếu Sổ quỹ) → bản sửa phải vẫn là phiếu công nợ của
+    // cùng loại đối tác; không dùng quyền công nợ để biến phiếu thành loại nằm ngoài phạm vi quyền đó.
+    if (
+      !a.isOwner &&
+      !a.permissions.has('cashbook.voucher.update') &&
+      (debtSign(doc) === 0 || doc.partnerType !== old.partnerType)
+    )
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Bạn chỉ có quyền sửa phiếu thanh toán nợ — không đổi phiếu sang loại khác được',
+      )
     const warn = await this.debtLimit(doc, old)
     const r = await this.engine.replace(HANDLERS[doc.docType], oldId, doc, this.meta(a, clientUuid))
     if (alert)
@@ -347,7 +360,9 @@ export class CashDocsService implements OnModuleInit {
       a,
       b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.adjust' : 'partners.customer.debt.adjust',
     )
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const doc: PaymentDiscountDoc = {
       id: clientUuid, // id chứng từ = Idempotency-Key → gửi lại cùng khóa cho cùng nội dung (12 §2.3)
       branchId: a.branchId!,
@@ -379,7 +394,9 @@ export class CashDocsService implements OnModuleInit {
       a,
       b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.adjust' : 'partners.customer.debt.adjust',
     )
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const doc: DebtAdjustmentDoc = {
       id: clientUuid, // id chứng từ = Idempotency-Key → gửi lại cùng khóa cho cùng nội dung (12 §2.3)
       branchId: a.branchId!,
@@ -522,7 +539,9 @@ export class CashDocsService implements OnModuleInit {
     b: { partnerType: 'CUSTOMER' | 'SUPPLIER'; partnerId: string; amount: string },
   ) {
     this.need(a, b.partnerType === 'SUPPLIER' ? 'partners.supplier.debt.pay' : 'partners.customer.debt.pay')
-    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!)
+    await PartnerDirectory.requireForDocument(this.pool, b.partnerType, b.partnerId, a.branchId!, {
+      allowInactive: true,
+    })
     const open = await PartnerQuery.openDocuments(this.pool, { type: b.partnerType, partnerId: b.partnerId })
     const debits = open
       .filter((d) => d.side === 'DEBIT')

@@ -302,20 +302,36 @@ export class CustomersController {
   ) {}
 
   /** Chi nhánh được xem: chi nhánh đang làm; chi nhánh khác / ALL cần quyền "xem đối tác chi nhánh khác" (06 nghiệm thu 3). */
-  private async branches(a: AuthContext, branchId?: string): Promise<string[]> {
+  private async branches(
+    a: AuthContext,
+    branchId?: string,
+    key: string = 'partners.customer.view',
+  ): Promise<string[]> {
     if (!branchId || branchId === a.branchId) return [a.branchId!]
     if (!a.isOwner && !a.permissions.has('partners.other_branch.view'))
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không xem được khách chi nhánh khác')
+    if (a.isOwner) {
+      const all = (await this.pool.query<{ id: string }>(`SELECT id FROM branches`)).rows.map((x) => x.id)
+      if (branchId === 'ALL') return all
+      if (!all.includes(branchId)) throw new DomainError('NOT_FOUND', 'Không tìm thấy chi nhánh')
+      return [branchId]
+    }
+    // CR-058 (P1): chi nhánh khác chỉ xem được khi có CHÍNH quyền này ở chi nhánh đó (không chỉ là "có làm ở đó").
     const r = await this.pool.query<{ id: string }>(
-      a.isOwner
-        ? `SELECT id FROM branches`
-        : `SELECT DISTINCT branch_id AS id FROM user_branch_roles WHERE user_id = $1`,
-      a.isOwner ? [] : [a.userId],
+      `SELECT DISTINCT branch_id AS id FROM user_branch_roles WHERE user_id = $1`,
+      [a.userId],
     )
-    const mine = r.rows.map((x) => x.id)
-    if (branchId === 'ALL') return mine
+    const mine: string[] = []
+    for (const { id } of r.rows) {
+      const perms =
+        id === a.branchId
+          ? a.permissions
+          : (await this.perms.branchAccess(this.pool, a.userId, id, false)).permissions
+      if (perms.has(key)) mine.push(id)
+    }
+    if (branchId === 'ALL') return mine.length ? mine : [a.branchId!]
     if (!mine.includes(branchId))
-      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không làm việc ở chi nhánh này')
+      throw new DomainError('BRANCH_SCOPE_DENIED', 'Bạn không có quyền xem khách ở chi nhánh này')
     return [branchId]
   }
   private async own(a: AuthContext, id: string, write = false) {
@@ -519,7 +535,7 @@ export class CustomersController {
       throw new DomainError('PERMISSION_DENIED', 'Bạn không có quyền xem báo cáo công nợ này', {
         missing: [key],
       })
-    const branchIds = await this.branches(a, q.branchId)
+    const branchIds = await this.branches(a, q.branchId, key)
     const asOf = q.asOf ? new Date(`${q.asOf}T23:59:59+07:00`) : new Date()
     const rows = await PartnerQuery.aging(this.pool, { type: q.partnerType, branchIds, asOf })
     const table = q.partnerType === 'CUSTOMER' ? 'customers' : 'suppliers'
@@ -592,7 +608,9 @@ export class CustomersController {
   async members(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Query() q: MembersQuery) {
     await this.groups.getAt(a, id)
     return {
-      items: await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' }),
+      items: (await this.groups.members(id, { branchId: a.branchId!, removed: q.removed === 'true' })).map(
+        (x) => maskPartner(a, 'customer', x),
+      ),
       nextCursor: null,
     }
   }

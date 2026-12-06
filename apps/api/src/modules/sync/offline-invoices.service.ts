@@ -47,7 +47,12 @@ export const RISKY_REVIEW = new Set([
   'PRICE_BOOK_NOT_ALLOWED',
   'CASHIER_UNVERIFIED',
   'CASHIER_NOT_MEMBER',
+  'NO_SHIFT',
+  'DEBT_ON_MERGED_CUSTOMER',
+  'SELLER_NOT_MEMBER',
 ])
+/** CR-058 (S6): giờ bán (máy khai) cách lúc gửi quá mức này → "cần xem" (máy mất mạng lâu bất thường hoặc lùi giờ). */
+export const OFFLINE_OLD_SALE_MS = 24 * 60 * 60_000
 export const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60_000
 
 export interface OfflineResultItem {
@@ -209,6 +214,13 @@ export class OfflineInvoicesService {
           },
         },
       )
+      // CR-058 (S5): khách tạm gộp vào khách thật theo SĐT mà hóa đơn lại GHI NỢ → nợ rơi vào khách thật chỉ bằng gõ số
+      // điện thoại → báo ngay cho Chủ cửa hàng để hỏi lại khách.
+      if (merged && /[1-9]/.test(doc.totals.debt) && !doc.totals.debt.startsWith('-'))
+        review.push({
+          code: 'DEBT_ON_MERGED_CUSTOMER',
+          message: `Ghi nợ ${doc.totals.debt} đ vào khách ${merged.code} chỉ theo SĐT gõ lúc mất mạng — cần hỏi lại khách`,
+        })
       if (!cashierOk)
         review.push({
           code: 'CASHIER_UNVERIFIED',
@@ -240,6 +252,29 @@ export class OfflineInvoicesService {
           code: 'PERIOD_LOCKED',
           message: `Ngày bán ${clock.at!.toISOString().slice(0, 10)} đã khóa sổ — hóa đơn ghi vào lúc đồng bộ`,
         })
+
+      // CR-058 (S6 / SH2): giờ bán do máy khai. Bán từ hôm trước mới gửi → "cần xem"; hóa đơn tiền mặt của người đang dùng ca
+      // mà giờ bán không rơi vào ca nào (tiền không vào ca → ca vẫn "khớp" dù thiếu tiền) → báo ngay cho Chủ cửa hàng.
+      if (clock.at && syncedAt.getTime() - clock.at.getTime() > OFFLINE_OLD_SALE_MS)
+        review.push({
+          code: 'OLD_SALE_TIME',
+          message: `Giờ bán máy khai (${clock.at.toISOString()}) cách lúc gửi hơn 24 giờ`,
+        })
+      if (doc.payments.some((p) => p.method === 'CASH')) {
+        const sh = await this.pool.query<{ shift_id: string | null; uses: boolean }>(
+          `SELECT i.shift_id,
+             EXISTS (SELECT 1 FROM shifts s WHERE s.user_id = $2 AND s.branch_id = i.branch_id
+                     AND s.opened_at > now() - interval '8 days') AS uses
+           FROM invoices i WHERE i.id = $1`,
+          [r.docId, cashierId],
+        )
+        if (sh.rows[0] && !sh.rows[0].shift_id && sh.rows[0].uses)
+          review.push({
+            code: 'NO_SHIFT',
+            message:
+              'Hóa đơn tiền mặt có giờ bán không nằm trong ca nào của thu ngân — tiền không tính vào ca',
+          })
+      }
 
       await withTx(this.pool, async (tx) => {
         const issue = (kind: string, reasons: string[], payload: Record<string, unknown>) =>

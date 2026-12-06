@@ -39,7 +39,8 @@ export class SalesAlerts {
     private readonly notify: NotificationService,
   ) {}
 
-  private async send(
+  /** Gửi 1 thông báo cho mọi Chủ cửa hàng (người làm là Chủ cửa hàng thì thôi). */
+  async send(
     template: string,
     branchId: string,
     actorId: string,

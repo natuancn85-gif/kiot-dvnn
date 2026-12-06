@@ -264,6 +264,16 @@ export class PromotionsService {
       b.branchIds,
     )
     await withTx(this.pool, async (tx) => {
+      // CR-058 (CV1): sửa đợt voucher ghi cả giá trị cũ (mệnh giá, hạn dùng, chi nhánh).
+      const before = id
+        ? (
+            await tx.query(
+              `SELECT name, value::text AS value, min_invoice_total::text AS "minInvoiceTotal", start_at AS "startAt",
+                      end_at AS "endAt", branch_ids AS "branchIds", status, note FROM voucher_campaigns WHERE id = $1 FOR UPDATE`,
+              [id],
+            )
+          ).rows[0]
+        : undefined
       if (id) {
         const used = await tx.query(
           `SELECT 1 FROM vouchers WHERE campaign_id = $1 AND status = 'USED' LIMIT 1`,
@@ -320,6 +330,7 @@ export class PromotionsService {
         action: id ? 'UPDATE' : 'CREATE',
         entityType: 'voucher_campaign',
         entityId: cid,
+        ...(before ? { before } : {}),
         after: b,
       })
     })
@@ -381,7 +392,19 @@ export class PromotionsService {
     return (await this.vouchers(campaignId)).filter((v) => ids.includes(v.id))
   }
 
-  async vouchers(campaignId: string): Promise<VoucherDto[]> {
+  async vouchers(campaignId: string, a?: AuthContext): Promise<VoucherDto[]> {
+    // CR-058 (V1): mã voucher chưa dùng có giá trị như tiền → chỉ người có quyền Phát hành (hoặc Chủ cửa hàng) thấy đủ mã;
+    // đợt không áp cho chi nhánh đang làm thì không xem được.
+    const full = !a || a.isOwner || a.permissions.has('marketing.voucher.issue')
+    if (a && !a.isOwner) {
+      const c = await this.pool.query<{ branch_ids: string[] | null }>(
+        `SELECT branch_ids FROM voucher_campaigns WHERE id = $1`,
+        [campaignId],
+      )
+      const ids = c.rows[0]?.branch_ids
+      if (ids?.length && !ids.includes(a.branchId!))
+        throw new DomainError('BRANCH_SCOPE_DENIED', 'Đợt voucher không áp dụng cho chi nhánh này')
+    }
     const r = await this.pool.query(
       `SELECT v.id, v.code, v.status, v.created_at, v.used_at, i.code AS invoice_code
        FROM vouchers v LEFT JOIN invoices i ON i.id = v.used_invoice_id WHERE v.campaign_id = $1 ORDER BY v.created_at, v.code`,
@@ -389,7 +412,7 @@ export class PromotionsService {
     )
     return r.rows.map((x) => ({
       id: x.id as string,
-      code: x.code as string,
+      code: full || x.status !== 'ISSUED' ? (x.code as string) : `${(x.code as string).slice(0, 2)}******`,
       status: x.status as VoucherDto['status'],
       createdAt: iso(x.created_at)!,
       usedAt: iso(x.used_at),

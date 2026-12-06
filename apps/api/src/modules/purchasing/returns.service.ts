@@ -19,6 +19,7 @@ import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { PartnerDirectory } from '../partners'
 import { type AuthContext, POSTING_ENGINE, SettingsService, idList } from '../platform'
+import { PurchaseQuery } from './purchase.query'
 import { type PurchaseReturnDoc, purchaseReturnDebtChange, purchaseReturnHandler } from './return.handler'
 
 export interface PurchaseReturnInput {
@@ -153,6 +154,17 @@ export class PurchaseReturnsService implements OnModuleInit {
     return toD(r.rows[0]!.v)
   }
 
+  private async refundableCostLeft(receiptId: string): Promise<Decimal> {
+    const total = await this.refundableCostTotal(receiptId)
+    const r = await this.pool.query<{ v: string }>(
+      `SELECT COALESCE(SUM(refundable_costs), 0)::text AS v FROM purchase_returns
+        WHERE purchase_receipt_id = $1 AND status = 'COMPLETED'`,
+      [receiptId],
+    )
+    const left = total.minus(r.rows[0]!.v)
+    return left.isNegative() ? toD(0) : left
+  }
+
   private async buildDoc(a: AuthContext, key: string, b: PurchaseReturnInput): Promise<PurchaseReturnDoc> {
     this.need(a, 'purchasing.return.create')
     const branchId = a.branchId!
@@ -199,6 +211,13 @@ export class PurchaseReturnsService implements OnModuleInit {
             })
           ).map((c) => [c.productId, c.avgCost]),
         )
+    const lastPrices = rec
+      ? null
+      : await PurchaseQuery.lastPurchasePrices(
+          this.pool,
+          branchId,
+          [...products!.values()].map((p) => p.baseProductId),
+        )
     const seen = new Set<string>()
     const raw = b.lines.map((x, i) => {
       const q = qty(x.qty)
@@ -219,7 +238,15 @@ export class PurchaseReturnsService implements OnModuleInit {
               remaining: rem.toString(),
             },
           )
-        const price = toD(nn(x.returnPrice) ?? PurchaseReturnsService.netPrice(l))
+        const net = PurchaseReturnsService.netPrice(l)
+        const price = toD(nn(x.returnPrice) ?? net)
+        // CR-058 (PRT1): giá trả không vượt giá nhập (sau giảm giá) của dòng phiếu nhập — gõ cao hơn làm méo giá vốn + nợ NCC.
+        // Chỉ Chủ cửa hàng được trả giá cao hơn (NCC đền bù) — phần chênh vào điều chỉnh giá vốn như đặc tả.
+        if (!a.isOwner && price.gt(net))
+          throw new DomainError(
+            'VALIDATION_FAILED',
+            `${l.code}: giá trả ${s(price)} cao hơn giá nhập ${s(net)} của phiếu ${rec.code}`,
+          )
         return {
           productId: l.product_id,
           baseProductId: l.base_product_id,
@@ -234,7 +261,16 @@ export class PurchaseReturnsService implements OnModuleInit {
       const p = products!.get(x.productId ?? '')!
       if (p.type !== 'GOODS') throw new DomainError('VALIDATION_FAILED', `${p.code}: chỉ trả được hàng hóa`)
       const avg = costs!.get(p.baseProductId) ?? toD(0)
-      const price = toD(nn(x.returnPrice) ?? avg.times(p.conversionValue).toDecimalPlaces(4))
+      const avgUnit = avg.times(p.conversionValue).toDecimalPlaces(4)
+      const price = toD(nn(x.returnPrice) ?? avgUnit)
+      // CR-058 (PRT1): trả không theo phiếu nhập — giá trả không vượt giá vốn hiện tại / giá nhập gần nhất (lấy số lớn hơn).
+      const last = toD(lastPrices!.get(p.baseProductId) ?? 0).times(p.conversionValue)
+      const cap = last.gt(avgUnit) ? last : avgUnit
+      if (!a.isOwner && cap.gt(0) && price.gt(cap))
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `${p.code}: giá trả ${s(price)} cao hơn giá vốn / giá nhập gần nhất (${s(cap)})`,
+        )
       return {
         productId: p.id,
         baseProductId: p.baseProductId,
@@ -257,8 +293,22 @@ export class PurchaseReturnsService implements OnModuleInit {
       const base = toD(rec.total_goods).minus(rec.discount)
       const total = await this.refundableCostTotal(rec.id)
       refundable = base.gt(0) ? money(total.times(totalReturn).div(base)) : money(0)
+      const left = await this.refundableCostLeft(rec.id)
+      if (refundable.gt(left)) refundable = money(left)
     }
     if (refundable.isNegative()) throw new DomainError('VALIDATION_FAILED', 'Chi phí hoàn không được âm')
+    // CR-058 (PRT1): chi phí hoàn không vượt phần chi phí được hoàn CÒN LẠI của phiếu nhập (trừ các lần trả trước);
+    // trả không theo phiếu nhập thì không có chi phí nào để hoàn.
+    if (refundable.gt(0)) {
+      const left = rec ? await this.refundableCostLeft(rec.id) : toD(0)
+      if (refundable.gt(left))
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          rec
+            ? `Chi phí hoàn tối đa còn ${s(money(left))} đ của phiếu ${rec.code}`
+            : 'Trả không theo phiếu nhập thì không có chi phí nhập để hoàn',
+        )
+    }
     const allocCost = allocate(refundable, values)
     let payment: PurchaseReturnDoc['payment'] = null
     const paid = money(b.supplierPaid?.amount ?? 0)

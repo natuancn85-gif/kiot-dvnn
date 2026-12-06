@@ -46,13 +46,15 @@ export const PartnerDirectory = {
     type: 'CUSTOMER' | 'SUPPLIER',
     id: string,
     branchId: string,
+    /** CR-058 (PD1): phiếu thu / trả nợ, điều chỉnh nợ vẫn làm được với đối tác đã ngừng hoạt động (còn nợ phải tất toán). */
+    opts: { allowInactive?: boolean } = {},
   ): Promise<PartnerInfo> {
     const p = await PartnerDirectory.get(db, type, id)
     const label = type === 'SUPPLIER' ? 'Nhà cung cấp' : 'Khách hàng'
     if (!p || p.deleted) throw new DomainError('NOT_FOUND', `${label} không tồn tại`)
     if (p.branchId !== branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', `${label} thuộc chi nhánh khác (QĐ-09)`)
-    if (p.status !== 'ACTIVE')
+    if (p.status !== 'ACTIVE' && !opts.allowInactive)
       throw new DomainError('VALIDATION_FAILED', `${label} ${p.name} đã ngừng hoạt động`)
     return p
   },

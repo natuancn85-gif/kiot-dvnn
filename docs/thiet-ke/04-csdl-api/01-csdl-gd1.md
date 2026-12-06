@@ -127,6 +127,8 @@ Khối DM · `name text NN UNIQUE` · `is_system boolean NN DEFAULT false` · `t
 CR-050: chỉ áp dụng khi bật `product_group_scope_enabled`; không có dòng = Tất cả nhóm hàng; có dòng → danh sách hàng / tìm nhanh / chi tiết hàng chỉ hàng thuộc các nhóm này (gồm nhóm con).
 
 **`user_customer_staff_scopes`** (CR-050, migration 0029): `user_id uuid NN → users` · `target_user_id uuid NN → users`. PK (`user_id`, `target_user_id`).
+
+**`products`** (CR-058, migration 0030): thêm chỉ mục duy nhất `products_code_lower_uq` trên `lower(code)` — mã hàng không trùng khác hoa / thường (chỉ tạo khi dữ liệu hiện có chưa trùng).
 Khi bật `owner_manager_mode`: người có `partners.customer.other_staff` thấy khách do những người này phụ trách (không có dòng = Tất cả).
 
 ### 1.10 `sessions`

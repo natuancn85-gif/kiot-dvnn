@@ -53,6 +53,19 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
     to: str(d.code) ? `/invoices?q=${encodeURIComponent(str(d.code))}` : '/invoices',
     tone: 'warning',
   }),
+  // CR-058: tiền đầu ca khác số ca trước đếm được lúc kết.
+  'shift.opening_differs': (d) => ({
+    title: `Ca ${str(d.code)}: tiền đầu ca ${tien(d.openingCash)} khác ca trước để lại ${tien(d.prevCash)}`,
+    detail: [
+      str(d.by) ? `Người mở ca: ${str(d.by)}` : '',
+      str(d.prevCode) ? `Ca trước: ${str(d.prevCode)}${str(d.prevBy) ? ` (${str(d.prevBy)})` : ''}` : '',
+      'Nếu tiền đã nộp về quỹ thì bỏ qua',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    to: '/shifts',
+    tone: 'warning',
+  }),
   // CR-057: phiếu trả hàng có hoàn thu khác (phụ thu).
   'sales.surcharge_refunded': (d) => ({
     title: `Phiếu trả ${str(d.code)} hoàn ${tien(d.amount)} đ thu khác`,

@@ -316,9 +316,10 @@ export class ProductsController {
 
   @Get('products/export')
   @RequirePermission('catalog.product.export')
-  async export(@Query() q: ExportQuery) {
+  async export(@CurrentAuth() a: AuthContext, @Query() q: ExportQuery) {
     const ids = q.ids?.split(',').filter(Boolean)
-    return new StreamableFile(await this.io.export(ids), {
+    // CR-058 (PR6): xuất Excel cũng chỉ gồm hàng thuộc nhóm hàng được xem.
+    return new StreamableFile(await this.io.export(ids, await allowedCategoryIds(this.pool, a)), {
       type: XLSX,
       disposition: 'attachment; filename="hang-hoa.xlsx"',
     })
@@ -474,10 +475,17 @@ export class ProductsController {
   }
 
   /** Tồn theo kho của các chi nhánh người dùng được làm việc (đơn vị cơ bản). */
+  /** CR-058 (PR6): tồn / thẻ kho của hàng ngoài nhóm hàng được xem → chặn như trang chi tiết. */
+  private async assertGroup(a: AuthContext, categoryId: string | null | undefined) {
+    if (!inGroups(await allowedCategoryIds(this.pool, a), categoryId))
+      throw new DomainError('PERMISSION_DENIED', 'Hàng thuộc nhóm hàng bạn không được xem')
+  }
+
   @Get('products/:id/stock')
   @RequirePermission('catalog.product.view')
   async stock(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
     const p = await this.products.get(id)
+    await this.assertGroup(a, p.categoryId)
     const base = p.masterUnitId ?? p.id
     const rows = await StockQuery.onHand(this.pool, { productIds: [base] })
     const allowed = a.isOwner
@@ -540,6 +548,21 @@ export class ProductsController {
     @Query() q: StockCardQuery,
   ) {
     const p = await this.products.get(id)
+    await this.assertGroup(a, p.categoryId)
+    // CR-058 (PR5): thẻ kho của kho thuộc chi nhánh khác → xét quyền ở CHÍNH chi nhánh đó (xem hàng, xem giá vốn).
+    let perms: ReadonlySet<string> = a.permissions
+    if (q.warehouseId) {
+      const w = await this.pool.query<{ branch_id: string }>(
+        `SELECT branch_id FROM warehouses WHERE id = $1`,
+        [q.warehouseId],
+      )
+      if (!w.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy kho')
+      if (w.rows[0].branch_id !== a.branchId && !a.isOwner) {
+        perms = (await this.perms.branchAccess(this.pool, a.userId, w.rows[0].branch_id, false)).permissions
+        if (!perms.has('catalog.product.view'))
+          throw new DomainError('BRANCH_SCOPE_DENIED', 'Kho thuộc chi nhánh bạn không được xem')
+      }
+    }
     const page = await StockQuery.stockCard(this.pool, {
       productId: p.masterUnitId ?? p.id,
       warehouseId: q.warehouseId,
@@ -549,7 +572,7 @@ export class ProductsController {
       cursor: q.cursor,
       limit: q.limit ? Number.parseInt(q.limit, 10) : undefined,
     })
-    const showCost = a.permissions.has('cost.view')
+    const showCost = perms.has('cost.view')
     const extra = await this.stockCardExtra(p.masterUnitId ?? p.id, page.items)
     return {
       items: page.items.map((m) => ({

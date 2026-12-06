@@ -143,7 +143,25 @@ export class AuthService {
     }))
   }
 
+  /** CR-058 (A-lock): mỗi tên đăng nhập xử lý 1 lần đăng nhập tại 1 thời điểm — đoán song song không vượt ngưỡng khóa. */
+  private readonly loginQueue = new Map<string, Promise<unknown>>()
+
   async login(
+    input: { username: string; password: string; deviceCode?: string; otp?: string },
+    meta: { ip?: string; userAgent?: string },
+  ): Promise<LoginResult> {
+    const k = input.username.toLowerCase()
+    const prev = this.loginQueue.get(k) ?? Promise.resolve()
+    const run = prev.catch(() => undefined).then(() => this.loginOne(input, meta))
+    const tail = run.catch(() => undefined)
+    this.loginQueue.set(k, tail)
+    void tail.then(() => {
+      if (this.loginQueue.get(k) === tail) this.loginQueue.delete(k)
+    })
+    return run
+  }
+
+  private async loginOne(
     input: { username: string; password: string; deviceCode?: string; otp?: string },
     meta: { ip?: string; userAgent?: string },
   ): Promise<LoginResult> {

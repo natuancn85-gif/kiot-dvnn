@@ -21,6 +21,7 @@ import {
   type Tx,
 } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool, withTx } from '../../db.provider'
+import { SalesAlerts } from './sales-alerts'
 import {
   type AuthContext,
   AuditService,
@@ -158,6 +159,7 @@ export class ShiftsService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly shiftProvider: PlatformShiftProvider,
     private readonly cancelPolicy: PlatformCancelPolicy,
+    private readonly alerts: SalesAlerts,
   ) {}
 
   onModuleInit(): void {
@@ -235,6 +237,7 @@ export class ShiftsService implements OnModuleInit {
     const opening = toD(b.openingCash)
     if (opening.lt(0) || !opening.eq(money(opening)))
       fail('VALIDATION_FAILED', 'Tiền đầu ca phải là số nguyên đồng ≥ 0')
+    let created: string | null = null
     const id = await withTx(this.pool, async (tx) => {
       const same = await tx.query<{ id: string; user_id: string }>(
         `SELECT id, user_id FROM shifts WHERE id = $1`,
@@ -274,8 +277,29 @@ export class ShiftsService implements OnModuleInit {
         entityCode: code,
         after: { openingCash: money(opening).toString() },
       })
+      created = code
       return key
     })
+    // CR-058 (SH1): tiền đầu ca khác số tiền ca trước (cùng máy / cùng chi nhánh) đếm được lúc kết → báo Chủ cửa hàng.
+    // Không chặn: tiền có thể đã nộp về quỹ giữa 2 ca — nhưng khai thấp đầu ca để cuối ca lấy phần chênh thì chủ thấy ngay.
+    if (created) {
+      const prev = await this.pool.query<{ code: string; actual_cash: string; name: string | null }>(
+        `SELECT s.code, s.actual_cash::text, u.display_name AS name FROM shifts s JOIN users u ON u.id = s.user_id
+         WHERE s.branch_id = $1 AND s.status = 'CLOSED' AND s.actual_cash IS NOT NULL AND s.id <> $2
+           AND ($3::uuid IS NULL OR s.device_id = $3)
+         ORDER BY s.closed_at DESC LIMIT 1`,
+        [a.branchId, key, a.deviceId ?? null],
+      )
+      const p = prev.rows[0]
+      if (p && !toD(p.actual_cash).eq(opening))
+        await this.alerts.send('shift.opening_differs', a.branchId!, a.userId, {
+          code: created,
+          openingCash: money(opening).toString(),
+          prevCode: p.code,
+          prevCash: toD(p.actual_cash).toString(),
+          prevBy: p.name,
+        })
+    }
     return this.load(this.pool, id)
   }
 
@@ -384,11 +408,15 @@ export class ShiftsService implements OnModuleInit {
         branch_id: string
         code: string
         confirmed_by: string | null
-      }>(`SELECT status, branch_id, code, confirmed_by FROM shifts WHERE id = $1 FOR UPDATE`, [id])
+        user_id: string
+      }>(`SELECT status, branch_id, code, confirmed_by, user_id FROM shifts WHERE id = $1 FOR UPDATE`, [id])
       const row = r.rows[0] ?? fail('NOT_FOUND', 'Không tìm thấy ca')
       if (row.branch_id !== a.branchId) fail('BRANCH_SCOPE_DENIED', 'Ca thuộc chi nhánh khác')
       if (row.status !== 'CLOSED') fail('DOC_STATUS_INVALID', 'Chỉ xác nhận được ca đã kết')
       if (row.confirmed_by) return
+      // CR-058 (SH3): không tự xác nhận chênh lệch tiền của ca do chính mình đứng (trừ Chủ cửa hàng).
+      if (row.user_id === a.userId && !a.isOwner)
+        fail('PERMISSION_DENIED', 'Không tự xác nhận ca của chính mình — nhờ quản lý khác hoặc Chủ cửa hàng')
       await tx.query(`UPDATE shifts SET confirmed_by = $2, updated_at = now() WHERE id = $1`, [id, a.userId])
       await this.audit.write(tx, a, {
         module: 'sales',

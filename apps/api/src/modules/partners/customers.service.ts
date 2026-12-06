@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs'
 import { DomainError } from '@kiot/contracts'
 import { businessDate, sheetNumber, toD } from '@kiot/domain-core'
 import { type CustomerStatsView, PartnerQuery } from '@kiot/posting-engine'
+import { maskPhone } from './phone-mask'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
 import { assertPartnerDeletable } from './delete-rule'
 import {
@@ -415,13 +416,28 @@ export class CustomersService {
     }
   }
 
-  private async setGroups(tx: DbClient, id: string, groupIds: string[]) {
+  private async setGroups(tx: DbClient, id: string, groupIds: string[], branchId: string) {
     // Thêm tay → luôn ở trong nhóm; gỡ tay → đánh dấu removed (không tự thêm lại).
     const cur = await tx.query<{ group_id: string; removed: boolean }>(
       `SELECT group_id, removed FROM customer_group_members WHERE customer_id = $1`,
       [id],
     )
     const want = new Set(groupIds)
+    // CR-058 (P2): nhóm thêm mới phải còn tồn tại và áp dụng cho chi nhánh của khách (nhóm có thể mang chiết khấu).
+    const had = new Set(cur.rows.filter((c) => !c.removed).map((c) => c.group_id))
+    const added = groupIds.filter((g) => !had.has(g))
+    if (added.length) {
+      const ok = await tx.query<{ id: string }>(
+        `SELECT id FROM customer_groups WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+           AND (branch_scope IS NULL OR cardinality(branch_scope) = 0 OR $2::uuid = ANY(branch_scope))`,
+        [added, branchId],
+      )
+      if (ok.rowCount !== new Set(added).size)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          'Nhóm khách không tồn tại hoặc không áp dụng cho chi nhánh này',
+        )
+    }
     for (const g of groupIds)
       await tx.query(
         `INSERT INTO customer_group_members(group_id, customer_id, source) VALUES ($1,$2,'MANUAL')
@@ -481,7 +497,7 @@ export class CustomersService {
         a.userId,
       ],
     )
-    if (b.groupIds?.length) await this.setGroups(tx, id, b.groupIds)
+    if (b.groupIds?.length) await this.setGroups(tx, id, b.groupIds, branchId)
     if (!o.bulk)
       await this.audit.write(tx, a, {
         module: 'partners',
@@ -533,7 +549,7 @@ export class CustomersService {
         a.userId,
       ],
     )
-    if (b.groupIds) await this.setGroups(tx, id, b.groupIds)
+    if (b.groupIds) await this.setGroups(tx, id, b.groupIds, before.branchId)
     await this.audit.write(tx, a, {
       module: 'partners',
       action: 'UPDATE',
@@ -579,7 +595,8 @@ export class CustomersService {
       entityId: id,
       entityCode: c.code,
       branchId: c.branchId,
-      before: c,
+      // CR-058: lịch sử xóa khách không lưu SĐT đủ số (ai xem lịch sử thao tác cũng thấy).
+      before: { ...c, phone: maskPhone(c.phone), subPhone: maskPhone(c.subPhone) },
     })
   }
 
@@ -723,6 +740,15 @@ export class CustomersService {
                 `INSERT INTO customer_groups(id, name, created_by, updated_by) VALUES ($1,$2,$3,$3)`,
                 [gid, gname, a.userId],
               )
+              // CR-058 (P3): nhóm tự tạo khi nhập Excel cũng ghi lịch sử thao tác.
+              await this.audit.write(c, a, {
+                module: 'partners',
+                action: 'CREATE',
+                entityType: 'customer_group',
+                entityId: gid,
+                entityCode: gname,
+                after: { name: gname, source: 'import' },
+              })
             }
             groupIds.push(gid)
           }

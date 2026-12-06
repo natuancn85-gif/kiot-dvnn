@@ -300,6 +300,25 @@ export class OfflineInvoiceBuilder {
       if (chk.exceeded) flag('DEBT_LIMIT_EXCEEDED', chk.reason ?? 'Vượt hạn mức nợ')
     }
 
+    // CR-058 (S3 / S4): mã tham chiếu máy gửi phải có thật — không thì lỗi khóa ngoại làm hóa đơn "biến mất" (máy gửi lại mãi).
+    // Sai → hóa đơn vào danh sách "Hóa đơn offline lỗi" để người xử lý thấy. Người bán khác thu ngân mà không làm ở chi nhánh
+    // (gian lận hoa hồng) → ghi theo thu ngân + báo ngay.
+    const isId = (x: string) => /^[0-9a-f-]{36}$/i.test(x)
+    const exists = async (table: string, id: string) =>
+      isId(id) && !!(await this.pool.query(`SELECT 1 FROM ${table} WHERE id = $1`, [id])).rowCount
+    if (bookId !== GENERAL_PRICE_BOOK && !(await exists('price_books', bookId)))
+      throw new DomainError('VALIDATION_FAILED', 'Bảng giá trên hóa đơn không tồn tại')
+    if (b.saleChannelId && !(await exists('sale_channels', b.saleChannelId)))
+      throw new DomainError('VALIDATION_FAILED', 'Kênh bán trên hóa đơn không tồn tại')
+    for (const id of new Set([b.promotionId, ...lines.map((x) => x.l.promotionId)]))
+      if (id && !promos.has(id))
+        throw new DomainError('VALIDATION_FAILED', 'Khuyến mại trên hóa đơn không tồn tại')
+    let soldBy = b.soldBy ?? o.cashierId
+    if (soldBy !== o.cashierId && !(await this.invoices.sellerInBranch(soldBy, branchId))) {
+      flag('SELLER_NOT_MEMBER', 'Người bán trên hóa đơn không làm ở chi nhánh này — ghi theo thu ngân')
+      soldBy = o.cashierId
+    }
+
     const doc: SaleDoc = {
       id: key,
       branchId,
@@ -307,7 +326,7 @@ export class OfflineInvoiceBuilder {
       customerId: customer?.id ?? null,
       customerName: customer?.name ?? null,
       priceBookId: b.priceBookId && b.priceBookId !== GENERAL_PRICE_BOOK ? b.priceBookId : null,
-      soldBy: b.soldBy ?? o.cashierId,
+      soldBy,
       cashierId: o.cashierId,
       deviceId: a.deviceId ?? null,
       saleChannelId: b.saleChannelId ?? null,

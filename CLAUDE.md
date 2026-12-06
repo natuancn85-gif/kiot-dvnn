@@ -184,6 +184,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   chỉ bật ở dịch vụ `viec-nen`. Biến môi trường mới cho app → thêm vào `infra/compose.yml` (khối `x-app`) + `infra/.env.example`. Route mới mà Chủ
   cửa hàng chưa bật 2FA vẫn phải dùng được → `@AllowWithout2fa()`. Sửa phiếu tạm: GET chi tiết trả `updatedAt`, PUT nhận `@IfMatch()` →
   `checkDraftVersion` sau khi khóa dòng phiếu.
+- Kiểm toán (CR-058): quyền / giá vốn của chi nhánh KHÁC chi nhánh đang làm luôn xét bằng `PermissionService.branchAccess` ở chính
+  chi nhánh đó. Sửa người dùng: quyền của họ phải nằm trong quyền của mình (`assertCanEdit`). Đổi giá bán chung →
+  `assertGeneralPriceScope`. Trả hàng nhập có trần giá / trần chi phí hoàn. Kiểm sau khóa đặt trong `checkConstraints`
+  (vd. `SaleDoc.debtLimitBlock`). SĐT khách trả ra ở chứng từ cũng che bằng `canSeePhone` / `maskPhone`. Tìm ở danh sách chứng từ
+  dùng `textMatchSql` + `productMatchSql`. Thao tác đổi dữ liệu phải `audit.write` có `before`.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

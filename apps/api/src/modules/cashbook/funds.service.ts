@@ -412,6 +412,15 @@ export class FundsService implements OnModuleInit, FundResolver {
       `INSERT INTO cash_voucher_types(id, name, direction, default_business_result, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$5)`,
       [id, b.name.trim(), b.direction, b.defaultBusinessResult ?? true, a.userId],
     )
+    // CR-058 (CV1): loại thu / chi có ghi lịch sử thao tác.
+    await this.audit.write(this.pool, a, {
+      module: 'cashbook',
+      action: 'CREATE',
+      entityType: 'cash_voucher_type',
+      entityId: id,
+      entityCode: b.name.trim(),
+      after: b,
+    })
     return id
   }
 
@@ -435,5 +444,14 @@ export class FundsService implements OnModuleInit, FundResolver {
          status = COALESCE($4, status), updated_by = $5, updated_at = now() WHERE id = $1`,
       [id, b.name?.trim() ?? null, b.defaultBusinessResult ?? null, b.status ?? null, a.userId],
     )
+    await this.audit.write(this.pool, a, {
+      module: 'cashbook',
+      action: 'UPDATE',
+      entityType: 'cash_voucher_type',
+      entityId: id,
+      entityCode: t.name,
+      before: { name: t.name, defaultBusinessResult: t.defaultBusinessResult, status: t.status },
+      after: b,
+    })
   }
 }

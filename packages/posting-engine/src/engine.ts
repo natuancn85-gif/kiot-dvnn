@@ -763,9 +763,10 @@ export class PostingEngine {
     }
     warnings.push(...(await executePlan(tx, snap, plan, newInfo, this.providers, acc)))
     // Kiểm tồn của cả gói sau khi đảo bản cũ + ghi bản mới.
+    // CR-058 (E1): chi nhánh bật "bán khi hết tồn" (CR-032) thì sửa chứng từ cũng được làm âm kho như lúc tạo.
     const neg: Violation[] = []
     for (const [k, s] of snap.stocks)
-      if (s.onHand.lt(0) && s.onHand.lt(initialOnHand.get(k) ?? s.onHand))
+      if (!snap.allowNegativeStock && s.onHand.lt(0) && s.onHand.lt(initialOnHand.get(k) ?? s.onHand))
         neg.push({
           code: 'STOCK_INSUFFICIENT',
           message: 'Sửa chứng từ làm tồn âm',

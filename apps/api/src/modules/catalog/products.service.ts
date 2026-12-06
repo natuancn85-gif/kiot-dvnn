@@ -8,9 +8,11 @@ import { DomainError } from '@kiot/contracts'
 import { type Decimal, toD } from '@kiot/domain-core'
 import { StockQuery } from '@kiot/posting-engine'
 import { DB_POOL, type DbClient, type DbPool } from '../../db.provider'
+import { assertGeneralPriceScope } from './general-price-scope'
 import {
   AuditService,
   type AuthContext,
+  PermissionService,
   PlatformCodes,
   SettingsService,
   decodeCursor,
@@ -214,6 +216,7 @@ export class ProductsService {
     private readonly codes: PlatformCodes,
     private readonly settings: SettingsService,
     private readonly updater: PriceBookUpdater,
+    private readonly perms: PermissionService,
   ) {}
 
   // ───────────── Đọc ─────────────
@@ -859,6 +862,8 @@ export class ProductsService {
     )
     await this.writeChildren(tx, id, b)
     let priceChanged = await this.recordPrice(tx, id, before.basePrice, b.basePrice, a.userId)
+    // CR-058 (PB1): giá bán chung áp cho MỌI chi nhánh → đổi giá của hàng đã có cần quyền sửa hàng ở mọi chi nhánh.
+    let oldPriceChanged = priceChanged
     // Thông tin chung chép xuống các đơn vị.
     await tx.query(
       `UPDATE products u SET name = p.name, full_name = p.full_name, category_id = p.category_id, brand_id = p.brand_id,
@@ -898,11 +903,27 @@ export class ProductsService {
             a.userId,
           ],
         )
-        if (await this.recordPrice(tx, u.id, old.basePrice, u.basePrice, a.userId)) priceChanged = true
+        if (await this.recordPrice(tx, u.id, old.basePrice, u.basePrice, a.userId))
+          priceChanged = oldPriceChanged = true
       }
     }
     await this.setShelves(tx, id, a.branchId, b.shelfIds)
-    if (o.bulk) return
+    // Đổi giá chung (cả khi nhập Excel) → cần quyền ở mọi chi nhánh (CR-058 PB1).
+    if (oldPriceChanged) await assertGeneralPriceScope(this.perms, tx, a, 'catalog.product.update')
+    if (o.bulk) {
+      // CR-058 (PR7): nhập Excel cập nhật hàng có sẵn — đổi giá bán thì vẫn ghi lịch sử từng hàng (còn lại ghi 1 dòng tổng).
+      if (oldPriceChanged)
+        await this.audit.write(tx, a, {
+          module: 'catalog',
+          action: 'UPDATE',
+          entityType: 'product',
+          entityId: id,
+          entityCode: code,
+          before: { basePrice: before.basePrice },
+          after: { basePrice: b.basePrice, source: 'import' },
+        })
+      return
+    }
     await this.audit.write(tx, a, {
       module: 'catalog',
       action: 'UPDATE',
@@ -1101,6 +1122,17 @@ export class ProductsService {
       throw new DomainError('VALIDATION_FAILED', 'Hàng còn tồn kho — kiểm kho đưa tồn về 0 trước khi xóa', {
         warehouses: stock.map((x) => ({ warehouseId: x.warehouseId, onHand: x.onHand.toString() })),
       })
+    // CR-058 (PR3): hàng đang trên đường chuyển kho có tồn 2 đầu = 0 nhưng sắp vào kho nhận → chưa xóa được.
+    const moving = await tx.query<{ code: string }>(
+      `SELECT DISTINCT t.code FROM transfers t JOIN transfer_lines l ON l.transfer_id = t.id
+       WHERE t.status = 'IN_TRANSIT' AND l.base_product_id = $1 ORDER BY t.code LIMIT 5`,
+      [baseId],
+    )
+    if (moving.rowCount)
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        `Hàng đang trên đường chuyển kho (phiếu ${moving.rows.map((x) => x.code).join(', ')}) — nhận hoặc hủy phiếu chuyển trước khi xóa`,
+      )
     await this.softDelete(tx, a, p.masterUnitId ? [p.id] : [p.id, ...p.units.map((u) => u.id)])
     await this.audit.write(tx, a, {
       module: 'catalog',
