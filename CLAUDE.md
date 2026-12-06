@@ -152,6 +152,11 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   Quyền sửa / hủy phiếu thu chi qua `needVoucher` (phiếu không tính nợ: chỉ quyền Sổ quỹ; phiếu nợ làm bằng quyền Sổ quỹ → thông báo
   `cashbook.debt_voucher_changed` cho Chủ cửa hàng). Xóa hàng / bỏ đơn vị quy đổi dùng chung `softDelete` + `assertNotInCombo`; sửa / xóa hàng
   khóa trước bằng `lockFamily`; danh mục hàng tham chiếu (nhóm, thương hiệu, thành phần combo) đọc `FOR SHARE` khi lưu.
+- Bán hàng (CR-057): giảm giá tay cần quyền `sales.discount.limit` (`max_discount_ratio` mặc định 0 = không quyền thì không giảm);
+  hóa đơn có giảm giá tay / bán dưới giá → `SalesAlerts.discount` báo Chủ cửa hàng (đường lập hóa đơn mới phải gọi). Hóa đơn offline:
+  "giá gốc" máy khai phải khớp `price_history`, không khớp → `BASE_PRICE_UNKNOWN` (báo ngay). Trả hàng: số đã hoàn đọc `refundState`
+  (thu khác không hoàn trùng; phần voucher / điểm không hoàn ra tiền); khách còn nợ → trừ nợ trước (`maxCashRefund`, kiểm sau khóa);
+  `refunds: []` = không chi tiền.
 - Chọn ngày (CR-043): ô ngày dùng `DateInput` / `DateRangePicker` (`@kiot/ui`, giá trị 'YYYY-MM-DD'), không dùng `<input type="date">`.
   Tổng quan nhận `from` / `to` (kỳ trước = cùng độ dài liền trước).
 - Thử 100 lần (CR-044): chứng từ có phiếu trả (HD, PN) không hủy / sửa khi còn phiếu trả — bộ ghi sổ tự chặn theo `RETURN_PARENTS`

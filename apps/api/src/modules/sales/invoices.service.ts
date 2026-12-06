@@ -48,6 +48,7 @@ import {
   isUuid,
 } from '../platform'
 import { type SaleDoc, type SaleLine, invoiceHandler } from './invoice.handler'
+import { SalesAlerts } from './sales-alerts'
 import { ShiftsService } from './shifts.service'
 
 export interface SaleLineInput {
@@ -162,6 +163,7 @@ export class InvoicesService implements OnModuleInit {
     private readonly shifts: ShiftsService,
     private readonly audit: AuditService,
     private readonly perms: PermissionService,
+    private readonly alerts: SalesAlerts,
   ) {}
 
   onModuleInit(): void {
@@ -394,6 +396,8 @@ export class InvoicesService implements OnModuleInit {
     // Gói 5: hóa đơn từ phiếu đặt giữ giá đã chốt trên phiếu đặt (không cần quyền sửa giá).
     const orderPrices = nn(b.orderId) ? await this.orderPrices(b.orderId!) : null
     const canOverDiscount = a.permissions.has('sales.discount.limit')
+    // CR-057: giảm giá đã chốt trên phiếu đặt được giữ khi giao (người giao không cần quyền giảm giá).
+    const orderDisc = nn(b.orderId) && !canOverDiscount ? await this.orderDiscounts(b.orderId!) : null
     const lines = b.lines.map((l, i) => {
       const p = products.get(l.productId)!
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
@@ -453,21 +457,29 @@ export class InvoicesService implements OnModuleInit {
       return { surchargeTypeId: t.id, name: t.name, amount, refundable: t.refundable }
     })
     const r = calc(surcharges.map((x) => x.amount))
-    // Giới hạn giảm giá theo quyền (thiết lập max_discount_ratio).
-    if (!canOverDiscount && maxRatio.lt(100)) {
+    // Giảm giá theo quyền (CR-057): không có quyền "Giảm giá hóa đơn" → chỉ được giảm tới max_discount_ratio (mặc định 0 = không
+    // được giảm). Khuyến mại của hệ thống và giảm giá đã chốt trên phiếu đặt không tính.
+    if (!canOverDiscount) {
+      const over = (m: string) =>
+        maxRatio.isZero()
+          ? `${m}: bạn không có quyền giảm giá`
+          : `${m}: giảm giá vượt ${maxRatio.toString()}% cho phép`
       for (const [i, x] of r.lines.entries())
         if (
           !lines[i]!.l.promotionId &&
           x.lineAmount.gt(0) &&
-          x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio)
+          x.lineDiscount.div(x.lineAmount).times(100).gt(maxRatio) &&
+          !orderDisc?.lines.get(lines[i]!.p.id)?.gte(x.lineDiscount)
         )
-          throw new DomainError(
-            'PERMISSION_DENIED',
-            `Dòng ${i + 1}: giảm giá vượt ${maxRatio.toString()}% cho phép`,
-          )
+          throw new DomainError('PERMISSION_DENIED', over(`Dòng ${i + 1}`))
       const base = r.totalGoods.minus(r.lineDiscountTotal)
-      if (!b.promotionId && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
-        throw new DomainError('PERMISSION_DENIED', `Giảm giá hóa đơn vượt ${maxRatio.toString()}% cho phép`)
+      if (
+        !b.promotionId &&
+        base.gt(0) &&
+        r.docDiscount.div(base).times(100).gt(maxRatio) &&
+        !orderDisc?.doc.gte(r.docDiscount)
+      )
+        throw new DomainError('PERMISSION_DENIED', over('Giảm giá hóa đơn'))
     }
     const quote: QuoteResult = {
       taxMode,
@@ -933,6 +945,7 @@ export class InvoicesService implements OnModuleInit {
     if (done) return saleTime ? this.applySaleTime(a, key, done, saleTime) : done
     const { doc, warn } = await this.buildDoc(a, key, b)
     const r = await this.engine.post(invoiceHandler, doc, { ...(await this.meta(a, key)), bodyHash })
+    await this.alerts.discount(a.userId, doc, r)
     const out = warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
     return saleTime ? this.applySaleTime(a, key, out, saleTime) : out
   }
@@ -1002,7 +1015,23 @@ export class InvoicesService implements OnModuleInit {
       ...(await this.meta(a, key)),
       bodyHash,
     })
+    await this.alerts.discount(a.userId, doc, r)
     return warn.length ? { ...r, warnings: [...r.warnings, ...warn] } : r
+  }
+
+  /** CR-057: giảm giá đã chốt trên phiếu đặt — theo hàng (Σ giảm giá dòng) và cả phiếu. */
+  private async orderDiscounts(orderId: string): Promise<{ lines: Map<string, Decimal>; doc: Decimal }> {
+    const r = await this.pool.query<{ product_id: string; d: string }>(
+      `SELECT product_id, SUM(line_discount)::text AS d FROM order_lines WHERE order_id = $1 GROUP BY product_id`,
+      [orderId],
+    )
+    const o = await this.pool.query<{ discount: string }>(`SELECT discount::text FROM orders WHERE id = $1`, [
+      orderId,
+    ])
+    return {
+      lines: new Map(r.rows.map((x) => [x.product_id, toD(x.d)])),
+      doc: toD(o.rows[0]?.discount ?? '0'),
+    }
   }
 
   /** Gói 5: giá đã chốt trên phiếu đặt (theo hàng). */

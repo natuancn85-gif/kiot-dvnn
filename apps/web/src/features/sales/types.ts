@@ -128,6 +128,8 @@ export interface ReturnQuote {
     surchargeRefund: string
     payable: string
   }
+  /** CR-057: tiền tối đa được chi ra cho khách (khách còn nợ → trừ nợ trước). */
+  maxCashRefund?: string
   exchange: { payable: string; total: string } | null
   difference: string | null
   warnings: { code: string; message: string }[]

@@ -4,6 +4,7 @@ import { CatalogModule } from '../catalog'
 import { PartnersModule } from '../partners'
 import { PlatformModule } from '../platform'
 import { InvoicesService } from './invoices.service'
+import { SalesAlerts } from './sales-alerts'
 import { OfflineInvoiceBuilder } from './offline-invoice.builder'
 import { OrdersController } from './orders.controller'
 import { OrdersService } from './orders.service'
@@ -18,12 +19,20 @@ import { ShiftsService } from './shifts.service'
   controllers: [SalesController, OrdersController],
   providers: [
     InvoicesService,
+    SalesAlerts,
     OrdersService,
     SalesSetupService,
     ReturnsService,
     ShiftsService,
     OfflineInvoiceBuilder,
   ],
-  exports: [InvoicesService, OrdersService, ReturnsService, ShiftsService, OfflineInvoiceBuilder],
+  exports: [
+    InvoicesService,
+    OrdersService,
+    ReturnsService,
+    ShiftsService,
+    OfflineInvoiceBuilder,
+    SalesAlerts,
+  ],
 })
 export class SalesModule {}

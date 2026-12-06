@@ -504,12 +504,14 @@ export function ReturnEditorPage() {
     return () => clearTimeout(t)
   }, [body])
   const payable = quote?.totals.payable ?? '0'
+  // CR-057: khách còn nợ → tiền trả hàng trừ nợ trước; mặc định chỉ chi ra phần được chi.
+  const maxCash = quote?.maxCashRefund ?? payable
   const customer = data?.invoice.customer ?? null
   const submit = async () => {
     setBusy(true)
     setErr(null)
     try {
-      const amount = refund === '' ? payable : refund
+      const amount = refund === '' ? maxCash : refund
       const r = await api.command<PostResultDto>(
         '/api/v1/sales/returns',
         {
@@ -713,11 +715,21 @@ export function ReturnEditorPage() {
           <MoneyInput
             aria-label="Tiền hoàn khách"
             value={refund}
-            placeholder={formatMoney(payable)}
+            placeholder={formatMoney(maxCash)}
             onChange={setRefund}
             style={{ width: 140 }}
           />
         </div>
+        {quote?.warnings?.map((w) => (
+          <div key={w.code} className="k-muted" role="alert">
+            ⚠ {w.message}
+          </div>
+        ))}
+        {customer && toD(maxCash).lt(payable) && (
+          <div className="k-muted">
+            Khách đang còn nợ — tiền trả hàng trừ nợ trước, chi ra tối đa {formatMoney(maxCash)}.
+          </div>
+        )}
         {customer && refund !== '' && toD(refund).lt(payable) && (
           <div className="k-muted">
             Phần chưa hoàn {formatMoney(toD(payable).minus(refund).toString())} ghi có cho khách.

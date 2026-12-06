@@ -144,28 +144,73 @@ export class OfflineInvoiceBuilder {
     if (bookProblem) flag('PRICE_BOOK_NOT_ALLOWED', bookProblem)
     const curTax = await this.invoices.taxMode()
     if (curTax !== b.taxMode) flag('TAX_MODE_CHANGED', 'Thiết lập thuế đã đổi trong lúc máy offline')
-    const maxRatio = toD((await this.settings.get<number>('max_discount_ratio')) ?? 100)
+    const maxRatio = toD((await this.settings.get<number>('max_discount_ratio')) ?? 0)
+    // CR-057: "giá gốc" do máy khai chỉ được tin khi khớp một giá hệ thống từng có (giá hiện tại hoặc lịch sử đổi giá của đúng
+    // bảng giá) — không khớp = máy tự khai giá để che việc bán rẻ → báo ngay cho Chủ cửa hàng.
+    const known = await this.pool.query<{ product_id: string; price: string }>(
+      `SELECT product_id, price::text FROM (
+         SELECT product_id, old_price AS price FROM price_history
+          WHERE product_id = ANY($1::uuid[]) AND price_book_id IS NOT DISTINCT FROM $2::uuid AND old_price IS NOT NULL
+         UNION
+         SELECT product_id, new_price FROM price_history
+          WHERE product_id = ANY($1::uuid[]) AND price_book_id IS NOT DISTINCT FROM $2::uuid
+       ) x`,
+      [[...products.keys()], bookId === GENERAL_PRICE_BOOK ? null : bookId],
+    )
+    const everPrice = (productId: string, v: ReturnType<typeof toD>) =>
+      known.rows.some((k) => k.product_id === productId && toD(k.price).eq(v))
+    // Khuyến mại máy khai: chỉ bỏ qua kiểm giảm giá khi đúng là chương trình của hệ thống.
+    const promoIds = [
+      ...new Set([b.promotionId, ...lines.map((x) => x.l.promotionId)].filter((x): x is string => !!x)),
+    ].filter((x) => /^[0-9a-f-]{36}$/i.test(x))
+    const promos = new Set(
+      promoIds.length
+        ? (
+            await this.pool.query<{ id: string }>(`SELECT id FROM promotions WHERE id = ANY($1::uuid[])`, [
+              promoIds,
+            ])
+          ).rows.map((x) => x.id)
+        : [],
+    )
+    const isPromo = (id?: string | null) => !!id && promos.has(id)
+    const noDiscount = (tag: string) =>
+      maxRatio.isZero()
+        ? `${tag}: giảm giá khi không có quyền`
+        : `${tag}: giảm giá vượt ${maxRatio.toString()}%`
     for (const [i, x] of lines.entries()) {
       const p = products.get(x.l.productId)!
       const tag = `Dòng ${i + 1} (${p.code})`
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
         flag('PRODUCT_INACTIVE', `${tag}: hàng đã ngừng bán ở chi nhánh`)
       const curBase = bookPrices.get(p.id) ?? p.basePrice
-      if (!toD(curBase).eq(x.base))
-        flag('PRICE_CHANGED', `${tag}: giá đã đổi ${x.base.toString()} → ${toD(curBase).toString()}`)
+      if (!toD(curBase).eq(x.base)) {
+        if (everPrice(p.id, x.base))
+          flag('PRICE_CHANGED', `${tag}: giá đã đổi ${x.base.toString()} → ${toD(curBase).toString()}`)
+        else
+          flag(
+            'BASE_PRICE_UNKNOWN',
+            `${tag}: máy khai giá gốc ${x.base.toString()} không khớp giá nào của hệ thống (giá hiện tại ${toD(curBase).toString()}, giá bán ${x.unit.toString()})`,
+          )
+      }
       if (!x.unit.eq(x.base) && !can('sales.price.edit'))
         flag('PRICE_EDIT_NO_PERMISSION', `${tag}: sửa giá bán khi không có quyền`)
       const rl = r.lines[i]!
       if (
         !can('sales.discount.limit') &&
+        !isPromo(x.l.promotionId) &&
         rl.lineAmount.gt(0) &&
         rl.lineDiscount.div(rl.lineAmount).times(100).gt(maxRatio)
       )
-        flag('DISCOUNT_OVER_LIMIT', `${tag}: giảm giá vượt ${maxRatio.toString()}%`)
+        flag('DISCOUNT_OVER_LIMIT', noDiscount(tag))
     }
     const base = r.totalGoods.minus(r.lineDiscountTotal)
-    if (!can('sales.discount.limit') && base.gt(0) && r.docDiscount.div(base).times(100).gt(maxRatio))
-      flag('DISCOUNT_OVER_LIMIT', `Giảm giá hóa đơn vượt ${maxRatio.toString()}%`)
+    if (
+      !can('sales.discount.limit') &&
+      !isPromo(b.promotionId) &&
+      base.gt(0) &&
+      r.docDiscount.div(base).times(100).gt(maxRatio)
+    )
+      flag('DISCOUNT_OVER_LIMIT', noDiscount('Giảm giá hóa đơn'))
 
     // Thu khác: loại phải còn (để ghi hoàn được hay không); số tiền giữ của máy.
     const st = (b.surcharges ?? []).length

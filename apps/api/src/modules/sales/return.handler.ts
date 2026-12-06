@@ -86,6 +86,24 @@ export interface ReturnDoc {
   source: DocSource
   /** Thiết lập block_cash_overdraft lúc lập — chỉ khi bật mới chặn hoàn tiền mặt vượt tồn quỹ (như phiếu chi). */
   blockOverdraft?: boolean
+  /** CR-057: khách còn nợ → tiền trả hàng trừ nợ trước; kiểm lại trên số dư ĐÃ KHÓA trong `checkConstraints`. */
+  debtFirst?: boolean
+  /** Đổi hàng: phần tiền hàng trả bù thẳng vào hóa đơn mới (cặp phiếu chi / thu triệt tiêu) — không phải tiền chi ra. */
+  exchangeOffset?: string
+}
+
+/** CR-057: tiền tối đa được chi ra cho khách = cần trả − phần bù hóa đơn đổi − nợ khách đang có (nợ ≤ 0 coi như 0). */
+export function maxCashRefund(
+  payable: Decimal | string,
+  offset: Decimal | string | number,
+  debt: Decimal | string | number,
+): Decimal {
+  return D.max(
+    toD(payable)
+      .minus(offset)
+      .minus(D.max(toD(debt), 0)),
+    0,
+  )
 }
 
 /** Phần chưa hoàn → khoản có của khách (công nợ âm). */
@@ -237,7 +255,20 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
     return plan
   },
 
-  checkConstraints: () => [],
+  checkConstraints(d, _plan, snap) {
+    if (!d.debtFirst || !d.customerId) return []
+    const debt = toD(snap.partner('CUSTOMER', d.customerId).debt)
+    const max = maxCashRefund(d.totals.payable, d.exchangeOffset ?? 0, debt)
+    const out = toD(d.totals.paid).minus(d.exchangeOffset ?? 0)
+    if (!out.gt(max)) return []
+    return [
+      {
+        code: 'VALIDATION_FAILED',
+        message: `Khách đang nợ ${debt.toString()} đ — tiền trả hàng trừ nợ trước, chỉ được chi ra tối đa ${max.toString()} đ`,
+        details: { maxCashRefund: max.toString() },
+      },
+    ]
+  },
 
   async saveDocument(tx, d, a) {
     await applyDocSerials(
@@ -325,6 +356,34 @@ export const returnHandler: DocumentHandler<ReturnDoc> = {
         `INSERT INTO sales_return_surcharges(id, sales_return_id, surcharge_type_id, amount) VALUES (gen_random_uuid(),$1,$2,$3)`,
         [a.id, s.surchargeTypeId, s.amount],
       )
+    // CR-057: 2 phiếu trả cùng lúc của 1 hóa đơn — khóa hóa đơn rồi kiểm lại tổng đã hoàn (thu khác theo loại; tổng giá trị
+    // trả không vượt phần hóa đơn trả bằng tiền / ghi nợ).
+    if (d.invoiceId) {
+      await tx.query(`SELECT id FROM invoices WHERE id = $1 FOR UPDATE`, [d.invoiceId])
+      const over = await tx.query(
+        `SELECT 1 FROM invoice_surcharges o
+         WHERE o.invoice_id = $1 AND o.amount < COALESCE((
+           SELECT SUM(s.amount) FROM sales_return_surcharges s JOIN sales_returns r ON r.id = s.sales_return_id
+           WHERE r.invoice_id = $1 AND r.status = 'COMPLETED' AND s.surcharge_type_id = o.surcharge_type_id), 0)`,
+        [d.invoiceId],
+      )
+      if (over.rows.length)
+        throw new DomainError('VALIDATION_FAILED', 'Thu khác của hóa đơn này đã được hoàn ở phiếu trả khác')
+      const cap = await tx.query(
+        `SELECT 1 FROM invoices i
+         WHERE i.id = $1
+           AND EXISTS (SELECT 1 FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method IN ('VOUCHER','POINTS','COUPON'))
+           AND (SELECT SUM(total_return + surcharge_refund - discount) FROM sales_returns
+                WHERE invoice_id = i.id AND status = 'COMPLETED')
+               > i.total - (SELECT SUM(amount) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.method IN ('VOUCHER','POINTS','COUPON'))`,
+        [d.invoiceId],
+      )
+      if (cap.rows.length)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          'Hóa đơn này vừa có phiếu trả khác — tải lại rồi lập phiếu trả lần nữa (phần trả bằng voucher / điểm không hoàn tiền)',
+        )
+    }
   },
 
   /** S18: đổi thời gian giao dịch (QĐ-02) — bộ ghi sổ đã đổi giờ ở sổ; ở đây đổi giờ trên chứng từ. */

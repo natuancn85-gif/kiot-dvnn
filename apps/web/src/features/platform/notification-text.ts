@@ -3,6 +3,7 @@
  * và `data`; người dùng KHÔNG BAO GIỜ thấy mã. Module gửi thông báo mới thì thêm mẫu vào `NOTIFICATION_TEXT`.
  */
 import type { NotificationDto } from '@kiot/api-client'
+import { formatMoney } from '@kiot/ui'
 
 type Ctx = { branchName: (id: unknown) => string }
 interface Shown {
@@ -14,6 +15,8 @@ interface Shown {
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v ? v : '')
+/** Số tiền (chuỗi) → có dấu chấm ngăn nghìn; trống / sai → '0'. */
+const tien = (v: unknown) => (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? formatMoney(v) : '0')
 
 export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: Ctx) => Shown> = {
   NEG_STOCK: (d) => ({
@@ -31,6 +34,36 @@ export const NOTIFICATION_TEXT: Record<string, (d: Record<string, unknown>, c: C
     to: str(d.code)
       ? `/reports/offline-review?q=${encodeURIComponent(str(d.code))}`
       : '/reports/offline-review',
+    tone: 'warning',
+  }),
+  // CR-057: nhân viên giảm giá / bán dưới giá trên hóa đơn.
+  'sales.discount_given': (d) => ({
+    title: `Hóa đơn ${str(d.code)} có giảm giá ${tien(d.total)} đ`,
+    detail: [
+      str(d.by) ? `Người bán: ${str(d.by)}` : '',
+      str(d.customerName) ? `Khách: ${str(d.customerName)}` : '',
+      tien(d.lineDiscount) !== '0' ? `Giảm trên dòng: ${tien(d.lineDiscount)}` : '',
+      tien(d.docDiscount) !== '0' ? `Giảm cả hóa đơn: ${tien(d.docDiscount)}` : '',
+      tien(d.priceCut) !== '0' ? `Bán dưới giá niêm yết: ${tien(d.priceCut)}` : '',
+      `Khách phải trả: ${tien(d.payable)}`,
+      d.offline === true ? 'Hóa đơn bán lúc mất mạng' : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    to: str(d.code) ? `/invoices?q=${encodeURIComponent(str(d.code))}` : '/invoices',
+    tone: 'warning',
+  }),
+  // CR-057: phiếu trả hàng có hoàn thu khác (phụ thu).
+  'sales.surcharge_refunded': (d) => ({
+    title: `Phiếu trả ${str(d.code)} hoàn ${tien(d.amount)} đ thu khác`,
+    detail: [
+      str(d.by) ? `Người lập: ${str(d.by)}` : '',
+      str(d.invoiceCode) ? `Hóa đơn gốc: ${str(d.invoiceCode)}` : '',
+      str(d.customerName) ? `Khách: ${str(d.customerName)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    to: str(d.code) ? `/returns?q=${encodeURIComponent(str(d.code))}` : '/returns',
     tone: 'warning',
   }),
   // CR-056: phiếu thu / chi công nợ bị sửa / hủy bằng quyền Sổ quỹ (người làm không có quyền Thanh toán nợ).

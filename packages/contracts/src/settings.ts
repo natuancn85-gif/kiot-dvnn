@@ -54,8 +54,8 @@ export const SETTING_DEFS = {
   surcharge_enabled: bool('SYSTEM', true),
   cash_rounding: oneOf('BRANCH', 'NONE', ['NONE', 'HUNDRED', 'THOUSAND']),
   debt_limit_mode: oneOf('SYSTEM', 'WARN', ['WARN', 'BLOCK']),
-  /** % giảm giá tối đa (dòng / hóa đơn) khi không có quyền sales.discount.limit — S11. */
-  max_discount_ratio: int('SYSTEM', 100, 0, 100),
+  /** % giảm giá tối đa (dòng / hóa đơn) khi không có quyền sales.discount.limit — S11. CR-057: mặc định 0 = không được giảm. */
+  max_discount_ratio: int('SYSTEM', 0, 0, 100),
   block_cash_overdraft: bool('SYSTEM', false),
   vat_enabled: bool('SYSTEM', false),
   vat_entity_type: oneOf('SYSTEM', 'ENTERPRISE', ['ENTERPRISE', 'HOUSEHOLD']),

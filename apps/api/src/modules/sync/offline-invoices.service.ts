@@ -26,7 +26,13 @@ import {
   toPage,
   validationExceptionFactory,
 } from '../platform'
-import { OfflineInvoiceBuilder, OfflineInvoiceDto, type ReviewReason, invoiceHandler } from '../sales'
+import {
+  OfflineInvoiceBuilder,
+  OfflineInvoiceDto,
+  type ReviewReason,
+  SalesAlerts,
+  invoiceHandler,
+} from '../sales'
 
 /** Ngưỡng nghi sai giờ máy (12 §6.3). */
 export const CLOCK_TOLERANCE_MS = 15 * 60_000
@@ -36,6 +42,7 @@ export const CLOCK_JUMP_MS = 5 * 60_000
 /** Lý do "cần xem" có thể là gian lận → báo ngay (CR-047). */
 export const RISKY_REVIEW = new Set([
   'PRICE_EDIT_NO_PERMISSION',
+  'BASE_PRICE_UNKNOWN',
   'DISCOUNT_OVER_LIMIT',
   'PRICE_BOOK_NOT_ALLOWED',
   'CASHIER_UNVERIFIED',
@@ -95,6 +102,7 @@ export class OfflineInvoicesService {
     private readonly builder: OfflineInvoiceBuilder,
     private readonly customers: CustomersService,
     private readonly notify: NotificationService,
+    private readonly alerts: SalesAlerts,
   ) {}
 
   private async device(a: AuthContext): Promise<Device> {
@@ -280,7 +288,7 @@ export class OfflineInvoicesService {
             data: { code: r.code, invoiceId: r.docId, reasons: risky.map((x) => x.message) },
           })
           .catch((e: unknown) => this.log.error('Không gửi được thông báo hóa đơn offline', e as Error))
-      }
+      } else await this.alerts.discount(doc.cashierId, doc, r, true)
       const all = [
         ...r.warnings.map((w) => ({ code: w.code, message: w.message })),
         ...review,

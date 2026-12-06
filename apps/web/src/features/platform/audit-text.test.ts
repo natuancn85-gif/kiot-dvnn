@@ -51,7 +51,9 @@ describe('KV-073 — lịch sử thao tác thành câu', () => {
       units: [{ id: 'u1', unitName: 'Thùng', conversionValue: '24', basePrice: '230000' }],
     }
     expect(thayDoi(before, after)).toEqual(['Giá bán: 10000.0000 → 12000'])
-    expect(thayDoi(before, { ...after, basePrice: '10000', units: [] })).toEqual(['Đơn vị quy đổi: đã thay đổi'])
+    expect(thayDoi(before, { ...after, basePrice: '10000', units: [] })).toEqual([
+      'Đơn vị quy đổi: đã thay đổi',
+    ])
     expect(
       moTaThaoTac({
         action: 'DELETE',
