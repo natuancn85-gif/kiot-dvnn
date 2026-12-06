@@ -19082,7 +19082,7 @@
           },
           "onHand": {
             "type": "string",
-            "description": "Tồn ở chi nhánh, theo đơn vị của hàng"
+            "description": "Tồn ở chi nhánh, theo đơn vị của hàng — chỉ có khi có quyền \"Tồn kho\""
           },
           "lastPrice": {
             "type": "string",
@@ -19092,7 +19092,6 @@
         },
         "required": [
           "productId",
-          "onHand",
           "lastPrice"
         ]
       },

@@ -611,10 +611,21 @@ export class UsersService {
         `INSERT INTO user_product_group_scopes(user_id, category_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
         [id, src.productGroupIds],
       )
-    if (src.customerStaffIds.length)
+    // Người tạo đang bị giới hạn "khách của nhân viên nào": tài khoản mới mang giới hạn của người tạo, không chép của mẫu.
+    const mine = a.isOwner
+      ? []
+      : (
+          await tx.query<{ t: string }>(
+            `SELECT target_user_id AS t FROM user_customer_staff_scopes WHERE user_id = $1`,
+            [a.userId],
+          )
+        ).rows.map((x) => x.t)
+    const staff = mine.length ? [a.userId, ...mine] : src.customerStaffIds
+    if (staff.length)
       await tx.query(
-        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id) SELECT $1, unnest($2::uuid[])`,
-        [id, src.customerStaffIds],
+        `INSERT INTO user_customer_staff_scopes(user_id, target_user_id)
+         SELECT $1, x FROM unnest($2::uuid[]) x WHERE x <> $1 ON CONFLICT DO NOTHING`,
+        [id, staff],
       )
     return id
   }

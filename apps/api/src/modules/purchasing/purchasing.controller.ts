@@ -211,7 +211,10 @@ class ProductHintsQuery {
 }
 class ProductHintDto {
   @ApiProperty() productId!: string
-  @ApiProperty({ description: 'Tồn ở chi nhánh, theo đơn vị của hàng' }) onHand!: string
+  @ApiPropertyOptional({
+    description: 'Tồn ở chi nhánh, theo đơn vị của hàng — chỉ có khi có quyền "Tồn kho"',
+  })
+  onHand?: string
   @ApiProperty({ type: String, nullable: true, description: 'Đơn giá nhập gần nhất ở chi nhánh' })
   lastPrice!: string | null
 }

@@ -359,3 +359,73 @@ describe('R1 — sửa vai trò: bỏ được quyền mà chính mình không c
     expect((await q(`SELECT count(*)::int AS n FROM role_permissions WHERE role_id = $1`, [k]))[0].n).toBe(2)
   })
 })
+
+describe('CR-061 bổ sung — gợi ý nhập hàng và bảng giá theo quyền "Tồn kho" + nhóm hàng được xem', () => {
+  it('gợi ý nhập hàng: không quyền "Tồn kho" → không có số tồn; hàng ngoài nhóm được xem → không trả', async () => {
+    const pa = await product('Hàng K3 P3 nhóm A', catA)
+    const pb = await product('Hàng K3 P3 nhóm B', catB)
+    await receive(T.ids.b1, pa.id)
+    await receive(T.ids.b1, pb.id)
+    await groupScope(true)
+    try {
+      const u = await user([
+        {
+          branchId: T.ids.b1,
+          roleId: await role(['catalog.product.view', 'purchasing.receipt.view', 'purchasing.price.view']),
+        },
+      ])
+      ok(
+        await T.api('PUT', `/api/v1/platform/users/${u.id}/product-groups`, {
+          ...A(),
+          body: { categoryIds: [catA] },
+        }),
+        200,
+      )
+      const h = ok(
+        await T.api('GET', `/api/v1/purchasing/purchase-receipts/product-hints?ids=${pa.id},${pb.id}`, {
+          token: u.token,
+          branch: T.ids.b1,
+        }),
+        200,
+      )
+      expect(h.items.map((x: any) => x.productId)).toEqual([pa.id])
+      expect(h.items[0].onHand).toBeUndefined()
+      expect(h.items[0].lastPrice).not.toBeNull()
+    } finally {
+      await groupScope(false)
+    }
+  })
+  it('bảng giá (danh sách hàng, so sánh) không liệt kê hàng nhóm không được xem', async () => {
+    const pa = await product('Hàng K3 P3 bảng giá A', catA)
+    const pb = await product('Hàng K3 P3 bảng giá B', catB)
+    const book = ok(
+      await T.api('POST', '/api/v1/catalog/price-books', { ...A(), body: { name: `BG K3 ${uname()}` } }),
+    )
+    await groupScope(true)
+    try {
+      const u = await user([
+        { branchId: T.ids.b1, roleId: await role(['catalog.product.view', 'catalog.price_book.view']) },
+      ])
+      ok(
+        await T.api('PUT', `/api/v1/platform/users/${u.id}/product-groups`, {
+          ...A(),
+          body: { categoryIds: [catA] },
+        }),
+        200,
+      )
+      const H = { token: u.token, branch: T.ids.b1 }
+      const kw = encodeURIComponent('K3 P3 bảng giá')
+      for (const path of [
+        `/api/v1/catalog/price-books/${book.id}/items?q=${kw}`,
+        `/api/v1/catalog/price-books/GENERAL/items?q=${kw}`,
+        `/api/v1/catalog/price-books/compare?ids=GENERAL,${book.id}&q=${kw}`,
+      ]) {
+        const txt = JSON.stringify(ok(await T.api('GET', path, H), 200))
+        expect(txt, path).toContain(pa.id)
+        expect(txt, path).not.toContain(pb.id)
+      }
+    } finally {
+      await groupScope(false)
+    }
+  })
+})

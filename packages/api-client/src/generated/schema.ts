@@ -4900,8 +4900,8 @@ export interface components {
         };
         ProductHintDto: {
             productId: string;
-            /** @description Tồn ở chi nhánh, theo đơn vị của hàng */
-            onHand: string;
+            /** @description Tồn ở chi nhánh, theo đơn vị của hàng — chỉ có khi có quyền "Tồn kho" */
+            onHand?: string;
             /** @description Đơn giá nhập gần nhất ở chi nhánh */
             lastPrice: string | null;
         };

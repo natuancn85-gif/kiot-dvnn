@@ -17,6 +17,7 @@ import {
   PriceSources,
   serialsForLines,
   productMatchSql,
+  productsInScope,
 } from '../catalog'
 import { PartnerDirectory } from '../partners'
 import {
@@ -605,8 +606,10 @@ export class PurchaseReceiptsService implements OnModuleInit {
    * gần nhất (đơn giá trên phiếu đã nhập gần nhất của đúng đơn vị đó ở chi nhánh).
    */
   async productHints(a: AuthContext, productIds: string[]) {
-    const ids = [...new Set(productIds)].slice(0, 50)
+    // CR-061: chỉ hàng thuộc nhóm được xem; số tồn chỉ trả khi có quyền "Tồn kho".
+    const ids = [...(await productsInScope(this.pool, a, [...new Set(productIds)].slice(0, 50)))]
     if (!ids.length) return { items: [] }
+    const showStock = a.isOwner || a.permissions.has('inventory.stock.view')
     const prods = await this.pool.query<{ id: string; base: string; conv: string }>(
       `SELECT id, COALESCE(master_unit_id, id) AS base, conversion_value::text AS conv FROM products WHERE id = ANY($1)`,
       [ids],
@@ -627,7 +630,9 @@ export class PurchaseReceiptsService implements OnModuleInit {
     return {
       items: prods.rows.map((x) => ({
         productId: x.id,
-        onHand: (onHand.get(x.base) ?? toD(0)).div(x.conv).toDecimalPlaces(4).toString(),
+        ...(showStock
+          ? { onHand: (onHand.get(x.base) ?? toD(0)).div(x.conv).toDecimalPlaces(4).toString() }
+          : {}),
         lastPrice: lastBy.has(x.id) ? toD(lastBy.get(x.id)!).toString() : null,
       })),
     }
