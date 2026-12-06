@@ -1,5 +1,6 @@
 /** Trạng thái mạng: navigator.onLine + hỏi /health mỗi 15 giây (mạng có nhưng máy chủ không tới được = Offline). */
 import { useEffect, useState } from 'react'
+import { serverBase } from '@kiot/api-client'
 
 export function useOnline(intervalMs = 15_000): boolean {
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
@@ -8,7 +9,7 @@ export function useOnline(intervalMs = 15_000): boolean {
     const ping = async () => {
       if (!navigator.onLine) return setOnline(false)
       try {
-        const r = await fetch('/health', { cache: 'no-store' })
+        const r = await fetch(serverBase() + '/health', { cache: 'no-store' })
         if (!stop) setOnline(r.ok)
       } catch {
         if (!stop) setOnline(false)

@@ -8,3 +8,6 @@ infra/.env*
 infra/sao-luu
 *.log
 dump.rdb
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/www

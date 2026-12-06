@@ -26,7 +26,7 @@ const noFloatMoney = {
 }
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/generated/**', 'docs/**', '**/*.d.ts'] },
+  { ignores: ['**/dist/**', 'apps/mobile/www/**', 'apps/mobile/ios/**', 'apps/mobile/android/**', '**/node_modules/**', '**/generated/**', 'docs/**', '**/*.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { languageOptions: { globals: { ...globals.node, ...globals.browser } } },

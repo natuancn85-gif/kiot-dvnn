@@ -5,6 +5,9 @@ import type { INestApplication } from '@nestjs/common'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { AppModule } from './app.module'
 
+/** Địa chỉ giao diện bên trong app điện thoại: iOS = capacitor://localhost, Android = https://localhost. */
+export const MOBILE_APP_ORIGINS = ['capacitor://localhost', 'https://localhost']
+
 export async function createApp(): Promise<{ app: INestApplication; openapi: OpenAPIObject }> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] })
   // S20: mặc định Express chỉ nhận thân lệnh 100 KB → phiếu nhập / kiểm kho ~1.000 dòng trở lên, lô hóa đơn offline lớn bị từ chối.
@@ -18,8 +21,12 @@ export async function createApp(): Promise<{ app: INestApplication; openapi: Ope
     .split(',')
     .map((x) => x.trim())
     .filter(Boolean)
-  if (origins.length) app.enableCors({ origin: origins })
-  else if (!prod) app.enableCors()
+  // CR-052: app iOS / Android (Capacitor) chạy giao diện ở địa chỉ cố định của app, gọi API sang máy chủ cửa hàng
+  // → luôn cho 2 địa chỉ này. Đăng nhập bằng Bearer token (không cookie) nên mở thêm không tạo lỗ CSRF.
+  // Lộ header Date: máy bán đo lệch đồng hồ cho hóa đơn offline (12 §6.3).
+  const cors = { exposedHeaders: ['Date'] }
+  if (!prod && !origins.length) app.enableCors(cors)
+  else app.enableCors({ ...cors, origin: [...new Set([...origins, ...MOBILE_APP_ORIGINS])] })
   // IP thật của người dùng sau Caddy (proxy trong mạng nội bộ) — nhật ký + tạm khóa đăng nhập theo IP.
   app.set('trust proxy', process.env.TRUST_PROXY ?? 'loopback, linklocal, uniquelocal')
   const config = new DocumentBuilder()

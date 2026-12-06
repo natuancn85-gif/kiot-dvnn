@@ -51,6 +51,7 @@
 | T200  | Sửa lỗi lượt thử 200 lần (hóa đơn offline cả lô 500, tìm khách / NCC không dấu, sổ quỹ 500 → câu báo, chiết khấu vượt nợ, vé máy bán 1 lần, màn hình)                                                               | 3   | 🔵 PR chờ duyệt                                   | `docs/ban-giao/T200.md`, CR-045                                |
 | S22   | Chuyển dữ liệu KiotViet                                                                                                                                                                                             | 3   | ✅ đã gộp vào main                                | `docs/ban-giao/S22.md`                                         |
 | S23   | Chạy thử                                                                                                                                                                                                            | 3   | ⬜                                                |                                                                |
+| APP1  | App iOS / Android (Capacitor): bán hàng + quản lý, dữ liệu chung máy chủ, giữ chắc hóa đơn offline trong app                                                                                                        | 3   | 🟡 PR chờ duyệt                                   | `docs/huong-dan/app-dien-thoai.md`, CR-052                     |
 
 Ký hiệu: ⬜ chưa làm · 🔵 PR chờ duyệt · 🟡 chờ quyết định · ✅ đã gộp vào main.
 

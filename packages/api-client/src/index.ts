@@ -21,5 +21,6 @@ export {
   type RequestOptions,
   type SessionStore,
 } from './client'
+export { isNativeApp, normalizeServer, serverBase, setServerBase } from './server'
 
 export const API_BASE = '/api/v1'

@@ -1,8 +1,13 @@
-import { ApiClient, browserStore } from '@kiot/api-client'
+import { ApiClient, browserStore, serverBase } from '@kiot/api-client'
 import { timedFetch } from './clock'
 
 /** Client API của máy bán: mỗi lần gọi đo lệch đồng hồ (12 §6.3). */
-export const api = new ApiClient({ store: browserStore('kiot.pos'), fetch: timedFetch })
+export const api = new ApiClient({
+  // App điện thoại: API ở máy chủ cửa hàng (CR-052); trình duyệt: cùng địa chỉ.
+  baseUrl: serverBase(),
+  store: browserStore('kiot.pos'),
+  fetch: timedFetch,
+})
 const DEVICE_CODE = 'kiot.pos.deviceCode'
 export const savedDeviceCode = () => {
   try {
