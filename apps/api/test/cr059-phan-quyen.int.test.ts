@@ -150,6 +150,48 @@ describe('Q3 — quyền "Xem và sửa giá nhập" không có tác dụng', ()
     expect(r.priceHidden).toBe(true)
     expect(r.lines[0].qty ?? r.lines[0].quantity).toBeTruthy() // số lượng vẫn thấy
   })
+
+  it('CR-060: sửa thông tin phiếu, số còn trả được, chép phiếu, thẻ kho đều không lộ giá nhập', async () => {
+    const p = await product('Hàng CR060', catA)
+    const rec = await receive(T.ids.b1, p.id, '3', '41234')
+    const id = rec.docId ?? rec.id
+    const u = await user([
+      {
+        branchId: T.ids.b1,
+        roleId: await role([
+          'purchasing.receipt.view',
+          'purchasing.receipt.create',
+          'purchasing.receipt.update',
+          'purchasing.receipt.copy',
+          'purchasing.return.view',
+          'purchasing.return.create',
+          'inventory.other_staff.view',
+          'inventory.stock.view',
+          'catalog.product.view',
+        ]),
+      },
+    ])
+    const U = { token: u.token, branch: T.ids.b1 }
+    const info = await T.api('PATCH', `/api/v1/purchasing/purchase-receipts/${id}/info`, {
+      ...U,
+      body: { note: 'ghi chú CR060' },
+    })
+    expect(info.status, JSON.stringify(info.body)).toBe(200)
+    expect(JSON.stringify(info.body)).not.toContain('41234')
+    const ret = ok(await T.api('GET', `/api/v1/purchasing/purchase-receipts/${id}/returnable`, U), 200)
+    expect(JSON.stringify(ret)).not.toContain('41234')
+    expect(ret.lines[0].returnPrice).toBeNull()
+    expect(ret.lines[0].remaining).toBe('3')
+    const copy = await cmd(u.token, T.ids.b1, `/api/v1/purchasing/purchase-receipts/${id}/copy`, {})
+    expect(copy.status, JSON.stringify(copy.body)).toBe(403)
+    const card = ok(await T.api('GET', `/api/v1/catalog/products/${p.id}/stock-card`, U), 200)
+    expect(card.items.length).toBeGreaterThan(0)
+    expect(JSON.stringify(card)).not.toContain('41234')
+    // Người có quyền vẫn thấy giá trên thẻ kho.
+    expect(
+      JSON.stringify(ok(await T.api('GET', `/api/v1/catalog/products/${p.id}/stock-card`, A()), 200)),
+    ).toContain('41234')
+  })
 })
 
 describe('Q4 — tự tạo tài khoản phụ để thoát giới hạn "nhóm hàng được xem"', () => {

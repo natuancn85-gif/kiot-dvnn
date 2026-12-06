@@ -744,6 +744,17 @@ export class InvoicesService implements OnModuleInit {
     })
   }
 
+  /** CR-060 (hóa đơn offline): câu báo khi người bán không có tên trong tài khoản "chỉ người được chọn"; null = dùng được. */
+  async fundProblem(fundId: string, viewer: { userId: string; isOwner: boolean }): Promise<string | null> {
+    try {
+      await this.funds.assertVisible(this.pool, fundId, viewer)
+      return null
+    } catch (e) {
+      if (e instanceof DomainError) return e.message
+      throw e
+    }
+  }
+
   /**
    * Thanh toán → phiếu thu theo quỹ, tiền thừa, nợ (dùng chung hóa đơn online và hóa đơn offline — S19).
    * `hasCustomer` = có khách (khách lẻ không giữ tiền thừa chuyển khoản, không thu nợ cũ).

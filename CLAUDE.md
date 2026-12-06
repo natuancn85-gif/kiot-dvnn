@@ -196,6 +196,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   `hidePurchasePrices` (`purchasing.price.view`). Thanh toán qua tài khoản quỹ: `assertUsable(…, a)` (trừ hóa đơn offline). Đồng bộ
   máy bán cần quyền bán hàng. Migration cấp sẵn quyền: chỉ cấp quyền MỚI tách ra, không cấp thêm quyền cũ cho ai. Không giữ kết nối
   pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
+- CR-060: route mới của nhập hàng / trả hàng nhập trả ra tiền phải qua `hidePurchasePrices` (kể cả kết quả của lệnh sửa); giá giao
+  dịch phiếu nhập ở thẻ kho theo `purchasing.price.view`. Hóa đơn offline vượt phân quyền tài khoản quỹ → lý do `FUND_NOT_ALLOWED`.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
