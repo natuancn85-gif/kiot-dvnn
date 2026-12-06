@@ -10,11 +10,13 @@
     "./ledger": "./src/ledger.ts",
     "./client": "./src/client.ts",
     "./sync-tables": "./src/sync-tables.ts",
-    "./seed": "./src/seed.ts"
+    "./seed": "./src/seed.ts",
+    "./khoi-tao": "./src/khoi-tao.ts"
   },
   "scripts": {
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/seed.ts",
+    "khoi-tao": "tsx src/khoi-tao-cli.ts",
     "pull": "drizzle-kit pull",
     "gen": "node scripts-gen.mjs"
   },
