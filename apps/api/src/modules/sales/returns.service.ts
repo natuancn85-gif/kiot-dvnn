@@ -10,6 +10,7 @@ import {
   D,
   type Decimal,
   allocate,
+  applyPromotions,
   computeRefund,
   money,
   qty,
@@ -28,6 +29,7 @@ import { DB_POOL, type DbPool } from '../../db.provider'
 import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
+import { PromotionQuery } from '../promotions'
 import {
   NotificationService,
   assertOwnDoc,
@@ -121,6 +123,12 @@ interface InvoiceLineRow {
   name: string
   unit_name: string
   type: string
+  allow_fraction_qty: boolean
+  category_id: string | null
+  promotion_id: string | null
+  unit_price: string
+  line_amount: string
+  line_discount: string
 }
 
 @Injectable()
@@ -161,7 +169,8 @@ export class ReturnsService implements OnModuleInit {
         `SELECT l.id, l.line_no, l.product_id, l.base_product_id, l.conversion_value::text, l.qty::text, l.qty_returned::text,
            l.gross_amount::text, l.pre_tax_amount::text, l.vat_amount::text, l.net_unit_price::text, l.vat_rate::text,
            l.unit_cost::text, l.refunded_gross::text, l.refunded_pre_tax::text, l.refunded_vat::text, l.refunded_points::text, l.points_earned::text,
-           p.code, p.full_name AS name, p.unit_name, p.type
+           p.code, p.full_name AS name, p.unit_name, p.type, p.allow_fraction_qty, p.category_id,
+           l.promotion_id, l.unit_price::text, l.line_amount::text, l.line_discount::text
          FROM invoice_lines l JOIN products p ON p.id = l.product_id WHERE l.invoice_id = $1 ORDER BY l.line_no`,
         [id],
       )
@@ -335,6 +344,9 @@ export class ReturnsService implements OnModuleInit {
         const q = qty(x.qty)
         if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng trả phải > 0`)
         if (used.has(l.id)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: trùng dòng hóa đơn`)
+        // CR-063: hàng không bán số lượng lẻ thì cũng không trả lẻ (trừ khi trả hết phần còn lại của dòng đã bán lẻ trước đây).
+        if (!q.isInteger() && !l.allow_fraction_qty && !q.eq(toD(l.qty).minus(l.qty_returned)))
+          throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: ${l.code} không trả số lượng lẻ`)
         used.set(l.id, q)
         const rem = toD(l.qty).minus(l.qty_returned)
         if (q.gt(rem))
@@ -433,6 +445,8 @@ export class ReturnsService implements OnModuleInit {
           throw new DomainError('VALIDATION_FAILED', 'Trả nhanh combo: trả theo hóa đơn')
         const q = qty(x.qty)
         if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng trả phải > 0`)
+        if (!q.isInteger() && !p.allowFractionQty)
+          throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: ${p.code} không trả số lượng lẻ`)
         const price = toD(nn(x.unitPrice) ?? p.basePrice)
         if (price.isNegative())
           throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá trả không được âm`)
@@ -528,6 +542,17 @@ export class ReturnsService implements OnModuleInit {
     let discount = money(nn(b.discount) ?? 0)
     if (fee.isNegative() || discount.isNegative())
       throw new DomainError('VALIDATION_FAILED', 'Phí trả / giảm trừ không được âm')
+    // CR-063: trả món chính mà giữ quà tặng → trừ tiền quà (theo giá bán lúc mua) vào tiền hoàn; trả kèm quà thì không trừ.
+    if (inv) {
+      const cut = D.min(await this.giftCut(invLines, lines), D.max(totalReturn.minus(discount), 0))
+      if (cut.gt(0)) {
+        discount = money(discount.plus(cut))
+        warnings.push({
+          code: 'GIFT_NOT_RETURNED',
+          message: `Hóa đơn ${inv.code} có hàng tặng kèm món trả lại — khách không trả quà nên trừ ${cut.toString()} đ tiền quà (trả kèm quà thì không trừ)`,
+        })
+      }
+    }
     // CR-057: phần hóa đơn trả bằng voucher / điểm không phải tiền → không hoàn ra tiền, không ghi có cho khách.
     // Tổng giá trị các phiếu trả của hóa đơn không vượt (tổng hóa đơn − phần voucher / điểm); phần vượt đưa vào giảm trừ.
     if (state?.nonMoney.gt(0)) {
@@ -588,6 +613,60 @@ export class ReturnsService implements OnModuleInit {
       customerDebt,
       invoiceCode: inv?.code ?? null,
     }
+  }
+
+  /**
+   * CR-063: tiền quà tặng phải trừ ở phiếu trả này. Tính lại quà được hưởng trên số hàng CÒN GIỮ (theo đúng chương trình của
+   * các dòng tặng trên hóa đơn) trước và sau phiếu này; quà giữ vượt mức được hưởng tăng thêm bao nhiêu thì trừ bấy nhiêu
+   * (theo giá bán của quà lúc mua) — các phiếu trả trước không bị tính lại.
+   */
+  private async giftCut(invLines: InvoiceLineRow[], returning: ReturnLine[]): Promise<Decimal> {
+    const isGift = (l: InvoiceLineRow) =>
+      !!l.promotion_id && toD(l.line_amount).gt(0) && toD(l.line_discount).gte(l.line_amount)
+    const gifts = invLines.filter(isGift)
+    if (!gifts.length) return new D(0)
+    const promos = (
+      await PromotionQuery.byIds(this.pool, [...new Set(gifts.map((g) => g.promotion_id!))])
+    ).map((p) => ({ ...p, status: 'ACTIVE' as const }))
+    if (!promos.length) return new D(0)
+    const now = new Map<string, Decimal>()
+    for (const r of returning) if (r.invoiceLineId) now.set(r.invoiceLineId, toD(r.qty))
+    const excessValue = (withThis: boolean): Decimal => {
+      const left = (l: InvoiceLineRow) =>
+        toD(l.qty)
+          .minus(l.qty_returned)
+          .minus(withThis ? (now.get(l.id) ?? 0) : 0)
+      const res = applyPromotions(
+        invLines
+          .filter((l) => !isGift(l) && left(l).gt(0))
+          .map((l) => ({
+            productId: l.product_id,
+            categoryId: l.category_id ?? '',
+            qty: left(l),
+            unitPrice: l.unit_price,
+          })),
+        promos,
+        { manualDocDiscount: false },
+      )
+      const entitled = new Map<string, Decimal>()
+      for (const g of res.gifts)
+        entitled.set(g.productId, (entitled.get(g.productId) ?? new D(0)).plus(g.qty))
+      let value = new D(0)
+      for (const pid of new Set(gifts.map((g) => g.product_id))) {
+        let over = gifts
+          .filter((g) => g.product_id === pid)
+          .reduce((t, g) => t.plus(left(g)), new D(0))
+          .minus(entitled.get(pid) ?? 0)
+        for (const g of gifts) {
+          if (g.product_id !== pid || !over.gt(0)) continue
+          const n = D.min(over, D.max(left(g), 0))
+          value = value.plus(money(n.times(g.unit_price)))
+          over = over.minus(n)
+        }
+      }
+      return value
+    }
+    return D.max(excessValue(true).minus(excessValue(false)), 0)
   }
 
   private async defaultWarehouse(branchId: string): Promise<string> {

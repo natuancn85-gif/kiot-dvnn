@@ -48,6 +48,7 @@ export interface ProductInput {
   weight?: string | null
   allowsSale?: boolean
   isRewardPoint?: boolean
+  allowFractionQty?: boolean
   isLotTracked?: boolean
   lotRequired?: boolean
   isSerialTracked?: boolean
@@ -104,6 +105,7 @@ export interface ProductDto {
   weight: string | null
   allowsSale: boolean
   isRewardPoint: boolean
+  allowFractionQty: boolean
   isLotTracked: boolean
   lotRequired: boolean
   isSerialTracked: boolean
@@ -176,6 +178,7 @@ const toDto = (x: Record<string, unknown>): ProductDto => ({
   weight: s(x.w),
   allowsSale: x.allows_sale as boolean,
   isRewardPoint: x.is_reward_point as boolean,
+  allowFractionQty: x.allow_fraction_qty === true,
   isLotTracked: x.is_lot_tracked as boolean,
   lotRequired: x.lot_required as boolean,
   isSerialTracked: x.is_serial_tracked as boolean,
@@ -207,6 +210,10 @@ const fullNameOf = (name: string, attrs: { value: string }[] = []) =>
   attrs.length ? `${name.trim()} - ${attrs.map((a) => a.value.trim()).join(' - ')}` : name.trim()
 
 const isInt = (d: Decimal) => d.isInteger()
+/** CR-063: đơn vị cân / đo — hàng mới có đơn vị này mặc định được bán số lượng lẻ (cùng danh sách với migration 0034). */
+const MEASURE_UNITS = new Set(
+  'kg,kí,ký,kilo,kilogam,g,gam,gram,gr,lạng,cân,yến,tạ,tấn,l,lít,lit,ml,m,mét,met,cm,m2,m3'.split(','),
+)
 
 @Injectable()
 export class ProductsService {
@@ -720,6 +727,12 @@ export class ProductsService {
         a.userId,
       ],
     )
+    // CR-063: cờ bán số lượng lẻ — chỉ của chính hàng này (đơn vị quy đổi lốc / thùng luôn bán số nguyên). Hàng mới không
+    // nói rõ: đơn vị cân / đo (kg, lít, mét…) thì bật sẵn.
+    await tx.query(`UPDATE products SET allow_fraction_qty = $2 WHERE id = $1`, [
+      id,
+      b.allowFractionQty ?? MEASURE_UNITS.has((b.unitName ?? '').trim().toLowerCase()),
+    ])
     await this.writeChildren(tx, id, b)
     await this.recordPrice(tx, id, null, b.basePrice, a.userId)
     for (const u of b.units ?? []) await this.insertUnit(tx, a, id, b, u)
@@ -864,6 +877,9 @@ export class ProductsService {
         a.userId,
       ],
     )
+    // CR-063: cờ bán số lượng lẻ — chỉ của chính hàng này (đơn vị quy đổi lốc / thùng luôn bán số nguyên).
+    if (b.allowFractionQty !== undefined)
+      await tx.query(`UPDATE products SET allow_fraction_qty = $2 WHERE id = $1`, [id, b.allowFractionQty])
     await this.writeChildren(tx, id, b)
     let priceChanged = await this.recordPrice(tx, id, before.basePrice, b.basePrice, a.userId)
     // CR-058 (PB1): giá bán chung áp cho MỌI chi nhánh → đổi giá của hàng đã có cần quyền sửa hàng ở mọi chi nhánh.

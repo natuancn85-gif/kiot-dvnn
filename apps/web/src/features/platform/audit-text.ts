@@ -23,6 +23,7 @@ export const ACTIONS: Record<string, string> = {
 }
 
 export const ENTITIES: Record<string, string> = {
+  pos_cart: 'giỏ hàng tạm tính (máy bán)',
   branch: 'chi nhánh',
   brand: 'thương hiệu',
   cash_fund: 'quỹ tiền',
@@ -80,6 +81,9 @@ export const ENTITIES: Record<string, string> = {
 }
 
 const FIELDS: Record<string, string> = {
+  provisionalTotal: 'Tổng tiền đã in tạm tính',
+  invoiceTotal: 'Tổng tiền hóa đơn',
+  items: 'Hàng trong giỏ',
   suppliersUngrouped: 'Số NCC chuyển về không nhóm',
   name: 'Tên',
   code: 'Mã',

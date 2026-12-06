@@ -44,6 +44,7 @@ interface FormState {
   shelfIds: string[]
   inactiveBranchIds: string[]
   allowsSale: boolean
+  allowFractionQty: boolean
   /** CR-035: theo dõi Serial/IMEI (chỉ hiện khi chi nhánh đang làm bật quản lý serial). */
   isSerialTracked: boolean
   serialRequired: boolean
@@ -83,6 +84,7 @@ const fromProduct = (p?: ProductDto): FormState => ({
   shelfIds: p?.shelfIds ?? [],
   inactiveBranchIds: p?.inactiveBranchIds ?? [],
   allowsSale: p?.allowsSale ?? true,
+  allowFractionQty: p?.allowFractionQty ?? false,
   isSerialTracked: p?.isSerialTracked ?? false,
   serialRequired: p?.serialRequired ?? false,
   barcodes: (p?.barcodes ?? []).join(', '),
@@ -247,6 +249,7 @@ export function ProductForm({
         weight: f.weight || null,
         shelfIds: f.shelfIds,
         allowsSale: f.allowsSale,
+        allowFractionQty: f.allowFractionQty,
         ...(serialOn || f.isSerialTracked !== (product?.isSerialTracked ?? false)
           ? {
               isSerialTracked: f.type === 'GOODS' && f.isSerialTracked,
@@ -538,6 +541,11 @@ export function ProductForm({
         label="Bán trực tiếp (hiện trên màn hình bán hàng)"
         checked={f.allowsSale}
         onChange={(v) => set('allowsSale', v)}
+      />
+      <Checkbox
+        label="Cho bán số lượng lẻ (hàng cân / đo: 0,5 kg, 1,2 m…)"
+        checked={f.allowFractionQty}
+        onChange={(v) => set('allowFractionQty', v)}
       />
       {f.type === 'GOODS' && (serialOn || f.isSerialTracked) && (
         <div data-testid="product-serial">

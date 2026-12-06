@@ -122,6 +122,8 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
     )
       errors.push(`Bạn không được sửa giá bán (${p?.code ?? ''})`)
     if (!toD(l.qty || '0').gt(0)) errors.push(`Dòng ${i + 1}: số lượng phải > 0`)
+    else if (p && !p.allowFraction && !toD(l.qty).isInteger())
+      errors.push(`Dòng ${i + 1}: ${p.code} không bán số lượng lẻ — nhập số nguyên`)
     if (p?.serialTracked && c.setting<boolean>('serial_tracking_enabled')) {
       const n = l.serials?.length ?? 0
       const need = toD(l.qty || '0').times(toD(p.conversionValue || '1'))

@@ -34,13 +34,15 @@ export interface ProductForDocument {
   categoryId: string | null
   /** Gói 3: hàng được tích điểm. */
   isRewardPoint: boolean
+  /** CR-063: được bán số lượng lẻ (hàng cân / đo). */
+  allowFractionQty: boolean
 }
 
 const SELECT = `
   SELECT p.id, p.code, p.name, p.full_name, p.type, p.unit_name, p.conversion_value::text AS conv,
     COALESCE(p.master_unit_id, p.id) AS base_id, p.base_price::text AS base_price,
     p.vat_rate_sale::text AS vat_sale, p.vat_rate_purchase::text AS vat_purchase,
-    p.is_lot_tracked, p.is_serial_tracked, p.serial_required, p.allows_sale, p.category_id, p.is_reward_point, p.deleted_at IS NOT NULL AS deleted,
+    p.is_lot_tracked, p.is_serial_tracked, p.serial_required, p.allows_sale, p.category_id, p.is_reward_point, p.allow_fraction_qty, p.deleted_at IS NOT NULL AS deleted,
     (p.status = 'ACTIVE' AND p.deleted_at IS NULL AND COALESCE(base.status, 'ACTIVE') = 'ACTIVE'
       AND COALESCE(pbs.allows_sale, bbs.allows_sale, true)) AS active_in_branch
   FROM products p
@@ -69,6 +71,7 @@ const toDoc = (x: Row): ProductForDocument => ({
   deleted: x.deleted as boolean,
   categoryId: (x.category_id as string) ?? null,
   isRewardPoint: x.is_reward_point !== false,
+  allowFractionQty: x.allow_fraction_qty === true,
 })
 
 export interface FormulaComponent {

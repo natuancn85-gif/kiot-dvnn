@@ -188,6 +188,8 @@ export class OfflineInvoiceBuilder {
       const tag = `Dòng ${i + 1} (${p.code})`
       if (p.deleted || !p.activeInBranch || !p.allowsSale)
         flag('PRODUCT_INACTIVE', `${tag}: hàng đã ngừng bán ở chi nhánh`)
+      if (!x.q.isInteger() && !p.allowFractionQty)
+        flag('FRACTION_QTY', `${tag}: bán số lượng lẻ ${x.q.toString()} cho hàng không được bán lẻ số lượng`)
       const curBase = bookPrices.get(p.id) ?? p.basePrice
       if (!toD(curBase).eq(x.base)) {
         if (everPrice(p.id, x.base))
@@ -382,9 +384,12 @@ export class OfflineInvoiceBuilder {
     if (
       sender &&
       review.some((x) =>
-        ['PRICE_EDIT_NO_PERMISSION', 'DISCOUNT_OVER_LIMIT', 'DEBT_NO_PERMISSION', 'PROMOTION_NOT_MATCHED'].includes(
-          x.code,
-        ),
+        [
+          'PRICE_EDIT_NO_PERMISSION',
+          'DISCOUNT_OVER_LIMIT',
+          'DEBT_NO_PERMISSION',
+          'PROMOTION_NOT_MATCHED',
+        ].includes(x.code),
       )
     )
       flag(

@@ -33,6 +33,7 @@ const DOC_LIST: Record<string, string> = {
   XD: '/internal-issues',
   PT: '/cashbook',
   PC: '/cashbook',
+  CUSTOMER: '/customers',
 }
 
 /** Câu cảnh báo hủy / sửa chứng từ (dải cảnh báo đầu trang + chuông). */
@@ -53,6 +54,9 @@ const ALERT_VERB: Record<string, string> = {
   DISPOSAL: 'hoàn thành phiếu xuất hủy',
   INTERNAL_ISSUE: 'hoàn thành phiếu xuất dùng nội bộ',
   STOCKTAKE: 'cân bằng kho theo phiếu kiểm',
+  CART_DISCARDED: 'in tạm tính rồi bỏ giỏ hàng',
+  PAID_LESS: 'lập hóa đơn thấp hơn phiếu tạm tính đã in:',
+  POINTS_MANY: 'tích điểm nhiều lần trong ngày cho khách',
 }
 export function docAlertText(d: Record<string, unknown>): Shown {
   const code = str(d.code)

@@ -33,6 +33,7 @@ import {
   UuidPipe,
 } from '../platform'
 import { InvoicesService } from './invoices.service'
+import { SalesAlerts } from './sales-alerts'
 import { ReturnsService } from './returns.service'
 import { SalesSetupService } from './sales-setup.service'
 import { ShiftsService } from './shifts.service'
@@ -491,6 +492,33 @@ class ShiftListQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 
+class PosEventLine {
+  @ApiProperty() @IsString() @MaxLength(60) code!: string
+  @ApiProperty() @IsString() @MaxLength(300) name!: string
+  @ApiProperty() @IsDecimalString() qty!: string
+}
+class PosEventBody {
+  @ApiProperty({ description: 'id sự kiện do máy sinh (gửi lại không báo trùng)' }) @IsUuidStr() id!: string
+  @ApiProperty({ enum: ['PROVISIONAL_PRINT', 'CART_DISCARDED', 'PAID_LESS'] })
+  @IsIn(['PROVISIONAL_PRINT', 'CART_DISCARDED', 'PAID_LESS'])
+  kind!: 'PROVISIONAL_PRINT' | 'CART_DISCARDED' | 'PAID_LESS'
+  @ApiProperty({ description: 'Tổng tiền trên phiếu tạm tính' }) @IsDecimalString() total!: string
+  @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() finalTotal?:
+    string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  invoiceCode?: string | null
+  @ApiPropertyOptional({ type: [PosEventLine] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => PosEventLine)
+  lines?: PosEventLine[]
+}
+
 @ApiTags('sales')
 @ApiBearerAuth()
 @Controller('api/v1/sales')
@@ -500,7 +528,16 @@ export class SalesController {
     private readonly setup: SalesSetupService,
     private readonly returns: ReturnsService,
     private readonly shifts: ShiftsService,
+    private readonly alerts: SalesAlerts,
   ) {}
+
+  /** CR-063: máy bán báo việc in tạm tính / bỏ giỏ hàng sau khi in / lập hóa đơn thấp hơn số đã in. */
+  @Post('pos-events')
+  @RequirePermission('sales.invoice.create')
+  @HttpCode(204)
+  async posEvent(@CurrentAuth() a: AuthContext, @Body() b: PosEventBody): Promise<void> {
+    await this.alerts.posEvent(a, b)
+  }
 
   /** Tính giỏ hàng (không ghi): giá theo bảng giá, giảm giá, thuế, thu khác, làm tròn tiền mặt. */
   @Post('invoices/quote')

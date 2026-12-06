@@ -34,7 +34,15 @@ export interface NotificationRequest {
  * báo đầu trang + trang "Cảnh báo" của Chủ cửa hàng và người làm; CHỈ hết khi Chủ cửa hàng bấm "Đã xem" (hết cho cả người làm).
  */
 export const OWNER_ALERT_TEMPLATES = ['doc.cancelled', 'doc.alert']
-export type OwnerAlertKind = 'RETURN' | 'DISPOSAL' | 'INTERNAL_ISSUE' | 'STOCKTAKE'
+export type OwnerAlertKind =
+  | 'RETURN'
+  | 'DISPOSAL'
+  | 'INTERNAL_ISSUE'
+  | 'STOCKTAKE'
+  /** CR-063: in tạm tính rồi xóa giỏ / lập hóa đơn thấp hơn; 1 khách tích điểm quá nhiều hóa đơn trong ngày. */
+  | 'CART_DISCARDED'
+  | 'PAID_LESS'
+  | 'POINTS_MANY'
 
 @Injectable()
 export class NotificationService implements OnModuleInit {

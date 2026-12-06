@@ -422,6 +422,12 @@ export class InvoicesService implements OnModuleInit {
         throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: ${p.code} đã ngừng bán ở chi nhánh này`)
       const q = qty(l.qty)
       if (!q.gt(0)) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: số lượng phải > 0`)
+      // CR-063: số lượng lẻ chỉ cho hàng được đánh dấu "cho bán số lượng lẻ".
+      if (!q.isInteger() && !p.allowFractionQty)
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          `Dòng ${i + 1}: ${p.code} không bán số lượng lẻ (${q.toString()}) — nhập số nguyên, hoặc bật "Cho bán số lượng lẻ" ở hàng hóa`,
+        )
       const basePrice = bookPrices.get(l.productId) ?? p.basePrice
       const unit = nn(l.unitPrice) === null ? basePrice : toD(l.unitPrice!)
       if (unit.isNegative()) throw new DomainError('VALIDATION_FAILED', `Dòng ${i + 1}: giá không được âm`)

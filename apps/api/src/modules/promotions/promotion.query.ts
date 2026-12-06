@@ -36,6 +36,13 @@ export const PromotionQuery = {
     return r.rows.map(toPromotion)
   },
 
+  /** CR-063: chương trình theo id (kể cả đã tắt / hết hạn) — tính lại quà tặng của hóa đơn cũ khi trả hàng. */
+  async byIds(db: Db, ids: string[]): Promise<Promotion[]> {
+    if (!ids.length) return []
+    const r = await db.query(`SELECT * FROM promotions WHERE id = ANY($1::uuid[]) ORDER BY code`, [ids])
+    return r.rows.map(toPromotion)
+  },
+
   /** Kiểm mã voucher dùng được ở chi nhánh lúc này (chưa khóa — khóa bằng UPDATE có điều kiện khi ghi hóa đơn). */
   async voucherForSale(
     db: Db,

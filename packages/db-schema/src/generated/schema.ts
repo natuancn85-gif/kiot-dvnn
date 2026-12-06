@@ -273,7 +273,7 @@ export const notifications = pgTable("notifications", {
 	readAt: timestamp("read_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
 	index("notifications_alert_event_idx").using("btree", sql`((data ->> '_eventId'::text))`).where(sql`(template = ANY (ARRAY['doc.cancelled'::text, 'doc.alert'::text]))`),
-	index("notifications_user_idx").using("btree", table.userId.asc().nullsLast().op("timestamptz_ops"), table.readAt.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("notifications_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops"), table.readAt.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [users.id],
@@ -352,27 +352,6 @@ export const categories = pgTable("categories", {
 	check("categories_level_check", sql`(level >= 1) AND (level <= 3)`),
 ]);
 
-export const shelves = pgTable("shelves", {
-	id: uuid().primaryKey().notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	createdBy: uuid("created_by"),
-	updatedBy: uuid("updated_by"),
-	name: text().notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [users.id],
-			name: "shelves_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.updatedBy],
-			foreignColumns: [users.id],
-			name: "shelves_updated_by_fkey"
-		}),
-	unique("shelves_name_key").on(table.name),
-]);
-
 export const products = pgTable("products", {
 	id: uuid().primaryKey().notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -410,9 +389,11 @@ export const products = pgTable("products", {
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
 	txid: xid8("txid").notNull(),
 	imageUrl: text("image_url"),
+	allowFractionQty: boolean("allow_fraction_qty").default(false).notNull(),
 }, (table) => [
 	uniqueIndex("products_barcode_uq").using("btree", table.barcode.asc().nullsLast().op("text_ops")).where(sql`((barcode IS NOT NULL) AND (deleted_at IS NULL))`),
 	index("products_category_idx").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
+	uniqueIndex("products_code_lower_uq").using("btree", sql`lower(code)`),
 	index("products_code_trgm").using("gin", table.code.asc().nullsLast().op("gin_trgm_ops")),
 	index("products_master_product_idx").using("btree", table.masterProductId.asc().nullsLast().op("uuid_ops")),
 	index("products_master_unit_idx").using("btree", table.masterUnitId.asc().nullsLast().op("uuid_ops")),
@@ -459,6 +440,27 @@ export const products = pgTable("products", {
 	check("products_check2", sql`(NOT is_serial_tracked) OR (conversion_value = trunc(conversion_value))`),
 	check("products_check3", sql`(type <> 'COMBO'::text) OR ((NOT is_lot_tracked) AND (NOT is_serial_tracked))`),
 	check("products_image_url_check", sql`(image_url IS NULL) OR (length(image_url) <= 1000)`),
+]);
+
+export const shelves = pgTable("shelves", {
+	id: uuid().primaryKey().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	createdBy: uuid("created_by"),
+	updatedBy: uuid("updated_by"),
+	name: text().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [users.id],
+			name: "shelves_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [users.id],
+			name: "shelves_updated_by_fkey"
+		}),
+	unique("shelves_name_key").on(table.name),
 ]);
 
 export const productBarcodes = pgTable("product_barcodes", {
@@ -4062,23 +4064,6 @@ export const userProductGroupScopes = pgTable("user_product_group_scopes", {
 	primaryKey({ columns: [table.userId, table.categoryId], name: "user_product_group_scopes_pkey"}),
 ]);
 
-export const userCustomerStaffScopes = pgTable("user_customer_staff_scopes", {
-	userId: uuid("user_id").notNull(),
-	targetUserId: uuid("target_user_id").notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.targetUserId],
-			foreignColumns: [users.id],
-			name: "user_customer_staff_scopes_target_user_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [users.id],
-			name: "user_customer_staff_scopes_user_id_fkey"
-		}),
-	primaryKey({ columns: [table.userId, table.targetUserId], name: "user_customer_staff_scopes_pkey"}),
-]);
-
 export const purchaseCostTypeBranches = pgTable("purchase_cost_type_branches", {
 	costTypeId: uuid("cost_type_id").notNull(),
 	branchId: uuid("branch_id").notNull(),
@@ -4112,6 +4097,23 @@ export const employeeBranches = pgTable("employee_branches", {
 			name: "employee_branches_branch_id_fkey"
 		}),
 	primaryKey({ columns: [table.employeeId, table.branchId], name: "employee_branches_pkey"}),
+]);
+
+export const userCustomerStaffScopes = pgTable("user_customer_staff_scopes", {
+	userId: uuid("user_id").notNull(),
+	targetUserId: uuid("target_user_id").notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "user_customer_staff_scopes_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.targetUserId],
+			foreignColumns: [users.id],
+			name: "user_customer_staff_scopes_target_user_id_fkey"
+		}),
+	primaryKey({ columns: [table.userId, table.targetUserId], name: "user_customer_staff_scopes_pkey"}),
 ]);
 
 export const rolePermissions = pgTable("role_permissions", {

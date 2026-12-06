@@ -213,6 +213,10 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - CR-062 (bán hàng): mức giảm giá "được giữ" từ chứng từ khác (phiếu đặt…) phải chia theo phần giao lần này, không dùng lại
   nguyên mức cho từng hóa đơn. Hóa đơn offline: mã khuyến mại máy khai phải khớp `InvoicesService.promotionAllowance` (lệch →
   `PROMOTION_NOT_MATCHED`); thu ngân ghi trên hóa đơn khác người gửi → quyền xét ở cả hai người.
+- CR-063 (chủ dự án 06/12): số lượng lẻ chỉ bán / trả cho hàng có `products.allow_fraction_qty` (hàng mới đơn vị cân / đo bật sẵn;
+  máy bán `allowFraction`; offline → `FRACTION_QTY`). Trả hàng giữ quà tặng → `giftCut` trừ tiền quà. Máy bán báo in tạm tính /
+  bỏ giỏ / lập thấp hơn qua `POST /sales/pos-events` (`pos-events.ts`, giữ hàng đợi khi mất mạng). Cảnh báo mới cho Chủ cửa hàng:
+  thêm `OwnerAlertKind` + câu ở `notification-text.ts` và `apps/pos/src/OwnerAlerts.tsx`.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
