@@ -194,7 +194,7 @@ export class OrdersService implements OnModuleInit {
       if (m === 'CASH') fundId = await this.funds.cashFund(this.pool, branchId)
       else {
         if (!b.deposit.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cọc (${m})`)
-        fundId = (await this.funds.assertUsable(this.pool, b.deposit.fundId, branchId)).id
+        fundId = (await this.funds.assertUsable(this.pool, b.deposit.fundId, branchId, a)).id
       }
       deposit = {
         amount: s(money(b.deposit.amount)),

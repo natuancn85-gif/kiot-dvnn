@@ -614,7 +614,7 @@ export class ReturnsService implements OnModuleInit {
       let fundId = cashFund
       if (p.method !== 'CASH') {
         if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản cho ${p.method}`)
-        fundId = (await this.funds.assertUsable(this.pool, p.fundId, a.branchId!)).id
+        fundId = (await this.funds.assertUsable(this.pool, p.fundId, a.branchId!, a)).id
       }
       const same = out.find((x) => x.method === p.method && x.fundId === fundId)
       if (same) same.amount = s(toD(same.amount).plus(amt))

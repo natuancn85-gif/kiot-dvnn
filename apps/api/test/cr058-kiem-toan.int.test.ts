@@ -444,7 +444,7 @@ describe('CR-059 — "xem giao dịch của nhân viên khác" áp cho nhập h�
     const list = ok(await T.api('GET', PN, U), 200)
     expect(list.items.some((r: any) => r.id === rec.docId)).toBe(false)
     denied(await T.api('GET', `${PN}/${rec.docId}`, U))
-    const y = await userWith(['purchasing.receipt.view', 'sales.other_staff.view'])
+    const y = await userWith(['purchasing.receipt.view', 'inventory.other_staff.view'])
     const V = { token: y.token, branch: T.ids.b1 }
     expect(ok(await T.api('GET', PN, V), 200).items.some((r: any) => r.id === rec.docId)).toBe(true)
     ok(await T.api('GET', `${PN}/${rec.docId}`, V), 200)

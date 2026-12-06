@@ -17,7 +17,7 @@ import {
   PlatformCodes,
   idList,
   textMatchSql,
-  assertOwnDoc,
+  assertOwnBackDoc,
   ownDocSql,
 } from '../platform'
 import { detId, meta, need, prior, requireWarehouse, s } from './common'
@@ -87,7 +87,7 @@ export class StocktakesService implements OnModuleInit {
   }
   private own(a: AuthContext, x: { branch_id: string; created_by?: unknown }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
-    assertOwnDoc(a, [x.created_by as string], 'phiếu kiểm kho') // CR-059
+    assertOwnBackDoc(a, [x.created_by as string], 'phiếu kiểm kho') // CR-059
   }
   private draftOnly(x: Row) {
     if (x.status !== 'DRAFT')

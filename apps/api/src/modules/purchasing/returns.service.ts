@@ -23,7 +23,7 @@ import {
   POSTING_ENGINE,
   SettingsService,
   idList,
-  assertOwnDoc,
+  assertOwnBackDoc,
   ownDocSql,
   textMatchSql,
 } from '../platform'
@@ -321,7 +321,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     let payment: PurchaseReturnDoc['payment'] = null
     const paid = money(b.supplierPaid?.amount ?? 0)
     if (paid.gt(0)) {
-      const f = await this.funds.assertUsable(this.pool, b.supplierPaid!.fundId, branchId)
+      const f = await this.funds.assertUsable(this.pool, b.supplierPaid!.fundId, branchId, a)
       payment = {
         fundId: f.id,
         method: b.supplierPaid!.method ?? (f.type === 'CASH' ? 'CASH' : 'BANK_TRANSFER'),
@@ -442,7 +442,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     if (!r.rows[0]) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
     if (r.rows[0].branch_id !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
-    assertOwnDoc(a, [r.rows[0].created_by, r.rows[0].returned_by], 'phiếu trả hàng nhập') // CR-059
+    assertOwnBackDoc(a, [r.rows[0].created_by, r.rows[0].returned_by], 'phiếu trả hàng nhập') // CR-059
     return this.engine.cancel('THN', id, { clientUuid: key, actorId: a.userId, reason, cancelLinkedVouchers })
   }
 
@@ -537,7 +537,7 @@ export class PurchaseReturnsService implements OnModuleInit {
     if (!x) throw new DomainError('NOT_FOUND', 'Không tìm thấy phiếu trả hàng nhập')
     if (x.branch_id !== a.branchId && !a.isOwner)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
-    assertOwnDoc(a, [x.created_by, x.returned_by], 'phiếu trả hàng nhập') // CR-059
+    assertOwnBackDoc(a, [x.created_by, x.returned_by], 'phiếu trả hàng nhập') // CR-059
     const showCost = a.permissions.has('cost.view')
     const lines = await this.pool.query(
       `SELECT l.*, p.code AS pcode, p.full_name, p.unit_name FROM purchase_return_lines l JOIN products p ON p.id = l.product_id

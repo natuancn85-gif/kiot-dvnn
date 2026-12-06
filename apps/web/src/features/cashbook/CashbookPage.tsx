@@ -819,7 +819,7 @@ export function CashbookPage() {
         hasMore={page.hasMore}
         onLoadMore={page.loadMore}
         onRowClick={setOpen}
-        exportName="so-quy"
+        exportName={s.can('cashbook.voucher.export') ? 'so-quy' : undefined}
         toolbar={
           <>
             <input

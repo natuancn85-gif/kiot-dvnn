@@ -450,7 +450,7 @@ export function PurchaseReceiptsPage() {
         hasMore={page.hasMore}
         onLoadMore={page.loadMore}
         onRowClick={(x) => setOpen(x.id)}
-        exportName="phieu-nhap"
+        exportName={s.can('purchasing.receipt.export') ? 'phieu-nhap' : undefined}
         toolbar={
           <>
             <input

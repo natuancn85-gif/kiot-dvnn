@@ -639,7 +639,7 @@ export class InvoicesService implements OnModuleInit {
       b,
       payable,
       !!customer,
-      { allowVoucher: true, replacingId, deposit },
+      { allowVoucher: true, replacingId, deposit, viewer: a },
     )
     // Gói 3: tích điểm (khách có hồ sơ, đã bật) — chia điểm xuống dòng để trả hàng trừ lại đúng dòng.
     const pointsUsed = pays
@@ -753,7 +753,13 @@ export class InvoicesService implements OnModuleInit {
     b: InvoiceInput,
     payable: Decimal,
     hasCustomer: boolean,
-    opt: { allowVoucher?: boolean; replacingId?: string | null; deposit?: Decimal } = {},
+    opt: {
+      allowVoucher?: boolean
+      replacingId?: string | null
+      deposit?: Decimal
+      /** CR-059: người lập (online) — tài khoản "chỉ người được chọn" phải có tên người này. Offline không truyền. */
+      viewer?: AuthContext
+    } = {},
   ) {
     const collect = money(nn(b.collectOldDebt) ?? 0)
     if (collect.gt(0) && !hasCustomer) throw new DomainError('VALIDATION_FAILED', 'Thu nợ cũ cần chọn khách')
@@ -858,7 +864,7 @@ export class InvoicesService implements OnModuleInit {
         isCash = true
       } else {
         if (!p.fundId) throw new DomainError('VALIDATION_FAILED', `Chọn tài khoản nhận cho ${p.method}`)
-        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId)
+        const f = await this.funds.assertUsable(this.pool, p.fundId, branchId, opt.viewer)
         fundId = f.id
         isCash = f.type === 'CASH'
       }

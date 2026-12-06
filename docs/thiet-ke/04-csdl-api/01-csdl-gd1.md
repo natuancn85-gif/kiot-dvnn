@@ -130,7 +130,7 @@ CR-050: chỉ áp dụng khi bật `product_group_scope_enabled`; không có dò
 
 **`products`** (CR-058, migration 0030): thêm chỉ mục duy nhất `products_code_lower_uq` trên `lower(code)` — mã hàng không trùng khác hoa / thường (chỉ tạo khi dữ liệu hiện có chưa trùng).
 
-**`role_permissions`, `user_permission_overrides`** (CR-059, migration 0031): thêm dòng `sales.other_staff.view` cho vai trò / quyền lẻ đang xem được phiếu nhập, kho, sổ quỹ (không đổi cấu trúc).
+**`role_permissions`, `user_permission_overrides`** (CR-059, migration 0031): thêm dòng `inventory.other_staff.view` cho vai trò / quyền lẻ đang xem được phiếu nhập, kho, sổ quỹ; thêm `purchasing.price.view` cho ai đang xem được phiếu nhập / trả hàng nhập (không đổi cấu trúc).
 Khi bật `owner_manager_mode`: người có `partners.customer.other_staff` thấy khách do những người này phụ trách (không có dòng = Tất cả).
 
 ### 1.10 `sessions`

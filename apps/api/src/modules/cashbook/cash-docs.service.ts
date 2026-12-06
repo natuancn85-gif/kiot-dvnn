@@ -19,7 +19,7 @@ import {
   NotificationService,
   POSTING_ENGINE,
   SettingsService,
-  assertOwnDoc,
+  assertOwnBackDoc,
 } from '../platform'
 import { FundsService } from './funds.service'
 import {
@@ -267,7 +267,7 @@ export class CashDocsService implements OnModuleInit {
   /** Sửa phiếu thu/chi đã ghi = hủy + lập lại (mã .01). */
   async replaceCash(a: AuthContext, clientUuid: string, oldId: string, b: CashDocInput): Promise<PostResult> {
     const old = await this.get(oldId)
-    assertOwnDoc(a, [old.createdBy], 'phiếu thu chi') // CR-059
+    assertOwnBackDoc(a, [old.createdBy], 'phiếu thu chi') // CR-059
     const alert = this.needVoucher(a, 'update', old.partnerType, old.allocationMode)
     if (old.branchId !== a.branchId)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')

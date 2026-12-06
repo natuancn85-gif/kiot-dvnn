@@ -138,7 +138,7 @@ export class ReportsController {
     const sc = await this.reports.scope(a, `report.end_of_day.${view}` as PermissionKey, q.branchId)
     const d = this.reports.checkDay(q.date, 'date')
     // CR-050: không có quyền "Xem … báo cáo cuối ngày của nhân viên khác" → chỉ số liệu của mình.
-    const mine = !a.isOwner && !a.permissions.has('sales.other_staff.view') ? a.userId : undefined
+    const mine = (await this.reports.seesOtherStaff(a, sc)) ? undefined : a.userId
     switch (view) {
       case 'sales':
         return this.reports.endOfDaySales(sc, d, mine ?? q.userId)

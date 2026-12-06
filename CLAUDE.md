@@ -189,9 +189,13 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   `assertGeneralPriceScope`. Trả hàng nhập có trần giá / trần chi phí hoàn. Kiểm sau khóa đặt trong `checkConstraints`
   (vd. `SaleDoc.debtLimitBlock`). Tìm ở danh sách chứng từ dùng `textMatchSql` + `productMatchSql`. Thao tác đổi dữ liệu phải
   `audit.write` có `before`.
-- CR-059 (chủ dự án 06/12): "xem giao dịch của nhân viên khác" (`sales.other_staff.view`) áp cho MỌI chứng từ (bán, nhập, kho, sổ
-  quỹ) — danh sách thêm `ownDocSql(a, [cột người])`, mở / sửa / hủy gọi `assertOwnDoc`; loại chứng từ mới phải làm cả hai. SĐT khách
-  trên chứng từ không che (chỉ che ở danh sách / chi tiết khách theo CR-050). Thẻ kho cần `inventory.stock.view` ở chi nhánh của kho.
+- CR-059 (chủ dự án 06/12): "xem giao dịch của nhân viên khác" áp cho MỌI chứng từ, 2 quyền: bán hàng `sales.other_staff.view`
+  (`assertOwnDoc` / `seesOtherStaff`), nhập hàng + kho + sổ quỹ `inventory.other_staff.view` (`ownDocSql(a, [cột người])` ở danh
+  sách, `assertOwnBackDoc` khi mở / sửa / hủy) — loại chứng từ mới phải làm cả hai chỗ. SĐT khách trên chứng từ không che (chỉ che
+  ở danh sách / chi tiết khách theo CR-050). Thẻ kho cần `inventory.stock.view` ở chi nhánh của kho. Giá nhập trả ra qua
+  `hidePurchasePrices` (`purchasing.price.view`). Thanh toán qua tài khoản quỹ: `assertUsable(…, a)` (trừ hóa đơn offline). Đồng bộ
+  máy bán cần quyền bán hàng. Migration cấp sẵn quyền: chỉ cấp quyền MỚI tách ra, không cấp thêm quyền cũ cho ai. Không giữ kết nối
+  pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

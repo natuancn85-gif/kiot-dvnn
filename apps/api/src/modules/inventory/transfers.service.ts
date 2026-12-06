@@ -23,7 +23,7 @@ import {
   draftUpdatedAt,
   idList,
   textMatchSql,
-  assertOwnDoc,
+  assertOwnBackDoc,
   ownDocSql,
 } from '../platform'
 import { detId, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
@@ -84,7 +84,7 @@ export class TransfersService implements OnModuleInit {
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Chỉ chi nhánh chuyển được thao tác việc này')
     // CR-059: bên chuyển — không có quyền xem giao dịch của nhân viên khác thì chỉ thao tác phiếu mình lập / mình chuyển.
     // Bên nhận không xét: hàng đang tới chi nhánh thì ai có quyền nhận cũng nhận được.
-    assertOwnDoc(a, [x.created_by as string, x.sent_by as string], 'phiếu chuyển hàng')
+    assertOwnBackDoc(a, [x.created_by as string, x.sent_by as string], 'phiếu chuyển hàng')
   }
   /** Bên nhận. */
   private receiver(a: AuthContext, x: Row) {
@@ -662,7 +662,7 @@ export class TransfersService implements OnModuleInit {
     this.party(a, x)
     // CR-059: phiếu của nhân viên khác chỉ mở được khi có quyền — trừ phiếu đang tới chi nhánh mình (để nhận hàng).
     if (!(x.to_branch_id === a.branchId && x.status === 'IN_TRANSIT'))
-      assertOwnDoc(
+      assertOwnBackDoc(
         a,
         [x.created_by as string, x.sent_by as string, x.received_by as string],
         'phiếu chuyển hàng',

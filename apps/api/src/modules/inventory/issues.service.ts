@@ -20,7 +20,7 @@ import {
   SettingsService,
   idList,
   textMatchSql,
-  assertOwnDoc,
+  assertOwnBackDoc,
   ownDocSql,
 } from '../platform'
 import { detId, meta, need, prior, relatedDocView, requireWarehouse, resolveRelatedDoc, s } from './common'
@@ -94,7 +94,7 @@ export class IssuesService implements OnModuleInit {
   private own(a: AuthContext, x: Record<string, unknown> & { branch_id: string }) {
     if (x.branch_id !== a.branchId) throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiếu thuộc chi nhánh khác')
     // CR-059: phiếu của mình = mình lập / mình xuất / mình nhận.
-    assertOwnDoc(
+    assertOwnBackDoc(
       a,
       [x.created_by, x.disposed_by, x.issued_by, x.receiver_user_id] as (string | null)[],
       'phiếu xuất',

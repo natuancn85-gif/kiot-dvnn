@@ -33,6 +33,8 @@ const BRANCH_FILTER: Partial<Record<SyncEntity, string>> = {
   stock_balances: `t.branch_id = $2`,
 }
 
+const SELL_PERMS = ['sales.invoice.create', 'sales.order.create', 'sales.return.create'] as const
+
 export interface SyncSession {
   sessionId: string
   deviceId: string
@@ -102,7 +104,25 @@ export class CatalogSyncService {
     // Rà bảo mật 04/12/2026: gọi không kèm X-Branch-Id vẫn phải thuộc chi nhánh của máy (không đọc danh mục / khách chi nhánh khác).
     if (!a.isOwner && !(await this.perms.branchAccess(this.pool, a.userId, d.branch_id, false)).member)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Máy bán thuộc chi nhánh bạn không làm việc')
+    await this.assertSeller(a, d.branch_id)
     return d
+  }
+
+  /**
+   * CR-059: đồng bộ danh mục (có khách hàng, SĐT, công nợ của chi nhánh) chỉ cho người được bán hàng ở chi nhánh đó — tài khoản
+   * không có quyền bán (vd. chỉ xem tồn kho) không tải được danh sách khách qua đường này.
+   */
+  private async assertSeller(a: AuthContext, branchId: string): Promise<void> {
+    if (a.isOwner) return
+    const perms =
+      branchId === a.branchId
+        ? a.permissions
+        : (await this.perms.branchAccess(this.pool, a.userId, branchId, false)).permissions
+    if (!SELL_PERMS.some((k) => perms.has(k)))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Cần quyền bán hàng (lập hóa đơn, đặt hàng hoặc trả hàng) để dùng máy bán',
+      )
   }
 
   /** Mở phiên: chốt mốc trên 1 lần. fromTxid trống = tải toàn bộ (lần đầu). */
@@ -153,6 +173,7 @@ export class CatalogSyncService {
       throw new DomainError('PERMISSION_DENIED', 'Phiên đồng bộ của máy khác')
     if (!a.isOwner && !(await this.perms.branchAccess(this.pool, a.userId, s.branch_id, false)).member)
       throw new DomainError('BRANCH_SCOPE_DENIED', 'Phiên đồng bộ của chi nhánh bạn không làm việc')
+    await this.assertSeller(a, s.branch_id)
     return s
   }
 

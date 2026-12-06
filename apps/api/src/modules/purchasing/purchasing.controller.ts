@@ -56,6 +56,7 @@ import {
 } from '../platform'
 import { CostTypesService } from './cost-types.service'
 import { PurchaseReceiptsService } from './receipts.service'
+import { hidePurchasePrices } from './price-view'
 import { PurchaseReturnsService } from './returns.service'
 
 const MONEY = { maxScale: 0 }
@@ -374,14 +375,17 @@ export class PurchasingController {
 
   @Get('purchase-returns')
   @RequirePermission('purchasing.return.view')
-  listReturns(@CurrentAuth() a: AuthContext, @Query() q: PurchaseReturnListQuery) {
-    return this.returns.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  async listReturns(@CurrentAuth() a: AuthContext, @Query() q: PurchaseReturnListQuery) {
+    return hidePurchasePrices(
+      a,
+      await this.returns.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined }),
+    )
   }
 
   @Get('purchase-returns/:id')
   @RequirePermission('purchasing.return.view')
-  getReturn(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.returns.get(a, id)
+  async getReturn(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return hidePurchasePrices(a, await this.returns.get(a, id))
   }
 
   @Post('purchase-returns/:id/cancel')
@@ -402,14 +406,17 @@ export class PurchasingController {
   @Get('purchase-receipts/product-hints')
   @RequirePermission('purchasing.receipt.view')
   @ApiOkResponse({ type: ProductHintsDto })
-  productHints(@CurrentAuth() a: AuthContext, @Query() q: ProductHintsQuery) {
-    return this.receipts.productHints(a, q.ids.split(',').filter(Boolean))
+  async productHints(@CurrentAuth() a: AuthContext, @Query() q: ProductHintsQuery) {
+    return hidePurchasePrices(a, await this.receipts.productHints(a, q.ids.split(',').filter(Boolean)))
   }
 
   @Get('purchase-receipts')
   @RequirePermission('purchasing.receipt.view')
-  list(@CurrentAuth() a: AuthContext, @Query() q: ListQuery) {
-    return this.receipts.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined })
+  async list(@CurrentAuth() a: AuthContext, @Query() q: ListQuery) {
+    return hidePurchasePrices(
+      a,
+      await this.receipts.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined }),
+    )
   }
 
   /** Tạo phiếu tạm hoặc tạo + nhập hàng. */
@@ -445,8 +452,8 @@ export class PurchasingController {
 
   @Get('purchase-receipts/:id')
   @RequirePermission('purchasing.receipt.view')
-  get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.receipts.get(a, id)
+  async get(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return hidePurchasePrices(a, await this.receipts.get(a, id))
   }
 
   /** Sửa phiếu tạm. */
@@ -513,8 +520,8 @@ export class PurchasingController {
 
   @Get('purchase-receipts/:id/versions')
   @RequirePermission('purchasing.receipt.view')
-  versions(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
-    return this.receipts.versions(a, id)
+  async versions(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string) {
+    return hidePurchasePrices(a, await this.receipts.versions(a, id))
   }
 
   @Post('purchase-receipts/:id/update-sale-prices')
