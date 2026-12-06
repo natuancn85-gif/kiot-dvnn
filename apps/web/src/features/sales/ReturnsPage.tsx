@@ -45,6 +45,7 @@ import {
   type Returnable,
 } from './types'
 import { ChangeTimeButton } from '../platform/ChangeTimeButton'
+import { DOC_CANCEL } from '../../lib/doc-cancel'
 
 function ReturnDetailModal({
   id,
@@ -195,7 +196,7 @@ function ReturnDetailModal({
                 }}
               />
             )}
-            {d.status === 'COMPLETED' && s.can('sales.return.cancel') && (
+            {d.status === 'COMPLETED' && s.can('sales.return.cancel') && s.can(DOC_CANCEL) && (
               <Button variant="danger" onClick={() => setCancel(true)}>
                 Hủy phiếu trả
               </Button>

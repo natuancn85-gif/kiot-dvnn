@@ -29,6 +29,7 @@ import { FundsService } from '../cashbook'
 import { CatalogQuery, serialsForLines } from '../catalog'
 import { CustomerQuery } from '../partners'
 import {
+  NotificationService,
   assertOwnDoc,
   type AuthContext,
   POSTING_ENGINE,
@@ -132,6 +133,7 @@ export class ReturnsService implements OnModuleInit {
     private readonly invoices: InvoicesService,
     private readonly shifts: ShiftsService,
     private readonly alerts: SalesAlerts,
+    private readonly notify: NotificationService,
   ) {}
 
   onModuleInit(): void {
@@ -700,6 +702,7 @@ export class ReturnsService implements OnModuleInit {
       this.assertCash(doc, customerDebt)
       const r = await this.engine.post(returnHandler, doc, meta)
       await alert(r)
+      await this.alert(a, doc, r)
       return warnings.length ? { ...r, warnings: [...r.warnings, ...warnings] } : r
     }
     // Đổi hàng: tiền hàng trả bù trừ tiền hàng mới bằng 1 cặp phiếu chi / thu tiền mặt cùng số (cùng quỹ tiền mặt, triệt tiêu);
@@ -753,6 +756,7 @@ export class ReturnsService implements OnModuleInit {
     )
     await alert(r)
     await this.alerts.discount(a.userId, sale.doc, { code: r.related?.[0]?.code ?? r.code, docId: invKey })
+    await this.alert(a, doc, r)
     const all = [...warnings, ...sale.warn]
     return all.length ? { ...r, warnings: [...r.warnings, ...all] } : r
   }
@@ -771,6 +775,25 @@ export class ReturnsService implements OnModuleInit {
         'VALIDATION_FAILED',
         `Khách đang nợ ${customerDebt.toString()} đ — tiền trả hàng trừ nợ trước, chỉ được chi ra tối đa ${max.toString()} đ`,
       )
+  }
+
+  /**
+   * CR-054 (chủ dự án 05/12/2026): bán xong tự lập phiếu trả để lấy tiền hoàn là cách thay cho hủy hóa đơn (kho tăng trên sổ, kiểm
+   * kho mới thấy thiếu) → mỗi phiếu trả do người khác Chủ cửa hàng lập đều báo Chủ cửa hàng (hết khi Chủ cửa hàng xem).
+   */
+  private async alert(a: AuthContext, doc: ReturnDoc, r: { docId: string; code: string }): Promise<void> {
+    if (a.isOwner) return
+    await this.notify
+      .ownerAlert(this.pool, {
+        kind: 'RETURN',
+        branchId: doc.branchId,
+        actorId: a.userId,
+        docType: 'TH',
+        docId: r.docId,
+        code: r.code,
+        summary: `${doc.invoiceId ? 'theo hóa đơn' : 'KHÔNG theo hóa đơn'}, tiền hàng trả ${toD(doc.totals.totalReturn).toString()}đ`,
+      })
+      .catch(() => undefined)
   }
 
   /** Hủy phiếu trả (QĐ-11 = B): nhập lại → trừ kho lại (chặn nếu tồn không đủ), đảo công nợ / phiếu chi tại lúc hủy. */

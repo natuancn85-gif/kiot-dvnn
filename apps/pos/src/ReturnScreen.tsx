@@ -213,6 +213,8 @@ export function ReturnScreen({
       }>('/api/v1/sales/returns', send, key)
       for (const w of r.warnings ?? [])
         if (w.code === 'SURCHARGE_REFUNDED' || w.code === 'NON_CASH_NOT_REFUNDED') toast.error(w.message)
+      // CR-054: phiếu trả báo Chủ cửa hàng → dải cảnh báo trên máy bán hiện ngay.
+      window.dispatchEvent(new Event('k-alerts-changed'))
       onDone(r.related?.length ? `${r.code} + ${r.related[0]!.code}` : r.code)
     } catch (e) {
       setErr(e)

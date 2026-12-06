@@ -51,6 +51,7 @@ const CFG = {
       create: 'inventory.disposal.create',
       update: 'inventory.disposal.update',
       cancel: 'inventory.disposal.cancel',
+      approve: 'inventory.disposal.approve',
     },
     cancelMsg:
       'Ghi đảo tại lúc hủy: hàng nhập lại kho đúng giá trị đã xuất. Chi phí xuất hủy ngày gốc giữ nguyên, ngày hủy ghi số âm.',
@@ -66,6 +67,7 @@ const CFG = {
       create: 'inventory.internal_issue.create',
       update: 'inventory.internal_issue.update',
       cancel: 'inventory.internal_issue.cancel',
+      approve: 'inventory.internal_issue.approve',
     },
     cancelMsg: 'Ghi đảo tại lúc hủy: hàng nhập lại kho đúng giá trị đã xuất.',
   },
@@ -760,9 +762,15 @@ export function IssueEditorPage({ kind }: { kind: IssueKind }) {
         <Button disabled={!ok || busy} onClick={() => void save(false)}>
           Lưu tạm
         </Button>
-        <Button variant="success" disabled={!ok || busy} onClick={() => void save(true)}>
-          Hoàn thành
-        </Button>
+        {s.can(c.perm.approve) ? (
+          <Button variant="success" disabled={!ok || busy} onClick={() => void save(true)}>
+            Hoàn thành
+          </Button>
+        ) : (
+          <span className="k-muted" style={{ alignSelf: 'center' }}>
+            Lưu tạm rồi báo người có quyền duyệt hoàn thành phiếu
+          </span>
+        )}
       </div>
     </div>
   )

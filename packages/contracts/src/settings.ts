@@ -47,7 +47,8 @@ export const CUSTOMER_REQUIRED_FIELDS = ['phone', 'email', 'gender', 'birthDate'
 export const SETTING_DEFS = {
   code_rule: oneOf('SYSTEM', 'SEQUENTIAL', ['SEQUENTIAL', 'TIME', 'RANDOM']),
   return_days: int('SYSTEM', 7, 0, 3650),
-  return_overdue_rule: oneOf('SYSTEM', 'WARN', ['WARN', 'BLOCK']),
+  // CR-054 (rà gian lận 05/12/2026): mặc định chặn trả hàng quá hạn (trước: chỉ cảnh báo → trả hàng "ảo" hóa đơn cũ).
+  return_overdue_rule: oneOf('SYSTEM', 'BLOCK', ['WARN', 'BLOCK']),
   allow_sell_reserved: bool('SYSTEM', false),
   print_quote: bool('SYSTEM', true),
   confirm_before_pay: bool('SYSTEM', false),

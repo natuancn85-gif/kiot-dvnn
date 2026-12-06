@@ -262,6 +262,15 @@ export function priceCart(d: DraftInvoice, x: CartContext): CartView {
     const base = quote.totalGoods.minus(quote.lineDiscountTotal)
     if (!docPromotionId && base.gt(0) && quote.docDiscount.div(base).times(100).gt(maxRatio))
       errors.push(over('Giảm giá hóa đơn'))
+    // CR-054: giảm dòng + giảm hóa đơn tính gộp (như máy chủ).
+    if (!errors.length && !docPromotionId && quote.totalGoods.gt(0)) {
+      const manual = quote.lines.reduce(
+        (t, q, i) => (allRows[i]?.promotionId ? t : t.plus(q.lineDiscount)),
+        toD(quote.docDiscount),
+      )
+      if (manual.div(quote.totalGoods).times(100).gt(maxRatio))
+        errors.push(over('Tổng giảm giá (dòng + hóa đơn)'))
+    }
   }
   const views: CartLineView[] = allRows.map((r, i) => {
     const q = quote.lines[i]!

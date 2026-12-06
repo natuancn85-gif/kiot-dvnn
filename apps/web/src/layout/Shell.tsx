@@ -33,6 +33,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react
 import type { NotificationDto, Page } from '@kiot/api-client'
 import { Spinner, formatDateTime } from '@kiot/ui'
 import { showNotification, useOpenNotification } from '../features/platform/NotificationsPage'
+import { OWNER_ALERT_TEMPLATES, ownerAlertText } from '../features/platform/notification-text'
 import { api } from '../lib/api'
 import { type MenuGroup, type MenuItem, SETTINGS_MENU, visibleMenu } from '../lib/menu'
 import { useSession } from '../lib/session'
@@ -40,6 +41,103 @@ import { guessPosUrl, openPos, usePosUrl } from '../lib/pos-link'
 import './shell.css'
 
 export { guessPosUrl }
+
+/**
+ * CR-054 (chủ dự án 05/12/2026): dải cảnh báo hủy / sửa chứng từ — hiện ở đầu MỌI trang của Chủ cửa hàng (nhân viên hủy) và của
+ * chính người hủy, cho đến khi bấm "Đã xem" (nút "Đánh dấu đã đọc tất cả" của chuông không xóa được). 1 phút cập nhật 1 lần.
+ */
+function CancelAlerts() {
+  const s = useSession()
+  const loc = useLocation()
+  const { open } = useOpenNotification()
+  const [items, setItems] = useState<NotificationDto[]>([])
+  const load = useCallback(async () => {
+    try {
+      const r = await api.get<Page<NotificationDto>>(
+        '/api/v1/platform/notifications',
+        { unread: true, template: OWNER_ALERT_TEMPLATES, limit: 50 },
+        { branch: false },
+      )
+      setItems(r.items)
+    } catch {
+      /* mất mạng: giữ danh sách cũ */
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+    const t = setInterval(() => void load(), 60_000)
+    const changed = () => void load()
+    window.addEventListener('k-alerts-changed', changed)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('k-alerts-changed', changed)
+    }
+  }, [load, loc.pathname])
+  if (!items.length) return null
+  const owner = !!s.me?.user.isOwner
+  // Chỉ Chủ cửa hàng bấm "Đã xem" được (máy chủ cũng chặn) — khi đó cảnh báo hết cho cả người làm.
+  const seen = async (ids: string[]) => {
+    for (const id of ids)
+      await api
+        .post(`/api/v1/platform/notifications/${id}/read`, undefined, { branch: false })
+        .catch(() => {})
+    await load()
+  }
+  return (
+    <div className="w-cancel-alert" role="region" aria-label="Cảnh báo cần chủ xem">
+      <div className="w-cancel-alert__head">
+        <strong>
+          <span aria-hidden="true">⚠ </span>
+          {owner
+            ? `CẢNH BÁO: ${items.length} việc nhân viên đã làm cần Chủ cửa hàng xem`
+            : `CẢNH BÁO: ${items.length} việc của bạn đã báo Chủ cửa hàng — chỉ hết khi chủ xem`}
+        </strong>
+        <span>
+          <Link to="/alerts" className="w-cancel-alert__btn">
+            Mở trang Cảnh báo
+          </Link>
+          {owner && (
+            <button
+              type="button"
+              className="w-cancel-alert__btn"
+              onClick={() => void seen(items.map((x) => x.id))}
+            >
+              Đã xem tất cả
+            </button>
+          )}
+        </span>
+      </div>
+      <ul>
+        {items.slice(0, 5).map((n) => {
+          const t = ownerAlertText(n)
+          return (
+            <li key={n.id}>
+              <span>
+                {t.title}
+                {t.detail ? ` — ${t.detail}` : ''} · {formatDateTime(n.createdAt)}
+              </span>
+              {t.to && (
+                <button type="button" className="w-cancel-alert__link" onClick={() => void open(n)}>
+                  Xem
+                </button>
+              )}
+              {owner && (
+                <button type="button" className="w-cancel-alert__link" onClick={() => void seen([n.id])}>
+                  Đã xem
+                </button>
+              )}
+            </li>
+          )
+        })}
+        {items.length > 5 && (
+          <li>
+            … và {items.length - 5} việc khác — <Link to="/alerts">xem hết ở trang Cảnh báo</Link>
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
 
 /** Chuông thông báo: số chưa đọc (1 phút / lần) + bảng 8 thông báo mới nhất bằng tiếng Việt, bấm để mở chứng từ. */
 function Bell() {
@@ -140,6 +238,9 @@ function Bell() {
           <Link to="/notifications" className="w-bell-panel__all">
             Xem tất cả thông báo
           </Link>
+          <Link to="/alerts" className="w-bell-panel__all">
+            Cảnh báo cần chủ xem
+          </Link>
         </div>
       )}
     </div>
@@ -181,6 +282,7 @@ function useCrumb(menu: MenuGroup[], settings: MenuItem[]): string[] {
   for (const i of settings) consider(i.to, ['Thiết lập', i.label])
   if (pathname === '/account') return ['Tài khoản']
   if (pathname === '/notifications') return ['Thông báo']
+  if (pathname === '/alerts') return ['Cảnh báo']
   return best.crumb
 }
 
@@ -392,6 +494,7 @@ export function Shell() {
             </div>
           </div>
         </header>
+        <CancelAlerts />
         <main className="w-main" id="noi-dung" tabIndex={-1}>
           <Suspense
             fallback={

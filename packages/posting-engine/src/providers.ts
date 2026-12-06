@@ -14,7 +14,12 @@ export interface PeriodLockProvider {
 }
 export interface CancelPolicyProvider {
   /** Ném DomainError('CANCEL_NOT_ALLOWED_AGE' | 'PERMISSION_DENIED') nếu người này không được hủy. */
-  check(tx: Tx, actorId: string, doc: SavedDocRef, at: Date): Promise<void>
+  check(tx: Tx, actorId: string, doc: SavedDocRef, at: Date, info?: CancelInfo): Promise<void>
+}
+/** CR-054: hủy hay sửa (sửa = hủy + tạo mới) + lý do — để bên cài đặt ghi / báo (vd. báo Chủ cửa hàng). */
+export interface CancelInfo {
+  action: 'CANCEL' | 'REPLACE'
+  reason?: string | null
 }
 export interface CodeProvider {
   next(tx: Tx, docType: string, branchId: string): Promise<string>

@@ -19,5 +19,11 @@ await db.query(
    SELECT gen_random_uuid(), 'BRANCH', id, 'shift_required', 'true' FROM branches
    ON CONFLICT (scope, branch_id, key) DO UPDATE SET value = 'true'`,
 )
+// CR-054: "Bán nợ" là quyền riêng (thu ngân mặc định không có) — test POS kiểm luồng ghi nợ bằng tài khoản thu ngân.
+await db.query(
+  `INSERT INTO user_permission_overrides(user_id, branch_id, permission_key, granted)
+   SELECT u.id, b.id, 'sales.invoice.debt', true FROM users u CROSS JOIN branches b WHERE u.username = 'thungan'
+   ON CONFLICT DO NOTHING`,
+)
 await db.end()
 console.log('E2E: đã tạo CSDL kiot_e2e')

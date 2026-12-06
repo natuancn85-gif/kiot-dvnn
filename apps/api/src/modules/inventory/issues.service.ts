@@ -15,6 +15,7 @@ import {
   type AuthContext,
   checkDraftVersion,
   draftUpdatedAt,
+  NotificationService,
   POSTING_ENGINE,
   PlatformCodes,
   SettingsService,
@@ -47,19 +48,27 @@ export interface IssueInput {
 
 const PERM: Record<
   IssueKind,
-  { view: PermissionKey; create: PermissionKey; update: PermissionKey; cancel: PermissionKey }
+  {
+    view: PermissionKey
+    create: PermissionKey
+    update: PermissionKey
+    cancel: PermissionKey
+    approve: PermissionKey
+  }
 > = {
   XH: {
     view: 'inventory.disposal.view',
     create: 'inventory.disposal.create',
     update: 'inventory.disposal.update',
     cancel: 'inventory.disposal.cancel',
+    approve: 'inventory.disposal.approve',
   },
   XD: {
     view: 'inventory.internal_issue.view',
     create: 'inventory.internal_issue.create',
     update: 'inventory.internal_issue.update',
     cancel: 'inventory.internal_issue.cancel',
+    approve: 'inventory.internal_issue.approve',
   },
 }
 const CATEGORY = {
@@ -77,6 +86,7 @@ export class IssuesService implements OnModuleInit {
     private readonly codes: PlatformCodes,
     private readonly audit: AuditService,
     private readonly settings: SettingsService,
+    private readonly notify: NotificationService,
   ) {}
 
   onModuleInit(): void {
@@ -229,8 +239,9 @@ export class IssuesService implements OnModuleInit {
     if (action === 'complete') {
       const done = await prior(this.pool, key, k)
       if (done) return done
+      this.needApprove(a, k)
       const doc = await this.buildDoc(k, a, b, { id: key, clientUuid: key, lineKey: key })
-      return this.engine.post(issueHandler(k), doc, meta(a, key))
+      return this.alert(a, k, doc, await this.engine.post(issueHandler(k), doc, meta(a, key)))
     }
     const old = await this.pool.query(`SELECT id FROM ${ISSUE_TABLES[k].header} WHERE client_uuid = $1`, [
       key,
@@ -291,7 +302,8 @@ export class IssuesService implements OnModuleInit {
 
   /** Hoàn thành phiếu tạm: giữ id + mã đã cấp. */
   async complete(a: AuthContext, k: IssueKind, key: string, id: string) {
-    need(a, PERM[k].create)
+    need(a, PERM[k].view)
+    this.needApprove(a, k)
     const done = await prior(this.pool, key, k)
     if (done) return done
     const x = await this.row(k, id)
@@ -305,7 +317,36 @@ export class IssuesService implements OnModuleInit {
       presetCode: x.code,
       createdBy: x.created_by as string,
     })
-    return this.engine.post(issueHandler(k), doc, meta(a, key))
+    return this.alert(a, k, doc, await this.engine.post(issueHandler(k), doc, meta(a, key)))
+  }
+
+  /** CR-054 (chủ dự án 05/12/2026): xuất hủy / xuất dùng nội bộ làm mất hàng khỏi sổ → chỉ người được duyệt mới hoàn thành. */
+  private needApprove(a: AuthContext, k: IssueKind): void {
+    if (!a.isOwner && !a.permissions.has(PERM[k].approve))
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        `Phiếu ${k === 'XH' ? 'xuất hủy' : 'xuất dùng nội bộ'} cần người có quyền "Duyệt (hoàn thành) phiếu" — lưu phiếu tạm rồi báo người duyệt`,
+      )
+  }
+
+  /** Người khác Chủ cửa hàng hoàn thành → báo Chủ cửa hàng + người duyệt + người lập (hết khi Chủ cửa hàng xem). */
+  private async alert(a: AuthContext, k: IssueKind, doc: IssueDoc, r: PostResult): Promise<PostResult> {
+    if (!a.isOwner)
+      await this.notify
+        .ownerAlert(this.pool, {
+          kind: k === 'XH' ? 'DISPOSAL' : 'INTERNAL_ISSUE',
+          branchId: doc.branchId,
+          actorId: a.userId,
+          docType: k,
+          docId: r.docId,
+          code: r.code,
+          summary: `${doc.lines.length} mặt hàng, tổng số lượng ${doc.lines
+            .reduce((t, l) => t.plus(l.qty), toD(0))
+            .toString()}`,
+          alsoUserIds: [doc.createdBy],
+        })
+        .catch(() => undefined)
+    return r
   }
 
   /** Hủy: phiếu tạm → đổi trạng thái; đã hoàn thành → ghi đảo tại lúc hủy (hàng nhập lại theo đúng giá trị đã xuất). */

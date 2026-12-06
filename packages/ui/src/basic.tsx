@@ -317,6 +317,14 @@ export function ConfirmDialog({
         </>
       }
     >
+      {requireReason && (
+        // CR-054 (chủ dự án 05/12/2026): hủy chứng từ phải có cảnh báo rõ, để nhân viên không hủy bừa.
+        <div className="k-alert k-alert--warning" role="note">
+          <strong>Cảnh báo:</strong> việc hủy được ghi tên người hủy, giờ hủy, lý do và{' '}
+          <strong>báo ngay cho Chủ cửa hàng</strong>. Cảnh báo hiện ở đầu trang của Chủ cửa hàng và của bạn
+          cho đến khi được xác nhận đã xem. Chỉ hủy khi thật cần.
+        </div>
+      )}
       {message && <div style={{ marginBottom: 10 }}>{message}</div>}
       {requireReason && (
         <div className="k-field">

@@ -272,6 +272,7 @@ export const notifications = pgTable("notifications", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	readAt: timestamp("read_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
+	index("notifications_alert_event_idx").using("btree", sql`((data ->> '_eventId'::text))`).where(sql`(template = ANY (ARRAY['doc.cancelled'::text, 'doc.alert'::text]))`),
 	index("notifications_user_idx").using("btree", table.userId.asc().nullsLast().op("timestamptz_ops"), table.readAt.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.userId],
