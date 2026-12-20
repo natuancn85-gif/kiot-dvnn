@@ -79,7 +79,17 @@ export const MAIN_MENU: MenuGroup[] = [
         perm: 'report.sales.time|report.sales.branch|report.sales.staff|report.product.sales|report.channel.sales',
       },
       { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.product.stock' },
-      { label: 'Công nợ', to: '/reports/debt', perm: 'report.customer.debt|report.supplier.debt' },
+      {
+        label: 'Khách hàng',
+        to: '/reports/customers',
+        perm: 'report.customer.sales|report.customer.debt',
+      },
+      {
+        label: 'Nhà cung cấp',
+        to: '/reports/suppliers',
+        perm: 'report.supplier.purchase|report.supplier.debt',
+      },
+      { label: 'Tuổi nợ', to: '/reports/debt', perm: 'report.customer.debt|report.supplier.debt' },
       { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.sales.profit|report.product.profit' },
       { label: 'Kết quả kinh doanh', to: '/reports/business-result', perm: 'report.finance.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },

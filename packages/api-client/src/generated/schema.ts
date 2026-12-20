@@ -3828,6 +3828,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/partner-debt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_partnerDebt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/customer-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_customerSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/supplier-purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_supplierPurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/tax-profile": {
         parameters: {
             query?: never;
@@ -13282,6 +13330,84 @@ export interface operations {
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
                 period?: "month" | "quarter" | "year";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_partnerDebt: {
+        parameters: {
+            query?: {
+                partnerType?: "CUSTOMER" | "SUPPLIER";
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description mã / tên đối tác (không dấu, nhiều từ) */
+                q?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_customerSales: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_supplierPurchases: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

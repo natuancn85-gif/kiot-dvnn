@@ -11,7 +11,14 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError } from '@kiot/contracts'
 import { type Decimal, D, businessDate, roundMoney, toD } from '@kiot/domain-core'
 import { DB_POOL, type DbPool } from '../../db.provider'
-import { type AuthContext, PermissionService, decodeCursor, pageLimit, toPage } from '../platform'
+import {
+  type AuthContext,
+  PermissionService,
+  decodeCursor,
+  pageLimit,
+  textMatchSql,
+  toPage,
+} from '../platform'
 import { productMatchSql } from '../catalog'
 import { type ReportScope, resolveScope } from './scope'
 
@@ -798,12 +805,14 @@ export class ReportsService {
       ret: string | null
       ic: string | null
       rc: string | null
+      disc: string | null
     }>(
       `SELECT ${key} AS k,
               SUM(amount) FILTER (WHERE metric = 'REVENUE_PRE_TAX')::text AS rev,
               SUM(amount) FILTER (WHERE metric = 'RETURN_VALUE')::text AS ret,
               SUM(amount) FILTER (WHERE metric = 'INVOICE_COUNT')::text AS ic,
-              SUM(amount) FILTER (WHERE metric = 'RETURN_COUNT')::text AS rc
+              SUM(amount) FILTER (WHERE metric = 'RETURN_COUNT')::text AS rc,
+              SUM(amount) FILTER (WHERE metric = 'DISCOUNT')::text AS disc
        FROM daily_branch_metrics m WHERE m.branch_id = ANY($1) AND m.business_date BETWEEN $2 AND $3
        GROUP BY 1 ORDER BY 1`,
       [sc.branchIds, from, to],
@@ -843,6 +852,8 @@ export class ReportsService {
           label: names?.get(x.k) ?? x.k,
           invoiceCount: s(n(x.ic)),
           returnCount: s(n(x.rc)),
+          /** KV-065: giảm giá hóa đơn (như mối quan tâm "Giảm giá hóa đơn" của KiotViet). */
+          discount: s(n(x.disc)),
           revenue: s(n(x.rev)),
           returnValue: s(n(x.ret)),
           netRevenue: s(net),
@@ -949,12 +960,37 @@ export class ReportsService {
    * chứng từ (dòng đảo mang giờ hủy) → khớp báo cáo theo ngày / theo hàng.
    * Phiếu trả: nhân viên = người nhận trả (trống → người lập); kênh = kênh của hóa đơn gốc.
    */
-  private async salesByDoc(sc: ReportScope, from: string, to: string, by: 'staff' | 'channel') {
-    const inv = by === 'staff' ? 'i.sold_by::text' : `COALESCE(i.sale_channel_id::text, '')`
+  /**
+   * Theo nhân viên / kênh bán (Gói 6) / khách hàng (KV-067) — đọc chứng từ (chiều không có trong tổng hợp ngày).
+   * `mine` (CR-059 — không được xem giao dịch của nhân viên khác): chỉ hóa đơn mình bán, phiếu trả của hóa đơn mình bán.
+   */
+  private async salesByDoc(
+    sc: ReportScope,
+    from: string,
+    to: string,
+    by: 'staff' | 'channel' | 'customer',
+    mine?: string,
+  ) {
+    const inv =
+      by === 'staff'
+        ? 'i.sold_by::text'
+        : by === 'channel'
+          ? `COALESCE(i.sale_channel_id::text, '')`
+          : `COALESCE(i.customer_id::text, '')`
     const ret =
       by === 'staff'
         ? 'COALESCE(oi.sold_by, r.received_by, r.created_by)::text' // trả hàng trừ vào người bán hóa đơn gốc (như bảng lương)
-        : `COALESCE(oi.sale_channel_id::text, '')`
+        : by === 'channel'
+          ? `COALESCE(oi.sale_channel_id::text, '')`
+          : `COALESCE(r.customer_id, oi.customer_id)::text`
+    const params: unknown[] = [sc.branchIds, from, to]
+    let invMine = ''
+    let retMine = ''
+    if (mine) {
+      params.push(mine)
+      invMine = ` AND i.sold_by = $${params.length}`
+      retMine = ` AND COALESCE(oi.sold_by, r.received_by, r.created_by) = $${params.length}`
+    }
     const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v FROM sales_return_lines GROUP BY 1)`
     const cogs = sc.cost
       ? `(SELECT COALESCE(SUM(-m.value_change), 0)
@@ -966,25 +1002,25 @@ export class ReportsService {
       `WITH docs AS (
          SELECT ${inv} AS k, i.id, 'HD' AS t, i.pre_tax_total AS rev, 0::numeric AS ret, 1 AS ic, 0 AS rc,
                 (i.txn_time AT TIME ZONE ${TZ})::date AS d
-         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status IN ('COMPLETED','CANCELLED')
+         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status IN ('COMPLETED','CANCELLED')${invMine}
          UNION ALL
          SELECT ${inv}, i.id, 'HD', -i.pre_tax_total, 0, -1, 0, (i.cancelled_at AT TIME ZONE ${TZ})::date
-         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status = 'CANCELLED'
+         FROM invoices i WHERE i.branch_id = ANY($1) AND i.status = 'CANCELLED'${invMine}
          UNION ALL
          SELECT ${ret}, r.id, 'TH', 0, x.v, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date
          FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
          JOIN ${retVal} x ON x.sales_return_id = r.id
-         WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')
+         WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')${retMine}
          UNION ALL
          SELECT ${ret}, r.id, 'TH', 0, -x.v, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date
          FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
          JOIN ${retVal} x ON x.sales_return_id = r.id
-         WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'
+         WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'${retMine}
        ), keys AS (SELECT DISTINCT k, id, t FROM docs)
        SELECT d.k, SUM(d.rev)::text AS rev, SUM(d.ret)::text AS ret, SUM(d.ic)::text AS ic, SUM(d.rc)::text AS rc,
               ${cogs} AS cogs
-       FROM docs d WHERE d.d BETWEEN $2 AND $3 GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC`,
-      [sc.branchIds, from, to],
+       FROM docs d WHERE d.d BETWEEN $2 AND $3 GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC LIMIT 5000`,
+      params,
     )
     const ids = r.rows.map((x) => x.k!).filter((x) => x)
     const names = new Map(
@@ -992,16 +1028,19 @@ export class ReportsService {
         await this.pool.query<{ id: string; name: string }>(
           by === 'staff'
             ? `SELECT id::text, display_name AS name FROM users WHERE id::text = ANY($1)`
-            : `SELECT id::text, name FROM sale_channels WHERE id::text = ANY($1)`,
+            : by === 'channel'
+              ? `SELECT id::text, name FROM sale_channels WHERE id::text = ANY($1)`
+              : `SELECT id::text, code || ' — ' || name AS name FROM customers WHERE id::text = ANY($1)`,
           [ids],
         )
       ).rows.map((x) => [x.id, x.name]),
     )
+    const empty = by === 'channel' ? 'Không ghi kênh' : by === 'customer' ? 'Khách lẻ' : ''
     return r.rows.map((x) => {
       const net = n(x.rev).minus(n(x.ret))
       return {
         key: x.k!,
-        label: names.get(x.k!) ?? (by === 'channel' ? 'Không ghi kênh' : x.k!),
+        label: names.get(x.k!) ?? (x.k ? x.k : empty),
         invoiceCount: s(n(x.ic)),
         returnCount: s(n(x.rc)),
         revenue: s(n(x.rev)),
@@ -1031,6 +1070,7 @@ export class ReportsService {
       code: string
       name: string
       unit_name: string
+      category_name: string | null
       doc_type: string | null
       qty: string
       value: string
@@ -1047,9 +1087,10 @@ export class ReportsService {
                 SUM(qty_change) AS q, SUM(value_change) AS v
          FROM m WHERE txn_time >= ${start} GROUP BY 1, 2
        ), ids AS (SELECT product_id FROM op WHERE q <> 0 OR v <> 0 UNION SELECT product_id FROM per)
-       SELECT p.id, p.code, p.name, p.unit_name, per.doc_type, COALESCE(per.q, 0)::text AS qty,
+       SELECT p.id, p.code, p.name, p.unit_name, c.name AS category_name, per.doc_type, COALESCE(per.q, 0)::text AS qty,
               COALESCE(per.v, 0)::text AS value, COALESCE(o.q, 0)::text AS oq, COALESCE(o.v, 0)::text AS ov
        FROM ids JOIN products p ON p.id = ids.product_id
+       LEFT JOIN categories c ON c.id = p.category_id
        LEFT JOIN op o ON o.product_id = ids.product_id
        LEFT JOIN per ON per.product_id = ids.product_id
        WHERE TRUE${filter}
@@ -1061,6 +1102,7 @@ export class ReportsService {
       code: string
       name: string
       unitName: string
+      categoryName: string | null
       openingQty: Decimal
       openingValue: Decimal
       inQty: Decimal
@@ -1068,6 +1110,7 @@ export class ReportsService {
       outQty: Decimal
       outValue: Decimal
       byType: Record<string, Decimal>
+      byTypeValue: Record<string, Decimal>
     }
     const rows = new Map<string, Row>()
     for (const x of r.rows) {
@@ -1078,6 +1121,7 @@ export class ReportsService {
           code: x.code,
           name: x.name,
           unitName: x.unit_name,
+          categoryName: x.category_name,
           openingQty: n(x.oq),
           openingValue: n(x.ov),
           inQty: new D(0),
@@ -1085,6 +1129,7 @@ export class ReportsService {
           outQty: new D(0),
           outValue: new D(0),
           byType: {},
+          byTypeValue: {},
         }
         rows.set(x.id, row)
       }
@@ -1092,6 +1137,7 @@ export class ReportsService {
       const dq = n(x.qty)
       const dv = n(x.value)
       row.byType[x.doc_type] = (row.byType[x.doc_type] ?? new D(0)).plus(dq)
+      row.byTypeValue[x.doc_type] = (row.byTypeValue[x.doc_type] ?? new D(0)).plus(dv)
       if (dq.gt(0) || (dq.isZero() && dv.gt(0))) {
         row.inQty = row.inQty.plus(dq)
         row.inValue = row.inValue.plus(dv)
@@ -1110,6 +1156,7 @@ export class ReportsService {
         code: x.code,
         name: x.name,
         unitName: x.unitName,
+        categoryName: x.categoryName,
         openingQty: s(x.openingQty),
         inQty: s(x.inQty),
         outQty: s(x.outQty),
@@ -1122,6 +1169,8 @@ export class ReportsService {
               inValue: vnd(x.inValue),
               outValue: vnd(x.outValue),
               closingValue: vnd(x.openingValue.plus(x.inValue).minus(x.outValue)),
+              /** KV-066: giá trị (giá vốn) trong kỳ theo loại chứng từ — vd. XH = giá trị xuất hủy (âm). */
+              byTypeValue: Object.fromEntries(Object.entries(x.byTypeValue).map(([k, v]) => [k, vnd(v)])),
             }
           : {}),
       })),
@@ -1129,4 +1178,141 @@ export class ReportsService {
   }
 
   checkDay = checkDay
+
+  // ───────────────────────── KV-067: báo cáo khách hàng / nhà cung cấp ─────────────────────────
+
+  /** Kỳ báo cáo: trống = đầu tháng của `to` → `to` (mặc định hôm nay); tối đa 1 năm (như báo cáo bán hàng). */
+  private period(q: { from?: string; to?: string }): { from: string; to: string } {
+    const to = checkDay(q.to, 'to')
+    const from = q.from ? checkDay(q.from, 'from') : `${to.slice(0, 8)}01`
+    if (from > to) throw new DomainError('VALIDATION_FAILED', 'Từ ngày phải trước đến ngày')
+    if (addDays(from, 366) < to) throw new DomainError('VALIDATION_FAILED', 'Tối đa 1 năm mỗi lần xem')
+    return { from, to }
+  }
+
+  /** CR-060: giá nhập chỉ trả khi có `purchasing.price.view` ở MỌI chi nhánh trong phạm vi. */
+  async seesPurchasePrices(a: AuthContext, sc: ReportScope): Promise<boolean> {
+    if (a.isOwner) return true
+    for (const b of sc.branchIds) {
+      const perms =
+        b === a.branchId
+          ? a.permissions
+          : (await this.perms.branchAccess(this.pool, a.userId, b, false)).permissions
+      if (!perms.has('purchasing.price.view')) return false
+    }
+    return true
+  }
+
+  /**
+   * KV-067: công nợ theo kỳ (như KiotViet "Báo cáo khách hàng / NCC · Công nợ") — mỗi đối tác: nợ đầu kỳ, ghi tăng, ghi giảm,
+   * nợ cuối kỳ. Đọc sổ công nợ `partner_ledger` của chi nhánh trong phạm vi: đầu kỳ = Σ trước `from`; tăng / giảm = Σ dòng
+   * dương / âm trong kỳ (hủy chứng từ ghi đảo ở ngày hủy — QĐ-11); cuối kỳ = đầu + tăng − giảm. NCC: dương = mình nợ NCC.
+   */
+  async partnerDebt(
+    sc: ReportScope,
+    q: { partnerType: 'CUSTOMER' | 'SUPPLIER'; from?: string; to?: string; q?: string },
+  ) {
+    const { from, to } = this.period(q)
+    const table = q.partnerType === 'CUSTOMER' ? 'customers' : 'suppliers'
+    const params: unknown[] = [q.partnerType, sc.branchIds, from, to]
+    let where = ''
+    if (q.q?.trim()) {
+      params.push(q.q.trim())
+      where = ` AND ${textMatchSql(['p.code', 'p.name'], `$${params.length}`)}`
+    }
+    const day = `(l.txn_time AT TIME ZONE ${TZ})::date`
+    const r = await this.pool.query<Record<string, string | null>>(
+      `WITH l AS (
+         SELECT l.partner_id,
+                COALESCE(SUM(l.amount_change) FILTER (WHERE ${day} < $3), 0) AS opening,
+                COALESCE(SUM(l.amount_change) FILTER (WHERE ${day} >= $3 AND l.amount_change > 0), 0) AS inc,
+                COALESCE(-SUM(l.amount_change) FILTER (WHERE ${day} >= $3 AND l.amount_change < 0), 0) AS dec
+         FROM partner_ledger l
+         WHERE l.partner_type = $1 AND l.branch_id = ANY($2) AND ${day} <= $4
+         GROUP BY l.partner_id)
+       SELECT p.id, p.code, p.name, l.opening::text AS opening, l.inc::text AS inc, l.dec::text AS dec
+       FROM l JOIN ${table} p ON p.id = l.partner_id
+       WHERE (l.opening <> 0 OR l.inc <> 0 OR l.dec <> 0)${where}
+       ORDER BY l.opening + l.inc - l.dec DESC, p.code LIMIT 5000`,
+      params,
+    )
+    return {
+      from,
+      to,
+      partnerType: q.partnerType,
+      items: r.rows.map((x) => {
+        const opening = n(x.opening)
+        const increase = n(x.inc)
+        const decrease = n(x.dec)
+        return {
+          partnerId: x.id!,
+          code: x.code!,
+          name: x.name!,
+          opening: s(opening),
+          increase: s(increase),
+          decrease: s(decrease),
+          closing: s(opening.plus(increase).minus(decrease)),
+        }
+      }),
+    }
+  }
+
+  /** KV-067: bán hàng theo khách (như KiotViet "Báo cáo khách hàng · Bán hàng"); khách lẻ gộp 1 dòng. */
+  async customerSales(sc: ReportScope, q: { from?: string; to?: string }, mine?: string) {
+    const { from, to } = this.period(q)
+    return {
+      from,
+      to,
+      showCost: sc.cost,
+      items: await this.salesByDoc(sc, from, to, 'customer', mine),
+    }
+  }
+
+  /**
+   * KV-067: nhập hàng theo NCC (như KiotViet "Báo cáo nhà cung cấp · Nhập hàng"). Giá trị nhập = tiền hàng sau giảm giá phiếu
+   * nhập; giá trị trả = tiền hàng trả của phiếu trả hàng nhập. Phiếu hủy ghi âm ở ngày hủy. `prices` = false → bỏ số tiền (CR-060).
+   */
+  async supplierPurchases(sc: ReportScope, q: { from?: string; to?: string }, prices: boolean) {
+    const { from, to } = this.period(q)
+    const r = await this.pool.query<Record<string, string | null>>(
+      `WITH docs AS (
+         SELECT p.supplier_id AS k, p.total_goods - p.discount AS v, 0::numeric AS rv, 1 AS pc, 0 AS rc,
+                (p.txn_time AT TIME ZONE ${TZ})::date AS d
+         FROM purchase_receipts p WHERE p.branch_id = ANY($1) AND p.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT p.supplier_id, -(p.total_goods - p.discount), 0, -1, 0, (p.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM purchase_receipts p WHERE p.branch_id = ANY($1) AND p.status = 'CANCELLED'
+         UNION ALL
+         SELECT r.supplier_id, 0, r.total_return, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date
+         FROM purchase_returns r WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT r.supplier_id, 0, -r.total_return, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM purchase_returns r WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'
+       )
+       SELECT d.k::text AS k, s.code, s.name, SUM(d.v)::text AS v, SUM(d.rv)::text AS rv,
+              SUM(d.pc)::text AS pc, SUM(d.rc)::text AS rc
+       FROM docs d LEFT JOIN suppliers s ON s.id = d.k
+       WHERE d.d BETWEEN $2 AND $3
+       GROUP BY d.k, s.code, s.name
+       HAVING SUM(d.v) <> 0 OR SUM(d.rv) <> 0 OR SUM(d.pc) <> 0 OR SUM(d.rc) <> 0
+       ORDER BY SUM(d.v) - SUM(d.rv) DESC, s.code LIMIT 5000`,
+      [sc.branchIds, from, to],
+    )
+    return {
+      from,
+      to,
+      ...(prices ? {} : { priceHidden: true }),
+      items: r.rows.map((x) => {
+        const v = n(x.v)
+        const rv = n(x.rv)
+        return {
+          key: x.k ?? '',
+          label: x.code ? `${x.code} — ${x.name}` : 'Không ghi nhà cung cấp',
+          receiptCount: s(n(x.pc)),
+          returnCount: s(n(x.rc)),
+          ...(prices ? { purchaseValue: s(v), returnValue: s(rv), netValue: s(v.minus(rv)) } : {}),
+        }
+      }),
+    }
+  }
 }

@@ -205,6 +205,8 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
 - CR-060: route mới của nhập hàng / trả hàng nhập trả ra tiền phải qua `hidePurchasePrices` (kể cả kết quả của lệnh sửa); giá giao
   dịch phiếu nhập ở thẻ kho theo `purchasing.price.view`. Hóa đơn offline vượt phân quyền tài khoản quỹ → lý do `FUND_NOT_ALLOWED`.
+- Báo cáo đối tác (CR-064): công nợ theo kỳ đọc `partner_ledger` trong `reports` (`partnerDebt`); bán hàng theo khách dùng chung
+  `salesByDoc(…, 'customer', mine)`; báo cáo có giá nhập kiểm `seesPurchasePrices` (mọi chi nhánh trong phạm vi) → thiếu thì bỏ số tiền.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

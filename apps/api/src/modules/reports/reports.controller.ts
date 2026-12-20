@@ -113,6 +113,31 @@ class StockMovementQuery {
   @ApiPropertyOptional({ description: 'mã / tên hàng' }) @IsOptional() @IsString() @MaxLength(100) q?: string
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
 }
+class PartnerDebtQuery {
+  @ApiPropertyOptional({ enum: ['CUSTOMER', 'SUPPLIER'] })
+  @IsOptional()
+  @IsIn(['CUSTOMER', 'SUPPLIER'])
+  partnerType?: 'CUSTOMER' | 'SUPPLIER'
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+  @ApiPropertyOptional({ description: 'mã / tên đối tác (không dấu, nhiều từ)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string
+}
+class PeriodQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
+  @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DAY) to?: string
+  @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
+  @IsOptional()
+  @IsString()
+  branchIds?: string
+}
 
 @ApiTags('reports')
 @ApiBearerAuth()
@@ -225,5 +250,48 @@ export class ReportsController {
       ...(q.to ? { to: q.to } : {}),
       ...(q.period ? { period: q.period } : {}),
     })
+  }
+
+  /** KV-067: công nợ theo kỳ — nợ đầu kỳ, ghi tăng, ghi giảm, nợ cuối kỳ từng khách / NCC. */
+  @Get('partner-debt')
+  @BranchScope()
+  async partnerDebt(@CurrentAuth() a: AuthContext, @Query() q: PartnerDebtQuery) {
+    const partnerType = q.partnerType ?? 'CUSTOMER'
+    const sc = await this.reports.scope(
+      a,
+      partnerType === 'CUSTOMER' ? 'report.customer.debt' : 'report.supplier.debt',
+      q.branchIds,
+    )
+    return this.reports.partnerDebt(sc, {
+      partnerType,
+      ...(q.from ? { from: q.from } : {}),
+      ...(q.to ? { to: q.to } : {}),
+      ...(q.q?.trim() ? { q: q.q.trim() } : {}),
+    })
+  }
+
+  /** KV-067: bán hàng theo khách. Không có quyền xem giao dịch của nhân viên khác → chỉ hóa đơn mình bán (CR-059). */
+  @Get('customer-sales')
+  @BranchScope()
+  async customerSales(@CurrentAuth() a: AuthContext, @Query() q: PeriodQuery) {
+    const sc = await this.reports.scope(a, 'report.customer.sales', q.branchIds)
+    const mine = (await this.reports.seesOtherStaff(a, sc)) ? undefined : a.userId
+    return this.reports.customerSales(
+      sc,
+      { ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) },
+      mine,
+    )
+  }
+
+  /** KV-067: nhập hàng theo NCC. Số tiền chỉ trả khi xem được giá nhập ở mọi chi nhánh (CR-060). */
+  @Get('supplier-purchases')
+  @BranchScope()
+  async supplierPurchases(@CurrentAuth() a: AuthContext, @Query() q: PeriodQuery) {
+    const sc = await this.reports.scope(a, 'report.supplier.purchase', q.branchIds)
+    return this.reports.supplierPurchases(
+      sc,
+      { ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) },
+      await this.reports.seesPurchasePrices(a, sc),
+    )
   }
 }

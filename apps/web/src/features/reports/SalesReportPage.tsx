@@ -125,6 +125,7 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
         : [
             { key: 'invoiceCount', title: 'Số HĐ', align: 'right' as const, width: 80 },
             { key: 'returnCount', title: 'Số phiếu trả', align: 'right' as const, width: 100 },
+            ...(groupBy === 'day' || groupBy === 'branch' ? [money('discount', 'Giảm giá')] : []),
           ]),
     money('revenue', 'Doanh thu'),
     money('returnValue', 'Trả hàng'),
@@ -136,6 +137,7 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
     revenue: formatMoney(total('revenue')),
     returnValue: formatMoney(total('returnValue')),
     netRevenue: formatMoney(total('netRevenue')),
+    ...(groupBy === 'day' || groupBy === 'branch' ? { discount: formatMoney(total('discount')) } : {}),
     ...(byProduct
       ? { qty: formatQty(total('qty')) }
       : { invoiceCount: total('invoiceCount'), returnCount: total('returnCount') }),

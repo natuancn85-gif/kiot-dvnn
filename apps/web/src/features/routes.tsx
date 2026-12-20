@@ -64,6 +64,9 @@ const CancelledDocsPage = lazy(() =>
 const DebtAgingPage = lazy(() =>
   import('./reports/DebtAgingPage').then((m) => ({ default: m.DebtAgingPage })),
 )
+const PartnerReportPage = lazy(() =>
+  import('./reports/PartnerReportPage').then((m) => ({ default: m.PartnerReportPage })),
+)
 const EndOfDayPage = lazy(() => import('./reports/EndOfDayPage').then((m) => ({ default: m.EndOfDayPage })))
 const SalesReportPage = lazy(() =>
   import('./reports/SalesReportPage').then((m) => ({ default: m.SalesReportPage })),
@@ -117,6 +120,8 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/promotions': <PromotionsPage />,
   '/vouchers': <VouchersPage />,
   '/reports/debt': <DebtAgingPage />,
+  '/reports/customers': <PartnerReportPage key="customer" kind="customer" />,
+  '/reports/suppliers': <PartnerReportPage key="supplier" kind="supplier" />,
   '/reports/end-of-day': <EndOfDayPage />,
   '/reports/sales': <SalesReportPage key="sales" />,
   '/reports/inventory': <StockMovementReportPage />,

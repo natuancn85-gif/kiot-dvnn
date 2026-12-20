@@ -80,7 +80,9 @@ export const PERMISSIONS = [
   ...expand('report.sales', ['time', 'profit', 'branch', 'staff']),
   ...expand('report.product', ['sales', 'profit', 'stock']),
   'report.customer.debt',
+  'report.customer.sales',
   'report.supplier.debt',
+  'report.supplier.purchase',
   'report.channel.sales',
   'report.finance.view',
   'report.cancelled.view',
@@ -671,13 +673,23 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
             key: 'r_customer',
             label: 'Báo cáo khách hàng',
             flat: true,
-            cols: { other: [['report.customer.debt', 'Công nợ']] },
+            cols: {
+              other: [
+                ['report.customer.sales', 'Bán hàng'],
+                ['report.customer.debt', 'Công nợ'],
+              ],
+            },
           },
           {
             key: 'r_supplier',
             label: 'Báo cáo nhà cung cấp',
             flat: true,
-            cols: { other: [['report.supplier.debt', 'Công nợ']] },
+            cols: {
+              other: [
+                ['report.supplier.purchase', 'Nhập hàng'],
+                ['report.supplier.debt', 'Công nợ'],
+              ],
+            },
           },
           {
             key: 'r_channel',
@@ -1016,4 +1028,6 @@ export const PERMISSION_GRANTS_FROM: Readonly<Partial<Record<PermissionKey, read
   'partners.customer.debt.pay_cancel': ['partners.customer.debt.pay', 'cashbook.voucher.cancel'],
   'partners.points.view': ['partners.customer.view'],
   'hr.employee.salary_view': ['hr.employee.view'],
+  'report.customer.sales': ['report.customer.debt'],
+  'report.supplier.purchase': ['report.supplier.debt'],
 }

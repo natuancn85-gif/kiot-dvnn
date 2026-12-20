@@ -132,6 +132,8 @@ export interface SalesReportRow {
   qty?: string
   invoiceCount?: string
   returnCount?: string
+  /** KV-065: giảm giá hóa đơn (theo ngày / chi nhánh). */
+  discount?: string
   revenue: string
   returnValue: string
   netRevenue: string
