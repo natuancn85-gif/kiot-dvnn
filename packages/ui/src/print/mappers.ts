@@ -548,3 +548,67 @@ export function labelPrintData(
   }
   return { vars: { Ten_Cua_Hang: shop.shopName || shop.branchName }, lists: { Dong: rows } }
 }
+
+// ───────────── Phiếu đặt hàng (KV-072) ─────────────
+export interface OrderPrintInput {
+  code: string
+  txnTime: string
+  note?: string | null
+  expectedAt: string | null
+  customerName: string | null
+  customerCode: string | null
+  createdByName: string | null
+  phone: string | null
+  receiverName: string | null
+  receiverPhone: string | null
+  deliveryAddress: string | null
+  totalGoods: string
+  lineDiscountTotal: string
+  discount: string
+  total: string
+  deposit: string
+  depositUsed: string
+  lines: {
+    code: string
+    name: string
+    unitName: string
+    qty: string
+    unitPrice: string
+    lineAmount: string
+    lineDiscount: string
+    note: string | null
+  }[]
+}
+
+export function orderPrintData(shop: ShopInfo, d: OrderPrintInput): PrintData {
+  const off = sum([d.lineDiscountTotal, d.discount])
+  const left = toD(d.total).minus(d.deposit)
+  return {
+    vars: {
+      ...common(shop, d, d.createdByName),
+      Khach_Hang: d.customerName ?? 'Khách lẻ',
+      Ma_Khach_Hang: d.customerCode ?? '',
+      Nguoi_Nhan: d.receiverName ?? d.customerName ?? '',
+      Dien_Thoai_Nhan: d.receiverPhone ?? d.phone ?? '',
+      Dia_Chi_Giao: d.deliveryAddress ?? '',
+      Ngay_Hen_Giao: d.expectedAt ? formatDateTime(d.expectedAt) : '',
+      Tong_Tien_Hang: m(d.totalGoods),
+      Giam_Gia: nz(off) ? m(off) : '',
+      Khach_Can_Tra: m(d.total),
+      Tien_Coc: nz(d.deposit) ? m(d.deposit) : '',
+      Con_Phai_Tra: m((left.isNegative() ? toD(0) : left).toString()),
+      Tong_Tien_Bang_Chu: moneyToWords(d.total),
+    },
+    lists: {
+      Dong: d.lines.map((l) => ({
+        Ma_Hang: l.code,
+        Ten_Hang: l.note?.trim() ? `${l.name} (${l.note.trim()})` : l.name,
+        Don_Vi: l.unitName,
+        So_Luong: formatQty(l.qty),
+        Don_Gia: m(l.unitPrice),
+        Giam_Gia_Dong: nz(l.lineDiscount) ? m(l.lineDiscount) : '',
+        Thanh_Tien: m(toD(l.lineAmount).minus(l.lineDiscount).toString()),
+      })),
+    },
+  }
+}

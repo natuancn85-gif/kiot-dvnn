@@ -34,9 +34,11 @@ import {
   formatDateTime,
   formatMoney,
   formatQty,
+  orderPrintData,
   useToast,
 } from '@kiot/ui'
 import { api } from '../../lib/api'
+import { PrintButton } from '../../lib/print'
 import { useChannelOptions, useSellerOptions } from '../../lib/filter-options'
 import { dt, InfoGrid, useBranchName } from '../../lib/InfoGrid'
 import { useSession } from '../../lib/session'
@@ -587,6 +589,7 @@ function OrderDetailModal({
             </tbody>
           </table>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+            <PrintButton docType="DH" data={(shop) => orderPrintData(shop, d)} />
             {d.status === 'OPEN' && !delivered && s.can('sales.order.update') && (
               <Button variant="ghost" onClick={() => setEdit(true)}>
                 Sửa

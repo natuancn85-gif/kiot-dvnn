@@ -4576,7 +4576,7 @@ export interface components {
         };
         TemplateDto: {
             /** @enum {string} */
-            docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+            docType: "HD" | "DH" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
             name: string;
             /** @enum {string} */
             paperSize: "K57" | "K80" | "A5" | "A4" | "LABEL";
@@ -6998,7 +6998,7 @@ export interface operations {
     PrintTemplatesController_resolve: {
         parameters: {
             query: {
-                docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+                docType: "HD" | "DH" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
                 /** @description Mẫu chọn cụ thể; trống = mẫu mặc định của chi nhánh */
                 templateId?: string;
                 /** @description Khổ muốn in khi chưa có mẫu riêng (vd. máy in K57) */

@@ -7,6 +7,7 @@
 /** Loại mẫu in: mã chứng từ + 'TEM' (tem mã vạch). */
 export const PRINT_DOC_TYPES = [
   'HD',
+  'DH',
   'TH',
   'PN',
   'THN',
@@ -25,6 +26,7 @@ export type PaperSize = (typeof PAPER_SIZES)[number]
 
 export const PRINT_DOC_NAMES: Record<PrintDocType, string> = {
   HD: 'Hóa đơn bán hàng',
+  DH: 'Phiếu đặt hàng',
   TH: 'Phiếu trả hàng',
   PN: 'Phiếu nhập hàng',
   THN: 'Phiếu trả hàng nhập',
@@ -41,6 +43,7 @@ export const PRINT_DOC_NAMES: Record<PrintDocType, string> = {
 /** Khổ giấy mặc định của mẫu gốc từng loại. */
 export const DEFAULT_PAPER: Record<PrintDocType, PaperSize> = {
   HD: 'K80',
+  DH: 'A4',
   TH: 'K80',
   PN: 'A4',
   THN: 'A4',
@@ -135,6 +138,43 @@ const invoiceA4 = doc(
 <div>Bằng chữ: <i>{Tong_Tien_Bang_Chu}</i></div>
 {Neu_Ghi_Chu}<div>Ghi chú: {Ghi_Chu}</div>{Het_Neu_Ghi_Chu}
 ${signs('Khách hàng', 'Người bán hàng', 'Thủ trưởng đơn vị')}`,
+)
+
+// ───────────── Đặt hàng (KV-072) ─────────────
+const orderA4 = doc(
+  'DH',
+  PAGE('A4'),
+  `${shopHead}
+<h2>PHIẾU ĐẶT HÀNG</h2>
+<div class="info"><div>Khách hàng: <b>{Khach_Hang}</b></div><div>Mã khách: {Ma_Khach_Hang}</div>
+<div>Người nhận: {Nguoi_Nhan}</div><div>Điện thoại: {Dien_Thoai_Nhan}</div>
+<div>Địa chỉ giao: {Dia_Chi_Giao}</div><div>Hẹn giao: {Ngay_Hen_Giao}</div></div>
+<table class="lines"><tr><th>STT</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th>SL</th><th>Đơn giá</th><th>Giảm giá</th><th>Thành tiền</th></tr>
+{Lap_Dong}<tr><td class="c">{STT}</td><td>{Ma_Hang}</td><td>{Ten_Hang}</td><td>{Don_Vi}</td><td class="r">{So_Luong}</td><td class="r">{Don_Gia}</td><td class="r">{Giam_Gia_Dong}</td><td class="r">{Thanh_Tien}</td></tr>{Het_Lap_Dong}
+</table>
+<table class="sum"><tr><td>Tổng tiền hàng</td><td class="r">{Tong_Tien_Hang}</td></tr>
+{Neu_Giam_Gia}<tr><td>Giảm giá</td><td class="r">{Giam_Gia}</td></tr>{Het_Neu_Giam_Gia}
+<tr class="b"><td>Khách cần trả</td><td class="r">{Khach_Can_Tra}</td></tr>
+{Neu_Tien_Coc}<tr><td>Đã đặt cọc</td><td class="r">{Tien_Coc}</td></tr>{Het_Neu_Tien_Coc}
+<tr class="b"><td>Còn phải trả</td><td class="r">{Con_Phai_Tra}</td></tr></table>
+<div>Bằng chữ: <i>{Tong_Tien_Bang_Chu}</i></div>
+{Neu_Ghi_Chu}<div>Ghi chú: {Ghi_Chu}</div>{Het_Neu_Ghi_Chu}
+${signs('Khách hàng', 'Người lập phiếu', 'Thủ trưởng đơn vị')}`,
+)
+const orderRoll = doc(
+  'DH',
+  ROLL(80),
+  `${rollHead}<hr><h2>PHIẾU ĐẶT HÀNG</h2>
+<div class="c s">Số: {Ma_Chung_Tu} — {Ngay_Thang_Nam}</div>
+<div class="s">Khách: {Khach_Hang} · Nhân viên: {Nguoi_Lap}</div>
+{Neu_Ngay_Hen_Giao}<div class="s">Hẹn giao: {Ngay_Hen_Giao}</div>{Het_Neu_Ngay_Hen_Giao}
+<hr><table>{Lap_Dong}<tr><td colspan="2">{Ten_Hang} ({Don_Vi})</td></tr><tr><td class="s">{So_Luong} × {Don_Gia}</td><td class="r">{Thanh_Tien}</td></tr>{Het_Lap_Dong}</table>
+<hr><table><tr><td>Tổng tiền hàng</td><td class="r">{Tong_Tien_Hang}</td></tr>
+{Neu_Giam_Gia}<tr><td>Giảm giá</td><td class="r">{Giam_Gia}</td></tr>{Het_Neu_Giam_Gia}
+<tr class="b to"><td>Khách cần trả</td><td class="r">{Khach_Can_Tra}</td></tr>
+{Neu_Tien_Coc}<tr><td>Đã đặt cọc</td><td class="r">{Tien_Coc}</td></tr>{Het_Neu_Tien_Coc}
+<tr class="b"><td>Còn phải trả</td><td class="r">{Con_Phai_Tra}</td></tr></table>
+{Neu_Ghi_Chu}<div class="s">Ghi chú: {Ghi_Chu}</div>{Het_Neu_Ghi_Chu}`,
 )
 
 // ───────────── Trả hàng ─────────────
@@ -314,6 +354,8 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   { docType: 'HD', paperSize: 'K80', name: 'Hóa đơn K80', html: invoiceRoll(80) },
   { docType: 'HD', paperSize: 'K57', name: 'Hóa đơn K57', html: invoiceRoll(57) },
   { docType: 'HD', paperSize: 'A4', name: 'Hóa đơn A4', html: invoiceA4 },
+  { docType: 'DH', paperSize: 'A4', name: 'Đặt hàng A4', html: orderA4 },
+  { docType: 'DH', paperSize: 'K80', name: 'Đặt hàng K80', html: orderRoll },
   { docType: 'TH', paperSize: 'K80', name: 'Trả hàng K80', html: returnRoll },
   { docType: 'TH', paperSize: 'A4', name: 'Trả hàng A4', html: returnA4 },
   { docType: 'PN', paperSize: 'A4', name: 'Phiếu nhập A4', html: purchaseA4 },
