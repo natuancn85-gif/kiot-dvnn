@@ -2,6 +2,17 @@
 
 Vòng mới **thêm lên đầu**. Mỗi vòng ghi: ngày, mục đã xong, mục dở (dừng ở bước nào), số khác biệt mới theo mức, vướng mắc, việc vòng sau.
 
+## Vòng 13 — 20/12/2026
+
+- Chủ dự án giao: làm hết phần còn khác, tự quyết, ghi quyết định ở `/mnt/project-files/kiotviet-app/quyet-dinh.md` (D1–D26).
+- KiotViet đang đăng nhập ở Chrome thứ 2 trên máy Windows của chủ dự án. So lại G4 (báo cáo khách hàng / NCC) — mới so cột và bộ lọc,
+  **chưa so con số** (tuần 14–20/12 chi nhánh Dược không có giao dịch). Chưa mở app cạnh KiotViet (chỉ chạy test).
+- Đã sửa trong PR #81 (nhánh `kv067-bao-cao-khach-ncc`, CR-064): KV-056, KV-057 (phần lọc chi nhánh), KV-065 (cột giảm giá), KV-066, KV-067.
+- Đánh dấu đã có từ trước: KV-039, KV-069, KV-070.
+- Còn lại: KV-044, KV-054, KV-064, KV-072; phần dở của KV-057 / 065 / 067.
+- Cần chủ dự án: KV-029, 036, 048, 071 (chuyển dữ liệu thật), KV-049 (trái QĐ-09).
+- Vòng sau: mở app cạnh KiotViet so lại C1, C6, G2, G3, G4 trên kỳ có dữ liệu; làm KV-072, KV-064.
+
 ## Vòng 13 — 03/12/2026 — thiết lập, người dùng, chi nhánh, mẫu in, lịch sử thao tác, đăng nhập
 
 - Chỉ mở các trang Thiết lập của KiotViet để đọc (không bật / tắt, không lưu). App xem trong code + CSDL (chỉ đọc).

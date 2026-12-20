@@ -23,7 +23,7 @@ Mỗi mục so đủ 8 mặt: ① trường / cột · ② tìm, lọc, sắp x�
 | P11 | Trả hàng / đổi hàng tại quầy                                                | 1       | ✅         |
 | P12 | Mở ca, kết ca, bàn giao ca                                                  | 1       | ✅         |
 | P13 | Chuyển giữa trang quản lý ↔ bán hàng, đổi chi nhánh, khai báo máy           | 1       | 🔀         |
-| P14 | Mất mạng (bán offline)                                                      | 2       | ⏭          |
+| P14 | Mất mạng (bán offline)                                                      | 2       | ⏭         |
 | P15 | Bán giao hàng, đặt hàng (app chưa có — ghi phần thiếu)                      | 2       | ✅         |
 
 ## A. Khung chung trang quản lý
