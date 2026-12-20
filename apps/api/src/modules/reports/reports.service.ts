@@ -991,7 +991,8 @@ export class ReportsService {
       invMine = ` AND i.sold_by = $${params.length}`
       retMine = ` AND COALESCE(oi.sold_by, r.received_by, r.created_by) = $${params.length}`
     }
-    const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v FROM sales_return_lines GROUP BY 1)`
+    const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v, SUM(qty) AS q FROM sales_return_lines GROUP BY 1)`
+    const invQty = `(SELECT COALESCE(SUM(l.qty), 0) FROM invoice_lines l WHERE l.invoice_id = i.id)`
     const cogs = sc.cost
       ? `(SELECT COALESCE(SUM(-m.value_change), 0)
            FROM stock_movements m JOIN keys ky ON ky.id = m.doc_id AND ky.t = CASE WHEN m.doc_type = 'TH' THEN 'TH' ELSE 'HD' END
@@ -1001,23 +1002,25 @@ export class ReportsService {
     const r = await this.pool.query<Record<string, string | null>>(
       `WITH docs AS (
          SELECT ${inv} AS k, i.id, 'HD' AS t, i.pre_tax_total AS rev, 0::numeric AS ret, 1 AS ic, 0 AS rc,
-                (i.txn_time AT TIME ZONE ${TZ})::date AS d
+                (i.txn_time AT TIME ZONE ${TZ})::date AS d, i.discount AS disc, ${invQty} AS q, 0::numeric AS rq
          FROM invoices i WHERE i.branch_id = ANY($1) AND i.status IN ('COMPLETED','CANCELLED')${invMine}
          UNION ALL
-         SELECT ${inv}, i.id, 'HD', -i.pre_tax_total, 0, -1, 0, (i.cancelled_at AT TIME ZONE ${TZ})::date
+         SELECT ${inv}, i.id, 'HD', -i.pre_tax_total, 0, -1, 0, (i.cancelled_at AT TIME ZONE ${TZ})::date,
+                -i.discount, -${invQty}, 0
          FROM invoices i WHERE i.branch_id = ANY($1) AND i.status = 'CANCELLED'${invMine}
          UNION ALL
-         SELECT ${ret}, r.id, 'TH', 0, x.v, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date
+         SELECT ${ret}, r.id, 'TH', 0, x.v, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date, 0, 0, x.q
          FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
          JOIN ${retVal} x ON x.sales_return_id = r.id
          WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')${retMine}
          UNION ALL
-         SELECT ${ret}, r.id, 'TH', 0, -x.v, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date
+         SELECT ${ret}, r.id, 'TH', 0, -x.v, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date, 0, 0, -x.q
          FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
          JOIN ${retVal} x ON x.sales_return_id = r.id
          WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'${retMine}
        ), keys AS (SELECT DISTINCT k, id, t FROM docs)
        SELECT d.k, SUM(d.rev)::text AS rev, SUM(d.ret)::text AS ret, SUM(d.ic)::text AS ic, SUM(d.rc)::text AS rc,
+              SUM(d.disc)::text AS disc, SUM(d.q)::text AS q, SUM(d.rq)::text AS rq,
               ${cogs} AS cogs
        FROM docs d WHERE d.d BETWEEN $2 AND $3 GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC LIMIT 5000`,
       params,
@@ -1043,6 +1046,11 @@ export class ReportsService {
         label: names.get(x.k!) ?? (x.k ? x.k : empty),
         invoiceCount: s(n(x.ic)),
         returnCount: s(n(x.rc)),
+        // KV-067: tổng tiền hàng (trước giảm giá hóa đơn) − giảm giá hóa đơn = doanh thu; số lượng mua / trả theo đơn vị bán.
+        goodsTotal: s(n(x.rev).plus(n(x.disc))),
+        invoiceDiscount: s(n(x.disc)),
+        qty: s(n(x.q)),
+        returnQty: s(n(x.rq)),
         revenue: s(n(x.rev)),
         returnValue: s(n(x.ret)),
         netRevenue: s(net),
@@ -1274,23 +1282,26 @@ export class ReportsService {
    */
   async supplierPurchases(sc: ReportScope, q: { from?: string; to?: string }, prices: boolean) {
     const { from, to } = this.period(q)
+    const pq = `(SELECT COALESCE(SUM(l.qty), 0) FROM purchase_receipt_lines l WHERE l.receipt_id = p.id)`
+    const rq = `(SELECT COALESCE(SUM(l.qty), 0) FROM purchase_return_lines l WHERE l.return_id = r.id)`
     const r = await this.pool.query<Record<string, string | null>>(
       `WITH docs AS (
          SELECT p.supplier_id AS k, p.total_goods - p.discount AS v, 0::numeric AS rv, 1 AS pc, 0 AS rc,
-                (p.txn_time AT TIME ZONE ${TZ})::date AS d
+                (p.txn_time AT TIME ZONE ${TZ})::date AS d, ${pq} AS q, 0::numeric AS rq
          FROM purchase_receipts p WHERE p.branch_id = ANY($1) AND p.status IN ('COMPLETED','CANCELLED')
          UNION ALL
-         SELECT p.supplier_id, -(p.total_goods - p.discount), 0, -1, 0, (p.cancelled_at AT TIME ZONE ${TZ})::date
+         SELECT p.supplier_id, -(p.total_goods - p.discount), 0, -1, 0, (p.cancelled_at AT TIME ZONE ${TZ})::date,
+                -${pq}, 0
          FROM purchase_receipts p WHERE p.branch_id = ANY($1) AND p.status = 'CANCELLED'
          UNION ALL
-         SELECT r.supplier_id, 0, r.total_return, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date
+         SELECT r.supplier_id, 0, r.total_return, 0, 1, (r.txn_time AT TIME ZONE ${TZ})::date, 0, ${rq}
          FROM purchase_returns r WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')
          UNION ALL
-         SELECT r.supplier_id, 0, -r.total_return, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date
+         SELECT r.supplier_id, 0, -r.total_return, 0, -1, (r.cancelled_at AT TIME ZONE ${TZ})::date, 0, -${rq}
          FROM purchase_returns r WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'
        )
        SELECT d.k::text AS k, s.code, s.name, SUM(d.v)::text AS v, SUM(d.rv)::text AS rv,
-              SUM(d.pc)::text AS pc, SUM(d.rc)::text AS rc
+              SUM(d.pc)::text AS pc, SUM(d.rc)::text AS rc, SUM(d.q)::text AS q, SUM(d.rq)::text AS rq
        FROM docs d LEFT JOIN suppliers s ON s.id = d.k
        WHERE d.d BETWEEN $2 AND $3
        GROUP BY d.k, s.code, s.name
@@ -1310,6 +1321,8 @@ export class ReportsService {
           label: x.code ? `${x.code} — ${x.name}` : 'Không ghi nhà cung cấp',
           receiptCount: s(n(x.pc)),
           returnCount: s(n(x.rc)),
+          qty: s(n(x.q)),
+          returnQty: s(n(x.rq)),
           ...(prices ? { purchaseValue: s(v), returnValue: s(rv), netValue: s(v.minus(rv)) } : {}),
         }
       }),

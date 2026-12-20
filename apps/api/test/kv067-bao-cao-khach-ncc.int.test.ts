@@ -130,6 +130,10 @@ describe('KV-067 — báo cáo khách hàng / nhà cung cấp', () => {
       revenue: '60000',
       invoiceCount: '1',
       netRevenue: '60000',
+      goodsTotal: '60000',
+      invoiceDiscount: '0',
+      qty: '3',
+      returnQty: '0',
     })
     expect(cs.items.find((x: any) => x.key === '')).toMatchObject({ label: 'Khách lẻ', revenue: '20000' })
 
@@ -138,6 +142,8 @@ describe('KV-067 — báo cáo khách hàng / nhà cung cấp', () => {
     expect(sp.items.find((x: any) => x.key === sup)).toMatchObject({
       receiptCount: '1',
       returnCount: '1',
+      qty: '10',
+      returnQty: '2',
       purchaseValue: '120000',
       returnValue: '24000',
       netValue: '96000',

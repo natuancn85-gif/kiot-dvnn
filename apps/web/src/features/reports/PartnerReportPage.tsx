@@ -5,13 +5,14 @@
  * Công nợ theo kỳ: nợ đầu kỳ, ghi tăng, ghi giảm, nợ cuối kỳ (đọc sổ công nợ; chứng từ hủy ghi ngược ở ngày hủy).
  */
 import { useEffect, useMemo, useState } from 'react'
-import { businessDate } from '@kiot/domain-core'
+import { businessDate, toD } from '@kiot/domain-core'
 import {
   type Column,
   DataTable,
   type DateRange,
   DateRangePicker,
   ErrorBanner,
+  MoneyInput,
   PageHeader,
   Tabs,
   TextField,
@@ -39,6 +40,10 @@ interface SalesRow {
   label: string
   invoiceCount: string
   returnCount: string
+  goodsTotal: string
+  invoiceDiscount: string
+  qty: string
+  returnQty: string
   revenue: string
   returnValue: string
   netRevenue: string
@@ -50,6 +55,8 @@ interface PurchaseRow {
   label: string
   receiptCount: string
   returnCount: string
+  qty: string
+  returnQty: string
   purchaseValue?: string
   returnValue?: string
   netValue?: string
@@ -105,6 +112,8 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: `${today.slice(0, 8)}01`, to: today })
   const [q, setQ] = useState('')
+  const [minClosing, setMinClosing] = useState('')
+  const [maxClosing, setMaxClosing] = useState('')
   const scope = useBranchScope()
   const params = {
     from: range.from,
@@ -133,8 +142,14 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
   )
 
   const debtRows = useMemo(
-    () => (debt.d?.items ?? []).filter((x) => matchText(`${x.code} ${x.name}`, q)),
-    [debt.d, q],
+    () =>
+      (debt.d?.items ?? []).filter(
+        (x) =>
+          matchText(`${x.code} ${x.name}`, q) &&
+          (!minClosing || !toD(x.closing).lt(toD(minClosing))) &&
+          (!maxClosing || !toD(x.closing).gt(toD(maxClosing))),
+      ),
+    [debt.d, q, minClosing, maxClosing],
   )
   const salesRows = useMemo(() => (sales.d?.items ?? []).filter((x) => matchText(x.label, q)), [sales.d, q])
   const purchaseRows = useMemo(
@@ -154,7 +169,11 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
   const salesCols: Column<SalesRow>[] = [
     { key: 'label', title: 'Khách hàng' },
     count<SalesRow>('invoiceCount', 'Số hóa đơn'),
+    count<SalesRow>('qty', 'SL mua'),
+    money<SalesRow>('goodsTotal', 'Tổng tiền hàng'),
+    money<SalesRow>('invoiceDiscount', 'Giảm giá HĐ'),
     money<SalesRow>('revenue', 'Doanh thu'),
+    count<SalesRow>('returnQty', 'SL trả'),
     money<SalesRow>('returnValue', 'Giá trị trả'),
     money<SalesRow>('netRevenue', 'Doanh thu thuần', true),
     ...(sales.d?.showCost
@@ -166,6 +185,8 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
     { key: 'label', title: 'Nhà cung cấp' },
     count<PurchaseRow>('receiptCount', 'Số phiếu nhập'),
     count<PurchaseRow>('returnCount', 'Số phiếu trả'),
+    count<PurchaseRow>('qty', 'SL nhập'),
+    count<PurchaseRow>('returnQty', 'SL trả'),
     ...(priced
       ? [
           money<PurchaseRow>('purchaseValue', 'Giá trị nhập'),
@@ -199,6 +220,22 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
           value={q}
           onChange={setQ}
         />
+        {view === 'debt' && (
+          <>
+            <MoneyInput
+              aria-label="Nợ cuối kỳ từ"
+              placeholder="Nợ cuối kỳ từ"
+              value={minClosing}
+              onChange={setMinClosing}
+            />
+            <MoneyInput
+              aria-label="Nợ cuối kỳ tới"
+              placeholder="Nợ cuối kỳ tới"
+              value={maxClosing}
+              onChange={setMaxClosing}
+            />
+          </>
+        )}
       </div>
       <ErrorBanner error={cur.err} />
       {view === 'debt' && (
@@ -255,8 +292,22 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
             exportName="ban-hang-theo-khach"
             empty="Không có bán hàng trong kỳ"
             sums={{
-              ...sumRow(salesRows, ['revenue', 'returnValue', 'netRevenue', 'cogs', 'grossProfit'], 'label'),
+              ...sumRow(
+                salesRows,
+                [
+                  'goodsTotal',
+                  'invoiceDiscount',
+                  'revenue',
+                  'returnValue',
+                  'netRevenue',
+                  'cogs',
+                  'grossProfit',
+                ],
+                'label',
+              ),
               invoiceCount: sumOf(salesRows, (r) => r.invoiceCount),
+              qty: sumOf(salesRows, (r) => r.qty),
+              returnQty: sumOf(salesRows, (r) => r.returnQty),
             }}
             columns={salesCols}
           />
@@ -290,6 +341,8 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
               ...(priced ? sumRow(purchaseRows, ['purchaseValue', 'returnValue', 'netValue'], 'label') : {}),
               receiptCount: sumOf(purchaseRows, (r) => r.receiptCount),
               returnCount: sumOf(purchaseRows, (r) => r.returnCount),
+              qty: sumOf(purchaseRows, (r) => r.qty),
+              returnQty: sumOf(purchaseRows, (r) => r.returnQty),
             }}
             columns={purchaseCols}
           />
