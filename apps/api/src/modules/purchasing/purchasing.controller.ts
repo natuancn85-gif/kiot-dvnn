@@ -55,6 +55,7 @@ import {
   validationExceptionFactory,
 } from '../platform'
 import { CostTypesService } from './cost-types.service'
+import { PurchaseOrdersService } from './purchase-orders.service'
 import { PurchaseReceiptsService } from './receipts.service'
 import { hidePurchasePrices, seesPurchasePrice } from './price-view'
 import { PurchaseReturnsService } from './returns.service'
@@ -144,6 +145,15 @@ class ReceiptBody {
   payment?: PaymentDto | null
 }
 class CreateBody extends ReceiptBody {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'CR-065: phiếu đặt hàng nhập mà phiếu nhập này giao cho (số đã nhập của phiếu đặt tính theo phiếu nhập đã hoàn thành)',
+  })
+  @IsOptional()
+  @IsUuidStr()
+  purchaseOrderId?: string | null
   @ApiProperty({ enum: ['draft', 'complete'], description: 'draft = lưu tạm; complete = nhập hàng (ghi sổ)' })
   @IsIn(['draft', 'complete'])
   action!: 'draft' | 'complete'
@@ -350,6 +360,7 @@ export class PurchasingController {
     private readonly receipts: PurchaseReceiptsService,
     private readonly costTypes: CostTypesService,
     private readonly returns: PurchaseReturnsService,
+    private readonly orders: PurchaseOrdersService,
   ) {}
 
   // ───────────── Trả hàng nhập (S13) ─────────────
@@ -431,12 +442,19 @@ export class PurchasingController {
   @Post('purchase-receipts')
   @RequirePermission('purchasing.receipt.create')
   @ApiIdempotency()
-  create(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: CreateBody) {
-    const { action, ...input } = b
+  async create(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: CreateBody) {
+    const { action, purchaseOrderId, ...input } = b
     // CR-050: "Hoàn thành" phiếu nhập là quyền riêng (KiotViet tách Thêm mới / Hoàn thành).
     if (action === 'complete' && !a.isOwner && !a.permissions.has('purchasing.receipt.complete'))
       throw new DomainError('PERMISSION_DENIED', 'Bạn chưa được cấp quyền hoàn thành phiếu nhập hàng')
-    return this.receipts.create(a, key, action, input)
+    if (!purchaseOrderId) return this.receipts.create(a, key, action, input)
+    // CR-065: nhập theo phiếu đặt hàng nhập — kiểm phiếu đặt trước, gắn phiếu nhập sau khi đã ghi (gửi lại cùng khóa → gắn lại, không đổi gì).
+    if (!a.isOwner && !a.permissions.has('purchasing.order.view'))
+      throw new DomainError('PERMISSION_DENIED', 'Bạn chưa được cấp quyền xem phiếu đặt hàng nhập')
+    await this.orders.assertReceivable(a, purchaseOrderId)
+    const res = await this.receipts.create(a, key, action, input)
+    await this.orders.linkReceipt(a, purchaseOrderId, res.docId)
+    return res
   }
 
   /** Tính thử (không ghi): tổng tiền, phân bổ giảm giá / chi phí, giá nhập, giá vốn dự kiến. */

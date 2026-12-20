@@ -15,11 +15,17 @@ export function printHtml(html: string): void {
   doc.open()
   doc.write(html)
   doc.close()
+  // Ô đang gõ trước khi in — in xong trả con trỏ về đó, nếu không phím tắt (F9 Thanh toán…) rơi vào khung in và không chạy (BUG-005).
+  const before = document.activeElement as HTMLElement | null
   setTimeout(() => {
     try {
       f.contentWindow?.focus()
       f.contentWindow?.print()
     } finally {
+      window.focus()
+      // Người dùng đã bấm sang ô khác trong lúc chờ in thì giữ nguyên ô đó.
+      if (document.activeElement === f || document.activeElement === document.body)
+        (before?.isConnected ? before : document.body).focus?.()
       setTimeout(() => f.remove(), 1000)
     }
   }, 50)

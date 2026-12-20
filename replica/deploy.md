@@ -7,9 +7,9 @@ Ngày: 2026-12-20 Commit: nhánh `kv067-bao-cao-khach-ncc` (PR #81, nháp) Ngư�
 
 ## Kiểm tra trước (phải qua hết)
 
-- [x] bộ e2e xanh: 50 / 50 (48 qua ở lần chạy cả bộ, 2 qua khi chạy lại riêng file — xem BUG-005)
-- [x] không còn lỗi S1 hoặc S2 (`bugs.md`: 4 lỗi S3: 3 đã sửa, 1 theo dõi; 1 lỗi S4 mở)
-- [x] tương đương: đủ must (32/32), điểm tính năng 98,6
+- [x] bộ e2e xanh: 52 / 52 trong một lần chạy cả bộ
+- [x] không còn lỗi S1 hoặc S2 (`bugs.md`: 5 lỗi S3: 4 đã sửa, 1 theo dõi)
+- [x] tương đương: đủ must (32/32), điểm tính năng 100 (4 dòng để ngoài có lý do)
 - [ ] số liệu đối chiếu khớp (tồn, công nợ, sổ quỹ, doanh thu) — **chưa làm được**: lịch sử hóa đơn, số dư quỹ chưa chuyển sang; cần chủ dự án
 - [ ] quét thương hiệu sạch (`sweep.py` mã thoát 0) — **chưa qua theo máy**: giao diện 0 chỗ, còn tên app gốc trong chú thích và tài liệu (xem `brand.md`)
 - [x] mô tả kho — không áp dụng (không lên kho ứng dụng)
@@ -29,7 +29,7 @@ Ngày: 2026-12-20 Commit: nhánh `kv067-bao-cao-khach-ncc` (PR #81, nháp) Ngư�
 
 - [ ] dữ liệu đã nhập: hàng hóa, khách, NCC đã chuyển; **còn thiếu** lịch sử hóa đơn, số dư quỹ, ngày nợ gốc, tài khoản nhân viên (cần chủ dự án)
 - [ ] chạy song song và so số liệu — chưa
-- [x] đường lùi: migration 0034, 0035 chỉ thêm, bản API cũ vẫn chạy; lùi bằng cách chạy lại bản trước
+- [x] đường lùi: migration 0034, 0035, 0036 chỉ thêm, bản API cũ vẫn chạy; lùi bằng cách chạy lại bản trước
 
 ## Tên miền, theo dõi
 

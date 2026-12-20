@@ -46,7 +46,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P4 · OBSERVED apps/api/test/
 
 ### T005 Thanh toán: nhiều phương thức, tiền thừa, ghi nợ
 
-Ưu tiên: must · mục API207 API208 API209 API210 API211 API212 và 7 mục khác
+Ưu tiên: must · mục API214 API215 API216 API217 API218 API219 và 7 mục khác
 Kích hoạt: F9 hoặc nút Thanh toán ở màn bán
 Đường đi: PayDialog -> POST /sales/invoices (Idempotency-Key = id hóa đơn) -> bộ ghi sổ: invoices, invoice_lines, invoice_payments, thẻ kho, sổ quỹ, công nợ (một giao dịch)
 Quy tắc: R01 tổng = Σ thành tiền dòng − giảm giá HĐ + thu khác, VNĐ nguyên đồng; R02 online cấm bán âm kho trừ khi bật `allow_negative_stock`; R03 khách lẻ phải trả đủ; R04 gửi lại cùng khóa trả kết quả cũ
@@ -79,7 +79,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P7 · OBSERVED apps/pos/src/c
 
 ### T008 Giảm giá cả hóa đơn, thu khác
 
-Ưu tiên: must · mục API222 API223 API224 TB046 TB108
+Ưu tiên: must · mục API229 API230 API231 TB046 TB110
 Kích hoạt: ô Giảm giá và Thu khác trong hộp thanh toán
 Đường đi: PayDialog -> `computeInvoice` phân bổ giảm giá HĐ xuống dòng -> lưu invoice_surcharges
 Quy tắc: R01 giảm giá HĐ theo đ hoặc %, phân bổ xuống dòng, phần dư dồn vào dòng cuối có giá trị > 0; R02 thu khác cộng vào tổng, không vào doanh thu hàng
@@ -90,7 +90,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P8 · OBSERVED apps/api/test/
 
 ### T009 Chọn bảng giá, người bán, kênh bán, ghi chú hóa đơn
 
-Ưu tiên: must · mục API105 API225 API226 API233 TB090 TB121
+Ưu tiên: must · mục API105 API232 API233 API240 TB092 TB123
 Kích hoạt: ô chọn bảng giá, người bán, kênh bán, ghi chú trên hóa đơn
 Đường đi: Sell.tsx -> gửi kèm lệnh hóa đơn; sửa sau bằng PUT /sales/invoices/:id/info
 Quy tắc: R01 ưu tiên bảng giá vừa dùng theo người dùng + máy (QĐ-07); R02 đổi bảng giá cần quyền `sales.price_book.change`; R03 sửa người bán / kênh / ghi chú không ghi sổ, có nhật ký
@@ -112,7 +112,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P10 · OBSERVED packages/ui/t
 
 ### T011 Trả hàng / đổi hàng
 
-Ưu tiên: must · mục RT26 RT28 API217 API218 API219 API220 và 6 mục khác
+Ưu tiên: must · mục RT27 RT29 API224 API225 API226 API227 và 6 mục khác
 Kích hoạt: nút Trả hàng ở hóa đơn, `/returns/new`, hoặc màn trả ở máy bán
 Đường đi: form trả -> POST /sales/returns -> bộ ghi sổ: sales_returns, thẻ kho nhập lại, sổ quỹ chi, giảm nợ (một giao dịch)
 Quy tắc: R01 SL trả ≤ SL đã mua − đã trả; R02 khách còn nợ thì trừ nợ trước, phần còn lại mới chi tiền; R03 phần trả bằng điểm / voucher không hoàn ra tiền; R04 trả không theo hóa đơn cần quyền riêng
@@ -123,7 +123,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P11, D2 · OBSERVED apps/api/
 
 ### T012 Mở ca, kết ca, bàn giao ca
 
-Ưu tiên: must · mục RT27 API227 API228 API229 API230 API231 và 5 mục khác
+Ưu tiên: must · mục RT28 API234 API235 API236 API237 API238 và 5 mục khác
 Kích hoạt: nút ca ở máy bán (chỉ hiện khi chi nhánh bật ca hoặc đang có ca mở)
 Đường đi: ShiftPanel -> POST /sales/shifts (mở) / kết ca -> shifts, shift_cash_counts, shift_totals
 Quy tắc: R01 `shift_required` mặc định tắt; R02 kết ca lệch tiền khác 0 bắt buộc lý do đủ dài; R03 lệch vượt ngưỡng đánh dấu cần quản lý xác nhận
@@ -145,7 +145,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P13 · OBSERVED apps/api/test
 
 ### T014 Bán khi mất mạng, đồng bộ sau
 
-Ưu tiên: should · mục RT18 RT19 API295 API296 API297 API298 và 7 mục khác
+Ưu tiên: should · mục RT19 RT20 API302 API303 API304 API305 và 7 mục khác
 Kích hoạt: máy bán mất mạng khi đang bán
 Đường đi: hóa đơn vào hàng đợi `db.queue` -> có mạng: POST /sync/offline-invoices theo deviceSeq -> bộ ghi sổ
 Quy tắc: R01 mã `HDO-<mã máy>-<số>` (QĐ-08); R02 máy chủ không tính lại tiền, chỉ kiểm và gắn cờ; R03 được làm âm kho + cảnh báo; R04 hóa đơn hỏng vào danh sách lỗi, không chặn hóa đơn sau
@@ -156,7 +156,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P14 (bỏ qua thử trên d�
 
 ### T015 Đặt hàng và đặt cọc
 
-Ưu tiên: should · mục RT25 API234 API235 API236 API237 API238 và 4 mục khác
+Ưu tiên: should · mục RT26 API241 API242 API243 API244 API245 và 4 mục khác
 Kích hoạt: `/orders` nút + Đặt hàng; máy bán mở phiếu đặt để giao
 Đường đi: form -> POST /sales/orders -> orders, order_lines + phiếu thu cọc; hóa đơn có orderId trừ cọc bằng thanh toán DEPOSIT
 Quy tắc: R01 cọc tự trừ vào hóa đơn đầu tiên tạo từ đơn (QĐ-06); R02 giao vượt số còn lại bị chặn; R03 hủy = đảo phiếu thu cọc tại ngày hủy, chặn khi đã giao; R04 khách lẻ không đặt cọc
@@ -167,7 +167,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục P15, D6 · OBSERVED apps/api/
 
 ### T051 Khuyến mại, voucher
 
-Ưu tiên: should · mục RT06 RT07 API195 API196 API197 API198 và 11 mục khác
+Ưu tiên: should · mục RT06 RT07 API202 API203 API204 API205 và 11 mục khác
 Kích hoạt: menu Khuyến mại, Voucher
 Đường đi: PromotionsPage -> /promotions; máy bán và máy chủ cùng tính bằng `applyPromotions`
 Quy tắc: R01 khuyến mại = giảm giá dòng / hóa đơn / dòng tặng giảm 100%; R02 máy chủ bỏ khuyến mại gửi lên và áp lại (online); R03 voucher dùng 1 lần, không qua quỹ

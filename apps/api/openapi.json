@@ -8048,6 +8048,354 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-orders": {
+      "get": {
+        "operationId": "PurchaseOrdersController_list",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "DRAFT,CONFIRMED,COMPLETED,CANCELLED (cách nhau dấu phẩy)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Mã phiếu, tên / mã NCC, mã / tên hàng (không dấu, nhiều từ)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "1 hoặc nhiều NCC cách dấu phẩy",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdBy",
+            "required": false,
+            "in": "query",
+            "description": "Người tạo — 1 hoặc nhiều",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseOrdersController_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-orders/{id}": {
+      "get": {
+        "operationId": "PurchaseOrdersController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      },
+      "put": {
+        "operationId": "PurchaseOrdersController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-orders/{id}/confirm": {
+      "post": {
+        "operationId": "PurchaseOrdersController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-orders/{id}/complete": {
+      "post": {
+        "operationId": "PurchaseOrdersController_complete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-orders/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseOrdersController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
     "/api/v1/purchasing/purchase-receipts/{id}/returnable": {
       "get": {
         "operationId": "PurchasingController_returnable",
@@ -19309,6 +19657,154 @@
           "newDebt"
         ]
       },
+      "OrderLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "10"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "example": "25000",
+            "description": "Giá nhập dự kiến"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "CreateOrderBody": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-31",
+            "description": "Ngày dự kiến nhập"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderLineDto"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "confirm"
+            ],
+            "description": "draft = phiếu tạm; confirm = đã xác nhận với NCC"
+          }
+        },
+        "required": [
+          "lines",
+          "action"
+        ]
+      },
+      "OrderBody": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = Khách lẻ (không đặt cọc được)"
+          },
+          "priceBookId": {
+            "type": "string",
+            "nullable": true
+          },
+          "soldBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ngày giao dự kiến (ISO)"
+          },
+          "receiverName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiverPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "deposit": {
+            "nullable": true,
+            "description": "Chỉ khi lập mới",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderDepositDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "CancelOrderBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "PurchaseReturnLineDto": {
         "type": "object",
         "properties": {
@@ -19612,6 +20108,11 @@
                 "$ref": "#/components/schemas/PaymentDto"
               }
             ]
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "nullable": true,
+            "description": "CR-065: phiếu đặt hàng nhập mà phiếu nhập này giao cho (số đã nhập của phiếu đặt tính theo phiếu nhập đã hoàn thành)"
           },
           "action": {
             "type": "string",
@@ -20506,80 +21007,6 @@
         "required": [
           "method",
           "amount"
-        ]
-      },
-      "OrderBody": {
-        "type": "object",
-        "properties": {
-          "warehouseId": {
-            "type": "string",
-            "nullable": true
-          },
-          "customerId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Trống = Khách lẻ (không đặt cọc được)"
-          },
-          "priceBookId": {
-            "type": "string",
-            "nullable": true
-          },
-          "soldBy": {
-            "type": "string",
-            "nullable": true
-          },
-          "saleChannelId": {
-            "type": "string",
-            "nullable": true
-          },
-          "expectedAt": {
-            "type": "string",
-            "nullable": true,
-            "description": "Ngày giao dự kiến (ISO)"
-          },
-          "receiverName": {
-            "type": "string",
-            "nullable": true
-          },
-          "receiverPhone": {
-            "type": "string",
-            "nullable": true
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "nullable": true
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SaleLineDto"
-            }
-          },
-          "discount": {
-            "type": "string",
-            "nullable": true
-          },
-          "discountRatio": {
-            "type": "string",
-            "nullable": true
-          },
-          "deposit": {
-            "nullable": true,
-            "description": "Chỉ khi lập mới",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OrderDepositDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "lines"
         ]
       },
       "OrderCancelBody": {

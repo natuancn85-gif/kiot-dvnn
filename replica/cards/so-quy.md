@@ -2,7 +2,7 @@
 
 ### T039 Sổ quỹ: danh sách, lọc, tổng đầu kỳ / thu / chi / tồn
 
-Ưu tiên: must · mục RT20 API145 API146 API147 API148 API149 và 14 mục khác
+Ưu tiên: must · mục RT21 API145 API146 API147 API148 API149 và 14 mục khác
 Kích hoạt: menu Sổ quỹ `/cashbook`
 Đường đi: CashbookPage -> GET /cashbook/vouchers, summary (nhiều chi nhánh, loại quỹ)
 Quy tắc: R01 tồn quỹ = đầu kỳ + thu − chi; R02 tài khoản quỹ có phân quyền từng người; R03 chuyển tiền giữa chi nhánh = phiếu chi gửi + phiếu thu nhận, không hủy / sửa tay

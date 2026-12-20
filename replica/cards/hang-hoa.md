@@ -24,7 +24,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục C2 · OBSERVED apps/api/test/
 
 ### T022 Chi tiết hàng: tồn theo chi nhánh, thẻ kho
 
-Ưu tiên: must · mục RT31 RT32 API256 API257 API258 API259 và 3 mục khác
+Ưu tiên: must · mục RT33 RT34 API263 API264 API265 API266 và 3 mục khác
 Kích hoạt: bấm 1 hàng -> tab Tồn kho / Thẻ kho; menu Tồn kho
 Đường đi: GET /inventory/stock, /inventory/stock-card -> đọc sổ kho qua StockQuery
 Quy tắc: R01 tồn theo kho, giá vốn bình quân theo hàng × chi nhánh (QĐ-01); R02 thẻ kho cần `inventory.stock.view` ở chi nhánh của kho; R03 giá giao dịch phiếu nhập theo quyền xem giá nhập
@@ -79,7 +79,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục C7 · OBSERVED apps/api/test/
 
 ### T027 Kiểm kho
 
-Ưu tiên: must · mục RT33 RT34 API260 API261 API262 API263 và 11 mục khác
+Ưu tiên: must · mục RT35 RT36 API267 API268 API269 API270 và 11 mục khác
 Kích hoạt: menu Kiểm kho `/stocktakes`
 Đường đi: lập phiếu tạm -> đếm -> hoàn thành -> bộ ghi sổ ghi lệch vào thẻ kho
 Quy tắc: R01 lệch = thực tế − tồn lúc đếm (QĐ-05); R02 hàng không có trong phiếu giữ nguyên tồn; R03 hoàn thành cần `inventory.stocktake.complete`
@@ -90,7 +90,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục C8 · OBSERVED apps/api/test/
 
 ### T028 Xuất hủy, xuất dùng nội bộ
 
-Ưu tiên: must · mục RT35 RT36 RT37 RT38 RT39 RT40 và 30 mục khác
+Ưu tiên: must · mục RT37 RT38 RT39 RT40 RT41 RT42 và 30 mục khác
 Kích hoạt: menu Xuất hủy `/disposals`, Xuất dùng nội bộ `/internal-issues`
 Đường đi: phiếu tạm -> hoàn thành -> bộ ghi sổ trừ tồn theo giá vốn
 Quy tắc: R01 hoàn thành cần quyền duyệt; R02 tồn không đủ bị chặn trừ khi bật bán âm; R03 hủy ghi đảo tại ngày hủy (QĐ-11)

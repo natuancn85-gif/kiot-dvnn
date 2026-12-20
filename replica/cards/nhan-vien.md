@@ -2,7 +2,7 @@
 
 ### T053 Nhân viên: lịch làm, chấm công, bảng lương, hoa hồng
 
-Ưu tiên: should · mục RT49 RT50 RT51 RT52 RT53 API332 và 38 mục khác
+Ưu tiên: should · mục RT51 RT52 RT53 RT54 RT55 API339 và 38 mục khác
 Kích hoạt: menu Nhân viên
 Đường đi: EmployeesPage, TimekeepingPage, PaysheetsPage, CommissionPage -> /hr/*
 Quy tắc: R01 lương chỉ tính bằng `computePayslip`; R02 trả lương = phiếu chi sổ quỹ; R03 chấm công trong kỳ lương đã chốt bị khóa; R04 hoa hồng theo người bán của hóa đơn

@@ -2,7 +2,7 @@
 
 ### T046 Thiết lập cửa hàng
 
-Ưu tiên: should · mục API049 API050 API061 API062 TB096
+Ưu tiên: should · mục API049 API050 API061 API062 TB098
 Kích hoạt: bánh răng -> Thiết lập
 Đường đi: SettingsPage -> GET / PUT /platform/settings (`SETTING_DEFS`)
 Quy tắc: R01 thiết lập theo hệ thống hoặc chi nhánh; R02 `allow_negative_stock`, `shift_required`, VAT mặc định tắt; R03 sửa thiết lập hệ thống cần quyền ở mọi chi nhánh

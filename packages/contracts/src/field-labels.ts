@@ -48,6 +48,7 @@ export const FIELD_NAMES: Record<string, string> = {
   debtLimit: 'Hạn mức nợ',
   taxCode: 'Mã số thuế',
   facebook: 'Facebook',
+  expectedDate: 'Ngày dự kiến nhập',
   birthday: 'Ngày sinh',
   gender: 'Giới tính',
   groupId: 'Nhóm',

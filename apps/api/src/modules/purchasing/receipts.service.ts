@@ -783,6 +783,15 @@ export class PurchaseReceiptsService implements OnModuleInit {
       receivedBy: (x.received_by as string) ?? null,
       receivedByName: name(x.received_by),
       supplierInvoiceNo: (x.supplier_invoice_no as string) ?? null,
+      /** CR-065: phiếu đặt hàng nhập mà phiếu này giao cho. */
+      purchaseOrder: x.purchase_order_id
+        ? ((
+            await this.pool.query<{ id: string; code: string }>(
+              `SELECT id, code FROM purchase_orders WHERE id = $1`,
+              [x.purchase_order_id],
+            )
+          ).rows[0] ?? null)
+        : null,
       createdBy: x.created_by as string,
       createdByName: name(x.created_by),
       cancelledAt: x.cancelled_at ? (x.cancelled_at as Date).toISOString() : null,

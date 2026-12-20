@@ -208,6 +208,10 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
 - Báo cáo đối tác (CR-064): công nợ theo kỳ đọc `partner_ledger` trong `reports` (`partnerDebt`); bán hàng theo khách dùng chung
   `salesByDoc(…, 'customer', mine)`; báo cáo có giá nhập kiểm `seesPurchasePrices` (mọi chi nhánh trong phạm vi) → thiếu thì bỏ số tiền.
 
+- Đặt hàng nhập (CR-065): phiếu `DHN` không ghi sổ; số đã nhập tính lúc đọc từ phiếu nhập đã hoàn thành mang `purchase_order_id`
+  (không lưu cột "đã nhập", không cập nhật ngược khi hủy). Gắn phiếu nhập vào phiếu đặt qua `PurchaseOrdersService.assertReceivable`
+  (trước khi ghi) + `linkReceipt` (sau khi ghi) — không sửa bộ ghi sổ phiếu nhập cho việc này.
+
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 
 1. Đọc tài liệu ở mục 1 + khối prompt của phiên + `docs/ban-giao/` của các phiên phụ thuộc; chạy toàn bộ test (phải xanh).

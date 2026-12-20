@@ -49,6 +49,10 @@ const PurchaseReceiptsPage = lazy(() =>
 const PurchaseReturnEditorPage = lazy(() =>
   import('./purchasing/PurchaseReturnsPage').then((m) => ({ default: m.PurchaseReturnEditorPage })),
 )
+const AnalysisPage = lazy(() => import('./reports/AnalysisPage').then((m) => ({ default: m.AnalysisPage })))
+const PurchaseOrdersPage = lazy(() =>
+  import('./purchasing/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage })),
+)
 const PurchaseReturnsPage = lazy(() =>
   import('./purchasing/PurchaseReturnsPage').then((m) => ({ default: m.PurchaseReturnsPage })),
 )
@@ -123,6 +127,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/reports/customers': <PartnerReportPage key="customer" kind="customer" />,
   '/reports/suppliers': <PartnerReportPage key="supplier" kind="supplier" />,
   '/reports/end-of-day': <EndOfDayPage />,
+  '/reports/analysis': <AnalysisPage />,
   '/reports/sales': <SalesReportPage key="sales" />,
   '/reports/inventory': <StockMovementReportPage />,
   '/reports/profit': <SalesReportPage key="profit" profit />,
@@ -140,6 +145,7 @@ export const FEATURE_ROUTES: Record<string, ReactNode> = {
   '/returns': <ReturnsPage />,
   '/shifts': <ShiftsPage />,
   '/returns/new': <ReturnEditorPage />,
+  '/purchase-orders': <PurchaseOrdersPage />,
   '/purchase-returns': <PurchaseReturnsPage />,
   '/purchase-returns/new': <PurchaseReturnEditorPage />,
   '/inventory/stock': <StockPage />,

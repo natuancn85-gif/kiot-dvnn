@@ -67,19 +67,21 @@ Thực tế: không có.
 Bằng chứng: thẻ `replica/cards/T042.md`.
 Trạng thái: đã sửa (xem theo bảng giá + nút In khổ A4; test `reports-g6.int.test.ts`, `report-print.test.ts`)
 
-### BUG-005: test giao diện "G1" của máy bán thỉnh thoảng quá thời gian chờ
+### BUG-005: in xong (tạm tính, hóa đơn) thì phím tắt F9 có lúc không chạy
 
-- Mức độ: S4
+- Mức độ: S3
 - Luồng / trường hợp: F01 / F01-H1
 - Màn hình: S01
 - Bản dựng: nhánh kv067-bao-cao-khach-ncc Trình duyệt / thiết bị: Chromium không đầu, máy làm việc 4 nhân
 
 Các bước
 
-1. Chạy `pnpm e2e` cả bộ (50 test, 1 luồng).
+1. Ở máy bán, bấm "In tạm tính".
+2. Chọn Chuyển khoản, bấm F9 ngay.
 
-Mong đợi: 50 / 50 qua.
-Thực tế: 1 lần chạy cả bộ, test `pos.e2e.ts:261` không thấy dòng "Đã lập hóa đơn" trong 5 giây; chạy lại riêng file thì 5 / 5 qua.
-Bằng chứng: `/tmp/e2e.log` của lần chạy 2026-12-20.
-Nguyên nhân nghi ngờ: máy chậm lúc chạy cả bộ; thời gian chờ mặc định 5 giây hơi sát.
-Trạng thái: mở (S4, không chặn phát hành; nên nới thời gian chờ ở bước này)
+Mong đợi: lập hóa đơn.
+Thực tế: có lúc không có gì xảy ra — khung in ẩn giữ con trỏ nên phím F9 rơi vào khung in. Lộ ra khi chạy cả bộ `pnpm e2e` (test
+`pos.e2e.ts:261` hỏng 3 lần chạy cả bộ, chạy riêng thì qua); vết ghi cho thấy không có lệnh lập hóa đơn nào được gửi sau F9.
+Bằng chứng: `/tmp/e2e.log`, trace của test (không có `POST /sales/invoices` sau F9).
+Nguyên nhân: `printHtml` chuyển con trỏ vào khung in rồi không trả lại.
+Trạng thái: đã sửa (`packages/ui/src/print/printer.ts`: in xong trả con trỏ về trang; lần đầu em đoán nhầm là do máy chậm)

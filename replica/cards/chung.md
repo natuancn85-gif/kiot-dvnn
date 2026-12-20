@@ -35,7 +35,7 @@ Bằng chứng: OBSERVED sổ đối chiếu mục A3 · OBSERVED packages/ui/te
 
 ### T019 Tổng quan
 
-Ưu tiên: must · mục API301
+Ưu tiên: must · mục API308
 Kích hoạt: menu Tổng quan
 Đường đi: DashboardPage -> GET /reports/dashboard (tham số from, to) -> bảng tổng hợp ngày
 Quy tắc: R01 doanh thu thuần = doanh thu − trả hàng; R02 kỳ trước = cùng độ dài liền trước; R03 lợi nhuận chỉ hiện khi có `cost.view`

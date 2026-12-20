@@ -40,6 +40,7 @@ export const MAIN_MENU: MenuGroup[] = [
     label: 'Mua hàng',
     items: [
       { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
+      { label: 'Đặt hàng nhập', to: '/purchase-orders', perm: 'purchasing.order.view' },
       { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
       { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
     ],
@@ -73,6 +74,7 @@ export const MAIN_MENU: MenuGroup[] = [
         to: '/reports/end-of-day',
         perm: 'report.end_of_day.sales|report.end_of_day.cash|report.end_of_day.products|report.end_of_day.summary',
       },
+      { label: 'Phân tích kinh doanh', to: '/reports/analysis', perm: 'report.sales.time' },
       {
         label: 'Bán hàng',
         to: '/reports/sales',

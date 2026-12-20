@@ -1,24 +1,23 @@
-## Parity: 98.6 / 100
+## Parity: 100.0 / 100
 
-features 98.6 (56 counted, must-haves 32 of 32 done)
+features 100.0 (56 counted, must-haves 32 of 32 done)
 
 ## By area, weakest first
 
-- báo cáo 91.7 (6 features)
-- giao dịch 92.3 (5 features)
 - bán hàng 100.0 (17 features)
 - chung 100.0 (4 features)
 - hàng hóa 100.0 (10 features)
+- giao dịch 100.0 (5 features)
 - đối tác 100.0 (5 features)
 - sổ quỹ 100.0 (2 features)
+- báo cáo 100.0 (6 features)
 - thiết lập 100.0 (5 features)
 - nhân viên 100.0 (1 features)
 - kế toán 100.0 (1 features)
 
 ## Missing, in build order
 
-- [could] báo cáo: Phân tích kinh doanh, hiệu quả (biểu đồ nâng cao), no (chưa làm; số liệu đã có ở các báo cáo · sổ đối chiếu KV-039)
-- [could] giao dịch: Đặt hàng nhập, no (chưa làm; cửa hàng nhập trực tiếp bằng phiếu nhập · sổ đối chiếu D6)
+- nothing. Every counted feature is done.
 
 ## Left out on purpose (not scored)
 

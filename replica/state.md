@@ -6,7 +6,7 @@ goal: dựng lại theo app khác
 stack: kiot-dvnn (TypeScript, NestJS, PostgreSQL, React, POS PWA) -> giữ nguyên
 size: L
 phase: deploy (dừng trước môi trường thật, chờ chủ dự án nói "làm")
-coverage: recon 556/556 · thẻ 50/50 · audit QUA 55/61 dòng (4 skip, 2 could chưa làm) · parity 98,6
+coverage: recon 556/556 · thẻ 50/50 · audit QUA 57/61 dòng (4 skip có lý do) · parity 100
 
 Thẻ mục tiêu: App KiotViet (third-party, phòng sạch) · bản dựng = repo natuancn85-gif/kiot-dvnn (own) · TRONG: 59 mục của sổ đối
 chiếu (bán hàng, hàng hóa, giao dịch, đối tác, sổ quỹ, báo cáo, thiết lập) · NGOÀI: bán online, sàn, dịch vụ trả phí ·
@@ -32,7 +32,6 @@ Giữ: mọi quyết định QĐ-01…QĐ-18 trong CLAUDE.md, dữ liệu đã c
 - Chưa so được con số với app gốc (lịch sử hóa đơn chưa chuyển sang; tuần xem không có giao dịch)
 - Quét thương hiệu chưa qua theo máy: tên app gốc còn trong chú thích mã nguồn và tài liệu nội bộ (giao diện: 0 chỗ)
 - Chưa in thử trên máy in thật
-- T058 đặt hàng nhập, T059 phân tích kinh doanh nâng cao: chưa làm (mức could)
 
 ## log
 
@@ -47,3 +46,5 @@ Giữ: mọi quyết định QĐ-01…QĐ-18 trong CLAUDE.md, dữ liệu đã c
 - 2026-12-20 diff: audit QUA, parity 98,6, must 32/32
 - 2026-12-20 brand: chỉ quét; chưa qua theo máy (xem brand.md)
 - 2026-12-20 deploy: lập deploy.md, DỪNG trước môi trường thật
+- 2026-12-20 build (vòng 2): T058 đặt hàng nhập, T059 phân tích kinh doanh; sửa BUG-005 (con trỏ sau khi in)
+- 2026-12-20 test, diff (vòng 2): đơn vị 239, tích hợp 459; audit QUA 57/61; parity 100

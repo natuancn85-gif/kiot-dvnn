@@ -22,13 +22,12 @@ Bản dựng: nhánh `kv067-bao-cao-khach-ncc` Ngày: 2026-12-20 Môi trường:
 | N-1        | đối chiếu số liệu với app gốc  | thủ công                                  | cùng kỳ, cùng chi nhánh trên hai app         | tồn, nợ, sổ quỹ, doanh thu bằng nhau                             | thủ công                                                                                                             | **chưa làm**: lịch sử hóa đơn chưa chuyển sang, cần chủ dự án |
 | I-1        | in hóa đơn trên máy in thật    | thủ công                                  | in K80 ở quầy                                | đúng khổ, đủ dòng                                                | thủ công                                                                                                             | **chưa làm**: cần máy in ở cửa hàng                           |
 
-## Kết quả chạy (2026-12-20)
+## Kết quả chạy (2026-12-20, sau khi thêm Đặt hàng nhập và Phân tích kinh doanh)
 
 - Kiểm kiểu (`pnpm typecheck`): 0 lỗi. ESLint + dependency-cruiser (`pnpm lint`): 0 lỗi.
-- Test đơn vị (`pnpm test`): 236 / 236 qua (36 file).
-- Test tích hợp (`pnpm test:int`): 456 / 456 qua (65 file), mỗi kịch bản chứng từ có `assertInvariants`.
-- Test giao diện Playwright (`pnpm e2e`): 50 test. Lần chạy đầy đủ: 48 qua, 1 hỏng (`pos.e2e.ts` "G1": chờ dòng "Đã lập hóa đơn" quá 5 giây),
-  1 không chạy vì đứng sau test hỏng trong cùng file. Chạy lại riêng file `pos.e2e.ts`: 5 / 5 qua → ghi là test chập chờn theo tốc độ máy
-  (BUG-005, S4), không phải lỗi chức năng.
-- Build thật: web và máy bán build xong.
-- Cổng máy: `check.py state | recon | spec | architect | audit` đều QUA; `contrast.py` mã thoát 0; `parity.py` 98,6 / 100, must 32 / 32.
+- Test đơn vị (`pnpm test`): 239 / 239 qua (37 file).
+- Test tích hợp (`pnpm test:int`): 459 / 459 qua (66 file), mỗi kịch bản chứng từ có `assertInvariants`.
+- Test giao diện Playwright (`pnpm e2e`): 52 / 52 qua trong một lần chạy cả bộ (sau khi sửa BUG-005).
+- Build thật: web build xong.
+- Cổng máy: `check.py state | recon | spec | architect | audit` đều QUA; `contrast.py` mã thoát 0; `parity.py` 100 / 100, must 32 / 32
+  (4 dòng `skip` có lý do không tính điểm).

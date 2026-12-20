@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   ...expand('purchasing.receipt', ['view', 'create', 'update', 'complete', 'cancel', 'export', 'copy']),
   ...expand('purchasing.cost_type', ['view', 'create', 'update', 'delete']),
   ...expand('purchasing.return', ['view', 'create', 'update', 'cancel']),
+  ...expand('purchasing.order', ['view', 'create', 'update', 'cancel']),
   // Đơn hàng
   'sales.stock.view',
   'sales.price.edit',
@@ -377,6 +378,17 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
                 ['purchasing.receipt.export', 'Xuất file'],
                 ['purchasing.receipt.copy', 'Sao chép'],
               ],
+            },
+          },
+          {
+            key: 'purchase_order',
+            label: 'Đặt hàng nhập',
+            deleteLabel: H,
+            cols: {
+              view: [['purchasing.order.view', 'Phiếu đặt hàng nhập']],
+              create: [['purchasing.order.create', 'Phiếu đặt hàng nhập']],
+              update: [['purchasing.order.update', 'Phiếu đặt hàng nhập']],
+              delete: [['purchasing.order.cancel', 'Phiếu đặt hàng nhập']],
             },
           },
           {
@@ -1018,6 +1030,11 @@ export const PERMISSION_GRANTS_FROM: Readonly<Partial<Record<PermissionKey, read
   'partners.supplier.debt.pay_cancel': ['partners.supplier.debt.pay', 'cashbook.voucher.cancel'],
   'purchasing.receipt.complete': ['purchasing.receipt.create'],
   'purchasing.receipt.copy': ['purchasing.receipt.create'],
+  // CR-065: đặt hàng nhập — quyền mới theo quyền phiếu nhập cùng loại (migration 0036).
+  'purchasing.order.view': ['purchasing.receipt.view'],
+  'purchasing.order.create': ['purchasing.receipt.create'],
+  'purchasing.order.update': ['purchasing.receipt.update'],
+  'purchasing.order.cancel': ['purchasing.receipt.cancel'],
   'sales.stock.view': ['sales.invoice.create'],
   'sales.invoice.update_info': ['sales.invoice.update'],
   'sales.invoice.copy': ['sales.invoice.create'],
