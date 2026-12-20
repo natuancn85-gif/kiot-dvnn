@@ -32,7 +32,10 @@ try {
     `UPDATE users SET password_hash = $2, ${giu2Lop ? '' : 'two_factor_secret = NULL,'} updated_at = now() WHERE id = $1`,
     [x.id, await hash(matKhau)],
   )
-  const s = await c.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, [x.id])
+  const s = await c.query(
+    `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+    [x.id],
+  )
   await c.query(
     `INSERT INTO audit_logs(module, action, entity_type, entity_id, entity_code, after)
      VALUES ('platform', 'LOGIN_RESET', 'users', $1, $2, $3)`,

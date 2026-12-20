@@ -296,6 +296,7 @@ migration 0018: `disposal_lines.serials`, `internal_issue_lines.serials` (cùng 
 | `gender` | text | NULL | | IN ('MALE','FEMALE','OTHER') |
 | `type` | text | NN | 'PERSON' | IN ('PERSON','ORGANIZATION') |
 | `organization`, `tax_code`, `id_number`, `passport` | text | NULL | | |
+| `facebook` | text | NULL | | KV-044 (migration 0035) |
 | `einvoice_info` | jsonb | NULL | | tên người mua, đơn vị, địa chỉ, email, SĐT, mã ĐVQHNS, ngân hàng, STK (GĐ2) |
 | `owner_user_id` | uuid | NULL | | người phụ trách |
 | `debt_limit` | money | NULL | | hạn mức số tiền |

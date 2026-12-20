@@ -132,9 +132,13 @@ describe('S10 — hồ sơ khách theo chi nhánh (QĐ-09)', () => {
     const c = await customer({ name: 'Anh Tú', phone: '0922000111' })
     const u = await T.api('PUT', `${C}/${c.id}`, {
       ...H(),
-      body: { name: 'Anh Tú', debtLimit: '5000000', debtDaysLimit: 30 },
+      body: { name: 'Anh Tú', debtLimit: '5000000', debtDaysLimit: 30, facebook: ' fb.com/anhtu ' },
     })
     expect(u.body.debtLimit).toBe('5000000')
+    // KV-044: ô Facebook lưu được, sửa không gửi thì giữ nguyên.
+    expect(u.body.facebook).toBe('fb.com/anhtu')
+    const u2 = await T.api('PUT', `${C}/${c.id}`, { ...H(), body: { name: 'Anh Tú' } })
+    expect(u2.body.facebook).toBe('fb.com/anhtu')
     expect((await T.api('POST', `${C}/${c.id}/deactivate`, H())).body.status).toBe('INACTIVE')
     expect((await CustomerQuery.searchForSale(T.t.pool, T.ids.b1, '0922000111')).length).toBe(0)
     expect((await T.api('DELETE', `${C}/${c.id}`, H())).status).toBe(204)

@@ -11,7 +11,7 @@ import { ReportsService } from './reports.service'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const BRANCH_LIST = /^(all|[0-9a-f-]{36}(,[0-9a-f-]{36}){0,99})$/i
-const GROUPS = ['day', 'branch', 'product', 'category', 'staff', 'channel'] as const
+const GROUPS = ['day', 'branch', 'product', 'category', 'staff', 'channel', 'priceBook'] as const
 /** CR-050: mỗi kiểu xem của báo cáo bán hàng = 1 ô quyền như KiotViet. */
 const SALES_GROUP_PERMISSION: Record<(typeof GROUPS)[number], PermissionKey> = {
   day: 'report.sales.time',
@@ -20,6 +20,7 @@ const SALES_GROUP_PERMISSION: Record<(typeof GROUPS)[number], PermissionKey> = {
   product: 'report.product.sales',
   category: 'report.product.sales',
   channel: 'report.channel.sales',
+  priceBook: 'report.sales.time',
 }
 class DashboardQuery {
   @ApiPropertyOptional({ description: 'trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id' })
@@ -76,7 +77,8 @@ class SalesQuery {
   branchIds?: string
   @ApiPropertyOptional({
     enum: GROUPS,
-    description: 'staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng',
+    description:
+      'staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn',
   })
   @IsOptional()
   @IsIn(GROUPS)

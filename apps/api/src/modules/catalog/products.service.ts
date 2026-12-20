@@ -315,6 +315,8 @@ export class ProductsService {
       shelfId?: string
       /** KV-057: đang kinh doanh (true) / ngừng kinh doanh (false) ở chi nhánh đang làm; trống = mọi hàng. */
       branchBusiness?: boolean
+      /** KV-057: lọc theo thuộc tính — `giá trị` hoặc `tên:giá trị` (không phân biệt hoa thường). */
+      attribute?: string
       /** Vòng 5 (KV-020): sắp xếp — `code` (mặc định), `name`, `price`, `created`; tiền tố `-` = giảm dần. */
       sort?: string
       /** Vòng 5 (KV-021): trả `total` (số hàng theo bộ lọc) ở trang đầu. */
@@ -348,7 +350,10 @@ export class ProductsService {
                  AND sh.branch_id = $12 AND sh.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))))
            AND ($13::uuid[] IS NULL OR p.category_id = ANY($13))
            AND ($14::bool IS NULL OR $12::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM product_branch_status bs
-                 WHERE bs.branch_id = $12 AND NOT bs.allows_sale AND bs.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))) = $14)`
+                 WHERE bs.branch_id = $12 AND NOT bs.allows_sale AND bs.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))) = $14)
+           AND ($15::text IS NULL OR EXISTS (SELECT 1 FROM product_attributes pa
+                 WHERE pa.product_id IN (p.id, COALESCE(p.master_unit_id, p.id))
+                   AND (lower(pa.value) = lower($15) OR lower(pa.name || ':' || pa.value) = lower($15))))`
     const params: unknown[] = [
       q.includeUnits ?? false,
       term,
@@ -364,6 +369,7 @@ export class ProductsService {
       a.branchId ?? null,
       await allowedCategoryIds(this.pool, a), // CR-050: nhóm hàng được xem (tab Phân quyền khác)
       q.branchBusiness ?? null,
+      q.attribute?.trim().replace(/\s*:\s*/, ':') || null,
     ]
     if (term) return this.listRanked(a, q, where, params, sort.expr, desc, limit, stockFilter)
     const cmp = desc ? '<' : '>'
@@ -378,8 +384,8 @@ export class ProductsService {
       const r = await this.pool.query(
         `SELECT ${COLS}, (${sort.expr})::text AS sort_v ${FROM}
          ${where}
-           AND ($15::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($15::${sort.type}, $16::text))
-         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $17`,
+           AND ($16::text IS NULL OR ((${sort.expr}), p.code) ${cmp} ($16::${sort.type}, $17::text))
+         ORDER BY ${sort.expr} ${dir}, p.code ${dir} LIMIT $18`,
         [...params, after?.v ?? null, after?.code ?? null, limit + 1],
       )
       const page = r.rows.map(toDto)

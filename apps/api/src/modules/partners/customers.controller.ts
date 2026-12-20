@@ -94,6 +94,15 @@ class CustomerBody {
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(20) passport?:
     string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'KV-044: trang / tên Facebook của khách',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  facebook?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) address?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) area?:

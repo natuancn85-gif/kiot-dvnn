@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { businessDate, toD } from '@kiot/domain-core'
 import {
+  Button,
   Checkbox,
   DataTable,
   DateRangePicker,
@@ -13,6 +14,7 @@ import {
   TextField,
   formatMoney,
   formatQty,
+  printHtml,
   type DateRange,
   type Column,
 } from '@kiot/ui'
@@ -20,9 +22,10 @@ import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { BarChart } from './BarChart'
 import { CategorySelect, SumCards, matchText, sumOf, useDebounced } from './report-ui'
+import { reportPrintHtml } from './report-print'
 import { RECALC_NOTE, type SalesReportRow } from './types'
 
-type GroupBy = 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel'
+type GroupBy = 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel' | 'priceBook'
 interface SalesReportDto {
   from: string
   to: string
@@ -47,6 +50,7 @@ const LABEL: Record<GroupBy, string> = {
   category: 'Nhóm hàng',
   staff: 'Nhân viên bán',
   channel: 'Kênh bán',
+  priceBook: 'Bảng giá',
 }
 
 export function SalesReportPage({ profit = false }: { profit?: boolean }) {
@@ -145,13 +149,37 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
       ? { cogs: formatMoney(total('cogs')), grossProfit: formatMoney(total('grossProfit')) }
       : {}),
   }
+  /** KV-065: bản in khổ A4 của đúng bảng đang xem (cột, dòng đã lọc, dòng tổng). */
+  const shown = cols.filter((c) => !c.hidden)
+  const printReport = () =>
+    printHtml(
+      reportPrintHtml({
+        title: profit ? 'BÁO CÁO LỢI NHUẬN' : 'BÁO CÁO BÁN HÀNG',
+        sub: `${LABEL[groupBy]} · ${range.from.split('-').reverse().join('/')} – ${range.to.split('-').reverse().join('/')}`,
+        head: shown.map((c) => ({ title: String(c.title), right: c.align === 'right' })),
+        rows: rows.map((x) =>
+          shown.map((c) => {
+            const v = c.render ? c.render(x) : (x as unknown as Record<string, unknown>)[c.key as string]
+            return typeof v === 'string' || typeof v === 'number' ? String(v) : ''
+          }),
+        ),
+        foot: shown.map((c) => sums[c.key as string] ?? ''),
+      }),
+    )
   const net = total('netRevenue')
   const gp = total('grossProfit')
   return (
     <div className="k-page">
       <PageHeader
         title={profit ? 'Báo cáo lợi nhuận' : 'Báo cáo bán hàng'}
-        actions={scope.multi ? <BranchPicker value={scope.ids} onChange={scope.setIds} /> : undefined}
+        actions={
+          <>
+            {scope.multi && <BranchPicker value={scope.ids} onChange={scope.setIds} />}
+            <Button onClick={printReport} disabled={!rows.length}>
+              In
+            </Button>
+          </>
+        }
       />
       <div className="k-filters">
         <DateRangePicker value={range} onChange={setRange} />
@@ -167,6 +195,7 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
           <option value="category">Theo nhóm hàng</option>
           <option value="staff">Theo nhân viên</option>
           <option value="channel">Theo kênh bán</option>
+          <option value="priceBook">Theo bảng giá</option>
         </select>
         {groupBy !== 'day' && (
           <TextField
@@ -178,7 +207,9 @@ export function SalesReportPage({ profit = false }: { profit?: boolean }) {
                   ? 'Tìm nhân viên'
                   : groupBy === 'channel'
                     ? 'Tìm kênh bán'
-                    : 'Tìm chi nhánh'
+                    : groupBy === 'priceBook'
+                      ? 'Tìm bảng giá'
+                      : 'Tìm chi nhánh'
             }
             value={q}
             onChange={setQ}

@@ -44,4 +44,40 @@ describe('KV-057 — hàng theo chi nhánh đang xem', () => {
     // Có từ khóa (danh sách xếp hạng) cũng lọc.
     expect(await ids('&branchBusiness=true&q=KV57')).toEqual([a])
   })
+
+  it('lọc theo thuộc tính: `giá trị` hoặc `tên:giá trị`, không phân biệt hoa thường; chia trang vẫn đúng', async () => {
+    const cat = (
+      await T.api('POST', '/api/v1/catalog/categories', { ...H(), body: { name: 'Nhóm KV57 TT' } })
+    ).body
+    const mk = async (name: string, value: string) => {
+      const r = await T.api('POST', P, {
+        ...H(),
+        body: {
+          name,
+          basePrice: '1000',
+          unitName: 'Cái',
+          categoryId: cat.id,
+          attributes: [{ name: 'Màu', value }],
+        },
+      })
+      expect(r.status, JSON.stringify(r.body)).toBe(201)
+      return r.body.id as string
+    }
+    const red = await mk('Áo KV57 đỏ', 'Đỏ')
+    const blue = await mk('Áo KV57 xanh', 'Xanh')
+    const ids = async (extra: string) =>
+      ((await T.api('GET', `${P}?categoryId=${cat.id}${extra}`, H())).body.items as any[]).map((x) => x.id)
+    expect(await ids(`&attribute=${encodeURIComponent('đỏ')}`)).toEqual([red])
+    expect(await ids(`&attribute=${encodeURIComponent('Màu : Xanh')}`)).toEqual([blue])
+    expect(await ids(`&attribute=${encodeURIComponent('Cỡ:Đỏ')}`)).toEqual([])
+    expect((await ids('')).sort()).toEqual([red, blue].sort())
+    // Chia trang (tham số con trỏ đứng sau tham số lọc) không lệch.
+    const p1 = (await T.api('GET', `${P}?categoryId=${cat.id}&limit=1`, H())).body
+    expect(p1.items).toHaveLength(1)
+    const p2 = (
+      await T.api('GET', `${P}?categoryId=${cat.id}&limit=1&cursor=${encodeURIComponent(p1.nextCursor)}`, H())
+    ).body
+    expect(p2.items).toHaveLength(1)
+    expect(p2.items[0].id).not.toBe(p1.items[0].id)
+  })
 })

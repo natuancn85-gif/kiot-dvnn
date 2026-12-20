@@ -1,0 +1,5 @@
+{
+  "avoid": ["KiotViet", "Kiot Viet", "Citigo"],
+  "domains": ["kiotviet.vn", "kiotviet.com"],
+  "colors": ["#0070f4"]
+}

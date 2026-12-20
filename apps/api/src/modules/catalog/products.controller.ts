@@ -243,11 +243,16 @@ class ProductQuery {
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) allowsSale?: string
   @ApiPropertyOptional({
     description:
-      'KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này',
+      'KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm; false = chỉ hàng ngừng kinh doanh ở chi nhánh này',
   })
   @IsOptional()
   @IsIn(['true', 'false'])
   branchBusiness?: string
+  @ApiPropertyOptional({ description: 'KV-057: thuộc tính — `giá trị` hoặc `tên:giá trị`' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  attribute?: string
   @ApiPropertyOptional({
     enum: ['code', '-code', 'name', '-name', 'price', '-price', 'created', '-created'],
     description: 'Sắp xếp (vòng 5); tiền tố - = giảm dần',

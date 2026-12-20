@@ -719,6 +719,7 @@ export const customers = pgTable("customers", {
 	status: text().default('ACTIVE').notNull(),
 	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
 	txid: xid8("txid").notNull(),
+	facebook: text(),
 }, (table) => [
 	uniqueIndex("customers_branch_phone_uq").using("btree", table.branchId.asc().nullsLast().op("text_ops"), table.phone.asc().nullsLast().op("text_ops")).where(sql`((phone IS NOT NULL) AND (deleted_at IS NULL))`),
 	uniqueIndex("customers_client_uuid_uq").using("btree", table.clientUuid.asc().nullsLast().op("uuid_ops")).where(sql`(client_uuid IS NOT NULL)`),

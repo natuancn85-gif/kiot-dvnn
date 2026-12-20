@@ -4768,6 +4768,8 @@ export interface components {
             taxCode?: string | null;
             idNumber?: string | null;
             passport?: string | null;
+            /** @description KV-044: trang / tên Facebook của khách */
+            facebook?: string | null;
             address?: string | null;
             area?: string | null;
             ward?: string | null;
@@ -7463,8 +7465,10 @@ export interface operations {
                 /** @description Tạo đến ngày (YYYY-MM-DD) */
                 createdTo?: string;
                 allowsSale?: string;
-                /** @description KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này */
+                /** @description KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm; false = chỉ hàng ngừng kinh doanh ở chi nhánh này */
                 branchBusiness?: string;
+                /** @description KV-057: thuộc tính — `giá trị` hoặc `tên:giá trị` */
+                attribute?: string;
                 /** @description Sắp xếp (vòng 5); tiền tố - = giảm dần */
                 sort?: "code" | "-code" | "name" | "-name" | "price" | "-price" | "created" | "-created";
                 /** @description true: trả tổng số hàng theo bộ lọc ở trang đầu */
@@ -13259,8 +13263,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
-                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel" | "priceBook";
                 /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
                 q?: string;
                 /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */
@@ -13318,8 +13322,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
-                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel" | "priceBook";
                 /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
                 q?: string;
                 /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */

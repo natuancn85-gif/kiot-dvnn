@@ -101,6 +101,11 @@ describe('Gói 6 — báo cáo theo nhân viên, kênh bán, xuất nhập tồn
       invoiceCount: '1',
       returnCount: '1',
     })
+    // KV-065: theo bảng giá của hóa đơn — tổng phải khớp báo cáo theo ngày; hóa đơn không chọn bảng giá = "Bảng giá chung".
+    const pb = (await T.api('GET', `${R}/sales?groupBy=priceBook`, H())).body
+    for (const k of ['revenue', 'returnValue', 'netRevenue', 'invoiceCount', 'returnCount', 'cogs'])
+      expect(sum(pb.items, k), `bảng giá ${k}`).toBe(sum(day.items, k))
+    expect(pb.items.every((x: any) => x.label)).toBe(true)
     const zalo = ch.items.find((x: any) => x.key === channel)
     expect(zalo).toMatchObject({ label: 'Zalo BC6', netRevenue: '20000', cogs: '12000' })
     const ad = staff.items.find((x: any) => x.key === T.ids.admin)

@@ -686,6 +686,7 @@ export interface CustomerDto {
   taxCode: string | null
   idNumber: string | null
   passport: string | null
+  facebook?: string | null
   address: string | null
   area: string | null
   ward: string | null

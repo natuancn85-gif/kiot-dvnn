@@ -2972,7 +2972,16 @@
             "name": "branchBusiness",
             "required": false,
             "in": "query",
-            "description": "KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này",
+            "description": "KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm; false = chỉ hàng ngừng kinh doanh ở chi nhánh này",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attribute",
+            "required": false,
+            "in": "query",
+            "description": "KV-057: thuộc tính — `giá trị` hoặc `tên:giá trị`",
             "schema": {
               "type": "string"
             }
@@ -14837,7 +14846,7 @@
             "name": "groupBy",
             "required": false,
             "in": "query",
-            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng",
+            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn",
             "schema": {
               "type": "string",
               "enum": [
@@ -14846,7 +14855,8 @@
                 "product",
                 "category",
                 "staff",
-                "channel"
+                "channel",
+                "priceBook"
               ]
             }
           },
@@ -15001,7 +15011,7 @@
             "name": "groupBy",
             "required": false,
             "in": "query",
-            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng",
+            "description": "staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn",
             "schema": {
               "type": "string",
               "enum": [
@@ -15010,7 +15020,8 @@
                 "product",
                 "category",
                 "staff",
-                "channel"
+                "channel",
+                "priceBook"
               ]
             }
           },
@@ -18713,6 +18724,11 @@
           "passport": {
             "type": "string",
             "nullable": true
+          },
+          "facebook": {
+            "type": "string",
+            "nullable": true,
+            "description": "KV-044: trang / tên Facebook của khách"
           },
           "address": {
             "type": "string",

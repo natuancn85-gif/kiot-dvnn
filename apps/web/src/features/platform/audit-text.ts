@@ -105,6 +105,7 @@ const FIELDS: Record<string, string> = {
   value: 'Giá trị',
   debtLimit: 'Hạn mức nợ',
   taxCode: 'Mã số thuế',
+  facebook: 'Facebook',
   birthday: 'Ngày sinh',
   gender: 'Giới tính',
   isActive: 'Đang dùng',

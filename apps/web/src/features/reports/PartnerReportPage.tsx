@@ -21,6 +21,7 @@ import {
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { useSession } from '../../lib/session'
+import { BarChart } from './BarChart'
 import { PartnerProductsTable } from './PartnerProductsTable'
 import { PartnerGroupSelect, SumCards, matchText, sumOf } from './report-ui'
 
@@ -82,6 +83,19 @@ const count = <T,>(key: keyof T & string, title: string): Column<T> => ({
   render: (x) => x[key] as string,
   exportValue: (x) => x[key] as string,
 })
+
+/** KV-067: 10 đối tác có giá trị thuần lớn nhất (như biểu đồ "Top 10" của báo cáo đối tác). */
+export function top10<T extends { key: string; label: string }>(rows: T[], value: (r: T) => string) {
+  return [...rows]
+    .sort((a, b) => toD(value(b)).cmp(toD(value(a))))
+    .slice(0, 10)
+    .map((r) => ({
+      key: r.key || '-',
+      label: r.label.split(' — ').pop()!.slice(0, 14),
+      value: value(r),
+      tip: r.label,
+    }))
+}
 
 function useReport<T>(path: string, params: Record<string, string>, deps: unknown[], enabled: boolean) {
   const [d, setD] = useState<T | null>(null)
@@ -294,6 +308,12 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
                 : []),
             ]}
           />
+          {salesRows.length > 1 && (
+            <BarChart
+              title="Top 10 khách mua nhiều nhất (đã trừ trả hàng)"
+              bars={top10(salesRows, (r) => r.netRevenue)}
+            />
+          )}
           <DataTable
             id="customer-sales"
             rows={salesRows}
@@ -339,6 +359,12 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
             />
           ) : (
             <p className="k-muted">Bạn không có quyền xem giá nhập — chỉ hiện số phiếu.</p>
+          )}
+          {priced && purchaseRows.length > 1 && (
+            <BarChart
+              title="Top 10 nhà cung cấp nhập hàng nhiều nhất (đã trừ trả hàng)"
+              bars={top10(purchaseRows, (r) => r.netValue ?? '0')}
+            />
           )}
           <DataTable
             id="supplier-purchases"

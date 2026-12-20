@@ -807,6 +807,7 @@ export function ProductsPage() {
   const [f, setF] = useState({
     // KV-057: như KiotViet, mặc định chỉ hiện hàng đang kinh doanh ở chi nhánh đang xem.
     branchBusiness: 'true',
+    attribute: '',
     allowsSale: '',
     createdFrom: '',
     createdTo: '',
@@ -980,6 +981,13 @@ export function ProductsPage() {
                     onChange={(v) => setM('shelfId', v)}
                   />
                 )}
+                <input
+                  className="k-input"
+                  aria-label="Thuộc tính"
+                  placeholder="Thuộc tính (vd. Màu:Đỏ)"
+                  value={f.attribute}
+                  onChange={(e) => setFilter('attribute', e.target.value)}
+                />
                 <select
                   className="k-select"
                   aria-label="Kinh doanh tại chi nhánh"

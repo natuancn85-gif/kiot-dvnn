@@ -715,7 +715,7 @@ export class ReportsService {
     q: {
       from?: string
       to?: string
-      groupBy?: 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel'
+      groupBy?: 'day' | 'branch' | 'product' | 'category' | 'staff' | 'channel' | 'priceBook'
       q?: string
       categoryId?: string
     },
@@ -727,7 +727,7 @@ export class ReportsService {
     const groupBy = q.groupBy ?? 'day'
     const withCost = (net: Decimal, cogs: unknown) =>
       sc.cost ? { cogs: s(n(cogs)), grossProfit: s(net.minus(n(cogs))) } : {}
-    if (groupBy === 'staff' || groupBy === 'channel')
+    if (groupBy === 'staff' || groupBy === 'channel' || groupBy === 'priceBook')
       return { from, to, groupBy, showCost: sc.cost, items: await this.salesByDoc(sc, from, to, groupBy) }
     if (groupBy === 'category') {
       const params: unknown[] = [sc.branchIds, from, to]
@@ -965,14 +965,14 @@ export class ReportsService {
    * Phiếu trả: nhân viên = người nhận trả (trống → người lập); kênh = kênh của hóa đơn gốc.
    */
   /**
-   * Theo nhân viên / kênh bán (Gói 6) / khách hàng (KV-067) — đọc chứng từ (chiều không có trong tổng hợp ngày).
+   * Theo nhân viên / kênh bán (Gói 6) / khách hàng (KV-067) / bảng giá (KV-065) — đọc chứng từ (chiều không có trong tổng hợp ngày).
    * `mine` (CR-059 — không được xem giao dịch của nhân viên khác): chỉ hóa đơn mình bán, phiếu trả của hóa đơn mình bán.
    */
   private async salesByDoc(
     sc: ReportScope,
     from: string,
     to: string,
-    by: 'staff' | 'channel' | 'customer',
+    by: 'staff' | 'channel' | 'customer' | 'priceBook',
     mine?: string,
     groupId?: string,
   ) {
@@ -981,13 +981,17 @@ export class ReportsService {
         ? 'i.sold_by::text'
         : by === 'channel'
           ? `COALESCE(i.sale_channel_id::text, '')`
-          : `COALESCE(i.customer_id::text, '')`
+          : by === 'priceBook'
+            ? `COALESCE(i.price_book_id::text, '')`
+            : `COALESCE(i.customer_id::text, '')`
     const ret =
       by === 'staff'
         ? 'COALESCE(oi.sold_by, r.received_by, r.created_by)::text' // trả hàng trừ vào người bán hóa đơn gốc (như bảng lương)
         : by === 'channel'
           ? `COALESCE(oi.sale_channel_id::text, '')`
-          : `COALESCE(r.customer_id, oi.customer_id)::text`
+          : by === 'priceBook'
+            ? `COALESCE(oi.price_book_id::text, '')` // trả hàng tính vào bảng giá của hóa đơn gốc
+            : `COALESCE(r.customer_id, oi.customer_id)::text`
     const params: unknown[] = [sc.branchIds, from, to]
     let invMine = ''
     let retMine = ''
@@ -1043,12 +1047,21 @@ export class ReportsService {
             ? `SELECT id::text, display_name AS name FROM users WHERE id::text = ANY($1)`
             : by === 'channel'
               ? `SELECT id::text, name FROM sale_channels WHERE id::text = ANY($1)`
-              : `SELECT id::text, code || ' — ' || name AS name FROM customers WHERE id::text = ANY($1)`,
+              : by === 'priceBook'
+                ? `SELECT id::text, name FROM price_books WHERE id::text = ANY($1)`
+                : `SELECT id::text, code || ' — ' || name AS name FROM customers WHERE id::text = ANY($1)`,
           [ids],
         )
       ).rows.map((x) => [x.id, x.name]),
     )
-    const empty = by === 'channel' ? 'Không ghi kênh' : by === 'customer' ? 'Khách lẻ' : ''
+    const empty =
+      by === 'channel'
+        ? 'Không ghi kênh'
+        : by === 'customer'
+          ? 'Khách lẻ'
+          : by === 'priceBook'
+            ? 'Bảng giá chung'
+            : ''
     return r.rows.map((x) => {
       const net = n(x.rev).minus(n(x.ret))
       return {
