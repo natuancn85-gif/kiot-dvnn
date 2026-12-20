@@ -15165,6 +15165,15 @@
             }
           },
           {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "nhóm khách / nhóm NCC",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -15221,6 +15230,15 @@
             }
           },
           {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "nhóm khách / nhóm NCC",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
@@ -15272,6 +15290,118 @@
             "required": false,
             "in": "query",
             "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "nhóm khách / nhóm NCC",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/partner-products": {
+      "get": {
+        "operationId": "ReportsController_partnerProducts",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchIds",
+            "required": false,
+            "in": "query",
+            "description": "trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "required": false,
+            "in": "query",
+            "description": "nhóm khách / nhóm NCC",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dim",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "staff",
+                "supplier"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "tìm mã / tên hàng",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partnerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
             "schema": {
               "type": "string"
             }

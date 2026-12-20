@@ -21,10 +21,11 @@ import {
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
 import { useSession } from '../../lib/session'
-import { SumCards, matchText, sumOf } from './report-ui'
+import { PartnerProductsTable } from './PartnerProductsTable'
+import { PartnerGroupSelect, SumCards, matchText, sumOf } from './report-ui'
 
 type Kind = 'customer' | 'supplier'
-type View = 'trade' | 'debt'
+type View = 'trade' | 'debt' | 'product'
 
 interface DebtRow {
   partnerId: string
@@ -112,6 +113,7 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
   const today = businessDate(new Date())
   const [range, setRange] = useState<DateRange>({ from: `${today.slice(0, 8)}01`, to: today })
   const [q, setQ] = useState('')
+  const [groupId, setGroupId] = useState('')
   const [minClosing, setMinClosing] = useState('')
   const [maxClosing, setMaxClosing] = useState('')
   const scope = useBranchScope()
@@ -119,8 +121,9 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
     from: range.from,
     to: range.to,
     ...(scope.param ? { branchIds: scope.param } : {}),
+    ...(groupId ? { groupId } : {}),
   }
-  const deps = [range.from, range.to, scope.key, s.branchId]
+  const deps = [range.from, range.to, scope.key, s.branchId, groupId]
 
   const debt = useReport<{ items: DebtRow[] }>(
     '/api/v1/reports/partner-debt',
@@ -203,6 +206,9 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
   const tabs = [
     ...(canTrade ? [{ key: 'trade' as const, label: customer ? 'Bán hàng' : 'Nhập hàng' }] : []),
     ...(canDebt ? [{ key: 'debt' as const, label: 'Công nợ' }] : []),
+    ...(canTrade
+      ? [{ key: 'product' as const, label: customer ? 'Hàng bán theo khách' : 'Hàng nhập theo NCC' }]
+      : []),
   ]
   const cur = view === 'debt' ? debt : customer ? sales : purchases
   return (
@@ -220,6 +226,7 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
           value={q}
           onChange={setQ}
         />
+        <PartnerGroupSelect kind={kind} value={groupId} onChange={setGroupId} />
         {view === 'debt' && (
           <>
             <MoneyInput
@@ -237,7 +244,10 @@ export function PartnerReportPage({ kind }: { kind: Kind }) {
           </>
         )}
       </div>
-      <ErrorBanner error={cur.err} />
+      {view !== 'product' && <ErrorBanner error={cur.err} />}
+      {view === 'product' && (
+        <PartnerProductsTable dim={kind} by="partner" params={params} deps={deps} partnerQ={q} />
+      )}
       {view === 'debt' && (
         <>
           <SumCards

@@ -18,7 +18,9 @@ import {
 } from '@kiot/ui'
 import { api } from '../../lib/api'
 import { BranchPicker, useBranchScope } from '../../lib/BranchPicker'
-import { CategorySelect, SumCards, sumOf } from './report-ui'
+import { useSession } from '../../lib/session'
+import { PartnerProductsTable } from './PartnerProductsTable'
+import { CategorySelect, SumCards, sumOf, useDebounced } from './report-ui'
 
 interface Row {
   productId: string
@@ -74,7 +76,8 @@ const money = (key: keyof Row, title: string): Column<Row> => ({
 })
 
 type Moved = '' | 'in' | 'out' | 'neg' | 'end0'
-type View = 'movement' | 'category' | 'disposal'
+type View = 'movement' | 'category' | 'disposal' | 'customer' | 'staff' | 'supplier'
+const PARTNER_VIEWS: View[] = ['customer', 'staff', 'supplier']
 
 interface CategoryRow {
   name: string
@@ -140,10 +143,14 @@ export function StockMovementReportPage() {
   const [categoryId, setCategoryId] = useState('')
   const [moved, setMoved] = useState<Moved>('')
   const [view, setView] = useState<View>('movement')
+  const s = useSession()
+  const byPartner = PARTNER_VIEWS.includes(view)
+  const dq = useDebounced(q.trim())
   const [d, setD] = useState<Dto | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
   useEffect(() => {
+    if (byPartner) return
     let stale = false
     const t = setTimeout(() => {
       setErr(null)
@@ -164,7 +171,7 @@ export function StockMovementReportPage() {
       stale = true
       clearTimeout(t)
     }
-  }, [range.from, range.to, scope.key, q, categoryId])
+  }, [range.from, range.to, scope.key, q, categoryId, byPartner])
   const rows = useMemo(() => {
     const all = d?.items ?? []
     switch (moved) {
@@ -224,7 +231,14 @@ export function StockMovementReportPage() {
     <div className="k-page">
       <PageHeader
         title={
-          view === 'movement' ? 'Xuất nhập tồn' : view === 'category' ? 'Giá trị kho' : 'Báo cáo xuất hủy'
+          {
+            movement: 'Xuất nhập tồn',
+            category: 'Giá trị kho',
+            disposal: 'Báo cáo xuất hủy',
+            customer: 'Khách theo hàng bán',
+            staff: 'Nhân viên theo hàng bán',
+            supplier: 'Nhà cung cấp theo hàng nhập',
+          }[view]
         }
         actions={scope.multi ? <BranchPicker value={scope.ids} onChange={scope.setIds} /> : undefined}
       />
@@ -238,6 +252,9 @@ export function StockMovementReportPage() {
           <option value="movement">Xuất nhập tồn</option>
           <option value="category">Giá trị kho theo nhóm hàng</option>
           <option value="disposal">Xuất hủy</option>
+          {s.can('report.customer.sales') && <option value="customer">Khách theo hàng bán</option>}
+          {s.can('report.sales.staff') && <option value="staff">Nhân viên theo hàng bán</option>}
+          {s.can('report.supplier.purchase') && <option value="supplier">NCC theo hàng nhập</option>}
         </select>
         <DateRangePicker value={range} onChange={setRange} />
         <TextField aria-label="Tìm hàng" placeholder="Tìm mã, tên hàng, mã vạch" value={q} onChange={setQ} />
@@ -257,7 +274,21 @@ export function StockMovementReportPage() {
           </select>
         )}
       </div>
-      <ErrorBanner error={err} />
+      {!byPartner && <ErrorBanner error={err} />}
+      {(view === 'customer' || view === 'staff' || view === 'supplier') && (
+        <PartnerProductsTable
+          dim={view}
+          by="product"
+          params={{
+            from: range.from,
+            to: range.to,
+            ...(scope.param ? { branchIds: scope.param } : {}),
+            ...(dq ? { q: dq } : {}),
+            ...(categoryId ? { categoryId } : {}),
+          }}
+          deps={[range.from, range.to, scope.key, dq, categoryId, s.branchId]}
+        />
+      )}
       {view === 'movement' && (
         <>
           {d && (

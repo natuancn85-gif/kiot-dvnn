@@ -3876,6 +3876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/partner-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_partnerProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/tax-profile": {
         parameters: {
             query?: never;
@@ -13360,6 +13376,8 @@ export interface operations {
                 branchIds?: string;
                 /** @description mã / tên đối tác (không dấu, nhiều từ) */
                 q?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -13385,6 +13403,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -13410,6 +13430,40 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_partnerProducts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+                dim?: "customer" | "staff" | "supplier";
+                /** @description tìm mã / tên hàng */
+                q?: string;
+                partnerId?: string;
+                categoryId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

@@ -63,6 +63,10 @@ function productFilter(params: unknown[], q?: string, categoryId?: string): stri
   return out.map((x) => ` AND ${x}`).join('')
 }
 
+/** Khách thuộc nhóm khách (KV-067 — lọc nhóm ở báo cáo). */
+const CUSTOMER_IN_GROUP = (param: string) =>
+  `SELECT gm.customer_id::text FROM customer_group_members gm WHERE gm.group_id = ${param}::uuid AND NOT gm.removed`
+
 function checkDay(d: string | undefined, name: string): string {
   if (d === undefined) return businessDate(new Date())
   if (!DAY.test(d) || Number.isNaN(new Date(`${d}T00:00:00Z`).getTime()))
@@ -970,6 +974,7 @@ export class ReportsService {
     to: string,
     by: 'staff' | 'channel' | 'customer',
     mine?: string,
+    groupId?: string,
   ) {
     const inv =
       by === 'staff'
@@ -990,6 +995,11 @@ export class ReportsService {
       params.push(mine)
       invMine = ` AND i.sold_by = $${params.length}`
       retMine = ` AND COALESCE(oi.sold_by, r.received_by, r.created_by) = $${params.length}`
+    }
+    let inGroup = ''
+    if (groupId && by === 'customer') {
+      params.push(groupId)
+      inGroup = ` AND d.k IN (${CUSTOMER_IN_GROUP(`$${params.length}`)})`
     }
     const retVal = `(SELECT sales_return_id, SUM(refund_pre_tax) AS v, SUM(qty) AS q FROM sales_return_lines GROUP BY 1)`
     const invQty = `(SELECT COALESCE(SUM(l.qty), 0) FROM invoice_lines l WHERE l.invoice_id = i.id)`
@@ -1022,7 +1032,7 @@ export class ReportsService {
        SELECT d.k, SUM(d.rev)::text AS rev, SUM(d.ret)::text AS ret, SUM(d.ic)::text AS ic, SUM(d.rc)::text AS rc,
               SUM(d.disc)::text AS disc, SUM(d.q)::text AS q, SUM(d.rq)::text AS rq,
               ${cogs} AS cogs
-       FROM docs d WHERE d.d BETWEEN $2 AND $3 GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC LIMIT 5000`,
+       FROM docs d WHERE d.d BETWEEN $2 AND $3${inGroup} GROUP BY d.k ORDER BY SUM(d.rev) - SUM(d.ret) DESC LIMIT 5000`,
       params,
     )
     const ids = r.rows.map((x) => x.k!).filter((x) => x)
@@ -1218,7 +1228,7 @@ export class ReportsService {
    */
   async partnerDebt(
     sc: ReportScope,
-    q: { partnerType: 'CUSTOMER' | 'SUPPLIER'; from?: string; to?: string; q?: string },
+    q: { partnerType: 'CUSTOMER' | 'SUPPLIER'; from?: string; to?: string; q?: string; groupId?: string },
   ) {
     const { from, to } = this.period(q)
     const table = q.partnerType === 'CUSTOMER' ? 'customers' : 'suppliers'
@@ -1227,6 +1237,13 @@ export class ReportsService {
     if (q.q?.trim()) {
       params.push(q.q.trim())
       where = ` AND ${textMatchSql(['p.code', 'p.name'], `$${params.length}`)}`
+    }
+    if (q.groupId) {
+      params.push(q.groupId)
+      where +=
+        q.partnerType === 'CUSTOMER'
+          ? ` AND p.id::text IN (${CUSTOMER_IN_GROUP(`$${params.length}`)})`
+          : ` AND p.group_id = $${params.length}::uuid`
     }
     const day = `(l.txn_time AT TIME ZONE ${TZ})::date`
     const r = await this.pool.query<Record<string, string | null>>(
@@ -1266,13 +1283,13 @@ export class ReportsService {
   }
 
   /** KV-067: bán hàng theo khách (như KiotViet "Báo cáo khách hàng · Bán hàng"); khách lẻ gộp 1 dòng. */
-  async customerSales(sc: ReportScope, q: { from?: string; to?: string }, mine?: string) {
+  async customerSales(sc: ReportScope, q: { from?: string; to?: string; groupId?: string }, mine?: string) {
     const { from, to } = this.period(q)
     return {
       from,
       to,
       showCost: sc.cost,
-      items: await this.salesByDoc(sc, from, to, 'customer', mine),
+      items: await this.salesByDoc(sc, from, to, 'customer', mine, q.groupId),
     }
   }
 
@@ -1280,8 +1297,18 @@ export class ReportsService {
    * KV-067: nhập hàng theo NCC (như KiotViet "Báo cáo nhà cung cấp · Nhập hàng"). Giá trị nhập = tiền hàng sau giảm giá phiếu
    * nhập; giá trị trả = tiền hàng trả của phiếu trả hàng nhập. Phiếu hủy ghi âm ở ngày hủy. `prices` = false → bỏ số tiền (CR-060).
    */
-  async supplierPurchases(sc: ReportScope, q: { from?: string; to?: string }, prices: boolean) {
+  async supplierPurchases(
+    sc: ReportScope,
+    q: { from?: string; to?: string; groupId?: string },
+    prices: boolean,
+  ) {
     const { from, to } = this.period(q)
+    const params: unknown[] = [sc.branchIds, from, to]
+    let inGroup = ''
+    if (q.groupId) {
+      params.push(q.groupId)
+      inGroup = ` AND s.group_id = $${params.length}::uuid`
+    }
     const pq = `(SELECT COALESCE(SUM(l.qty), 0) FROM purchase_receipt_lines l WHERE l.receipt_id = p.id)`
     const rq = `(SELECT COALESCE(SUM(l.qty), 0) FROM purchase_return_lines l WHERE l.return_id = r.id)`
     const r = await this.pool.query<Record<string, string | null>>(
@@ -1303,11 +1330,11 @@ export class ReportsService {
        SELECT d.k::text AS k, s.code, s.name, SUM(d.v)::text AS v, SUM(d.rv)::text AS rv,
               SUM(d.pc)::text AS pc, SUM(d.rc)::text AS rc, SUM(d.q)::text AS q, SUM(d.rq)::text AS rq
        FROM docs d LEFT JOIN suppliers s ON s.id = d.k
-       WHERE d.d BETWEEN $2 AND $3
+       WHERE d.d BETWEEN $2 AND $3${inGroup}
        GROUP BY d.k, s.code, s.name
        HAVING SUM(d.v) <> 0 OR SUM(d.rv) <> 0 OR SUM(d.pc) <> 0 OR SUM(d.rc) <> 0
        ORDER BY SUM(d.v) - SUM(d.rv) DESC, s.code LIMIT 5000`,
-      [sc.branchIds, from, to],
+      params,
     )
     return {
       from,
@@ -1324,6 +1351,129 @@ export class ReportsService {
           qty: s(n(x.q)),
           returnQty: s(n(x.rq)),
           ...(prices ? { purchaseValue: s(v), returnValue: s(rv), netValue: s(v.minus(rv)) } : {}),
+        }
+      }),
+    }
+  }
+
+  /**
+   * KV-066 / KV-067: hàng theo đối tác (như KiotViet "Hàng bán theo khách", "Khách / nhân viên theo hàng bán", "Hàng nhập theo
+   * NCC", "NCC theo hàng nhập") — mỗi dòng = 1 đối tác × 1 mặt hàng (đơn vị giao dịch): SL, giá trị, SL trả, giá trị trả.
+   * Đọc dòng chứng từ; chứng từ hủy ghi âm ở ngày hủy (QĐ-11) → cộng lại khớp báo cáo theo đối tác. `mine`: chỉ hóa đơn mình
+   * bán (CR-059); `prices` = false (NCC, thiếu quyền xem giá nhập) → bỏ số tiền (CR-060).
+   */
+  async partnerProducts(
+    sc: ReportScope,
+    q: {
+      dim: 'customer' | 'staff' | 'supplier'
+      from?: string
+      to?: string
+      q?: string
+      partnerId?: string
+      groupId?: string
+      categoryId?: string
+    },
+    o: { mine?: string; prices: boolean },
+  ) {
+    const { from, to } = this.period(q)
+    const params: unknown[] = [sc.branchIds, from, to]
+    const filter = productFilter(params, q.q, q.categoryId)
+    let where = ''
+    const push = (v: unknown) => {
+      params.push(v)
+      return `$${params.length}`
+    }
+    let lines: string
+    let partner: string
+    if (q.dim === 'supplier') {
+      const v = `(l.line_amount - l.line_discount - l.allocated_discount)`
+      lines = `
+         SELECT d.supplier_id::text AS k, l.product_id, l.qty AS q, ${v} AS v, 0::numeric AS rq, 0::numeric AS rv,
+                (d.txn_time AT TIME ZONE ${TZ})::date AS day
+         FROM purchase_receipts d JOIN purchase_receipt_lines l ON l.receipt_id = d.id
+         WHERE d.branch_id = ANY($1) AND d.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT d.supplier_id::text, l.product_id, -l.qty, -${v}, 0, 0, (d.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM purchase_receipts d JOIN purchase_receipt_lines l ON l.receipt_id = d.id
+         WHERE d.branch_id = ANY($1) AND d.status = 'CANCELLED'
+         UNION ALL
+         SELECT d.supplier_id::text, l.product_id, 0, 0, l.qty, l.return_value, (d.txn_time AT TIME ZONE ${TZ})::date
+         FROM purchase_returns d JOIN purchase_return_lines l ON l.return_id = d.id
+         WHERE d.branch_id = ANY($1) AND d.status IN ('COMPLETED','CANCELLED')
+         UNION ALL
+         SELECT d.supplier_id::text, l.product_id, 0, 0, -l.qty, -l.return_value, (d.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM purchase_returns d JOIN purchase_return_lines l ON l.return_id = d.id
+         WHERE d.branch_id = ANY($1) AND d.status = 'CANCELLED'`
+      partner = `LEFT JOIN (SELECT id::text AS id, code, name FROM suppliers) w ON w.id = x.k`
+      if (q.groupId)
+        where += ` AND x.k IN (SELECT id::text FROM suppliers WHERE group_id = ${push(q.groupId)}::uuid)`
+    } else {
+      const staff = q.dim === 'staff'
+      const ik = staff ? 'i.sold_by::text' : `COALESCE(i.customer_id::text, '')`
+      const rk = staff
+        ? 'COALESCE(oi.sold_by, r.received_by, r.created_by)::text'
+        : `COALESCE(COALESCE(r.customer_id, oi.customer_id)::text, '')`
+      let im = ''
+      let rm = ''
+      if (o.mine) {
+        const m = push(o.mine)
+        im = ` AND i.sold_by = ${m}`
+        rm = ` AND COALESCE(oi.sold_by, r.received_by, r.created_by) = ${m}`
+      }
+      lines = `
+         SELECT ${ik} AS k, l.product_id, l.qty AS q, l.pre_tax_amount AS v, 0::numeric AS rq, 0::numeric AS rv,
+                (i.txn_time AT TIME ZONE ${TZ})::date AS day
+         FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id
+         WHERE i.branch_id = ANY($1) AND i.status IN ('COMPLETED','CANCELLED')${im}
+         UNION ALL
+         SELECT ${ik}, l.product_id, -l.qty, -l.pre_tax_amount, 0, 0, (i.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id
+         WHERE i.branch_id = ANY($1) AND i.status = 'CANCELLED'${im}
+         UNION ALL
+         SELECT ${rk}, l.product_id, 0, 0, l.qty, l.refund_pre_tax, (r.txn_time AT TIME ZONE ${TZ})::date
+         FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
+         JOIN sales_return_lines l ON l.sales_return_id = r.id
+         WHERE r.branch_id = ANY($1) AND r.status IN ('COMPLETED','CANCELLED')${rm}
+         UNION ALL
+         SELECT ${rk}, l.product_id, 0, 0, -l.qty, -l.refund_pre_tax, (r.cancelled_at AT TIME ZONE ${TZ})::date
+         FROM sales_returns r LEFT JOIN invoices oi ON oi.id = r.invoice_id
+         JOIN sales_return_lines l ON l.sales_return_id = r.id
+         WHERE r.branch_id = ANY($1) AND r.status = 'CANCELLED'${rm}`
+      partner = staff
+        ? `LEFT JOIN (SELECT id::text AS id, ''::text AS code, display_name AS name FROM users) w ON w.id = x.k`
+        : `LEFT JOIN (SELECT id::text AS id, code, name FROM customers) w ON w.id = x.k`
+      if (q.groupId && !staff) where += ` AND x.k IN (${CUSTOMER_IN_GROUP(push(q.groupId))})`
+    }
+    if (q.partnerId) where += ` AND x.k = ${push(q.partnerId)}`
+    const r = await this.pool.query<Record<string, string | null>>(
+      `WITH x AS (${lines})
+       SELECT x.k, w.code AS pcode, w.name AS pname, p.id::text AS product_id, p.code, p.name,
+              SUM(x.q)::text AS q, SUM(x.v)::text AS v, SUM(x.rq)::text AS rq, SUM(x.rv)::text AS rv
+       FROM x JOIN products p ON p.id = x.product_id ${partner}
+       WHERE x.day BETWEEN $2 AND $3${where}${filter}
+       GROUP BY x.k, w.code, w.name, p.id, p.code, p.name
+       HAVING SUM(x.q) <> 0 OR SUM(x.rq) <> 0 OR SUM(x.v) <> 0 OR SUM(x.rv) <> 0
+       ORDER BY w.name NULLS FIRST, x.k, SUM(x.v) - SUM(x.rv) DESC, p.code LIMIT 5000`,
+      params,
+    )
+    const none = q.dim === 'supplier' ? 'Không ghi nhà cung cấp' : q.dim === 'customer' ? 'Khách lẻ' : ''
+    return {
+      from,
+      to,
+      dim: q.dim,
+      ...(o.prices ? {} : { priceHidden: true }),
+      items: r.rows.map((x) => {
+        const v = n(x.v)
+        const rv = n(x.rv)
+        return {
+          partnerKey: x.k ?? '',
+          partner: x.pname ? (x.pcode ? `${x.pcode} — ${x.pname}` : x.pname) : none,
+          productId: x.product_id!,
+          code: x.code!,
+          name: x.name!,
+          qty: s(n(x.q)),
+          returnQty: s(n(x.rq)),
+          ...(o.prices ? { value: s(v), returnValue: s(rv), netValue: s(v.minus(rv)) } : {}),
         }
       }),
     }

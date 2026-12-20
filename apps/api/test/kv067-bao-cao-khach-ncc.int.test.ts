@@ -148,6 +148,52 @@ describe('KV-067 — báo cáo khách hàng / nhà cung cấp', () => {
       returnValue: '24000',
       netValue: '96000',
     })
+
+    // Hàng theo đối tác: cộng lại khớp báo cáo theo khách / theo NCC; hóa đơn hủy không còn.
+    const pp = (await T.api('GET', `${R}/partner-products?dim=customer`, H())).body
+    for (const [a, b] of [
+      ['value', 'revenue'],
+      ['returnValue', 'returnValue'],
+      ['qty', 'qty'],
+    ]) {
+      expect(sum(pp.items, a!), a).toBe(sum(cs.items, b!))
+    }
+    expect(pp.items.find((x: any) => x.partnerKey === cust)).toMatchObject({
+      code: A.code,
+      qty: '3',
+      value: '60000',
+      netValue: '60000',
+    })
+    expect(pp.items.find((x: any) => x.partnerKey === '')).toMatchObject({ partner: 'Khách lẻ', qty: '1' })
+    const one = (await T.api('GET', `${R}/partner-products?dim=customer&partnerId=${cust}`, H())).body
+    expect(one.items).toHaveLength(1)
+    const st = (await T.api('GET', `${R}/partner-products?dim=staff`, H())).body
+    expect(sum(st.items, 'value')).toBe(sum(cs.items, 'revenue'))
+    const ps = (await T.api('GET', `${R}/partner-products?dim=supplier`, H())).body
+    expect(ps.items.find((x: any) => x.partnerKey === sup)).toMatchObject({
+      qty: '10',
+      returnQty: '2',
+      value: '120000',
+      returnValue: '24000',
+      netValue: '96000',
+    })
+    // Lọc nhóm không có ai → rỗng (nhóm khách / nhóm NCC).
+    const g = '00000000-0000-4000-8000-000000000001'
+    for (const u of [
+      `customer-sales?groupId=${g}`,
+      `supplier-purchases?groupId=${g}`,
+      `partner-debt?partnerType=CUSTOMER&groupId=${g}`,
+      `partner-debt?partnerType=SUPPLIER&groupId=${g}`,
+      `partner-products?dim=customer&groupId=${g}`,
+      `partner-products?dim=supplier&groupId=${g}`,
+    ]) {
+      const r = await T.api('GET', `${R}/${u}`, H())
+      expect(r.status, u).toBe(200)
+      expect(
+        r.body.items.filter((x: any) => (x.key ?? x.partnerKey ?? x.partnerId) !== ''),
+        u,
+      ).toEqual([])
+    }
   })
 
   it('KV-066: xuất nhập tồn có nhóm hàng và giá trị theo loại chứng từ (giá trị xuất hủy)', async () => {
@@ -187,7 +233,7 @@ describe('KV-067 — báo cáo khách hàng / nhà cung cấp', () => {
 
   it('thu ngân không có quyền báo cáo → 403; khoảng ngày sai → 400', async () => {
     const cashier = await T.token('thungan')
-    for (const p of ['partner-debt', 'customer-sales', 'supplier-purchases']) {
+    for (const p of ['partner-debt', 'customer-sales', 'supplier-purchases', 'partner-products']) {
       const r = await T.api('GET', `${R}/${p}`, { token: cashier, branch: T.ids.b1 })
       expect(r.status, p).toBe(403)
     }

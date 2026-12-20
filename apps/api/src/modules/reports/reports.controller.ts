@@ -129,6 +129,7 @@ class PartnerDebtQuery {
   @IsString()
   @MaxLength(100)
   q?: string
+  @ApiPropertyOptional({ description: 'nhóm khách / nhóm NCC' }) @IsOptional() @IsUuidStr() groupId?: string
 }
 class PeriodQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DAY) from?: string
@@ -137,6 +138,19 @@ class PeriodQuery {
   @IsOptional()
   @IsString()
   branchIds?: string
+  @ApiPropertyOptional({ description: 'nhóm khách / nhóm NCC' }) @IsOptional() @IsUuidStr() groupId?: string
+}
+
+const DIMS = ['customer', 'staff', 'supplier'] as const
+class PartnerProductsQuery extends PeriodQuery {
+  @ApiPropertyOptional({ enum: DIMS }) @IsOptional() @IsIn(DIMS) dim?: (typeof DIMS)[number]
+  @ApiPropertyOptional({ description: 'tìm mã / tên hàng' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() partnerId?: string
+  @ApiPropertyOptional() @IsOptional() @IsUuidStr() categoryId?: string
 }
 
 @ApiTags('reports')
@@ -267,6 +281,7 @@ export class ReportsController {
       ...(q.from ? { from: q.from } : {}),
       ...(q.to ? { to: q.to } : {}),
       ...(q.q?.trim() ? { q: q.q.trim() } : {}),
+      ...(q.groupId ? { groupId: q.groupId } : {}),
     })
   }
 
@@ -278,7 +293,11 @@ export class ReportsController {
     const mine = (await this.reports.seesOtherStaff(a, sc)) ? undefined : a.userId
     return this.reports.customerSales(
       sc,
-      { ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) },
+      {
+        ...(q.from ? { from: q.from } : {}),
+        ...(q.to ? { to: q.to } : {}),
+        ...(q.groupId ? { groupId: q.groupId } : {}),
+      },
       mine,
     )
   }
@@ -290,8 +309,46 @@ export class ReportsController {
     const sc = await this.reports.scope(a, 'report.supplier.purchase', q.branchIds)
     return this.reports.supplierPurchases(
       sc,
-      { ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) },
+      {
+        ...(q.from ? { from: q.from } : {}),
+        ...(q.to ? { to: q.to } : {}),
+        ...(q.groupId ? { groupId: q.groupId } : {}),
+      },
       await this.reports.seesPurchasePrices(a, sc),
+    )
+  }
+
+  /**
+   * KV-066 / KV-067: hàng theo khách / nhân viên / NCC. Quyền theo chiều: khách `report.customer.sales`, nhân viên
+   * `report.sales.staff`, NCC `report.supplier.purchase` (số tiền theo quyền xem giá nhập — CR-060).
+   */
+  @Get('partner-products')
+  @BranchScope()
+  async partnerProducts(@CurrentAuth() a: AuthContext, @Query() q: PartnerProductsQuery) {
+    const dim = q.dim ?? 'customer'
+    const sc = await this.reports.scope(
+      a,
+      dim === 'customer'
+        ? 'report.customer.sales'
+        : dim === 'staff'
+          ? 'report.sales.staff'
+          : 'report.supplier.purchase',
+      q.branchIds,
+    )
+    const supplier = dim === 'supplier'
+    const mine = supplier || (await this.reports.seesOtherStaff(a, sc)) ? undefined : a.userId
+    return this.reports.partnerProducts(
+      sc,
+      {
+        dim,
+        ...(q.from ? { from: q.from } : {}),
+        ...(q.to ? { to: q.to } : {}),
+        ...(q.q?.trim() ? { q: q.q.trim() } : {}),
+        ...(q.partnerId ? { partnerId: q.partnerId } : {}),
+        ...(q.groupId ? { groupId: q.groupId } : {}),
+        ...(q.categoryId ? { categoryId: q.categoryId } : {}),
+      },
+      { ...(mine ? { mine } : {}), prices: supplier ? await this.reports.seesPurchasePrices(a, sc) : true },
     )
   }
 }
