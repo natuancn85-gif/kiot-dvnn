@@ -2968,6 +2968,15 @@
             }
           },
           {
+            "name": "branchBusiness",
+            "required": false,
+            "in": "query",
+            "description": "KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",

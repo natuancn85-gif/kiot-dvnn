@@ -7447,6 +7447,8 @@ export interface operations {
                 /** @description Tạo đến ngày (YYYY-MM-DD) */
                 createdTo?: string;
                 allowsSale?: string;
+                /** @description KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này */
+                branchBusiness?: string;
                 /** @description Sắp xếp (vòng 5); tiền tố - = giảm dần */
                 sort?: "code" | "-code" | "name" | "-name" | "price" | "-price" | "created" | "-created";
                 /** @description true: trả tổng số hàng theo bộ lọc ở trang đầu */

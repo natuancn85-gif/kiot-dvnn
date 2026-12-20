@@ -242,6 +242,13 @@ class ProductQuery {
   createdTo?: string
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) allowsSale?: string
   @ApiPropertyOptional({
+    description:
+      'KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm (như KiotViet); false = chỉ hàng ngừng kinh doanh ở chi nhánh này',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  branchBusiness?: string
+  @ApiPropertyOptional({
     enum: ['code', '-code', 'name', '-name', 'price', '-price', 'created', '-created'],
     description: 'Sắp xếp (vòng 5); tiền tố - = giảm dần',
   })
@@ -301,6 +308,7 @@ export class ProductsController {
       ...q,
       includeUnits: q.includeUnits === 'true',
       allowsSale: q.allowsSale === undefined ? undefined : q.allowsSale === 'true',
+      branchBusiness: q.branchBusiness === undefined ? undefined : q.branchBusiness === 'true',
       withTotal: q.withTotal === 'true',
     })
   }

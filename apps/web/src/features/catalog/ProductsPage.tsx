@@ -793,6 +793,8 @@ export function ProductsPage() {
   const [stock, setStock] = useState('')
   // Vòng 5 (KV-019, KV-020): thêm lọc thương hiệu / loại / NCC / thời gian tạo / bán trực tiếp; mặc định mới tạo lên đầu.
   const [f, setF] = useState({
+    // KV-057: như KiotViet, mặc định chỉ hiện hàng đang kinh doanh ở chi nhánh đang xem.
+    branchBusiness: 'true',
     allowsSale: '',
     createdFrom: '',
     createdTo: '',
@@ -966,6 +968,16 @@ export function ProductsPage() {
                     onChange={(v) => setM('shelfId', v)}
                   />
                 )}
+                <select
+                  className="k-select"
+                  aria-label="Kinh doanh tại chi nhánh"
+                  value={f.branchBusiness}
+                  onChange={(e) => setFilter('branchBusiness', e.target.value)}
+                >
+                  <option value="true">Kinh doanh tại chi nhánh này</option>
+                  <option value="false">Ngừng kinh doanh tại chi nhánh này</option>
+                  <option value="">Mọi chi nhánh</option>
+                </select>
                 <select
                   className="k-select"
                   aria-label="Bán trực tiếp"

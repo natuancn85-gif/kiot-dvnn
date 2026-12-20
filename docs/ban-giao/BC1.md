@@ -10,7 +10,8 @@
    ghi giảm → nợ cuối kỳ trong khoảng ngày chọn).
 2. Báo cáo → **Nhà cung cấp**: tab **Nhập hàng** (giá trị nhập, trả hàng nhập từng NCC) và **Công nợ**.
 3. Báo cáo → **Hàng hóa**: ô "Mối quan tâm" chọn **Giá trị kho theo nhóm hàng** hoặc **Xuất hủy**.
-4. Báo cáo → Bán hàng → Theo ngày / Theo chi nhánh: có cột **Giảm giá**.
+4. Hàng hóa: mặc định chỉ hiện hàng **đang kinh doanh ở chi nhánh đang xem** (KV-057); ô lọc đổi được sang "Mọi chi nhánh".
+5. Báo cáo → Bán hàng → Theo ngày / Theo chi nhánh: có cột **Giảm giá**.
 
 ## Quy tắc
 
@@ -21,7 +22,7 @@
 ## Còn lại của sổ đối chiếu (chưa làm)
 
 KV-044 (form khách: tỉnh / phường chọn từ danh sách), KV-054 (lựa chọn khi nhập Excel hàng), KV-056 (mẫu khổ giấy in tem),
-KV-057 (danh sách hàng chỉ hiện hàng kinh doanh ở chi nhánh đang xem), KV-064 (báo cáo cuối ngày chọn phần), KV-065 phần in A4,
+KV-064 (báo cáo cuối ngày chọn phần), KV-065 phần in A4,
 KV-072 (nhiều mẫu in mỗi loại).
 
 ## Kiểm tra
