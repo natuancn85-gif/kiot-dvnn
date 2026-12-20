@@ -222,7 +222,13 @@ export class ProductImportExportService {
     return parent!
   }
 
-  async import(a: AuthContext, buf: Buffer, mode: DuplicateMode): Promise<ImportResult> {
+  /** `opts.updateDescription` = false (KV-054 "Cập nhật mô tả?" chọn Không): hàng đã có giữ mô tả cũ. */
+  async import(
+    a: AuthContext,
+    buf: Buffer,
+    mode: DuplicateMode,
+    opts: { updateDescription?: boolean } = {},
+  ): Promise<ImportResult> {
     const { rows, errors } = await this.parse(buf)
     if (!rows.length && !errors.length)
       throw new DomainError('VALIDATION_FAILED', 'File không có dòng hàng nào')
@@ -332,7 +338,14 @@ export class ProductImportExportService {
             tx,
             a,
             hit.id,
-            { ...input, code: cur.code, attributes: undefined, barcodes: undefined, units: undefined },
+            {
+              ...input,
+              ...(opts.updateDescription === false ? { description: cur.description } : {}),
+              code: cur.code,
+              attributes: undefined,
+              barcodes: undefined,
+              units: undefined,
+            },
             { bulk: true },
           )
           if (!r.active) await this.products.setActive(tx, a, hit.id, false, undefined, { bulk: true })

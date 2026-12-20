@@ -542,6 +542,7 @@ function ProductDetail({
 function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [mode, setMode] = useState<'STOP' | 'REPLACE_NAME'>('STOP')
+  const [updateDesc, setUpdateDesc] = useState(true)
   const [err, setErr] = useState<unknown>(null)
   const [res, setRes] = useState<ImportResultDto | null>(null)
   const [busy, setBusy] = useState(false)
@@ -574,6 +575,7 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
                 setRes(
                   await api.upload<ImportResultDto>('/api/v1/catalog/products/import', file!, file!.name, {
                     duplicate: mode,
+                    updateDescription: String(updateDesc),
                   }),
                 )
                 onDone()
@@ -610,6 +612,16 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
         <label>
           <input type="radio" checked={mode === 'REPLACE_NAME'} onChange={() => setMode('REPLACE_NAME')} />{' '}
           Thay tên cũ bằng tên mới
+        </label>
+      </div>
+      <div className="k-field">
+        <label>Cập nhật mô tả của hàng đã có?</label>
+        <label>
+          <input type="radio" checked={updateDesc} onChange={() => setUpdateDesc(true)} /> Có
+        </label>
+        <label>
+          <input type="radio" checked={!updateDesc} onChange={() => setUpdateDesc(false)} /> Không (giữ mô tả
+          cũ)
         </label>
       </div>
       <ErrorBanner error={err}>

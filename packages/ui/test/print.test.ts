@@ -175,3 +175,62 @@ describe('phiếu bàn giao ca + tem', () => {
     expect(out).toContain('5.000')
   })
 })
+
+describe('mẫu phiếu đặt hàng (KV-072)', () => {
+  it('A4 và K80: khách, hàng, tiền cọc, còn phải trả', async () => {
+    const { orderPrintData } = await import('../src/print')
+    const data = orderPrintData(
+      { branchName: 'Chi nhánh 1' },
+      {
+        code: 'DH000001',
+        txnTime: '2026-12-20T03:00:00Z',
+        note: 'Giao buổi sáng',
+        expectedAt: '2026-12-22T03:00:00Z',
+        customerName: 'Khách A',
+        customerCode: 'KH000001',
+        createdByName: 'Thu ngân 1',
+        phone: '0900000001',
+        receiverName: null,
+        receiverPhone: null,
+        deliveryAddress: '1 Đường <B>',
+        totalGoods: '100000',
+        lineDiscountTotal: '5000',
+        discount: '5000',
+        total: '90000',
+        deposit: '30000',
+        depositUsed: '0',
+        lines: [
+          {
+            code: 'SP1',
+            name: 'Hàng 1',
+            unitName: 'Cái',
+            qty: '2',
+            unitPrice: '50000',
+            lineAmount: '100000',
+            lineDiscount: '5000',
+            note: null,
+          },
+        ],
+      },
+    )
+    expect(data.vars).toMatchObject({
+      Khach_Hang: 'Khách A',
+      Nguoi_Nhan: 'Khách A',
+      Dien_Thoai_Nhan: '0900000001',
+      Giam_Gia: '10.000',
+      Khach_Can_Tra: '90.000',
+      Tien_Coc: '30.000',
+      Con_Phai_Tra: '60.000',
+    })
+    for (const paper of ['A4', 'K80']) {
+      const html = renderTemplate(builtinTemplate('DH', paper).html, data)
+      expect(html).toContain('PHIẾU ĐẶT HÀNG')
+      expect(html).toContain('DH000001')
+      expect(html).toContain('Hàng 1')
+      expect(html).toContain('95.000')
+      expect(html).toContain('60.000')
+      expect(html).not.toContain('<B>')
+      expect(html).not.toMatch(/\{[A-Z][A-Za-z_]+\}/)
+    }
+  })
+})

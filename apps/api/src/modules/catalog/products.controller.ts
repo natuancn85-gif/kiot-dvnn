@@ -279,6 +279,13 @@ class ImportQuery {
   @IsOptional()
   @IsIn(['STOP', 'REPLACE_NAME'])
   duplicate?: 'STOP' | 'REPLACE_NAME'
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: 'false = hàng đã có giữ mô tả cũ (mặc định true)',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  updateDescription?: 'true' | 'false'
 }
 class ExportQuery {
   @ApiPropertyOptional({ description: 'id cách nhau bởi dấu phẩy; trống = tất cả' })
@@ -346,7 +353,9 @@ export class ProductsController {
     @Query() q: ImportQuery,
   ) {
     if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn file')
-    return this.io.import(a, file.buffer, q.duplicate ?? 'STOP')
+    return this.io.import(a, file.buffer, q.duplicate ?? 'STOP', {
+      updateDescription: q.updateDescription !== 'false',
+    })
   }
 
   @Get('products/:id')

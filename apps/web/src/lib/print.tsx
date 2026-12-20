@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { BranchDto } from '@kiot/api-client'
 import type { PrintData, PrintDocType } from '@kiot/contracts'
-import { Button, type ShopInfo, errorText, printDocument, useToast } from '@kiot/ui'
+import { Button, Modal, type ShopInfo, errorText, printDocument, useToast } from '@kiot/ui'
 import { api } from './api'
 import { useSession } from './session'
 
@@ -42,7 +42,17 @@ export function usePrint() {
   }
 }
 
-/** Nút "In" dùng mẫu in của chi nhánh. */
+interface TemplateChoice {
+  id: string
+  name: string
+  paperSize: string
+  isDefault: boolean
+}
+
+/**
+ * Nút "In" dùng mẫu in của chi nhánh. KV-072: loại chứng từ có từ 2 mẫu đã lưu trở lên → hỏi chọn mẫu ngay lúc in
+ * (mẫu mặc định đứng đầu); chỉ 1 mẫu hoặc không xem được danh sách mẫu → in luôn bằng mẫu mặc định như trước.
+ */
 export function PrintButton({
   docType,
   data,
@@ -52,6 +62,42 @@ export function PrintButton({
   data: (shop: ShopInfo) => PrintData
   label?: string
 }) {
-  const { print } = usePrint()
-  return <Button onClick={() => void print(docType, data)}>{label}</Button>
+  const { shop } = usePrint()
+  const toast = useToast()
+  const [choices, setChoices] = useState<TemplateChoice[] | null>(null)
+  const run = (templateId?: string) =>
+    printDocument(api, docType, data(shop), templateId ? { templateId } : {}).catch((e) =>
+      toast.error(`In lỗi: ${errorText(e)}`),
+    )
+  const click = async () => {
+    const list = await api
+      .get<{ items: TemplateChoice[] }>('/api/v1/platform/print-templates', { docType })
+      .then((r) => r.items)
+      .catch(() => [] as TemplateChoice[])
+    if (list.length < 2) return void run()
+    setChoices([...list].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)))
+  }
+  return (
+    <>
+      <Button onClick={() => void click()}>{label}</Button>
+      {choices && (
+        <Modal open title="Chọn mẫu in" onClose={() => setChoices(null)}>
+          <div style={{ display: 'grid', gap: '0.5rem' }}>
+            {choices.map((t) => (
+              <Button
+                key={t.id}
+                variant={t.isDefault ? 'primary' : 'ghost'}
+                onClick={() => {
+                  setChoices(null)
+                  void run(t.id)
+                }}
+              >
+                {t.name} ({t.paperSize}){t.isDefault ? ' — mặc định' : ''}
+              </Button>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
 }

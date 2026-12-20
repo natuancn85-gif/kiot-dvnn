@@ -7560,6 +7560,8 @@ export interface operations {
         parameters: {
             query?: {
                 duplicate?: "STOP" | "REPLACE_NAME";
+                /** @description false = hàng đã có giữ mô tả cũ (mặc định true) */
+                updateDescription?: "true" | "false";
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

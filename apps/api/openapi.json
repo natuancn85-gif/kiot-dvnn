@@ -3167,6 +3167,19 @@
             }
           },
           {
+            "name": "updateDescription",
+            "required": false,
+            "in": "query",
+            "description": "false = hàng đã có giữ mô tả cũ (mặc định true)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
             "name": "X-Branch-Id",
             "in": "header",
             "description": "Chi nhánh đang làm việc",
