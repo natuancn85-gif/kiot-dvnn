@@ -67,6 +67,7 @@ type Form = Record<
   | 'taxCode'
   | 'idNumber'
   | 'passport'
+  | 'facebook'
   | 'address'
   | 'area'
   | 'ward'
@@ -88,6 +89,7 @@ const EMPTY: Form = {
   taxCode: '',
   idNumber: '',
   passport: '',
+  facebook: '',
   address: '',
   area: '',
   ward: '',
@@ -138,6 +140,7 @@ export function CustomerForm({
             taxCode: c.taxCode ?? '',
             idNumber: c.idNumber ?? '',
             passport: c.passport ?? '',
+            facebook: c.facebook ?? '',
             address: c.address ?? '',
             area: c.area ?? '',
             ward: c.ward ?? '',
@@ -169,6 +172,7 @@ export function CustomerForm({
       taxCode: nul(f.taxCode),
       idNumber: nul(f.idNumber),
       passport: nul(f.passport),
+      facebook: nul(f.facebook),
       address: nul(f.address),
       area: nul(f.area),
       ward: nul(f.ward),
@@ -255,6 +259,7 @@ export function CustomerForm({
           <TextField label="Mã số thuế" value={f.taxCode} onChange={set('taxCode')} />
           <TextField label="CCCD" value={f.idNumber} onChange={set('idNumber')} />
           <TextField label="Hộ chiếu" value={f.passport} onChange={set('passport')} />
+          <TextField label="Facebook" value={f.facebook} onChange={set('facebook')} />
           <TextField label="Ghi chú" value={f.note} onChange={set('note')} />
         </div>
       )}

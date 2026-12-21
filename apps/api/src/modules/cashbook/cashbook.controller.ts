@@ -33,6 +33,7 @@ import {
   UuidPipe,
   assertOwnBackDoc,
   seesOtherBackStaff,
+  Trim,
 } from '../platform'
 import { BranchTransfersService } from './branch-transfers.service'
 import { CashDocsService } from './cash-docs.service'
@@ -136,7 +137,7 @@ class AdjustDto {
 }
 class FundDtoIn {
   @ApiProperty({ enum: ['BANK', 'WALLET'] }) @IsIn(['BANK', 'WALLET']) type!: 'BANK' | 'WALLET'
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) bankName?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -171,7 +172,7 @@ class FundDtoIn {
     string | null
 }
 class FundUpdateDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(200) bankName?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -241,12 +242,12 @@ class BranchTransferQuery {
   branchIds?: string
 }
 class TypeDtoIn {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({ enum: ['IN', 'OUT'] }) @IsIn(['IN', 'OUT']) direction!: 'IN' | 'OUT'
   @ApiPropertyOptional() @IsOptional() @IsBoolean() defaultBusinessResult?: boolean
 }
 class TypeUpdateDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
   @ApiPropertyOptional() @IsOptional() @IsBoolean() defaultBusinessResult?: boolean
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
     'ACTIVE' | 'INACTIVE'

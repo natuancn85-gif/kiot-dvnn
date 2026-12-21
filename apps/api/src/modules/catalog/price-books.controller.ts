@@ -35,6 +35,7 @@ import {
   IsUuidStr,
   RequirePermission,
   validationExceptionFactory,
+  Trim,
 } from '../platform'
 import { PriceBookUpdater } from './price-updater'
 import { PriceBooksService } from './price-books.service'
@@ -48,7 +49,7 @@ class ScopeDto {
   @ApiProperty() @IsUuidStr() id!: string
 }
 class PriceBookDtoIn {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsISO8601() startAt?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsISO8601() endAt?: string | null
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:

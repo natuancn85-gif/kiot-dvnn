@@ -205,6 +205,18 @@ KiotViet — không sao chép logo, tên, hình ảnh, mã nguồn KiotViet. Tr�
   pool trong lúc gọi việc khác cũng cần pool mà không giới hạn số lượt (`LOGIN_SLOTS`).
 - CR-060: route mới của nhập hàng / trả hàng nhập trả ra tiền phải qua `hidePurchasePrices` (kể cả kết quả của lệnh sửa); giá giao
   dịch phiếu nhập ở thẻ kho theo `purchasing.price.view`. Hóa đơn offline vượt phân quyền tài khoản quỹ → lý do `FUND_NOT_ALLOWED`.
+- Báo cáo đối tác (CR-064): công nợ theo kỳ đọc `partner_ledger` trong `reports` (`partnerDebt`); bán hàng theo khách dùng chung
+  `salesByDoc(…, 'customer', mine)`; báo cáo có giá nhập kiểm `seesPurchasePrices` (mọi chi nhánh trong phạm vi) → thiếu thì bỏ số tiền.
+
+- Đặt hàng nhập (CR-065): phiếu `DHN` không ghi sổ; số đã nhập tính lúc đọc từ phiếu nhập đã hoàn thành mang `purchase_order_id`
+  (không lưu cột "đã nhập", không cập nhật ngược khi hủy). Gắn phiếu nhập vào phiếu đặt qua `PurchaseOrdersService.assertReceivable`
+  (trước khi ghi) + `linkReceipt` (sau khi ghi) — không sửa bộ ghi sổ phiếu nhập cho việc này.
+- CR-066: phiếu đặt nhập có giảm giá dòng / phiếu, chi phí (jsonb chụp lại), cần trả = tiền hàng − giảm giá + chi phí. Trả trước NCC =
+  phiếu chi qua `CashDocsService.postCash` (`related_doc_type` 'PURCHASE_ORDER', khóa suy từ Idempotency-Key), đã trả đọc `paidByRelated`
+  — phiếu đặt vẫn không tự ghi sổ. Mẫu in `DHN`. Ô tên trong DTO: `@Trim()` trước `@IsNotEmpty()` (tên toàn dấu cách = trống).
+  Tên lớp DTO không trùng giữa các module (openapi ghi đè kiểu — `OrderBody` từng bị).
+- Chạy thử nhiều lượt (21/12): `apps/api/test/chay-200.int.test.ts` — tính năng mới thêm 1 `chay(…)`; chạy đủ `CHAY_LAN=200`
+  (hạt giống `CHAY_HAT`, kết quả `CHAY_KET_QUA`). Mặc định 3 lượt trong CI.
 
 ## 4. Quy trình một phiên (tóm tắt hướng dẫn chung mục 5)
 

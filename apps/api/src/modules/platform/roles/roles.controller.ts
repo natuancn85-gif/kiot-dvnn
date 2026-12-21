@@ -4,12 +4,12 @@ import { ArrayMaxSize, IsArray, IsNotEmpty, IsOptional, IsString, MaxLength } fr
 import { DB_POOL, type DbPool, withTx } from '../../../db.provider'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth, RequirePermission } from '../auth/decorators'
-import { UuidPipe } from '../common/validation'
+import { UuidPipe, Trim } from '../common/validation'
 import { permissionTree } from '../permissions/permission-tree'
 import { RolesService } from './roles.service'
 
 class CreateRoleDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayMaxSize(500)
@@ -17,7 +17,7 @@ class CreateRoleDto {
   permissions!: string[]
 }
 class UpdateRoleDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()

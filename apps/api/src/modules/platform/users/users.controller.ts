@@ -33,7 +33,7 @@ import {
 import { DB_POOL, type DbPool, withTx } from '../../../db.provider'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth, RequirePermission } from '../auth/decorators'
-import { IsUuidStr, UuidPipe, validationExceptionFactory } from '../common/validation'
+import { IsUuidStr, UuidPipe, validationExceptionFactory, Trim } from '../common/validation'
 import { UsersService } from './users.service'
 
 class OverrideDto {
@@ -55,7 +55,7 @@ class CreateUserDto {
   @Matches(/^[A-Za-z0-9._-]{3,50}$/, { message: 'Tên đăng nhập 3–50 ký tự: chữ, số, . _ -' })
   username!: string
   @ApiProperty() @IsString() @MinLength(8) @MaxLength(200) password!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
   @ApiPropertyOptional() @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?: string
   @ApiPropertyOptional() @IsOptional() @IsEmail() email?: string
   @ApiProperty({ type: [BranchRoleDtoIn] })
@@ -66,7 +66,7 @@ class CreateUserDto {
   branchRoles!: BranchRoleDtoIn[]
 }
 class UpdateUserDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) displayName?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) displayName?: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Matches(/^[0-9+ ]{8,15}$/) phone?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsEmail() email?: string | null
@@ -75,7 +75,7 @@ class UpdateUserDto {
 class CopyUserDto {
   @ApiProperty() @Matches(/^[A-Za-z0-9._-]{3,50}$/) username!: string
   @ApiProperty() @IsString() @MinLength(8) @MaxLength(200) password!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) displayName!: string
 }
 export class AccessWindowDto {
   @ApiProperty({ description: '1 = Thứ Hai … 7 = Chủ nhật' }) @IsInt() @Min(1) @Max(7) weekday!: number

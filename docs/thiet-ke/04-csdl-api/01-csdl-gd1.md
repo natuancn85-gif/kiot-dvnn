@@ -296,6 +296,7 @@ migration 0018: `disposal_lines.serials`, `internal_issue_lines.serials` (cùng 
 | `gender` | text | NULL | | IN ('MALE','FEMALE','OTHER') |
 | `type` | text | NN | 'PERSON' | IN ('PERSON','ORGANIZATION') |
 | `organization`, `tax_code`, `id_number`, `passport` | text | NULL | | |
+| `facebook` | text | NULL | | KV-044 (migration 0035) |
 | `einvoice_info` | jsonb | NULL | | tên người mua, đơn vị, địa chỉ, email, SĐT, mã ĐVQHNS, ngân hàng, STK (GĐ2) |
 | `owner_user_id` | uuid | NULL | | người phụ trách |
 | `debt_limit` | money | NULL | | hạn mức số tiền |
@@ -1010,3 +1011,11 @@ Tổng: **≈ 86 bảng** GĐ1 (gồm 9 bảng tạo sẵn cho GĐ2), 21 sequenc
 
 ### CR-044 (04/12/2026) — quyền bộ đếm mã
 - Migration `0023_quyen-bo-dem-ma.sql`: `app_rw` được `UPDATE` trên `seq_code_sp`, `seq_code_cb`, `seq_code_kh`, `seq_code_ncc` (mã tự sinh nhảy bộ đếm bằng `setval`); `infra/scripts/quyen.sql` cấp cùng quyền.
+
+## Bổ sung 20/12/2026 — Đặt hàng nhập (CR-065, migration 0036)
+
+| Bảng | Cột chính | Ghi chú |
+| --- | --- | --- |
+| `purchase_orders` | `id`, `code` (DHN), `branch_id`, `supplier_id`, `status` (DRAFT / CONFIRMED / COMPLETED / CANCELLED), `txn_time`, `expected_date`, `note`, `total`, `created_by`, `updated_by`, `completed_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `client_uuid`, `discount`, `costs` (jsonb), `cost_total` (0037) | Không ghi sổ. Module `purchasing` ghi. `total` = tiền hàng sau giảm giá dòng; cần trả NCC = `total − discount + cost_total`; trả trước = phiếu chi `related_doc_type` 'PURCHASE_ORDER' (CR-066). |
+| `purchase_order_lines` | `id`, `order_id`, `line_no`, `product_id`, `qty`, `unit_price`, `line_amount`, `note`, `discount` (0037) | `line_amount = round(unit_price × qty)`; thành tiền dòng = `line_amount − discount` |
+| `purchase_receipts.purchase_order_id` | khóa ngoại → `purchase_orders(id)` | Số đã nhập của phiếu đặt tính lúc đọc từ phiếu nhập đã hoàn thành. |

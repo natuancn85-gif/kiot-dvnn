@@ -40,6 +40,7 @@ export const MAIN_MENU: MenuGroup[] = [
     label: 'Mua hàng',
     items: [
       { label: 'Nhà cung cấp', to: '/suppliers', perm: 'partners.supplier.view' },
+      { label: 'Đặt hàng nhập', to: '/purchase-orders', perm: 'purchasing.order.view' },
       { label: 'Nhập hàng', to: '/purchase-receipts', perm: 'purchasing.receipt.view' },
       { label: 'Trả hàng nhập', to: '/purchase-returns', perm: 'purchasing.return.view' },
     ],
@@ -73,13 +74,24 @@ export const MAIN_MENU: MenuGroup[] = [
         to: '/reports/end-of-day',
         perm: 'report.end_of_day.sales|report.end_of_day.cash|report.end_of_day.products|report.end_of_day.summary',
       },
+      { label: 'Phân tích kinh doanh', to: '/reports/analysis', perm: 'report.sales.time' },
       {
         label: 'Bán hàng',
         to: '/reports/sales',
         perm: 'report.sales.time|report.sales.branch|report.sales.staff|report.product.sales|report.channel.sales',
       },
       { label: 'Hàng hóa (xuất nhập tồn)', to: '/reports/inventory', perm: 'report.product.stock' },
-      { label: 'Công nợ', to: '/reports/debt', perm: 'report.customer.debt|report.supplier.debt' },
+      {
+        label: 'Khách hàng',
+        to: '/reports/customers',
+        perm: 'report.customer.sales|report.customer.debt',
+      },
+      {
+        label: 'Nhà cung cấp',
+        to: '/reports/suppliers',
+        perm: 'report.supplier.purchase|report.supplier.debt',
+      },
+      { label: 'Tuổi nợ', to: '/reports/debt', perm: 'report.customer.debt|report.supplier.debt' },
       { label: 'Lợi nhuận', to: '/reports/profit', perm: 'report.sales.profit|report.product.profit' },
       { label: 'Kết quả kinh doanh', to: '/reports/business-result', perm: 'report.finance.view' },
       { label: 'Chứng từ đã hủy', to: '/reports/cancelled', perm: 'report.cancelled.view' },

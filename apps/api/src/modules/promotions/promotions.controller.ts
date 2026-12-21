@@ -26,6 +26,7 @@ import {
   IsUuidStr,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { PromotionQuery } from './promotion.query'
 import { PromotionsService } from './promotions.service'
@@ -35,7 +36,7 @@ const KINDS = ['INVOICE_DISCOUNT', 'INVOICE_GIFT', 'PRODUCT_DISCOUNT', 'BUY_GET'
 class PromotionIn {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(30) code?:
     string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiProperty({ enum: KINDS }) @IsIn(KINDS) kind!: (typeof KINDS)[number]
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
     'ACTIVE' | 'INACTIVE'
@@ -60,7 +61,7 @@ class PromotionIn {
 class CampaignIn {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(30) code?:
     string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiProperty({ example: '50000' }) @IsDecimalString() value!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString() minInvoiceTotal?:
     string | null

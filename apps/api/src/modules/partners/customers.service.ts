@@ -55,6 +55,7 @@ export interface CustomerInput {
   taxCode?: string | null
   idNumber?: string | null
   passport?: string | null
+  facebook?: string | null
   address?: string | null
   area?: string | null
   ward?: string | null
@@ -82,6 +83,7 @@ export interface CustomerDto {
   taxCode: string | null
   idNumber: string | null
   passport: string | null
+  facebook: string | null
   address: string | null
   area: string | null
   ward: string | null
@@ -132,6 +134,7 @@ const toDto = (x: Record<string, unknown>, st: CustomerStatsView): CustomerDto =
     taxCode: (x.tax_code as string) ?? null,
     idNumber: (x.id_number as string) ?? null,
     passport: (x.passport as string) ?? null,
+    facebook: (x.facebook as string) ?? null,
     address: (x.address as string) ?? null,
     area: (x.area as string) ?? null,
     ward: (x.ward as string) ?? null,
@@ -469,8 +472,8 @@ export class CustomersService {
     const code = b.code?.trim() || (await this.codes.next(tx, 'KH'))
     await tx.query(
       `INSERT INTO customers(id, code, branch_id, name, phone, sub_phone, email, birth_date, gender, type, organization, tax_code,
-         id_number, passport, address, area, ward, einvoice_info, owner_user_id, debt_limit, debt_days_limit, note, created_by, updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23)`,
+         id_number, passport, address, area, ward, einvoice_info, owner_user_id, debt_limit, debt_days_limit, note, created_by, updated_by, facebook)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$23,$24)`,
       [
         id,
         code,
@@ -495,6 +498,7 @@ export class CustomersService {
         b.debtDaysLimit ?? null,
         b.note ?? null,
         a.userId,
+        b.facebook?.trim() || null,
       ],
     )
     if (b.groupIds?.length) await this.setGroups(tx, id, b.groupIds, branchId)
@@ -522,7 +526,7 @@ export class CustomersService {
       `UPDATE customers SET name = $2, phone = $3, sub_phone = $4, email = $5, birth_date = $6, gender = $7, type = $8,
          organization = $9, tax_code = $10, id_number = $11, passport = $12, address = $13, area = $14, ward = $15,
          einvoice_info = $16, owner_user_id = $17, debt_limit = $18, debt_days_limit = $19, note = $20, updated_by = $21,
-         updated_at = now() WHERE id = $1`,
+         facebook = $22, updated_at = now() WHERE id = $1`,
       [
         id,
         b.name.trim(),
@@ -547,6 +551,7 @@ export class CustomersService {
         v('debtDaysLimit', before.debtDaysLimit),
         v('note', before.note),
         a.userId,
+        (v('facebook', before.facebook) as string | null)?.trim() || null,
       ],
     )
     if (b.groupIds) await this.setGroups(tx, id, b.groupIds, before.branchId)

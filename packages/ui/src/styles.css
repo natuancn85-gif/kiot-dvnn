@@ -9,10 +9,12 @@
   --k-accent-soft: #fdf4e3;
   --k-success: #12804a;
   --k-danger: #c8322f;
-  --k-warning: #b86e00;
+  --k-warning: #9a5c00;
   --k-text: #16181d;
   --k-muted: #6a6d75;
   --k-border: #e6e3dc;
+  /* Viền ô nhập: đủ tương phản 3:1 trên nền trắng (cổng contrast của replica-design). */
+  --k-border-input: #8f9199;
   --k-border-soft: #f0ede7;
   --k-bg: #f7f6f2;
   --k-bg-soft: #faf9f6;
@@ -189,7 +191,7 @@ textarea {
 .k-textarea {
   height: 2.4286rem;
   padding: 0 0.7143rem;
-  border: 1px solid var(--k-border);
+  border: 1px solid var(--k-border-input);
   border-radius: var(--k-radius);
   font: inherit;
   background: var(--k-surface);
@@ -202,7 +204,7 @@ textarea {
 .k-input:hover,
 .k-select:hover,
 .k-textarea:hover {
-  border-color: #cfcbc2;
+  border-color: var(--k-muted);
 }
 .k-input::placeholder,
 .k-textarea::placeholder {

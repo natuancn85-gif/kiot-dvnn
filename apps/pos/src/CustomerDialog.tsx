@@ -58,6 +58,7 @@ export function customerBody(f: Form, base?: CustomerDto | null): Record<string,
       ? {
           idNumber: base.idNumber,
           passport: base.passport,
+          facebook: base.facebook,
           einvoiceInfo: base.einvoiceInfo,
           ownerUserId: base.ownerUserId,
           debtLimit: base.debtLimit,

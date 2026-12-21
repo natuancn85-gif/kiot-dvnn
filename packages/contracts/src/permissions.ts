@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   ...expand('purchasing.receipt', ['view', 'create', 'update', 'complete', 'cancel', 'export', 'copy']),
   ...expand('purchasing.cost_type', ['view', 'create', 'update', 'delete']),
   ...expand('purchasing.return', ['view', 'create', 'update', 'cancel']),
+  ...expand('purchasing.order', ['view', 'create', 'update', 'cancel']),
   // Đơn hàng
   'sales.stock.view',
   'sales.price.edit',
@@ -80,7 +81,9 @@ export const PERMISSIONS = [
   ...expand('report.sales', ['time', 'profit', 'branch', 'staff']),
   ...expand('report.product', ['sales', 'profit', 'stock']),
   'report.customer.debt',
+  'report.customer.sales',
   'report.supplier.debt',
+  'report.supplier.purchase',
   'report.channel.sales',
   'report.finance.view',
   'report.cancelled.view',
@@ -378,6 +381,17 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
             },
           },
           {
+            key: 'purchase_order',
+            label: 'Đặt hàng nhập',
+            deleteLabel: H,
+            cols: {
+              view: [['purchasing.order.view', 'Phiếu đặt hàng nhập']],
+              create: [['purchasing.order.create', 'Phiếu đặt hàng nhập']],
+              update: [['purchasing.order.update', 'Phiếu đặt hàng nhập']],
+              delete: [['purchasing.order.cancel', 'Phiếu đặt hàng nhập']],
+            },
+          },
+          {
             key: 'cost_type',
             label: 'Chi phí nhập hàng',
             cols: {
@@ -671,13 +685,23 @@ export const PERMISSION_LAYOUT: readonly PermissionLayoutSection[] = [
             key: 'r_customer',
             label: 'Báo cáo khách hàng',
             flat: true,
-            cols: { other: [['report.customer.debt', 'Công nợ']] },
+            cols: {
+              other: [
+                ['report.customer.sales', 'Bán hàng'],
+                ['report.customer.debt', 'Công nợ'],
+              ],
+            },
           },
           {
             key: 'r_supplier',
             label: 'Báo cáo nhà cung cấp',
             flat: true,
-            cols: { other: [['report.supplier.debt', 'Công nợ']] },
+            cols: {
+              other: [
+                ['report.supplier.purchase', 'Nhập hàng'],
+                ['report.supplier.debt', 'Công nợ'],
+              ],
+            },
           },
           {
             key: 'r_channel',
@@ -1006,6 +1030,11 @@ export const PERMISSION_GRANTS_FROM: Readonly<Partial<Record<PermissionKey, read
   'partners.supplier.debt.pay_cancel': ['partners.supplier.debt.pay', 'cashbook.voucher.cancel'],
   'purchasing.receipt.complete': ['purchasing.receipt.create'],
   'purchasing.receipt.copy': ['purchasing.receipt.create'],
+  // CR-065: đặt hàng nhập — quyền mới theo quyền phiếu nhập cùng loại (migration 0036).
+  'purchasing.order.view': ['purchasing.receipt.view'],
+  'purchasing.order.create': ['purchasing.receipt.create'],
+  'purchasing.order.update': ['purchasing.receipt.update'],
+  'purchasing.order.cancel': ['purchasing.receipt.cancel'],
   'sales.stock.view': ['sales.invoice.create'],
   'sales.invoice.update_info': ['sales.invoice.update'],
   'sales.invoice.copy': ['sales.invoice.create'],
@@ -1016,4 +1045,6 @@ export const PERMISSION_GRANTS_FROM: Readonly<Partial<Record<PermissionKey, read
   'partners.customer.debt.pay_cancel': ['partners.customer.debt.pay', 'cashbook.voucher.cancel'],
   'partners.points.view': ['partners.customer.view'],
   'hr.employee.salary_view': ['hr.employee.view'],
+  'report.customer.sales': ['report.customer.debt'],
+  'report.supplier.purchase': ['report.supplier.debt'],
 }

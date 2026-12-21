@@ -14,7 +14,7 @@ import {
 import { DB_POOL, type DbPool, withTx } from '../../../db.provider'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth, RequirePermission } from '../auth/decorators'
-import { IsUuidStr, UuidPipe } from '../common/validation'
+import { IsUuidStr, UuidPipe, Trim } from '../common/validation'
 import { PermissionService } from '../permissions/permission.service'
 import { BranchesService } from './branches.service'
 
@@ -22,7 +22,7 @@ class CreateBranchDto {
   @ApiProperty({ description: 'Mã chi nhánh 2–4 ký tự (A-Z, 0-9)' })
   @Matches(/^[A-Za-z0-9]{2,4}$/)
   code!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) phone?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) address?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) area?: string
@@ -30,7 +30,7 @@ class CreateBranchDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) pickupAddress?: string
 }
 class UpdateBranchDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) phone?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) address?: string
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) area?: string
@@ -49,11 +49,11 @@ class CreateWarehouseDto {
   @IsUuidStr()
   branchId?: string
   @ApiProperty() @Matches(/^[A-Za-z0-9_-]{1,20}$/) code!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional() @IsOptional() @IsBoolean() allowsDirectSale?: boolean
 }
 class UpdateWarehouseDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) name?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name?: string
   @ApiPropertyOptional() @IsOptional() @IsBoolean() allowsDirectSale?: boolean
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
@@ -70,7 +70,7 @@ class DeviceFilter {
   @ApiPropertyOptional() @IsOptional() @IsUuidStr() branchId?: string
 }
 class RegisterDeviceDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
 }
 
 @ApiTags('platform/branches')

@@ -53,6 +53,7 @@ import {
   Public,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { CatalogQuery } from './catalog.query'
 import { allowedCategoryIds, inGroups } from './product-group-scope'
@@ -85,12 +86,12 @@ class ImageUrlBody {
 }
 
 class AttributeDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) value!: string
 }
 class UnitDtoIn {
   @ApiPropertyOptional({ description: 'Có = sửa đơn vị cũ' }) @IsOptional() @IsUuidStr() id?: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(30) unitName!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(30) unitName!: string
   @ApiProperty({ example: '24' }) @IsDecimalString() conversionValue!: string
   @ApiProperty({ example: '110000' }) @IsDecimalString() basePrice!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
@@ -108,7 +109,7 @@ class ProductDtoIn {
   code?: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
     string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
   @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE', 'COMBO'] })
   @IsOptional()
   @IsIn(['GOODS', 'SERVICE', 'COMBO'])
@@ -242,6 +243,18 @@ class ProductQuery {
   createdTo?: string
   @ApiPropertyOptional() @IsOptional() @IsIn(['true', 'false']) allowsSale?: string
   @ApiPropertyOptional({
+    description:
+      'KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm; false = chỉ hàng ngừng kinh doanh ở chi nhánh này',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  branchBusiness?: string
+  @ApiPropertyOptional({ description: 'KV-057: thuộc tính — `giá trị` hoặc `tên:giá trị`' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  attribute?: string
+  @ApiPropertyOptional({
     enum: ['code', '-code', 'name', '-name', 'price', '-price', 'created', '-created'],
     description: 'Sắp xếp (vòng 5); tiền tố - = giảm dần',
   })
@@ -272,6 +285,13 @@ class ImportQuery {
   @IsOptional()
   @IsIn(['STOP', 'REPLACE_NAME'])
   duplicate?: 'STOP' | 'REPLACE_NAME'
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: 'false = hàng đã có giữ mô tả cũ (mặc định true)',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  updateDescription?: 'true' | 'false'
 }
 class ExportQuery {
   @ApiPropertyOptional({ description: 'id cách nhau bởi dấu phẩy; trống = tất cả' })
@@ -301,6 +321,7 @@ export class ProductsController {
       ...q,
       includeUnits: q.includeUnits === 'true',
       allowsSale: q.allowsSale === undefined ? undefined : q.allowsSale === 'true',
+      branchBusiness: q.branchBusiness === undefined ? undefined : q.branchBusiness === 'true',
       withTotal: q.withTotal === 'true',
     })
   }
@@ -338,7 +359,9 @@ export class ProductsController {
     @Query() q: ImportQuery,
   ) {
     if (!file) throw new DomainError('VALIDATION_FAILED', 'Chưa chọn file')
-    return this.io.import(a, file.buffer, q.duplicate ?? 'STOP')
+    return this.io.import(a, file.buffer, q.duplicate ?? 'STOP', {
+      updateDescription: q.updateDescription !== 'false',
+    })
   }
 
   @Get('products/:id')

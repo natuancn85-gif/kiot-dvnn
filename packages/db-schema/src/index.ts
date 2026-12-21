@@ -46,6 +46,8 @@ export {
   purchaseReceiptVersions,
   purchaseReturns,
   purchaseReturnLines,
+  purchaseOrders,
+  purchaseOrderLines,
   surchargeTypes,
   promotions,
   voucherCampaigns,

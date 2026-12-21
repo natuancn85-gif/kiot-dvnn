@@ -24,6 +24,7 @@ import {
   IsUuidStr,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { DomainError } from '@kiot/contracts'
 import { CommissionService } from './commission.service'
@@ -64,7 +65,7 @@ class EmployeeIn {
   @ApiPropertyOptional({ type: String, ...opt }) @IsOptional() @IsString() @MaxLength(30) code?: string | null
   @ApiPropertyOptional({ type: String, ...opt }) @IsOptional() @IsString() @MaxLength(30) attendanceCode?:
     string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, ...opt }) @IsOptional() @IsString() @MaxLength(30) phone?:
     string | null
   @ApiPropertyOptional({ type: String, ...opt }) @IsOptional() @IsString() @MaxLength(30) idNumber?:
@@ -113,7 +114,7 @@ class EmployeeListQuery {
 }
 
 class ShiftIn {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({ example: '07:00' }) @Matches(CLOCK) startTime!: string
   @ApiProperty({ example: '15:00' }) @Matches(CLOCK) endTime!: string
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
@@ -163,7 +164,7 @@ class AttendanceManyIn {
   @ApiProperty({ type: [AttendanceIn] }) @IsArray() @ArrayMaxSize(2000) items!: AttendanceIn[]
 }
 class CommissionTableIn {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ enum: ['ACTIVE', 'INACTIVE'] }) @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?:
     'ACTIVE' | 'INACTIVE'
   @ApiPropertyOptional({ type: [String], ...opt })

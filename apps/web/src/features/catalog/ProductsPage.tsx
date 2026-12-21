@@ -542,6 +542,7 @@ function ProductDetail({
 function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [mode, setMode] = useState<'STOP' | 'REPLACE_NAME'>('STOP')
+  const [updateDesc, setUpdateDesc] = useState(true)
   const [err, setErr] = useState<unknown>(null)
   const [res, setRes] = useState<ImportResultDto | null>(null)
   const [busy, setBusy] = useState(false)
@@ -574,6 +575,7 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
                 setRes(
                   await api.upload<ImportResultDto>('/api/v1/catalog/products/import', file!, file!.name, {
                     duplicate: mode,
+                    updateDescription: String(updateDesc),
                   }),
                 )
                 onDone()
@@ -610,6 +612,16 @@ function ImportModal({ open, onClose, onDone }: { open: boolean; onClose: () => 
         <label>
           <input type="radio" checked={mode === 'REPLACE_NAME'} onChange={() => setMode('REPLACE_NAME')} />{' '}
           Thay tên cũ bằng tên mới
+        </label>
+      </div>
+      <div className="k-field">
+        <label>Cập nhật mô tả của hàng đã có?</label>
+        <label>
+          <input type="radio" checked={updateDesc} onChange={() => setUpdateDesc(true)} /> Có
+        </label>
+        <label>
+          <input type="radio" checked={!updateDesc} onChange={() => setUpdateDesc(false)} /> Không (giữ mô tả
+          cũ)
         </label>
       </div>
       <ErrorBanner error={err}>
@@ -793,6 +805,9 @@ export function ProductsPage() {
   const [stock, setStock] = useState('')
   // Vòng 5 (KV-019, KV-020): thêm lọc thương hiệu / loại / NCC / thời gian tạo / bán trực tiếp; mặc định mới tạo lên đầu.
   const [f, setF] = useState({
+    // KV-057: như KiotViet, mặc định chỉ hiện hàng đang kinh doanh ở chi nhánh đang xem.
+    branchBusiness: 'true',
+    attribute: '',
     allowsSale: '',
     createdFrom: '',
     createdTo: '',
@@ -966,6 +981,23 @@ export function ProductsPage() {
                     onChange={(v) => setM('shelfId', v)}
                   />
                 )}
+                <input
+                  className="k-input"
+                  aria-label="Thuộc tính"
+                  placeholder="Thuộc tính (vd. Màu:Đỏ)"
+                  value={f.attribute}
+                  onChange={(e) => setFilter('attribute', e.target.value)}
+                />
+                <select
+                  className="k-select"
+                  aria-label="Kinh doanh tại chi nhánh"
+                  value={f.branchBusiness}
+                  onChange={(e) => setFilter('branchBusiness', e.target.value)}
+                >
+                  <option value="true">Kinh doanh tại chi nhánh này</option>
+                  <option value="false">Ngừng kinh doanh tại chi nhánh này</option>
+                  <option value="">Mọi chi nhánh</option>
+                </select>
                 <select
                   className="k-select"
                   aria-label="Bán trực tiếp"

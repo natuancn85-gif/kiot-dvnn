@@ -47,7 +47,14 @@ export function BarChart({
   const ticks = [top, top / 2, 0, ...(bottom < 0 ? [bottom] : [])].filter((v, i, a) => a.indexOf(v) === i)
   return (
     <figure className="k-chart" aria-label={title}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title} preserveAspectRatio="none">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={title}
+        preserveAspectRatio="none"
+        // Ít cột (top 10, theo thứ): không kéo giãn hết bề ngang — chữ và cột bị bè ra.
+        style={bars.length <= 12 ? { maxWidth: `${(W * 1.5) / 14}rem` } : undefined}
+      >
         {ticks.map((t) => (
           <g key={t}>
             <line

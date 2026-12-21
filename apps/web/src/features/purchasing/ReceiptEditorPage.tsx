@@ -35,7 +35,7 @@ import {
   formatQty,
   useToast,
 } from '@kiot/ui'
-import { toD } from '@kiot/domain-core'
+import { roundMoney, toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
@@ -60,7 +60,7 @@ interface Line {
   serials?: string[]
 }
 /** Vòng 6 (KV-032): tồn ở chi nhánh + giá nhập gần nhất, hiện trong gợi ý và điền sẵn đơn giá. */
-type LookupWithHint = ProductLookupDto & { onHand?: string; lastPrice?: string | null }
+export type LookupWithHint = ProductLookupDto & { onHand?: string; lastPrice?: string | null }
 interface CostRow {
   costTypeId: string
   name: string
@@ -70,7 +70,7 @@ interface CostRow {
   value: string
 }
 
-const loadProducts = async (q: string): Promise<LookupWithHint[]> => {
+export const loadProducts = async (q: string): Promise<LookupWithHint[]> => {
   const items = (await api.get<{ items: ProductLookupDto[] }>('/api/v1/catalog/lookup', { q })).items.filter(
     (p) => p.type === 'GOODS',
   )
@@ -148,7 +148,7 @@ function LineUnit({ line, onPick }: { line: Line; onPick: (u: UnitOpt, from: Uni
   )
 }
 
-const loadSuppliers = (q: string) =>
+export const loadSuppliers = (q: string) =>
   api
     .get<Page<SupplierDto>>('/api/v1/partners/suppliers', { q, status: 'ACTIVE', limit: '20' })
     .then((r) => r.items)
@@ -175,6 +175,61 @@ export function ReceiptEditorPage() {
   const [note, setNote] = useState('')
   const [invoiceNo, setInvoiceNo] = useState('')
   const [newSupplier, setNewSupplier] = useState<SupplierGroupDto[] | null>(null)
+  /** CR-065: nhập theo phiếu đặt hàng nhập (`?dhn=<id>`) — có sẵn NCC và số còn chưa nhập; lưu kèm `purchaseOrderId`. */
+  const [fromOrder, setFromOrder] = useState<{ id: string; code: string } | null>(null)
+  useEffect(() => {
+    const oid = !id ? new URLSearchParams(window.location.search).get('dhn') : null
+    if (!oid) return
+    void api
+      .get<{
+        id: string
+        code: string
+        supplier: { id: string; code: string; name: string } | null
+        lines: {
+          productId: string
+          productCode: string
+          productName: string
+          unitName: string | null
+          qty: string
+          receivedQty: string
+          unitPrice: string
+          discount?: string
+        }[]
+        discount?: string
+        receipts?: { status: string }[]
+      }>(`/api/v1/purchasing/purchase-orders/${oid}`)
+      .then((o) => {
+        setFromOrder({ id: o.id, code: o.code })
+        if (o.supplier) setSupplier(o.supplier)
+        // CR-066: giảm giá phiếu đặt mang sang lần nhập đầu tiên; giảm giá dòng chia theo phần còn chưa nhập.
+        const first = !(o.receipts ?? []).some((r) => r.status !== 'CANCELLED')
+        if (first && o.discount && o.discount !== '0') {
+          setDiscMode('VND')
+          setDisc(o.discount)
+        }
+        setLines(
+          o.lines
+            .map((l) => ({ l, left: toD(l.qty).minus(toD(l.receivedQty)) }))
+            .filter((x) => x.left.gt(0))
+            .map(({ l, left }) => ({
+              key: crypto.randomUUID(),
+              productId: l.productId,
+              code: l.productCode,
+              name: l.productName,
+              unitName: l.unitName ?? '',
+              qty: left.toString(),
+              unitPrice: l.unitPrice === '0' ? '' : l.unitPrice,
+              discMode: 'VND' as const,
+              disc:
+                l.discount && l.discount !== '0'
+                  ? roundMoney(toD(l.discount).times(left).div(toD(l.qty))).toString()
+                  : '',
+              note: '',
+            })),
+        )
+      })
+      .catch((e) => setErr(e))
+  }, [id])
   const fileRef = useRef<HTMLInputElement>(null)
   /** Vòng 6 (KV-033): thêm dòng từ file Excel (cột Mã hàng, Số lượng, Đơn giá, Giảm giá) — máy chủ đọc file, báo dòng lỗi. */
   const importLines = async (file: File) => {
@@ -399,7 +454,7 @@ export function ReceiptEditorPage() {
       if (mode === 'new')
         r = await api.command<PostResultDto>(
           '/api/v1/purchasing/purchase-receipts',
-          { ...body, action },
+          { ...body, action, ...(fromOrder ? { purchaseOrderId: fromOrder.id } : {}) },
           keyRef.current,
         )
       else if (mode === 'draft') {
@@ -455,6 +510,12 @@ export function ReceiptEditorPage() {
         actions={<Button onClick={() => nav('/purchase-receipts')}>Quay lại</Button>}
       />
       <ErrorBanner error={err} />
+      {fromOrder && (
+        <div className="k-alert k-alert--info" data-testid="from-order">
+          Nhập theo phiếu đặt hàng nhập <b>{fromOrder.code}</b> — số lượng điền sẵn là số còn chưa nhập, sửa
+          được.
+        </div>
+      )}
       <div
         className="k-doc-grid"
         style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 12, alignItems: 'start' }}

@@ -2036,6 +2036,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchasing/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseOrdersController_list"];
+        put?: never;
+        post: operations["PurchaseOrdersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseOrdersController_get"];
+        put: operations["PurchaseOrdersController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-orders/{id}/deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseOrdersController_deposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-orders/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseOrdersController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-orders/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseOrdersController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchasing/purchase-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseOrdersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchasing/purchase-receipts/{id}/returnable": {
         parameters: {
             query?: never;
@@ -3828,6 +3924,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/partner-debt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_partnerDebt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/customer-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_customerSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/supplier-purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_supplierPurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/partner-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_partnerProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounting/tax-profile": {
         parameters: {
             query?: never;
@@ -4512,7 +4672,7 @@ export interface components {
         };
         TemplateDto: {
             /** @enum {string} */
-            docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+            docType: "HD" | "DH" | "TH" | "PN" | "DHN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
             name: string;
             /** @enum {string} */
             paperSize: "K57" | "K80" | "A5" | "A4" | "LABEL";
@@ -4704,6 +4864,8 @@ export interface components {
             taxCode?: string | null;
             idNumber?: string | null;
             passport?: string | null;
+            /** @description KV-044: trang / tên Facebook của khách */
+            facebook?: string | null;
             address?: string | null;
             area?: string | null;
             ward?: string | null;
@@ -4863,6 +5025,74 @@ export interface components {
             debtSince?: string | null;
             note?: string | null;
         };
+        PurchaseOrderCostDto: {
+            /** @description Loại chi phí nhập; trống = chi phí khác (cần tên) */
+            costTypeId?: string | null;
+            name?: string | null;
+            /** @example 50000 */
+            amount: string;
+        };
+        PurchaseOrderLineDto: {
+            productId: string;
+            /** @example 10 */
+            qty: string;
+            /**
+             * @description Giá nhập dự kiến
+             * @example 25000
+             */
+            unitPrice?: string | null;
+            /**
+             * @description Giảm giá dòng (số tiền)
+             * @example 5000
+             */
+            discount?: string | null;
+            note?: string | null;
+        };
+        PurchaseOrderDepositDto: {
+            fundId: string;
+            /** @enum {string} */
+            method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+            /** @example 500000 */
+            amount: string;
+        };
+        CreatePurchaseOrderBody: {
+            supplierId?: string | null;
+            /**
+             * @description Ngày dự kiến nhập
+             * @example 2026-12-31
+             */
+            expectedDate?: string | null;
+            note?: string | null;
+            /** @description Giảm giá cả phiếu (số tiền) */
+            discount?: string | null;
+            /** @description Chi phí nhập trả NCC */
+            costs?: components["schemas"]["PurchaseOrderCostDto"][];
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
+            /**
+             * @description draft = phiếu tạm; confirm = đã xác nhận với NCC
+             * @enum {string}
+             */
+            action: "draft" | "confirm";
+            /** @description Trả trước NCC lúc đặt (lập phiếu chi) */
+            deposit?: components["schemas"]["PurchaseOrderDepositDto"] | null;
+        };
+        PurchaseOrderBody: {
+            supplierId?: string | null;
+            /**
+             * @description Ngày dự kiến nhập
+             * @example 2026-12-31
+             */
+            expectedDate?: string | null;
+            note?: string | null;
+            /** @description Giảm giá cả phiếu (số tiền) */
+            discount?: string | null;
+            /** @description Chi phí nhập trả NCC */
+            costs?: components["schemas"]["PurchaseOrderCostDto"][];
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
+        };
+        CancelPurchaseOrderBody: {
+            reason: string;
+        };
         PurchaseReturnLineDto: {
             /** @description Theo phiếu nhập: dòng phiếu nhập */
             purchaseReceiptLineId?: string | null;
@@ -4950,6 +5180,8 @@ export interface components {
             discountRatio?: string | null;
             costs?: components["schemas"]["CostDto"][];
             payment?: components["schemas"]["PaymentDto"] | null;
+            /** @description CR-065: phiếu đặt hàng nhập mà phiếu nhập này giao cho (số đã nhập của phiếu đặt tính theo phiếu nhập đã hoàn thành) */
+            purchaseOrderId?: string | null;
             /**
              * @description draft = lưu tạm; complete = nhập hàng (ghi sổ)
              * @enum {string}
@@ -6934,7 +7166,7 @@ export interface operations {
     PrintTemplatesController_resolve: {
         parameters: {
             query: {
-                docType: "HD" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+                docType: "HD" | "DH" | "TH" | "PN" | "DHN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
                 /** @description Mẫu chọn cụ thể; trống = mẫu mặc định của chi nhánh */
                 templateId?: string;
                 /** @description Khổ muốn in khi chưa có mẫu riêng (vd. máy in K57) */
@@ -7399,6 +7631,10 @@ export interface operations {
                 /** @description Tạo đến ngày (YYYY-MM-DD) */
                 createdTo?: string;
                 allowsSale?: string;
+                /** @description KV-057: true = chỉ hàng đang kinh doanh ở chi nhánh đang làm; false = chỉ hàng ngừng kinh doanh ở chi nhánh này */
+                branchBusiness?: string;
+                /** @description KV-057: thuộc tính — `giá trị` hoặc `tên:giá trị` */
+                attribute?: string;
                 /** @description Sắp xếp (vòng 5); tiền tố - = giảm dần */
                 sort?: "code" | "-code" | "name" | "-name" | "price" | "-price" | "created" | "-created";
                 /** @description true: trả tổng số hàng theo bộ lọc ở trang đầu */
@@ -7494,6 +7730,8 @@ export interface operations {
         parameters: {
             query?: {
                 duplicate?: "STOP" | "REPLACE_NAME";
+                /** @description false = hàng đã có giữ mô tả cũ (mặc định true) */
+                updateDescription?: "true" | "false";
             };
             header: {
                 /** @description Chi nhánh đang làm việc */
@@ -9811,6 +10049,211 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CancelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description DRAFT,CONFIRMED,COMPLETED,CANCELLED (cách nhau dấu phẩy) */
+                status?: string;
+                /** @description Mã phiếu, tên / mã NCC, mã / tên hàng (không dấu, nhiều từ) */
+                q?: string;
+                /** @description 1 hoặc nhiều NCC cách dấu phẩy */
+                supplierId?: string;
+                /** @description Người tạo — 1 hoặc nhiều */
+                createdBy?: string;
+                cursor?: string;
+                limit?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePurchaseOrderBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_deposit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderDepositDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_confirm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_complete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelPurchaseOrderBody"];
             };
         };
         responses: {
@@ -13191,8 +13634,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
-                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel" | "priceBook";
                 /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
                 q?: string;
                 /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */
@@ -13250,8 +13693,8 @@ export interface operations {
                 to?: string;
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
-                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng */
-                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel";
+                /** @description staff = nhân viên bán, channel = kênh bán (Gói 6); category = nhóm hàng; priceBook = bảng giá của hóa đơn */
+                groupBy?: "day" | "branch" | "product" | "category" | "staff" | "channel" | "priceBook";
                 /** @description Theo hàng / nhóm hàng: tìm mã, tên, mã vạch (không dấu, nhiều từ) */
                 q?: string;
                 /** @description Theo hàng / nhóm hàng: lọc nhóm hàng (gồm nhóm con) */
@@ -13282,6 +13725,122 @@ export interface operations {
                 /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
                 branchIds?: string;
                 period?: "month" | "quarter" | "year";
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_partnerDebt: {
+        parameters: {
+            query?: {
+                partnerType?: "CUSTOMER" | "SUPPLIER";
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description mã / tên đối tác (không dấu, nhiều từ) */
+                q?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_customerSales: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_supplierPurchases: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+            };
+            header: {
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_partnerProducts: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description trống = chi nhánh đang làm việc; all = toàn chuỗi; hoặc id,id */
+                branchIds?: string;
+                /** @description nhóm khách / nhóm NCC */
+                groupId?: string;
+                dim?: "customer" | "staff" | "supplier";
+                /** @description tìm mã / tên hàng */
+                q?: string;
+                partnerId?: string;
+                categoryId?: string;
             };
             header: {
                 /** @description Chi nhánh đang làm việc */

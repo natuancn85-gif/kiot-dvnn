@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { toD } from '@kiot/domain-core'
 import { formatMoney } from '@kiot/ui'
 import { CountUp } from '../../lib/CountUp'
+import { api } from '../../lib/api'
 import { flattenCategories, loadCategories } from '../catalog/shared'
 
 export interface SumCard {
@@ -86,4 +87,34 @@ export function useDebounced<T>(v: T, ms = 300): T {
     return () => clearTimeout(t)
   }, [v, ms])
   return x
+}
+
+/** KV-067: chọn nhóm khách / nhóm NCC cho báo cáo (không có quyền xem danh mục → ô trống, không báo lỗi). */
+export function PartnerGroupSelect({
+  kind,
+  value,
+  onChange,
+}: {
+  kind: 'customer' | 'supplier'
+  value: string
+  onChange: (v: string) => void
+}) {
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    void api
+      .get<{ items: { id: string; name: string }[] }>(`/api/v1/partners/${kind}-groups`)
+      .then((r) => setGroups(r.items))
+      .catch(() => setGroups([]))
+  }, [kind])
+  const label = kind === 'customer' ? 'Nhóm khách hàng' : 'Nhóm nhà cung cấp'
+  return (
+    <select className="k-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{kind === 'customer' ? 'Mọi nhóm khách' : 'Mọi nhóm NCC'}</option>
+      {groups.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.name}
+        </option>
+      ))}
+    </select>
+  )
 }

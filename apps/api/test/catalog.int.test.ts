@@ -467,10 +467,10 @@ async function xlsx(rows: (string | number)[][]): Promise<Blob> {
   for (const r of rows) ws.addRow(r)
   return new Blob([await wb.xlsx.writeBuffer()])
 }
-async function upload(blob: Blob, mode = 'STOP') {
+async function upload(blob: Blob, mode = 'STOP', extra = '') {
   const fd = new FormData()
   fd.append('file', blob, 'hang.xlsx')
-  const r = await fetch(`${T.base}/api/v1/catalog/products/import?duplicate=${mode}`, {
+  const r = await fetch(`${T.base}/api/v1/catalog/products/import?duplicate=${mode}${extra}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${admin}`, 'x-branch-id': T.ids.b1 },
     body: fd,
@@ -479,6 +479,37 @@ async function upload(blob: Blob, mode = 'STOP') {
 }
 
 describe('Import / export Excel', () => {
+  it('KV-054: "Cập nhật mô tả?" chọn Không → hàng đã có giữ mô tả cũ', async () => {
+    const row = (d: string) => [
+      'IMPD01',
+      '',
+      'Hàng mô tả',
+      'Đồ uống',
+      '',
+      'Hàng hóa',
+      'Cái',
+      '1000',
+      '',
+      '',
+      '',
+      d,
+      1,
+      '',
+      '',
+    ]
+    expect((await upload(await xlsx([row('Mô tả A')]))).status).toBe(200)
+    const desc = async () => {
+      const p = (await T.api('GET', '/api/v1/catalog/products?q=impd01', H())).body.items[0]
+      return (await T.api('GET', `/api/v1/catalog/products/${p.id}`, H())).body.description
+    }
+    expect(await desc()).toBe('Mô tả A')
+    const keep = await upload(await xlsx([row('Mô tả B')]), 'STOP', '&updateDescription=false')
+    expect(keep.status, JSON.stringify(keep.body)).toBe(200)
+    expect(await desc()).toBe('Mô tả A')
+    expect((await upload(await xlsx([row('Mô tả B')]))).status).toBe(200)
+    expect(await desc()).toBe('Mô tả B')
+  })
+
   it('nhập hàng mới + đơn vị quy đổi + nhóm nhiều cấp; xuất ra đọc lại được', async () => {
     const r = await upload(
       await xlsx([
