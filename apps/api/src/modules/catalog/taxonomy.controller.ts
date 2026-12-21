@@ -17,7 +17,7 @@ import {
 } from '../platform'
 
 class CategoryDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(125) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(125) name!: string
   @ApiPropertyOptional({ type: String, nullable: true })
   @ValidateIf((o) => o.parentId !== null && o.parentId !== undefined)
   @IsUuidStr()

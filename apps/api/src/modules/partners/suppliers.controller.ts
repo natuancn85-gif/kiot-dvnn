@@ -57,7 +57,7 @@ class SupplierDtoIn {
   @IsOptional()
   @Matches(/^[A-Za-z0-9._-]{1,40}$/)
   code?: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Matches(/^[0-9+ .-]{8,20}$/) phone?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsEmail() email?: string | null

@@ -10,6 +10,7 @@ export const PRINT_DOC_TYPES = [
   'DH',
   'TH',
   'PN',
+  'DHN',
   'THN',
   'CH',
   'KK',
@@ -29,6 +30,7 @@ export const PRINT_DOC_NAMES: Record<PrintDocType, string> = {
   DH: 'Phiếu đặt hàng',
   TH: 'Phiếu trả hàng',
   PN: 'Phiếu nhập hàng',
+  DHN: 'Phiếu đặt hàng nhập',
   THN: 'Phiếu trả hàng nhập',
   CH: 'Phiếu chuyển hàng',
   KK: 'Phiếu kiểm kho',
@@ -46,6 +48,7 @@ export const DEFAULT_PAPER: Record<PrintDocType, PaperSize> = {
   DH: 'A4',
   TH: 'K80',
   PN: 'A4',
+  DHN: 'A4',
   THN: 'A4',
   CH: 'A4',
   KK: 'A4',
@@ -242,6 +245,25 @@ const purchaseA4 = stockDoc(
 <div>Bằng chữ: <i>{Tong_Tien_Bang_Chu}</i></div>`,
   ['Người giao hàng', 'Thủ kho', 'Người lập phiếu'],
 )
+/** CR-066: phiếu đặt hàng gửi NCC — không có kho, có ngày dự kiến nhập, đã trả trước. */
+const purchaseOrderA4 = stockDoc(
+  'Phiếu đặt hàng nhập',
+  `<div>Nhà cung cấp: <b>{Nha_Cung_Cap}</b></div>{Neu_Dien_Thoai_NCC}<div>Điện thoại NCC: {Dien_Thoai_NCC}</div>{Het_Neu_Dien_Thoai_NCC}
+{Neu_Ngay_Du_Kien}<div>Ngày dự kiến nhập: {Ngay_Du_Kien}</div>{Het_Neu_Ngay_Du_Kien}<div>Trạng thái: {Trang_Thai}</div>`,
+  [
+    ['SL', 'So_Luong'],
+    ['Đơn giá', 'Don_Gia'],
+    ['Giảm giá', 'Giam_Gia_Dong'],
+    ['Thành tiền', 'Thanh_Tien'],
+  ],
+  `<table class="sum"><tr><td>Tổng tiền hàng</td><td class="r">{Tong_Tien_Hang}</td></tr>
+{Neu_Giam_Gia}<tr><td>Giảm giá</td><td class="r">{Giam_Gia}</td></tr>{Het_Neu_Giam_Gia}
+{Neu_Chi_Phi_Nhap}<tr><td>Chi phí nhập</td><td class="r">{Chi_Phi_Nhap}</td></tr>{Het_Neu_Chi_Phi_Nhap}
+<tr class="b"><td>Cần trả NCC</td><td class="r">{Can_Tra_NCC}</td></tr>
+{Neu_Da_Tra_NCC}<tr><td>Đã trả trước NCC</td><td class="r">{Da_Tra_NCC}</td></tr>{Het_Neu_Da_Tra_NCC}</table>
+<div>Bằng chữ: <i>{Tong_Tien_Bang_Chu}</i></div>`,
+  ['Nhà cung cấp', 'Người duyệt', 'Người lập phiếu'],
+)
 const supplierReturnA4 = stockDoc(
   'Phiếu trả hàng nhập',
   `<div>Nhà cung cấp: <b>{Nha_Cung_Cap}</b></div><div>Kho xuất: {Kho}</div>`,
@@ -359,6 +381,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   { docType: 'TH', paperSize: 'K80', name: 'Trả hàng K80', html: returnRoll },
   { docType: 'TH', paperSize: 'A4', name: 'Trả hàng A4', html: returnA4 },
   { docType: 'PN', paperSize: 'A4', name: 'Phiếu nhập A4', html: purchaseA4 },
+  { docType: 'DHN', paperSize: 'A4', name: 'Đặt hàng nhập A4', html: purchaseOrderA4 },
   { docType: 'THN', paperSize: 'A4', name: 'Trả hàng nhập A4', html: supplierReturnA4 },
   { docType: 'CH', paperSize: 'A4', name: 'Phiếu chuyển A4', html: transferA4 },
   { docType: 'KK', paperSize: 'A4', name: 'Phiếu kiểm kho A4', html: stocktakeA4 },

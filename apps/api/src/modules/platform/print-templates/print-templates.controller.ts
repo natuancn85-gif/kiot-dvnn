@@ -18,7 +18,7 @@ import { AuditService } from '../audit/audit.service'
 import type { AuthContext } from '../auth/context'
 import { CurrentAuth, RequirePermission } from '../auth/decorators'
 import { newId } from '../common/ids'
-import { IsUuidStr, UuidPipe } from '../common/validation'
+import { IsUuidStr, UuidPipe, Trim } from '../common/validation'
 import { PermissionService } from '../permissions/permission.service'
 
 const PAPER = PAPER_SIZES
@@ -31,7 +31,7 @@ export function builtinTemplate(docType: string, paperSize?: string): string {
 
 class TemplateDto {
   @ApiProperty({ enum: PRINT_DOC_TYPES }) @IsIn(PRINT_DOC_TYPES) docType!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({ enum: PAPER }) @IsIn(PAPER) paperSize!: (typeof PAPER)[number]
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200_000) html?: string
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean
@@ -41,7 +41,7 @@ class TemplateDto {
   branchId?: string
 }
 class UpdateTemplateDto {
-  @ApiPropertyOptional() @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
+  @ApiPropertyOptional() @IsOptional() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name?: string
   @ApiPropertyOptional({ enum: PAPER }) @IsOptional() @IsIn(PAPER) paperSize?: (typeof PAPER)[number]
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200_000) html?: string
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isDefault?: boolean

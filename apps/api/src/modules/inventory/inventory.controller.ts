@@ -39,6 +39,7 @@ import {
   RequirePermission,
   UuidPipe,
   validationExceptionFactory,
+  Trim,
 } from '../platform'
 import type { IssueKind } from './issue.handler'
 import { NegativeAlertsService } from './negative-alerts.service'
@@ -270,7 +271,7 @@ class IssueListQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 class CategoryNameBody {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
 }
 
 // ───────────── Serial / IMEI (CR-035) ─────────────

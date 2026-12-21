@@ -2068,6 +2068,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchasing/purchase-orders/{id}/deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseOrdersController_deposit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchasing/purchase-orders/{id}/confirm": {
         parameters: {
             query?: never;
@@ -4656,7 +4672,7 @@ export interface components {
         };
         TemplateDto: {
             /** @enum {string} */
-            docType: "HD" | "DH" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+            docType: "HD" | "DH" | "TH" | "PN" | "DHN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
             name: string;
             /** @enum {string} */
             paperSize: "K57" | "K80" | "A5" | "A4" | "LABEL";
@@ -5009,7 +5025,14 @@ export interface components {
             debtSince?: string | null;
             note?: string | null;
         };
-        OrderLineDto: {
+        PurchaseOrderCostDto: {
+            /** @description Loại chi phí nhập; trống = chi phí khác (cần tên) */
+            costTypeId?: string | null;
+            name?: string | null;
+            /** @example 50000 */
+            amount: string;
+        };
+        PurchaseOrderLineDto: {
             productId: string;
             /** @example 10 */
             qty: string;
@@ -5018,9 +5041,21 @@ export interface components {
              * @example 25000
              */
             unitPrice?: string | null;
+            /**
+             * @description Giảm giá dòng (số tiền)
+             * @example 5000
+             */
+            discount?: string | null;
             note?: string | null;
         };
-        CreateOrderBody: {
+        PurchaseOrderDepositDto: {
+            fundId: string;
+            /** @enum {string} */
+            method?: "CASH" | "BANK_TRANSFER" | "CARD" | "WALLET" | "QR";
+            /** @example 500000 */
+            amount: string;
+        };
+        CreatePurchaseOrderBody: {
             supplierId?: string | null;
             /**
              * @description Ngày dự kiến nhập
@@ -5028,33 +5063,34 @@ export interface components {
              */
             expectedDate?: string | null;
             note?: string | null;
-            lines: components["schemas"]["OrderLineDto"][];
+            /** @description Giảm giá cả phiếu (số tiền) */
+            discount?: string | null;
+            /** @description Chi phí nhập trả NCC */
+            costs?: components["schemas"]["PurchaseOrderCostDto"][];
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
             /**
              * @description draft = phiếu tạm; confirm = đã xác nhận với NCC
              * @enum {string}
              */
             action: "draft" | "confirm";
+            /** @description Trả trước NCC lúc đặt (lập phiếu chi) */
+            deposit?: components["schemas"]["PurchaseOrderDepositDto"] | null;
         };
-        OrderBody: {
-            warehouseId?: string | null;
-            /** @description Trống = Khách lẻ (không đặt cọc được) */
-            customerId?: string | null;
-            priceBookId?: string | null;
-            soldBy?: string | null;
-            saleChannelId?: string | null;
-            /** @description Ngày giao dự kiến (ISO) */
-            expectedAt?: string | null;
-            receiverName?: string | null;
-            receiverPhone?: string | null;
-            deliveryAddress?: string | null;
+        PurchaseOrderBody: {
+            supplierId?: string | null;
+            /**
+             * @description Ngày dự kiến nhập
+             * @example 2026-12-31
+             */
+            expectedDate?: string | null;
             note?: string | null;
-            lines: components["schemas"]["SaleLineDto"][];
+            /** @description Giảm giá cả phiếu (số tiền) */
             discount?: string | null;
-            discountRatio?: string | null;
-            /** @description Chỉ khi lập mới */
-            deposit?: components["schemas"]["OrderDepositDto"] | null;
+            /** @description Chi phí nhập trả NCC */
+            costs?: components["schemas"]["PurchaseOrderCostDto"][];
+            lines: components["schemas"]["PurchaseOrderLineDto"][];
         };
-        CancelOrderBody: {
+        CancelPurchaseOrderBody: {
             reason: string;
         };
         PurchaseReturnLineDto: {
@@ -5412,6 +5448,25 @@ export interface components {
             amount: string;
             /** @description Tài khoản nhận (không phải tiền mặt) */
             fundId?: string | null;
+        };
+        OrderBody: {
+            warehouseId?: string | null;
+            /** @description Trống = Khách lẻ (không đặt cọc được) */
+            customerId?: string | null;
+            priceBookId?: string | null;
+            soldBy?: string | null;
+            saleChannelId?: string | null;
+            /** @description Ngày giao dự kiến (ISO) */
+            expectedAt?: string | null;
+            receiverName?: string | null;
+            receiverPhone?: string | null;
+            deliveryAddress?: string | null;
+            note?: string | null;
+            lines: components["schemas"]["SaleLineDto"][];
+            discount?: string | null;
+            discountRatio?: string | null;
+            /** @description Chỉ khi lập mới */
+            deposit?: components["schemas"]["OrderDepositDto"] | null;
         };
         OrderCancelBody: {
             reason: string;
@@ -7111,7 +7166,7 @@ export interface operations {
     PrintTemplatesController_resolve: {
         parameters: {
             query: {
-                docType: "HD" | "DH" | "TH" | "PN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
+                docType: "HD" | "DH" | "TH" | "PN" | "DHN" | "THN" | "CH" | "KK" | "XH" | "XD" | "PT" | "PC" | "KC" | "TEM";
                 /** @description Mẫu chọn cụ thể; trống = mẫu mặc định của chi nhánh */
                 templateId?: string;
                 /** @description Khổ muốn in khi chưa có mẫu riêng (vd. máy in K57) */
@@ -10052,7 +10107,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateOrderBody"];
+                "application/json": components["schemas"]["CreatePurchaseOrderBody"];
             };
         };
         responses: {
@@ -10100,11 +10155,39 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrderBody"];
+                "application/json": components["schemas"]["PurchaseOrderBody"];
             };
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PurchaseOrdersController_deposit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description client_uuid — gửi lại cùng key → kết quả cũ */
+                "Idempotency-Key": string;
+                /** @description Chi nhánh đang làm việc */
+                "X-Branch-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderDepositDto"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10170,7 +10253,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CancelOrderBody"];
+                "application/json": components["schemas"]["CancelPurchaseOrderBody"];
             };
         };
         responses: {

@@ -23,25 +23,61 @@ import {
   IsUuidList,
   IsUuidStr,
   RequirePermission,
+  Trim,
   UuidPipe,
 } from '../platform'
 import { hidePurchasePrices } from './price-view'
 import { PurchaseOrdersService } from './purchase-orders.service'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+const MONEY = { maxScale: 0 }
 const STATUS = /^(DRAFT|CONFIRMED|COMPLETED|CANCELLED)(,(DRAFT|CONFIRMED|COMPLETED|CANCELLED))*$/
 
-class OrderLineDto {
+class PurchaseOrderLineDto {
   @ApiProperty() @IsUuidStr() productId!: string
   @ApiProperty({ example: '10' }) @IsDecimalString({ maxScale: 4 }) qty!: string
   @ApiPropertyOptional({ type: String, nullable: true, example: '25000', description: 'Giá nhập dự kiến' })
   @IsOptional()
   @IsDecimalString({ maxScale: 4 })
   unitPrice?: string | null
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '5000',
+    description: 'Giảm giá dòng (số tiền)',
+  })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  discount?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(500) note?:
     string | null
 }
-class OrderBody {
+class PurchaseOrderCostDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Loại chi phí nhập; trống = chi phí khác (cần tên)',
+  })
+  @IsOptional()
+  @IsUuidStr()
+  costTypeId?: string | null
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100)
+  name?: string | null
+  @ApiProperty({ example: '50000' }) @IsDecimalString(MONEY) amount!: string
+}
+class PurchaseOrderDepositDto {
+  @ApiProperty() @IsUuidStr() fundId!: string
+  @ApiPropertyOptional({ enum: ['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'] })
+  @IsOptional()
+  @IsIn(['CASH', 'BANK_TRANSFER', 'CARD', 'WALLET', 'QR'])
+  method?: 'CASH' | 'BANK_TRANSFER' | 'CARD' | 'WALLET' | 'QR'
+  @ApiProperty({ example: '500000' }) @IsDecimalString(MONEY) amount!: string
+}
+class PurchaseOrderBody {
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsUuidStr() supplierId?: string | null
   @ApiPropertyOptional({
     type: String,
@@ -54,26 +90,46 @@ class OrderBody {
   expectedDate?: string | null
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(1000) note?:
     string | null
-  @ApiProperty({ type: [OrderLineDto] })
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Giảm giá cả phiếu (số tiền)' })
+  @IsOptional()
+  @IsDecimalString(MONEY)
+  discount?: string | null
+  @ApiPropertyOptional({ type: [PurchaseOrderCostDto], description: 'Chi phí nhập trả NCC' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PurchaseOrderCostDto)
+  costs?: PurchaseOrderCostDto[]
+  @ApiProperty({ type: [PurchaseOrderLineDto] })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(1000)
   @ValidateNested({ each: true })
-  @Type(() => OrderLineDto)
-  lines!: OrderLineDto[]
+  @Type(() => PurchaseOrderLineDto)
+  lines!: PurchaseOrderLineDto[]
 }
-class CreateOrderBody extends OrderBody {
+class CreatePurchaseOrderBody extends PurchaseOrderBody {
   @ApiProperty({
     enum: ['draft', 'confirm'],
     description: 'draft = phiếu tạm; confirm = đã xác nhận với NCC',
   })
   @IsIn(['draft', 'confirm'])
   action!: 'draft' | 'confirm'
+  @ApiPropertyOptional({
+    type: PurchaseOrderDepositDto,
+    nullable: true,
+    description: 'Trả trước NCC lúc đặt (lập phiếu chi)',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PurchaseOrderDepositDto)
+  deposit?: PurchaseOrderDepositDto | null
 }
-class CancelOrderBody {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string
+class CancelPurchaseOrderBody {
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(500) reason!: string
 }
-class OrderListQuery {
+class PurchaseOrderListQuery {
   @ApiPropertyOptional({ example: '2026-12-01' }) @IsOptional() @Matches(DATE) from?: string
   @ApiPropertyOptional({ example: '2026-12-31' }) @IsOptional() @Matches(DATE) to?: string
   @ApiPropertyOptional({ description: 'DRAFT,CONFIRMED,COMPLETED,CANCELLED (cách nhau dấu phẩy)' })
@@ -105,7 +161,7 @@ export class PurchaseOrdersController {
 
   @Get()
   @RequirePermission('purchasing.order.view')
-  async list(@CurrentAuth() a: AuthContext, @Query() q: OrderListQuery) {
+  async list(@CurrentAuth() a: AuthContext, @Query() q: PurchaseOrderListQuery) {
     return hidePurchasePrices(
       a,
       await this.orders.list(a, { ...q, limit: q.limit ? Number.parseInt(q.limit, 10) : undefined }),
@@ -116,7 +172,11 @@ export class PurchaseOrdersController {
   @Post()
   @RequirePermission('purchasing.order.create')
   @ApiIdempotency()
-  async create(@CurrentAuth() a: AuthContext, @IdempotencyKey() key: string, @Body() b: CreateOrderBody) {
+  async create(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Body() b: CreatePurchaseOrderBody,
+  ) {
     const { action, ...input } = b
     return hidePurchasePrices(a, await this.orders.create(a, key, action, input))
   }
@@ -129,8 +189,25 @@ export class PurchaseOrdersController {
 
   @Put(':id')
   @RequirePermission('purchasing.order.update')
-  async update(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: OrderBody) {
+  async update(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: PurchaseOrderBody,
+  ) {
     return hidePurchasePrices(a, await this.orders.update(a, id, b))
+  }
+
+  /** Trả thêm tiền cho NCC theo phiếu đặt (lập phiếu chi "Chi trả NCC", tính vào công nợ NCC). */
+  @Post(':id/deposits')
+  @RequirePermission('purchasing.order.update')
+  @ApiIdempotency()
+  async deposit(
+    @CurrentAuth() a: AuthContext,
+    @IdempotencyKey() key: string,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: PurchaseOrderDepositDto,
+  ) {
+    return hidePurchasePrices(a, await this.orders.addDeposit(a, key, id, b))
   }
 
   /** Phiếu tạm → Đã xác nhận NCC. */
@@ -153,7 +230,11 @@ export class PurchaseOrdersController {
   @Post(':id/cancel')
   @RequirePermission('purchasing.order.cancel')
   @HttpCode(200)
-  async cancel(@CurrentAuth() a: AuthContext, @Param('id', UuidPipe) id: string, @Body() b: CancelOrderBody) {
+  async cancel(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', UuidPipe) id: string,
+    @Body() b: CancelPurchaseOrderBody,
+  ) {
     return hidePurchasePrices(a, await this.orders.setStatus(a, id, 'CANCELLED', b.reason))
   }
 }

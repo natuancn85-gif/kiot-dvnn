@@ -33,6 +33,7 @@ import {
   RequirePermission,
   UuidPipe,
   requireBranch,
+  Trim,
 } from '../platform'
 import { EInvoiceService } from './einvoice.service'
 import { BOOKS, type BookCode, TaxService } from './tax.service'
@@ -116,7 +117,7 @@ class TaxCategoryGroupsIn {
 
 // ───────── hóa đơn điện tử ─────────
 class EInvoiceAccountIn {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiProperty({ example: 'SANDBOX' }) @IsString() @IsNotEmpty() @MaxLength(30) provider!: string
   @ApiProperty({ example: '0101234567' }) @IsString() @IsNotEmpty() @MaxLength(20) taxCode!: string
   @ApiPropertyOptional({ type: String, nullable: true, example: '1' })

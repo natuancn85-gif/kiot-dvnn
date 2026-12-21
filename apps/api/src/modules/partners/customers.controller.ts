@@ -53,6 +53,7 @@ import {
   PermissionService,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { CONDITION_FIELDS, CONDITION_OPS, CustomerGroupsService } from './customer-groups.service'
 import { CustomerQuery } from './customer.query'
@@ -63,7 +64,7 @@ class CustomerBody {
   @IsOptional()
   @Matches(/^[A-Za-z0-9._-]{1,40}$/)
   code?: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @Matches(/^[0-9+ .-]{8,20}$/) phone?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true })
@@ -243,7 +244,7 @@ class ConditionDto {
   @ApiProperty() @IsString() value!: string
 }
 class GroupBody {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsDecimalString({ maxScale: 0 })

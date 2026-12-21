@@ -31,6 +31,7 @@ import {
   IsUuidStr,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { InvoicesService } from './invoices.service'
 import { ReturnsService } from './returns.service'
@@ -291,7 +292,7 @@ class SurchargeTypeBody {
   @IsOptional()
   @Matches(/^[A-Za-z0-9._-]{1,20}$/)
   code?: string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsDecimalString(MONEY) value?:
     string | null
   @ApiPropertyOptional({ type: String, nullable: true, description: '% tổng tiền hàng sau giảm giá' })
@@ -443,7 +444,7 @@ class ReturnListQuery {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{1,3}$/) limit?: string
 }
 class ChannelBody {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
 }
 
 // ───────────── Ca (S16) ─────────────

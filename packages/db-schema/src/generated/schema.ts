@@ -282,6 +282,9 @@ export const purchaseOrders = pgTable("purchase_orders", {
 	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
 	cancelReason: text("cancel_reason"),
 	clientUuid: uuid("client_uuid").notNull(),
+	discount: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
+	costs: jsonb().default([]).notNull(),
+	costTotal: numeric("cost_total", { precision: 18, scale:  2 }).default('0').notNull(),
 }, (table) => [
 	index("purchase_orders_branch_time_idx").using("btree", table.branchId.asc().nullsLast().op("timestamptz_ops"), table.txnTime.desc().nullsFirst().op("uuid_ops")),
 	index("purchase_orders_supplier_idx").using("btree", table.supplierId.asc().nullsLast().op("uuid_ops")),
@@ -326,6 +329,7 @@ export const purchaseOrderLines = pgTable("purchase_order_lines", {
 	unitPrice: numeric("unit_price", { precision: 18, scale:  4 }).default('0').notNull(),
 	lineAmount: numeric("line_amount", { precision: 18, scale:  2 }).default('0').notNull(),
 	note: text(),
+	discount: numeric({ precision: 18, scale:  2 }).default('0').notNull(),
 }, (table) => [
 	index("purchase_order_lines_product_idx").using("btree", table.productId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({

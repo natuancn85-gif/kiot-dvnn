@@ -239,6 +239,58 @@ export function purchasePrintData(shop: ShopInfo, d: PurchasePrintInput): PrintD
     },
   }
 }
+/** CR-066: phiếu đặt hàng nhập. */
+export interface PurchaseOrderPrintInput {
+  code: string
+  txnTime: string
+  note?: string | null
+  statusText: string
+  expectedDate: string | null
+  supplier: { name: string; phone?: string | null } | null
+  createdByName?: string | null
+  totalGoods: string
+  discount: string
+  costTotal: string
+  payable: string
+  depositPaid: string
+  lines: {
+    productCode: string
+    productName: string
+    unitName: string | null
+    qty: string
+    unitPrice: string
+    lineAmount: string
+    discount: string
+  }[]
+}
+export function purchaseOrderPrintData(shop: ShopInfo, d: PurchaseOrderPrintInput): PrintData {
+  return {
+    vars: {
+      ...common(shop, d, d.createdByName),
+      Nha_Cung_Cap: d.supplier?.name ?? '',
+      Dien_Thoai_NCC: d.supplier?.phone ?? '',
+      Ngay_Du_Kien: d.expectedDate ? d.expectedDate.split('-').reverse().join('/') : '',
+      Trang_Thai: d.statusText,
+      Tong_Tien_Hang: m(d.totalGoods),
+      Giam_Gia: nz(d.discount) ? m(d.discount) : '',
+      Chi_Phi_Nhap: nz(d.costTotal) ? m(d.costTotal) : '',
+      Can_Tra_NCC: m(d.payable),
+      Da_Tra_NCC: nz(d.depositPaid) ? m(d.depositPaid) : '',
+      Tong_Tien_Bang_Chu: moneyToWords(d.payable),
+    },
+    lists: {
+      Dong: d.lines.map((l) => ({
+        Ma_Hang: l.productCode,
+        Ten_Hang: l.productName,
+        Don_Vi: l.unitName ?? '',
+        So_Luong: formatQty(l.qty),
+        Don_Gia: m(l.unitPrice),
+        Giam_Gia_Dong: nz(l.discount) ? m(l.discount) : '',
+        Thanh_Tien: m(toD(l.lineAmount).minus(l.discount).toString()),
+      })),
+    },
+  }
+}
 export interface SupplierReturnPrintInput {
   code: string
   txnTime: string

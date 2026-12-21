@@ -19,7 +19,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator'
-import { IsDecimalString, IsUuidStr } from '../platform'
+import { IsDecimalString, IsUuidStr, Trim } from '../platform'
 import { InvoiceBody, SaleLineDto } from './sales.controller'
 
 const MONEY = { maxScale: 0 }
@@ -72,7 +72,7 @@ export class OfflineInvoiceBodyDto extends InvoiceBody {
 }
 export class TempCustomerDto {
   @ApiProperty({ description: 'id khách tạm máy sinh' }) @IsUuidStr() clientUuid!: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(200) name!: string
   @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsString()

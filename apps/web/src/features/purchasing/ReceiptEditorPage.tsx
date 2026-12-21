@@ -35,7 +35,7 @@ import {
   formatQty,
   useToast,
 } from '@kiot/ui'
-import { toD } from '@kiot/domain-core'
+import { roundMoney, toD } from '@kiot/domain-core'
 import { api } from '../../lib/api'
 import { SerialBox } from '../../lib/SerialBox'
 import { useSession } from '../../lib/session'
@@ -193,11 +193,20 @@ export function ReceiptEditorPage() {
           qty: string
           receivedQty: string
           unitPrice: string
+          discount?: string
         }[]
+        discount?: string
+        receipts?: { status: string }[]
       }>(`/api/v1/purchasing/purchase-orders/${oid}`)
       .then((o) => {
         setFromOrder({ id: o.id, code: o.code })
         if (o.supplier) setSupplier(o.supplier)
+        // CR-066: giảm giá phiếu đặt mang sang lần nhập đầu tiên; giảm giá dòng chia theo phần còn chưa nhập.
+        const first = !(o.receipts ?? []).some((r) => r.status !== 'CANCELLED')
+        if (first && o.discount && o.discount !== '0') {
+          setDiscMode('VND')
+          setDisc(o.discount)
+        }
         setLines(
           o.lines
             .map((l) => ({ l, left: toD(l.qty).minus(toD(l.receivedQty)) }))
@@ -211,7 +220,10 @@ export function ReceiptEditorPage() {
               qty: left.toString(),
               unitPrice: l.unitPrice === '0' ? '' : l.unitPrice,
               discMode: 'VND' as const,
-              disc: '',
+              disc:
+                l.discount && l.discount !== '0'
+                  ? roundMoney(toD(l.discount).times(left).div(toD(l.qty))).toString()
+                  : '',
               note: '',
             })),
         )

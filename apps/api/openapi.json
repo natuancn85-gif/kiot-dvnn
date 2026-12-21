@@ -2126,6 +2126,7 @@
                 "DH",
                 "TH",
                 "PN",
+                "DHN",
                 "THN",
                 "CH",
                 "KK",
@@ -8173,7 +8174,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateOrderBody"
+                "$ref": "#/components/schemas/CreatePurchaseOrderBody"
               }
             }
           }
@@ -8255,13 +8256,69 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderBody"
+                "$ref": "#/components/schemas/PurchaseOrderBody"
               }
             }
           }
         },
         "responses": {
           "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "purchasing"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-orders/{id}/deposits": {
+      "post": {
+        "operationId": "PurchaseOrdersController_deposit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "client_uuid — gửi lại cùng key → kết quả cũ",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Branch-Id",
+            "in": "header",
+            "description": "Chi nhánh đang làm việc",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderDepositDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           }
         },
@@ -8376,7 +8433,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CancelOrderBody"
+                "$ref": "#/components/schemas/CancelPurchaseOrderBody"
               }
             }
           }
@@ -18385,6 +18442,7 @@
               "DH",
               "TH",
               "PN",
+              "DHN",
               "THN",
               "CH",
               "KK",
@@ -19657,7 +19715,28 @@
           "newDebt"
         ]
       },
-      "OrderLineDto": {
+      "PurchaseOrderCostDto": {
+        "type": "object",
+        "properties": {
+          "costTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Loại chi phí nhập; trống = chi phí khác (cần tên)"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "example": "50000"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "PurchaseOrderLineDto": {
         "type": "object",
         "properties": {
           "productId": {
@@ -19673,6 +19752,12 @@
             "example": "25000",
             "description": "Giá nhập dự kiến"
           },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "example": "5000",
+            "description": "Giảm giá dòng (số tiền)"
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -19683,7 +19768,33 @@
           "qty"
         ]
       },
-      "CreateOrderBody": {
+      "PurchaseOrderDepositDto": {
+        "type": "object",
+        "properties": {
+          "fundId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CARD",
+              "WALLET",
+              "QR"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "example": "500000"
+          }
+        },
+        "required": [
+          "fundId",
+          "amount"
+        ]
+      },
+      "CreatePurchaseOrderBody": {
         "type": "object",
         "properties": {
           "supplierId": {
@@ -19700,10 +19811,22 @@
             "type": "string",
             "nullable": true
           },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giảm giá cả phiếu (số tiền)"
+          },
+          "costs": {
+            "description": "Chi phí nhập trả NCC",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderCostDto"
+            }
+          },
           "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OrderLineDto"
+              "$ref": "#/components/schemas/PurchaseOrderLineDto"
             }
           },
           "action": {
@@ -19713,6 +19836,16 @@
               "confirm"
             ],
             "description": "draft = phiếu tạm; confirm = đã xác nhận với NCC"
+          },
+          "deposit": {
+            "nullable": true,
+            "description": "Trả trước NCC lúc đặt (lập phiếu chi)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderDepositDto"
+              }
+            ]
           }
         },
         "required": [
@@ -19720,81 +19853,47 @@
           "action"
         ]
       },
-      "OrderBody": {
+      "PurchaseOrderBody": {
         "type": "object",
         "properties": {
-          "warehouseId": {
+          "supplierId": {
             "type": "string",
             "nullable": true
           },
-          "customerId": {
+          "expectedDate": {
             "type": "string",
             "nullable": true,
-            "description": "Trống = Khách lẻ (không đặt cọc được)"
-          },
-          "priceBookId": {
-            "type": "string",
-            "nullable": true
-          },
-          "soldBy": {
-            "type": "string",
-            "nullable": true
-          },
-          "saleChannelId": {
-            "type": "string",
-            "nullable": true
-          },
-          "expectedAt": {
-            "type": "string",
-            "nullable": true,
-            "description": "Ngày giao dự kiến (ISO)"
-          },
-          "receiverName": {
-            "type": "string",
-            "nullable": true
-          },
-          "receiverPhone": {
-            "type": "string",
-            "nullable": true
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "nullable": true
+            "example": "2026-12-31",
+            "description": "Ngày dự kiến nhập"
           },
           "note": {
             "type": "string",
             "nullable": true
           },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Giảm giá cả phiếu (số tiền)"
+          },
+          "costs": {
+            "description": "Chi phí nhập trả NCC",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderCostDto"
+            }
+          },
           "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SaleLineDto"
+              "$ref": "#/components/schemas/PurchaseOrderLineDto"
             }
-          },
-          "discount": {
-            "type": "string",
-            "nullable": true
-          },
-          "discountRatio": {
-            "type": "string",
-            "nullable": true
-          },
-          "deposit": {
-            "nullable": true,
-            "description": "Chỉ khi lập mới",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OrderDepositDto"
-              }
-            ]
           }
         },
         "required": [
           "lines"
         ]
       },
-      "CancelOrderBody": {
+      "CancelPurchaseOrderBody": {
         "type": "object",
         "properties": {
           "reason": {
@@ -21007,6 +21106,80 @@
         "required": [
           "method",
           "amount"
+        ]
+      },
+      "OrderBody": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Trống = Khách lẻ (không đặt cọc được)"
+          },
+          "priceBookId": {
+            "type": "string",
+            "nullable": true
+          },
+          "soldBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleChannelId": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ngày giao dự kiến (ISO)"
+          },
+          "receiverName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiverPhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SaleLineDto"
+            }
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true
+          },
+          "discountRatio": {
+            "type": "string",
+            "nullable": true
+          },
+          "deposit": {
+            "nullable": true,
+            "description": "Chỉ khi lập mới",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderDepositDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "OrderCancelBody": {

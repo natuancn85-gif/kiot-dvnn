@@ -53,6 +53,7 @@ import {
   RequirePermission,
   UuidPipe,
   validationExceptionFactory,
+  Trim,
 } from '../platform'
 import { CostTypesService } from './cost-types.service'
 import { PurchaseOrdersService } from './purchase-orders.service'
@@ -233,7 +234,7 @@ class CostTypeBody {
   @IsOptional()
   @Matches(/^[A-Za-z0-9._-]{1,20}$/)
   code?: string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(100) name!: string
   @ApiProperty({
     enum: ['SUPPLIER', 'OTHER'],
     description: 'SUPPLIER = trả NCC (vào công nợ NCC); OTHER = trả bên khác',

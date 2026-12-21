@@ -1016,6 +1016,6 @@ Tổng: **≈ 86 bảng** GĐ1 (gồm 9 bảng tạo sẵn cho GĐ2), 21 sequenc
 
 | Bảng | Cột chính | Ghi chú |
 | --- | --- | --- |
-| `purchase_orders` | `id`, `code` (DHN), `branch_id`, `supplier_id`, `status` (DRAFT / CONFIRMED / COMPLETED / CANCELLED), `txn_time`, `expected_date`, `note`, `total`, `created_by`, `updated_by`, `completed_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `client_uuid` | Không ghi sổ. Module `purchasing` ghi. |
-| `purchase_order_lines` | `id`, `order_id`, `line_no`, `product_id`, `qty`, `unit_price`, `line_amount`, `note` | `line_amount = round(unit_price × qty)` |
+| `purchase_orders` | `id`, `code` (DHN), `branch_id`, `supplier_id`, `status` (DRAFT / CONFIRMED / COMPLETED / CANCELLED), `txn_time`, `expected_date`, `note`, `total`, `created_by`, `updated_by`, `completed_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `client_uuid`, `discount`, `costs` (jsonb), `cost_total` (0037) | Không ghi sổ. Module `purchasing` ghi. `total` = tiền hàng sau giảm giá dòng; cần trả NCC = `total − discount + cost_total`; trả trước = phiếu chi `related_doc_type` 'PURCHASE_ORDER' (CR-066). |
+| `purchase_order_lines` | `id`, `order_id`, `line_no`, `product_id`, `qty`, `unit_price`, `line_amount`, `note`, `discount` (0037) | `line_amount = round(unit_price × qty)`; thành tiền dòng = `line_amount − discount` |
 | `purchase_receipts.purchase_order_id` | khóa ngoại → `purchase_orders(id)` | Số đã nhập của phiếu đặt tính lúc đọc từ phiếu nhập đã hoàn thành. |

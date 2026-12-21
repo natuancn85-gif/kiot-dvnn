@@ -53,6 +53,7 @@ import {
   Public,
   RequirePermission,
   UuidPipe,
+  Trim,
 } from '../platform'
 import { CatalogQuery } from './catalog.query'
 import { allowedCategoryIds, inGroups } from './product-group-scope'
@@ -85,12 +86,12 @@ class ImageUrlBody {
 }
 
 class AttributeDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(50) name!: string
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) value!: string
 }
 class UnitDtoIn {
   @ApiPropertyOptional({ description: 'Có = sửa đơn vị cũ' }) @IsOptional() @IsUuidStr() id?: string
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(30) unitName!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(30) unitName!: string
   @ApiProperty({ example: '24' }) @IsDecimalString() conversionValue!: string
   @ApiProperty({ example: '110000' }) @IsDecimalString() basePrice!: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
@@ -108,7 +109,7 @@ class ProductDtoIn {
   code?: string
   @ApiPropertyOptional({ type: String, nullable: true }) @IsOptional() @IsString() @MaxLength(32) barcode?:
     string | null
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
+  @ApiProperty() @Trim() @IsString() @IsNotEmpty() @MaxLength(250) name!: string
   @ApiPropertyOptional({ enum: ['GOODS', 'SERVICE', 'COMBO'] })
   @IsOptional()
   @IsIn(['GOODS', 'SERVICE', 'COMBO'])

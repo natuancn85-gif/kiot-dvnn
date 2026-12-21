@@ -36,6 +36,9 @@ const MONEY_KEYS = new Set([
   'lastPrice',
   'otherCosts',
   'supplierCosts',
+  'netAmount',
+  'costTotal',
+  'depositPaid',
 ])
 
 export const seesPurchasePrice = (a: AuthContext): boolean =>

@@ -48,3 +48,5 @@ Giữ: mọi quyết định QĐ-01…QĐ-18 trong CLAUDE.md, dữ liệu đã c
 - 2026-12-20 deploy: lập deploy.md, DỪNG trước môi trường thật
 - 2026-12-20 build (vòng 2): T058 đặt hàng nhập, T059 phân tích kinh doanh; sửa BUG-005 (con trỏ sau khi in)
 - 2026-12-20 test, diff (vòng 2): đơn vị 239, tích hợp 459; audit QUA 57/61; parity 100
+- 2026-12-21 test: chạy thử 36 tính năng × 200 lượt × 3 bộ dữ liệu (`apps/api/test/chay-200.int.test.ts`) — sạch sau khi sửa 2 lỗi (CR-066)
+- 2026-12-21 build: T058 làm nốt — giảm giá, chi phí, trả trước NCC, in phiếu đặt (migration 0037, CR-066)
